@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { resetLanguageForTest, setLanguageForTest } from '../../../i18n/store';
 import { MemoryStorage } from '../../../machines/store';
@@ -88,6 +88,10 @@ function phone(locale: string) {
   intl?.mockRestore();
   intl = jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => ({ resolvedOptions: () => ({ locale }) }) as unknown as Intl.DateTimeFormat);
 }
+const OS = Platform.OS;
+function os(name: typeof Platform.OS) {
+  Platform.OS = name;
+}
 beforeEach(() => {
   mockRecognizer.reset();
   dictating = 'es';
@@ -98,6 +102,7 @@ beforeEach(() => {
   phone('es-PY');
 });
 afterEach(() => {
+  Platform.OS = OS;
   intl?.mockRestore();
   setAppVoiceSettings(null);
   resetLanguageForTest();
@@ -142,7 +147,8 @@ describe('the locale the recognizer takes', () => {
     expect(mockRecognizer.starts).toEqual([expect.objectContaining({ lang: 'es-PY' })]);
   });
 
-  it('the network recognizer: the best locale of the system’s default service', async () => {
+  it('the network recognizer: the best locale of the system’s default service (Android)', async () => {
+    os('android');
     mockRecognizer.onDevice = false;
     mockRecognizer.locales = { 'com.google.android.tts': { locales: ['es-ES', 'es-US', 'en-US'], installedLocales: [] } };
     await settings.setNetworkFallback(true);
@@ -193,23 +199,35 @@ describe('a Spanish model the phone can download (Android)', () => {
   });
 });
 
-describe('no on-device Spanish at all (iPad)', () => {
-  const NONE = 'On-device recognition isn’t available for es-PY on this phone. To dictate anyway, allow the network recognizer (Settings › General › Voice).';
+/** The library's start refusing on-device recognition for its locale: an error, then its end. */
+const refuseOnDevice = () =>
+  act(async () => {
+    for (const l of [...(mockRecognizer.listeners.get('error') ?? [])]) l({ error: 'not-allowed', message: 'On-device recognition is unavailable for this locale' });
+    for (const l of [...(mockRecognizer.listeners.get('end') ?? [])]) l(null);
+  });
 
-  it('tries each Spanish region on-device, then offers the network recognizer, turned on only after a confirm', async () => {
+describe('no on-device Spanish at all (iPad)', () => {
+  const DOWNLOAD = 'On-device dictation in es-PY isn’t available on this device yet. Download that dictation language in Settings › General › Keyboard, then tap the mic again.';
+  const NO_SPEECH = 'No speech was heard in the recording.';
+  // iOS reports every supported locale as installed.
+  const IOS_SPANISH = { locales: ['en-US', 'es-ES', 'es-MX'], installedLocales: ['en-US', 'es-ES', 'es-MX'] };
+
+  it('tries each Spanish region on-device, then says to download the dictation language, offering the network recognizer only after a confirm', async () => {
+    os('ios');
     mockRecognizer.canDownload = false;
-    mockRecognizer.locales = { '': { locales: ['en-US', 'es-ES', 'es-MX'], installedLocales: ['en-US', 'es-ES', 'es-MX'] } };
+    mockRecognizer.locales = { '': IOS_SPANISH };
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     try {
       await mount();
       await tapMic();
       expect(mockRecognizer.starts).toEqual([expect.objectContaining({ lang: 'es-ES', requiresOnDeviceRecognition: true })]);
-      await emit('error', { error: 'not-allowed', message: '' });
+      await refuseOnDevice();
       expect(mockRecognizer.starts).toHaveLength(2);
       expect(mockRecognizer.starts[1]).toMatchObject({ lang: 'es-MX', requiresOnDeviceRecognition: true });
-      await emit('error', { error: 'not-allowed', message: '' });
+      await refuseOnDevice();
       expect(mockRecognizer.starts).toHaveLength(2);
-      expect(screen.getByText(NONE)).toBeTruthy();
+      expect(screen.getByText(DOWNLOAD)).toBeTruthy();
+      expect(screen.queryByText(NO_SPEECH)).toBeNull();
       await act(async () => {
         fireEvent.press(screen.getByLabelText('Use the network recognizer'));
       });
@@ -220,10 +238,40 @@ describe('no on-device Spanish at all (iPad)', () => {
         buttons.find((b) => b.style !== 'cancel')!.onPress!();
       });
       expect(settings.get().networkFallback).toBe(true);
-      expect(screen.queryByText(NONE)).toBeNull();
+      expect(screen.queryByText(DOWNLOAD)).toBeNull();
     } finally {
       alert.mockRestore();
     }
+  });
+
+  it('the device’s own locale without on-device recognition still tries the dictation language on-device, and never the network', async () => {
+    os('ios');
+    mockRecognizer.canDownload = false;
+    // iOS answers supportsOnDeviceRecognition() for the device's default locale, not for the dictation language.
+    mockRecognizer.onDevice = false;
+    mockRecognizer.locales = { '': IOS_SPANISH };
+    await mount();
+    await tapMic();
+    expect(mockRecognizer.starts).toEqual([expect.objectContaining({ lang: 'es-ES', requiresOnDeviceRecognition: true })]);
+    await refuseOnDevice();
+    await refuseOnDevice();
+    expect(mockRecognizer.starts.every((s) => s.requiresOnDeviceRecognition === true)).toBe(true);
+    expect(screen.getByText(DOWNLOAD)).toBeTruthy();
+    expect(screen.queryByText(NO_SPEECH)).toBeNull();
+    expect(screen.queryByText('On-device recognition isn’t available on this phone. To dictate anyway, allow the network recognizer in Settings › General › Voice.')).toBeNull();
+  });
+
+  it('Android, as before: the same refusals end in the language notice', async () => {
+    os('android');
+    mockRecognizer.canDownload = false;
+    mockRecognizer.locales = { '': IOS_SPANISH };
+    await mount();
+    await tapMic();
+    await refuseOnDevice();
+    await refuseOnDevice();
+    expect(mockRecognizer.starts).toEqual([expect.objectContaining({ lang: 'es-ES', requiresOnDeviceRecognition: true }), expect.objectContaining({ lang: 'es-MX', requiresOnDeviceRecognition: true })]);
+    expect(screen.getByText('On-device recognition isn’t available for es-PY on this phone. To dictate anyway, allow the network recognizer (Settings › General › Voice).')).toBeTruthy();
+    expect(screen.queryByText(DOWNLOAD)).toBeNull();
   });
 });
 

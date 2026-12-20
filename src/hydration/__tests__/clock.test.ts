@@ -194,7 +194,8 @@ describe('the show while the app is in front', () => {
   it('without a clock, times the show on the system’s timers and Date.now', async () => {
     const set = jest.spyOn(globalThis, 'setTimeout');
     const clear = jest.spyOn(globalThis, 'clearTimeout');
-    const now = jest.spyOn(Date, 'now');
+    // One fixed instant: a millisecond passing between the clock's reads would shorten the delay.
+    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
     try {
       const clock = new HydrationClock({ storage: new MemoryStorage(), notifier: null, foreground: () => true, onForeground: () => () => undefined });
       clocks.push(clock);

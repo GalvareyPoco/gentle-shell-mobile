@@ -309,6 +309,151 @@ const SHIPPING = `export function ShippingStep() {
 }
 `;
 
+// Long enough for three-digit line numbers in the file viewer.
+const VALIDATION = `import type { CartLine } from '../cart/cart';
+
+export interface Address {
+  name: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  postcode: string;
+  country: string;
+}
+
+export interface Card {
+  number: string;
+  expiry: string;
+  cvc: string;
+}
+
+export type FieldErrors<T> = Partial<Record<keyof T, string>>;
+
+const POSTCODES: Record<string, RegExp> = {
+  US: /^\\d{5}(-\\d{4})?$/,
+  GB: /^[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}$/i,
+  DE: /^\\d{5}$/,
+  ES: /^\\d{5}$/,
+  FR: /^\\d{5}$/,
+  NL: /^\\d{4} ?[A-Z]{2}$/i,
+  CA: /^[A-Z]\\d[A-Z] ?\\d[A-Z]\\d$/i,
+};
+
+const MAX_QTY = 20;
+
+function blank(value: string | undefined): boolean {
+  return !value || value.trim().length === 0;
+}
+
+export function validateAddress(address: Address): FieldErrors<Address> {
+  const errors: FieldErrors<Address> = {};
+  if (blank(address.name)) errors.name = 'Enter the name for the delivery';
+  if (blank(address.line1)) errors.line1 = 'Enter the street and number';
+  if (blank(address.city)) errors.city = 'Enter the city';
+  if (blank(address.country)) {
+    errors.country = 'Choose a country';
+  } else if (!(address.country in POSTCODES)) {
+    errors.country = 'We do not ship there yet';
+  }
+  const pattern = POSTCODES[address.country];
+  if (blank(address.postcode)) {
+    errors.postcode = 'Enter the postcode';
+  } else if (pattern && !pattern.test(address.postcode.trim())) {
+    errors.postcode = 'Check the postcode';
+  }
+  return errors;
+}
+
+/** The Luhn check: catches most typos in a card number before it reaches the provider. */
+export function luhn(digits: string): boolean {
+  let sum = 0;
+  let double = false;
+  for (let i = digits.length - 1; i >= 0; i--) {
+    let d = Number(digits[i]);
+    if (double) {
+      d *= 2;
+      if (d > 9) d -= 9;
+    }
+    sum += d;
+    double = !double;
+  }
+  return sum % 10 === 0;
+}
+
+export function parseExpiry(expiry: string): { month: number; year: number } | null {
+  const match = /^(\\d{2})\\s*\\/\\s*(\\d{2})$/.exec(expiry.trim());
+  if (!match) return null;
+  const month = Number(match[1]);
+  const year = 2000 + Number(match[2]);
+  if (month < 1 || month > 12) return null;
+  return { month, year };
+}
+
+export function validateCard(card: Card, today = new Date()): FieldErrors<Card> {
+  const errors: FieldErrors<Card> = {};
+  const digits = card.number.replace(/[\\s-]/g, '');
+  if (!/^\\d{12,19}$/.test(digits)) {
+    errors.number = 'Enter the 12 to 19 digits on the card';
+  } else if (!luhn(digits)) {
+    errors.number = 'Check the card number';
+  }
+  const expiry = parseExpiry(card.expiry);
+  if (!expiry) {
+    errors.expiry = 'Use MM/YY';
+  } else {
+    const last = new Date(expiry.year, expiry.month, 0, 23, 59, 59);
+    if (last < today) errors.expiry = 'This card has expired';
+  }
+  if (!/^\\d{3,4}$/.test(card.cvc.trim())) errors.cvc = 'Enter the 3 or 4 digits on the back';
+  return errors;
+}
+
+export function validateCart(lines: readonly CartLine[]): string[] {
+  const problems: string[] = [];
+  if (lines.length === 0) problems.push('Your cart is empty');
+  const seen = new Set<string>();
+  for (const line of lines) {
+    if (seen.has(line.sku)) problems.push('The same item appears twice: ' + line.sku);
+    seen.add(line.sku);
+    if (!Number.isInteger(line.qty) || line.qty < 1) {
+      problems.push('Choose a quantity for ' + line.sku);
+    } else if (line.qty > MAX_QTY) {
+      problems.push('At most ' + MAX_QTY + ' of ' + line.sku + ' per order');
+    }
+    if (!(line.price >= 0)) problems.push('No price for ' + line.sku);
+  }
+  return problems;
+}
+
+export interface CheckoutForm {
+  address: Address;
+  card: Card;
+  lines: readonly CartLine[];
+}
+
+export interface CheckoutErrors {
+  address: FieldErrors<Address>;
+  card: FieldErrors<Card>;
+  cart: string[];
+}
+
+export function validateCheckout(form: CheckoutForm, today = new Date()): CheckoutErrors {
+  return {
+    address: validateAddress(form.address),
+    card: validateCard(form.card, today),
+    cart: validateCart(form.lines),
+  };
+}
+
+export function canPlaceOrder(errors: CheckoutErrors): boolean {
+  return (
+    Object.keys(errors.address).length === 0 &&
+    Object.keys(errors.card).length === 0 &&
+    errors.cart.length === 0
+  );
+}
+`;
+
 const CHECKOUT_TEST = `import { render, screen } from '@testing-library/react';
 import { CheckoutPage } from '../src/checkout/CheckoutPage';
 
@@ -449,6 +594,7 @@ function demoTools(now: number): FakeToolsOptions {
       '/home/me/shop/src/checkout/OrderSummary.tsx': 'export function OrderSummary({ sticky }: { sticky?: boolean }) {\n  return <aside className={sticky ? "summary sticky" : "summary"} />;\n}\n',
       '/home/me/shop/src/checkout/ShippingStep.tsx': SHIPPING,
       '/home/me/shop/src/checkout/summary.ts': SUMMARY_AFTER,
+      '/home/me/shop/src/checkout/validation.ts': VALIDATION,
       '/home/me/shop/src/cart/cart.ts': 'export interface CartLine {\n  sku: string;\n  price: number;\n  qty: number;\n}\n',
       '/home/me/shop/src/payments/client.ts': "export async function charge(amount: number) {\n  return { ok: true, amount };\n}\n",
       '/home/me/shop/tests/cart.test.ts': "test('adds a line', () => {\n  expect(1 + 1).toBe(2);\n});\n",

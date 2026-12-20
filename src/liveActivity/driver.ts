@@ -1,6 +1,6 @@
 import { DEEP_LINK_SCHEME } from '../discovery/links';
 import type { FleetSnapshot } from '../machines/fleet';
-import { sessionPushLink, tapOfPushLink } from '../notifications/live/link';
+import { sessionPushLink, tapOfLiveLink, tapOfPushLink } from '../notifications/live/link';
 import { actionsOf, expired, KEEP_MS, ongoing, stepLive, SUMMARY_ROWS, summaryOf, type LiveEntry, type LiveMap, type LiveProgress, type LiveSummary, type OpenAsk } from '../notifications/live/model';
 import type { TapTarget } from '../notifications/notifier';
 import type { GentleLiveActivityModule, LiveContent, LiveState } from '../../modules/gentle-live-activity';
@@ -299,7 +299,10 @@ export class LiveActivities {
 
   private tapped(url: string | null | undefined): void {
     if (typeof url !== 'string' || !this.options.onTap) return;
-    const target = tapOfPushLink(url, this.options.fleet.snapshot().machines);
+    // The cards write push links; a live link is the form Android's notifications and shared
+    // links use, and must open the same session here.
+    const machines = this.options.fleet.snapshot().machines;
+    const target = tapOfPushLink(url, machines) ?? tapOfLiveLink(url, machines);
     if (target) this.options.onTap(target);
   }
 }

@@ -113,6 +113,18 @@ describe('the demo relay', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('has a source file past 100 lines in the shop, so the viewer shows three-digit line numbers', async () => {
+    const demo = await wire();
+    const checkout = await demo.ask({ type: 'fs_list', path: '/home/me/shop/src/checkout' });
+    expect((checkout.entries as { name: string }[]).map((e) => e.name)).toContain('validation.ts');
+    const read = await demo.ask({ type: 'fs_read', path: '/home/me/shop/src/checkout/validation.ts', limit: 65536 });
+    const text = decodeUtf8(base64ToBytes(String(read.data))).text;
+    expect(text.split('\n').length).toBeGreaterThan(100);
+    expect(text).toContain('export function validateAddress');
+    demo.close();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('keeps every demo path neutral: under /home/me or /Users/me', () => {
     const transport = demoTransport();
     const host = transport.host('workstation', 47471);
