@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="528" viewBox="0 0 1600 528">
+  <defs>
+    <linearGradient id="veil" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1A1218" stop-opacity="0.55"/>
+      <stop offset="0.45" stop-color="#1A1218" stop-opacity="0.2"/>
+      <stop offset="0.6" stop-color="#1A1218" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-40%" width="120%" height="180%">
+      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#0B0609" flood-opacity="0.75"/>
+    </filter>
+  </defs>
+  <image href="header-art.png" xlink:href="header-art.png" x="0" y="0" width="1600" height="528"/>
+  <rect width="1600" height="528" fill="url(#veil)"/>
+  <g filter="url(#shadow)" font-family="Noto Sans, Inter, Helvetica Neue, Arial, sans-serif">
+    <text x="84" y="232" font-size="64" font-weight="700" fill="#FBEFF5" letter-spacing="-1">Gentle Shell Mobile</text>
+    <text x="86" y="284" font-size="28" font-weight="600" fill="#F095C8">Your coding agents, in your pocket.</text>
+    <text font-size="20" font-weight="400" fill="#E3D2DB">
+      <tspan x="86" y="330">A native iOS and Android app for the agents, terminals and</tspan>
+      <tspan x="86" y="359">files that Gentle Shell runs on your own machines.</tspan>
+    </text>
+  </g>
+</svg>

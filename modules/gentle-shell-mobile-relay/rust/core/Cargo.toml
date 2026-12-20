@@ -1,0 +1,19 @@
+[package]
+name = "gentle-shell-mobile-core"
+description = "Client side of the gentle-shell-server session relay, for native apps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "gsm-probe"
+path = "src/bin/gsm-probe.rs"
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+# The relay's connection, hello exchange and tailnet dialing. Pinned: the
+# server refuses any client whose protocol version is not exactly its own.
+pi-rpc = { git = "https://github.com/Gentleman-Programming/gentle-shell-gpui", rev = "8cb2aa0dc0788ace6dfbb2662be593cb0ac2981f" }

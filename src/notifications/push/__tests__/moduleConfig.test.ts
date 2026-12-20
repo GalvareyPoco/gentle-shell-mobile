@@ -1,0 +1,58 @@
+/**
+ * @jest-environment node
+ */
+
+/* eslint-disable @typescript-eslint/no-require-imports -- Node built-ins and plain config files, loaded only by this test */
+const fs = require('fs') as { readFileSync(p: string, encoding: 'utf8'): string };
+const path = require('path') as { resolve(...parts: string[]): string };
+const app = require('../../../../app.json') as { expo: { plugins: unknown[]; android: { blockedPermissions: string[]; permissions?: string[] } } };
+/* eslint-enable @typescript-eslint/no-require-imports */
+declare const __dirname: string;
+
+const MODULE = path.resolve(__dirname, '../../../../modules/gentle-unifiedpush');
+const read = (file: string) => fs.readFileSync(path.resolve(MODULE, file), 'utf8');
+
+describe('the module’s Gradle build', () => {
+  // What Gradle reads: its comments aside.
+  const gradle = read('android/build.gradle').replace(/\/\/.*$/gm, '');
+
+  it('depends on the official connector at one exact version', () => {
+    const deps = gradle.match(/['"]org\.unifiedpush\.android:connector:[^'"]*['"]/g) ?? [];
+    expect(deps).toHaveLength(1);
+    expect(deps[0]).toMatch(/^['"]org\.unifiedpush\.android:connector:\d+\.\d+\.\d+['"]$/);
+  });
+
+  it('brings nothing of FCM, Google services or an embedded distributor', () => {
+    expect(gradle).not.toMatch(/firebase|play-services|google-services|embedded|gms/i);
+  });
+});
+
+describe('the module’s manifest', () => {
+  const manifest = read('android/src/main/AndroidManifest.xml');
+
+  it('declares the connector’s receiver for the four UnifiedPush actions', () => {
+    for (const action of ['MESSAGE', 'UNREGISTERED', 'NEW_ENDPOINT', 'REGISTRATION_FAILED']) {
+      expect(manifest).toContain(`org.unifiedpush.android.connector.${action}`);
+    }
+    expect(manifest).toContain('com.gentlemobile.unifiedpush.PushReceiver');
+  });
+
+  it('asks only for the Live Update promotion (a normal permission) and runs nothing at boot', () => {
+    expect(manifest.match(/<uses-permission[^>]*>/g)).toEqual(['<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />']);
+    expect(manifest).not.toMatch(/BOOT_COMPLETED/);
+  });
+});
+
+describe('the module’s config', () => {
+  it('is Android only, with the module class', () => {
+    expect(JSON.parse(read('expo-module.config.json'))).toEqual({ platforms: ['android'], android: { modules: ['com.gentlemobile.unifiedpush.GentleUnifiedPushModule'] } });
+  });
+});
+
+describe('app.json', () => {
+  it('still blocks the boot receiver and C2DM, adds no permission, and keeps the local-only push plugin', () => {
+    expect(app.expo.android.blockedPermissions).toEqual(expect.arrayContaining(['android.permission.RECEIVE_BOOT_COMPLETED', 'com.google.android.c2dm.permission.RECEIVE']));
+    expect(app.expo.android.permissions).toBeUndefined();
+    expect(app.expo.plugins).toContain('./plugins/withoutRemotePush');
+  });
+});

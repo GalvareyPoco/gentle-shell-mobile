@@ -1,0 +1,148 @@
+package com.gentlemobile.unifiedpush
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.unifiedpush.android.connector.UnifiedPush
+
+class GentleUnifiedPushModule : Module() {
+  private val context
+    get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+
+  override fun definition() = ModuleDefinition {
+    Name("GentleUnifiedPush")
+
+    Events("onEndpoint", "onUnregistered", "onFailed")
+
+    OnCreate {
+      current = this@GentleUnifiedPushModule
+      appContext.reactContext?.let { ctx -> LiveNotifier.takeReply(ctx, appContext.currentActivity?.intent) }
+    }
+
+    OnNewIntent { intent ->
+      appContext.reactContext?.let { ctx -> LiveNotifier.takeReply(ctx, intent) }
+    }
+
+    OnDestroy {
+      if (current === this@GentleUnifiedPushModule) current = null
+    }
+
+    AsyncFunction("distributors") { ->
+      val pm = context.packageManager
+      UnifiedPush.getDistributors(context)
+        .filter { it != context.packageName }
+        .map { id ->
+          val label =
+            try {
+              @Suppress("DEPRECATION")
+              pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString()
+            } catch (_: PackageManager.NameNotFoundException) {
+              id
+            }
+          mapOf("id" to id, "label" to label)
+        }
+    }
+
+    AsyncFunction("state") { ->
+      val store = PushStore(context)
+      val keys = PushKeys.load(context)
+      val distributor = UnifiedPush.getDistributor(context)?.takeIf { it.isNotEmpty() }
+      mapOf(
+        "distributor" to distributor,
+        "endpoint" to (if (store.registered) store.endpoint else null),
+        "keys" to keys?.let { mapOf("p256dh" to it.p256dh(), "auth" to it.authText()) },
+      )
+    }
+
+    AsyncFunction("register") { distributor: String, via: String ->
+      if (distributor !in UnifiedPush.getDistributors(context)) throw IllegalArgumentException("Unknown distributor: $distributor")
+      if (via.isEmpty() || via.length > 512) throw IllegalArgumentException("Bad machine id")
+      val store = PushStore(context)
+      PushKeys.loadOrCreate(context)
+      store.via = via
+      store.registered = true
+      UnifiedPush.saveDistributor(context, distributor)
+      UnifiedPush.registerApp(context)
+    }
+
+    AsyncFunction("unregister") { ->
+      val store = PushStore(context)
+      store.registered = false
+      store.endpoint = null
+      try {
+        UnifiedPush.unregisterApp(context)
+      } finally {
+        PushKeys.reset(context)
+      }
+    }
+
+    AsyncFunction("setLook") { color: String, channel: String, channelDescription: String, scheme: String ->
+      PushStore(context).setLook(color, channel, channelDescription, scheme)
+    }
+
+    Function("wasShown") { key: String ->
+      PushStore(context).wasShown(key)
+    }
+
+    Function("markShown") { key: String ->
+      PushStore(context).markShown(key)
+    }
+
+    AsyncFunction("liveState") { ->
+      mapOf(
+        "enabled" to LiveStore(context).enabled,
+        "canPromote" to LiveNotifier.canPromote(),
+        "promoted" to LiveNotifier.promoted(context),
+      )
+    }
+
+    AsyncFunction("liveSetEnabled") { on: Boolean ->
+      LiveNotifier.setEnabled(context, on)
+    }
+
+    AsyncFunction("liveSetLabels") { labels: Map<String, Any?> ->
+      LiveStore(context).labels = LiveLabels.of(labels)
+    }
+
+    AsyncFunction("liveUpdate") { notice: Map<String, Any?> ->
+      val entry = LiveModel.fromApp(notice) ?: throw IllegalArgumentException("Not a live update")
+      LiveNotifier.update(context, entry)
+    }
+
+    AsyncFunction("liveEnd") { key: String ->
+      LiveNotifier.end(context, key)
+    }
+
+    AsyncFunction("liveTakeReply") { questionId: String ->
+      // The intent that opened the app, in case it came before this module.
+      LiveNotifier.takeReply(context, appContext.currentActivity?.intent)
+      LiveReplies.claim(questionId, System.currentTimeMillis(), LiveStore(context).labels.replyTtlMs)
+    }
+
+    AsyncFunction("liveOpenSettings") { ->
+      val intent = LiveNotifier.settingsIntent(context)
+      val activity = appContext.currentActivity
+      if (activity != null) {
+        activity.startActivity(intent)
+      } else {
+        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      }
+    }
+  }
+
+  companion object {
+    @Volatile
+    private var current: GentleUnifiedPushModule? = null
+
+    fun emit(event: String, body: Map<String, Any?>) {
+      val module = current ?: return
+      try {
+        module.sendEvent(event, body)
+      } catch (_: Exception) {
+        // The app is going away: it reads the state at its next start.
+      }
+    }
+  }
+}

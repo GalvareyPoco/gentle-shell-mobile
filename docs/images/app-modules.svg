@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 950" width="1200" height="950" role="img" aria-labelledby="title desc">
+  <title id="title">gentle-shell-mobile: inside the app</title>
+  <desc id="desc">Layers of the app: screens and shell; features such as conversation, generated UI, terminal, files and Git, voice, notifications, Live Activity, updates, browser, themes; machines and the relay client over a transport seam; and the native modules, with the Rust relay core reached through UniFFI.</desc>
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .h1 { font-size: 26px; font-weight: 700; fill: #F4E6EE; }
+      .sub { font-size: 15px; fill: #B9A3B1; }
+      .h3 { font-size: 15.5px; font-weight: 700; fill: #F4E6EE; }
+      .s { font-size: 13px; fill: #C9B4C1; }
+      .p { font-size: 12px; }
+      .k { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; }
+    </style>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2A1D27" stroke-width="1"/></pattern>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B1726"/><stop offset="0.55" stop-color="#1A1218"/><stop offset="1" stop-color="#16131D"/></linearGradient>
+    <marker id="aF095C8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F095C8"/></marker>
+    <marker id="aD7A0B8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D7A0B8"/></marker>
+    <marker id="aB4E7C7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B4E7C7"/></marker>
+    <marker id="aF2B86D" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F2B86D"/></marker>
+    <marker id="aA9C7EE" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A9C7EE"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1200" height="950" rx="22" fill="url(#bgGlow)"/>
+  <rect x="0" y="0" width="1200" height="950" rx="22" fill="url(#grid)" opacity="0.7"/>
+  <circle cx="52" cy="50" r="7" fill="#F095C8"/><circle cx="52" cy="50" r="12" fill="none" stroke="#F095C8" stroke-opacity="0.35" stroke-width="2"/>
+  <text x="74" y="59" class="t h1">Inside the app</text>
+  <text x="74" y="84" class="t sub">TypeScript owns the screens and the protocol; Rust owns the connection. Every layer runs in tests on a demo relay.</text>
+  <rect x="36" y="112" width="1128" height="128" rx="18" fill="#221720" fill-opacity="0.85" stroke="#F095C8" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="58" y="140" class="t k" style="fill:#F095C8">SCREENS AND SHELL</text>
+  <rect x="58" y="152" width="258" height="76" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="72" y="177" class="t h3">Frame</text>
+  <text x="72" y="198" class="t s">title bar, tabs, drawers</text>
+  <text x="72" y="216" class="m p" style="fill:#F095C8">src/shell</text>
+  <rect x="331" y="152" width="258" height="76" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="345" y="177" class="t h3">Wide layout</text>
+  <text x="345" y="198" class="t s">docked sidebars, rail</text>
+  <text x="345" y="216" class="m p" style="fill:#F095C8">src/shell/layout.ts</text>
+  <rect x="604" y="152" width="258" height="76" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="618" y="177" class="t h3">Palette</text>
+  <text x="618" y="198" class="t s">commands, sessions</text>
+  <text x="618" y="216" class="m p" style="fill:#F095C8">src/shell</text>
+  <rect x="877" y="152" width="258" height="76" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="891" y="177" class="t h3">Home &amp; Settings</text>
+  <text x="891" y="198" class="t s">appearance, machines</text>
+  <text x="891" y="216" class="m p" style="fill:#F095C8">src/home · settings</text>
+  <rect x="36" y="256" width="1128" height="262" rx="18" fill="#221720" fill-opacity="0.85" stroke="#D7A0B8" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="58" y="284" class="t k" style="fill:#D7A0B8">FEATURES</text>
+  <rect x="58" y="296" width="204" height="94" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="72" y="321" class="t h3">Conversation</text>
+  <text x="72" y="342" class="t s">transcript, composer, queue</text>
+  <text x="72" y="378" class="m p" style="fill:#D7A0B8">src/conversation</text>
+  <rect x="278" y="296" width="204" height="94" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="292" y="321" class="t h3">Generated UI</text>
+  <text x="292" y="342" class="t s">12 gentle_ui kinds</text>
+  <text x="292" y="378" class="m p" style="fill:#A9C7EE">src/genui</text>
+  <rect x="498" y="296" width="204" height="94" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="512" y="321" class="t h3">Terminal</text>
+  <text x="512" y="342" class="t s">xterm.js in a WebView</text>
+  <text x="512" y="378" class="m p" style="fill:#B4E7C7">src/terminal</text>
+  <rect x="718" y="296" width="204" height="94" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="732" y="321" class="t h3">Files and Git</text>
+  <text x="732" y="342" class="t s">read-only browsing</text>
+  <text x="732" y="378" class="m p" style="fill:#B4E7C7">src/files · git</text>
+  <rect x="938" y="296" width="204" height="94" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="952" y="321" class="t h3">Voice</text>
+  <text x="952" y="342" class="t s">on-device dictation</text>
+  <text x="952" y="378" class="m p" style="fill:#D7A0B8">src/voice</text>
+  <rect x="58" y="404" width="204" height="94" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="72" y="429" class="t h3">Notifications</text>
+  <text x="72" y="450" class="t s">local, ntfy, Web Push</text>
+  <text x="72" y="486" class="m p" style="fill:#F2B86D">src/notifications</text>
+  <rect x="278" y="404" width="204" height="94" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="292" y="429" class="t h3">Live Activity</text>
+  <text x="292" y="450" class="t s">iOS Lock Screen</text>
+  <text x="292" y="486" class="m p" style="fill:#F2B86D">src/liveActivity</text>
+  <rect x="498" y="404" width="204" height="94" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="512" y="429" class="t h3">Updates</text>
+  <text x="512" y="450" class="t s">server and Pi versions</text>
+  <text x="512" y="486" class="m p" style="fill:#A9C7EE">src/updates</text>
+  <rect x="718" y="404" width="204" height="94" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="732" y="429" class="t h3">Browser and bots</text>
+  <text x="732" y="450" class="t s">pages, bots, Engram memory</text>
+  <text x="732" y="486" class="m p" style="fill:#A9C7EE">src/browser …</text>
+  <rect x="938" y="404" width="204" height="94" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="952" y="429" class="t h3">Themes and scenes</text>
+  <text x="952" y="450" class="t s">7 themes, backdrops</text>
+  <text x="952" y="486" class="m p" style="fill:#F095C8">src/theme · scenes</text>
+  <rect x="36" y="534" width="1128" height="128" rx="18" fill="#221720" fill-opacity="0.85" stroke="#B4E7C7" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="58" y="562" class="t k" style="fill:#B4E7C7">MACHINES AND PROTOCOL</text>
+  <rect x="58" y="574" width="350" height="76" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="72" y="599" class="t h3">Fleet and machine list</text>
+  <text x="72" y="620" class="t s">one connection per machine, host sync</text>
+  <text x="72" y="638" class="m p" style="fill:#B4E7C7">src/machines</text>
+  <rect x="424" y="574" width="350" height="76" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="438" y="599" class="t h3">Relay client</text>
+  <text x="438" y="620" class="t s">request ids, answers, reconnects, tools</text>
+  <text x="438" y="638" class="m p" style="fill:#B4E7C7">src/relay/client.ts</text>
+  <rect x="790" y="574" width="352" height="76" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="804" y="599" class="t h3">Transport seam</text>
+  <text x="804" y="620" class="t s">native relay, or the demo relay in tests</text>
+  <text x="804" y="638" class="m p" style="fill:#B4E7C7">src/relay/index.ts</text>
+  <rect x="36" y="678" width="1128" height="214" rx="18" fill="#221720" fill-opacity="0.85" stroke="#F2B86D" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="58" y="706" class="t k" style="fill:#F2B86D">NATIVE MODULES  ·  modules/</text>
+  <rect x="58" y="718" width="350" height="150" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="72" y="743" class="t h3">gentle-shell-mobile-relay</text>
+  <text x="72" y="764" class="t s">Rust core through a UniFFI</text>
+  <text x="72" y="783" class="t s">Turbo Module: dial, framing,</text>
+  <text x="72" y="802" class="t s">pairing (pi-rpc)</text>
+  <text x="72" y="856" class="m p" style="fill:#F2B86D">rust/ffi · rust/core</text>
+  <rect x="424" y="718" width="232" height="68" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="438" y="743" class="t h3">gentle-unifiedpush</text>
+  <text x="438" y="764" class="t s">Web Push, live updates</text>
+  <rect x="668" y="718" width="232" height="68" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="682" y="743" class="t h3">gentle-widget</text>
+  <text x="682" y="764" class="t s">Android home widget</text>
+  <rect x="912" y="718" width="232" height="68" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="926" y="743" class="t h3">gentle-live-activity</text>
+  <text x="926" y="764" class="t s">iOS ActivityKit</text>
+  <rect x="424" y="798" width="232" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="438" y="823" class="t h3">gentle-app-icon</text>
+  <text x="438" y="844" class="t s">icon per theme</text>
+  <rect x="668" y="798" width="232" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="682" y="823" class="t h3">gentle-keys</text>
+  <text x="682" y="844" class="t s">hardware keyboard</text>
+  <rect x="912" y="798" width="232" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="926" y="823" class="t h3">optionalNative.ts</text>
+  <text x="926" y="844" class="t s">null when a build lacks one</text>
+  <path d="M 233 868 L 233 896" stroke="#F2B86D" stroke-width="2"/>
+  <rect x="133" y="896" width="200" height="26" rx="13" fill="#2C2418" stroke="#F2B86D" stroke-width="1.4"/><text x="233" y="914" class="t s" text-anchor="middle" style="fill:#F2B86D">to gentle-shell-server</text>
+</svg>

@@ -1,0 +1,231 @@
+{
+  "generatedBy": "node scripts/icons/generate.mjs; do not edit by hand",
+  "roseSource": "gentle-shell-gpui d67fc27307dcfb12e8bea329f18838e029b8e557 crates/app/src/shared/banner.rs ROSE",
+  "default": "gentleman_cute",
+  "variants": [
+    {
+      "id": "gentleman_cute",
+      "theme": "Gentleman-Cute",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#060407",
+      "accent": "#f095c8"
+    },
+    {
+      "id": "gentleman_sexy",
+      "theme": "Gentleman-Sexy",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#060407",
+      "accent": "#f43888"
+    },
+    {
+      "id": "gentle",
+      "theme": "Gentle",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#06080f",
+      "accent": "#7fb4ca"
+    },
+    {
+      "id": "studio",
+      "theme": "Studio",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#1b1b1d",
+      "accent": "#7c9cbf"
+    },
+    {
+      "id": "studio_light",
+      "theme": "Studio Light",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#f7f6f3",
+      "accent": "#3f6a9a"
+    },
+    {
+      "id": "clay",
+      "theme": "Clay",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#262624",
+      "accent": "#d4825f"
+    },
+    {
+      "id": "clay_light",
+      "theme": "Clay Light",
+      "kind": "rose",
+      "subject": "rose",
+      "bg": "#f6f3ec",
+      "accent": "#a95334"
+    },
+    {
+      "id": "aurora",
+      "theme": "Aurora",
+      "kind": "scene",
+      "subject": "aurora",
+      "bg": "#070a14",
+      "accent": "#5cf2b8"
+    },
+    {
+      "id": "petals",
+      "theme": "Petals",
+      "kind": "scene",
+      "subject": "petals",
+      "bg": "#160d16",
+      "accent": "#f4a6c6"
+    },
+    {
+      "id": "moonlit",
+      "theme": "Moonlit",
+      "kind": "scene",
+      "subject": "moonlit",
+      "bg": "#0d1530",
+      "accent": "#d9c98f"
+    },
+    {
+      "id": "koi_pond",
+      "theme": "Koi Pond",
+      "kind": "scene",
+      "subject": "koi-pond",
+      "bg": "#11332d",
+      "accent": "#ef8a4a"
+    },
+    {
+      "id": "sakura_dusk",
+      "theme": "Sakura Dusk",
+      "kind": "scene",
+      "subject": "sakura-dusk",
+      "bg": "#231a2e",
+      "accent": "#f29bb8"
+    },
+    {
+      "id": "neon_rain",
+      "theme": "Neon Rain",
+      "kind": "scene",
+      "subject": "neon-rain",
+      "bg": "#0c1020",
+      "accent": "#ff5fa2"
+    },
+    {
+      "id": "jellyfish",
+      "theme": "Jellyfish",
+      "kind": "scene",
+      "subject": "jellyfish",
+      "bg": "#0a1830",
+      "accent": "#a58cf0"
+    },
+    {
+      "id": "lantern_night",
+      "theme": "Lantern Night",
+      "kind": "scene",
+      "subject": "lantern-night",
+      "bg": "#0b1424",
+      "accent": "#f2a541"
+    },
+    {
+      "id": "fireflies",
+      "theme": "Fireflies",
+      "kind": "scene",
+      "subject": "fireflies",
+      "bg": "#0b130e",
+      "accent": "#d8e86a"
+    },
+    {
+      "id": "snow_cabin",
+      "theme": "Snow Cabin",
+      "kind": "scene",
+      "subject": "snow-cabin",
+      "bg": "#0e1628",
+      "accent": "#ffb85c"
+    },
+    {
+      "id": "star_voyage",
+      "theme": "Star Voyage",
+      "kind": "scene",
+      "subject": "star-voyage",
+      "bg": "#0d0a1f",
+      "accent": "#ff6fb5"
+    },
+    {
+      "id": "honu_lagoon",
+      "theme": "Honu Lagoon",
+      "kind": "scene",
+      "subject": "honu-lagoon",
+      "bg": "#0f3a44",
+      "accent": "#5fd0b8"
+    },
+    {
+      "id": "cloud_drift",
+      "theme": "Cloud Drift",
+      "kind": "scene",
+      "subject": "cloud-drift",
+      "bg": "#d8ecfa",
+      "accent": "#2f78bd"
+    },
+    {
+      "id": "rosefall",
+      "theme": "Rosefall",
+      "kind": "scene",
+      "subject": "rosefall",
+      "bg": "#1a101a",
+      "accent": "#ee6576"
+    },
+    {
+      "id": "rosefall_pink",
+      "theme": "Rosefall Pink",
+      "kind": "scene",
+      "subject": "rosefall",
+      "bg": "#1a101a",
+      "accent": "#f4a1b5"
+    },
+    {
+      "id": "heavy_rain_forest",
+      "theme": "Heavy Rain Forest",
+      "kind": "scene",
+      "subject": "heavy-rain-forest",
+      "bg": "#0a1513",
+      "accent": "#63d9a8"
+    },
+    {
+      "id": "tube_amp",
+      "theme": "Tube Amp",
+      "kind": "scene",
+      "subject": "tube-amp",
+      "bg": "#140c09",
+      "accent": "#ff9a3c"
+    },
+    {
+      "id": "context_rain",
+      "theme": "Context Rain",
+      "kind": "scene",
+      "subject": "context-rain",
+      "bg": "#060b0a",
+      "accent": "#3fe0a0"
+    },
+    {
+      "id": "egdev_pulso",
+      "theme": "EGDEV Pulso",
+      "kind": "scene",
+      "subject": "egdev-pulso",
+      "bg": "#141518",
+      "accent": "#ff0036"
+    },
+    {
+      "id": "panda",
+      "theme": "Panda",
+      "kind": "scene",
+      "subject": "panda",
+      "bg": "#0f1712",
+      "accent": "#8fca62"
+    },
+    {
+      "id": "gentle_panda",
+      "theme": "Gentle Panda",
+      "kind": "scene",
+      "subject": "gentle-panda",
+      "bg": "#06080f",
+      "accent": "#7fb4ca"
+    }
+  ]
+}

@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The agents widget: a title, up to four agents (AgentsWidget.ROWS) with
+     their chip, title, state line and plan bar, grouped by project with the
+     project's name over its first row, "+N more", or a line when
+     none is at work. Ids are the rows' own: RemoteViews can't repeat one. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+  android:id="@+id/gentle_widget_root"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="@drawable/gentle_widget_bg"
+  android:orientation="vertical"
+  android:padding="14dp">
+  <TextView
+    android:id="@+id/gentle_widget_title"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:text="@string/gentle_widget_title"
+    android:textColor="@color/gentle_widget_fg"
+    android:textSize="13sp"
+    android:textStyle="bold" />
+  <TextView
+    android:id="@+id/gentle_widget_empty"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="8dp"
+    android:text="@string/gentle_widget_empty"
+    android:textColor="@color/gentle_widget_muted"
+    android:textSize="13sp" />
+  <LinearLayout
+    android:id="@+id/gentle_widget_row1"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="2dp"
+    android:visibility="gone">
+    <TextView
+      android:id="@+id/gentle_widget_row1_project"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:paddingBottom="2dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      android:visibility="gone" />
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+      <TextView
+        android:id="@+id/gentle_widget_row1_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/gentle_widget_chip_working"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:maxLines="1"
+        android:textColor="#FFFFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+      <TextView
+        android:id="@+id/gentle_widget_row1_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/gentle_widget_fg"
+        android:textSize="14sp" />
+    </LinearLayout>
+    <TextView
+      android:id="@+id/gentle_widget_row1_text"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="12sp" />
+    <ProgressBar
+      android:id="@+id/gentle_widget_row1_progress"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="4dp"
+      android:layout_marginTop="3dp"
+      android:progressTint="@color/gentle_widget_working"
+      android:progressBackgroundTint="@color/gentle_widget_track"
+      android:visibility="gone" />
+  </LinearLayout>
+  <LinearLayout
+    android:id="@+id/gentle_widget_row2"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="2dp"
+    android:visibility="gone">
+    <TextView
+      android:id="@+id/gentle_widget_row2_project"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:paddingBottom="2dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      android:visibility="gone" />
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+      <TextView
+        android:id="@+id/gentle_widget_row2_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/gentle_widget_chip_working"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:maxLines="1"
+        android:textColor="#FFFFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+      <TextView
+        android:id="@+id/gentle_widget_row2_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/gentle_widget_fg"
+        android:textSize="14sp" />
+    </LinearLayout>
+    <TextView
+      android:id="@+id/gentle_widget_row2_text"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="12sp" />
+    <ProgressBar
+      android:id="@+id/gentle_widget_row2_progress"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="4dp"
+      android:layout_marginTop="3dp"
+      android:progressTint="@color/gentle_widget_working"
+      android:progressBackgroundTint="@color/gentle_widget_track"
+      android:visibility="gone" />
+  </LinearLayout>
+  <LinearLayout
+    android:id="@+id/gentle_widget_row3"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="2dp"
+    android:visibility="gone">
+    <TextView
+      android:id="@+id/gentle_widget_row3_project"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:paddingBottom="2dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      android:visibility="gone" />
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+      <TextView
+        android:id="@+id/gentle_widget_row3_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/gentle_widget_chip_working"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:maxLines="1"
+        android:textColor="#FFFFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+      <TextView
+        android:id="@+id/gentle_widget_row3_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/gentle_widget_fg"
+        android:textSize="14sp" />
+    </LinearLayout>
+    <TextView
+      android:id="@+id/gentle_widget_row3_text"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="12sp" />
+    <ProgressBar
+      android:id="@+id/gentle_widget_row3_progress"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="4dp"
+      android:layout_marginTop="3dp"
+      android:progressTint="@color/gentle_widget_working"
+      android:progressBackgroundTint="@color/gentle_widget_track"
+      android:visibility="gone" />
+  </LinearLayout>
+  <LinearLayout
+    android:id="@+id/gentle_widget_row4"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingTop="6dp"
+    android:paddingBottom="2dp"
+    android:visibility="gone">
+    <TextView
+      android:id="@+id/gentle_widget_row4_project"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:paddingBottom="2dp"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="11sp"
+      android:textStyle="bold"
+      android:visibility="gone" />
+    <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+      <TextView
+        android:id="@+id/gentle_widget_row4_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/gentle_widget_chip_working"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:maxLines="1"
+        android:textColor="#FFFFFFFF"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+      <TextView
+        android:id="@+id/gentle_widget_row4_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="8dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:textColor="@color/gentle_widget_fg"
+        android:textSize="14sp" />
+    </LinearLayout>
+    <TextView
+      android:id="@+id/gentle_widget_row4_text"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:ellipsize="end"
+      android:maxLines="1"
+      android:textColor="@color/gentle_widget_muted"
+      android:textSize="12sp" />
+    <ProgressBar
+      android:id="@+id/gentle_widget_row4_progress"
+      style="?android:attr/progressBarStyleHorizontal"
+      android:layout_width="match_parent"
+      android:layout_height="4dp"
+      android:layout_marginTop="3dp"
+      android:progressTint="@color/gentle_widget_working"
+      android:progressBackgroundTint="@color/gentle_widget_track"
+      android:visibility="gone" />
+  </LinearLayout>
+  <TextView
+    android:id="@+id/gentle_widget_more"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingTop="4dp"
+    android:textColor="@color/gentle_widget_muted"
+    android:textSize="12sp"
+    android:visibility="gone" />
+</LinearLayout>

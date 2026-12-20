@@ -1,0 +1,232 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { applyAppearance, DEFAULT_APPEARANCE } from '../../theme/appearance';
+import { fakeBack } from '../../shell/testBack';
+import { BottomSheet } from '../BottomSheet';
+import { ConfirmSheet } from '../ConfirmSheet';
+import { useCovered } from '../covers';
+import { SheetHost } from '../SheetHost';
+import { fakeKeyboard } from '../testKeyboard';
+
+let back: ReturnType<typeof fakeBack>;
+beforeEach(() => {
+  back = fakeBack();
+});
+afterEach(() => back.restore());
+
+const host = () => screen.getByTestId('sheet-host');
+const sheet = (title: string) => screen.getByLabelText(`${title} sheet`);
+/** The hosted sheets' titles, bottom to top (drawing order); the host draws nothing with none open. */
+const order = () =>
+  screen.queryByTestId('sheet-host') == null
+    ? []
+    : within(host()).queryAllByLabelText(/ sheet$/).map((s) => String(s.props.accessibilityLabel).replace(/ sheet$/, ''));
+
+/** A narrow column (a drawer, a docked card) that opens a sheet. */
+function Narrow({ title = 'Menu', children }: { title?: string; children?: React.ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <View testID="narrow" style={{ width: 120, overflow: 'hidden' }}>
+      {open ? (
+        <BottomSheet title={title} onClose={() => setOpen(false)}>
+          <Text>{title} body</Text>
+          {children}
+        </BottomSheet>
+      ) : null}
+    </View>
+  );
+}
+
+describe('a sheet opened inside a narrow view', () => {
+  it('draws in the root host over the whole window, not inside the view that opened it', async () => {
+    await render(
+      <SheetHost>
+        <Narrow />
+      </SheetHost>,
+    );
+    expect(within(screen.getByTestId('narrow')).queryByLabelText('Menu sheet')).toBeNull();
+    expect(within(host()).getByLabelText('Menu sheet')).toBeTruthy();
+    expect(within(host()).getByText('Menu body')).toBeTruthy();
+    // The host spans the window; the sheet spans the host, edge to edge.
+    expect(StyleSheet.flatten(host().props.style)).toMatchObject({ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 });
+    expect(StyleSheet.flatten(within(host()).getByTestId('sheet-place').props.style)).toMatchObject({ position: 'absolute', left: 0, right: 0, bottom: 0 });
+  });
+
+  it('closes from its own close button and the scrim, as before', async () => {
+    await render(
+      <SheetHost>
+        <Narrow />
+      </SheetHost>,
+    );
+    await fireEvent.press(within(sheet('Menu')).getByLabelText('Close'));
+    expect(screen.queryByLabelText('Menu sheet')).toBeNull();
+    expect(screen.queryByTestId('sheet-host')).toBeNull();
+  });
+
+  it('keeps the state of its content across the opener’s redraws (typed text stays)', async () => {
+    function Typing() {
+      const [n, setN] = useState(0);
+      return (
+        <View testID="narrow" style={{ width: 120 }}>
+          <Pressable accessibilityLabel="redraw" onPress={() => setN(n + 1)} />
+          <BottomSheet title={`Count ${n > 0 ? 'more' : 'one'}`} label="Typing sheet" onClose={() => undefined}>
+            <TextInput accessibilityLabel="Name" defaultValue="" />
+            <Text>{`n=${n}`}</Text>
+          </BottomSheet>
+        </View>
+      );
+    }
+    await render(
+      <SheetHost>
+        <Typing />
+      </SheetHost>,
+    );
+    await fireEvent.changeText(screen.getByLabelText('Name'), 'abc');
+    await fireEvent.press(screen.getByLabelText('redraw'));
+    expect(within(host()).getByText('n=1')).toBeTruthy();
+    expect(within(host()).getByText('Count more')).toBeTruthy();
+    expect(within(host()).getAllByLabelText('Typing sheet')).toHaveLength(1);
+  });
+});
+
+describe('several open sheets', () => {
+  it('draw in the order they opened (newest on top), a redraw does not reorder them, and Back closes the top one first', async () => {
+    function Two() {
+      const [a, setA] = useState(true);
+      const [b, setB] = useState(true);
+      const [tick, setTick] = useState(0);
+      return (
+        <View>
+          <Pressable accessibilityLabel="tick" onPress={() => setTick(tick + 1)} />
+          <View testID="narrow" style={{ width: 120 }}>
+            {a ? (
+              <BottomSheet title="First" onClose={() => setA(false)}>
+                <Text>{`first ${tick}`}</Text>
+              </BottomSheet>
+            ) : null}
+          </View>
+          <View style={{ width: 200 }}>
+            {b ? (
+              <BottomSheet title="Second" onClose={() => setB(false)}>
+                <Text>second</Text>
+              </BottomSheet>
+            ) : null}
+          </View>
+        </View>
+      );
+    }
+    await render(
+      <SheetHost>
+        <Two />
+      </SheetHost>,
+    );
+    expect(order()).toEqual(['First', 'Second']);
+    await fireEvent.press(screen.getByLabelText('tick'));
+    expect(within(host()).getByText('first 1')).toBeTruthy();
+    expect(order()).toEqual(['First', 'Second']);
+    await act(async () => {
+      expect(back.press()).toBe(true);
+    });
+    expect(order()).toEqual(['First']);
+    await act(async () => {
+      expect(back.press()).toBe(true);
+    });
+    expect(order()).toEqual([]);
+    expect(back.press()).toBe(false);
+  });
+
+  it('a sheet opened from inside another sheet (a confirmation) draws above it and Back closes it first', async () => {
+    function Asks() {
+      const [ask, setAsk] = useState(false);
+      return (
+        <>
+          <Pressable accessibilityLabel="End" onPress={() => setAsk(true)} />
+          {ask ? <ConfirmSheet title="End this shell?" body="It stops." confirm="End shell" onConfirm={() => setAsk(false)} onCancel={() => setAsk(false)} /> : null}
+        </>
+      );
+    }
+    await render(
+      <SheetHost>
+        <Narrow title="Terminal">
+          <Asks />
+        </Narrow>
+      </SheetHost>,
+    );
+    await fireEvent.press(within(host()).getByLabelText('End'));
+    expect(order()).toEqual(['Terminal', 'End this shell?']);
+    await act(async () => {
+      back.press();
+    });
+    expect(order()).toEqual(['Terminal']);
+  });
+});
+
+describe('the opener going away', () => {
+  it('takes its sheet with it: gone from the host, Back and the cover released', async () => {
+    const state = { covered: false };
+    function Probe() {
+      // A probe: the test reads what the hook last returned.
+      // eslint-disable-next-line react-hooks/immutability
+      state.covered = useCovered();
+      return null;
+    }
+    function Opener({ shown }: { shown: boolean }) {
+      return shown ? <Narrow /> : <View testID="narrow" />;
+    }
+    const view = await render(
+      <SheetHost>
+        <Probe />
+        <Opener shown />
+      </SheetHost>,
+    );
+    expect(state.covered).toBe(true);
+    expect(back.count()).toBe(1);
+    await view.rerender(
+      <SheetHost>
+        <Probe />
+        <Opener shown={false} />
+      </SheetHost>,
+    );
+    expect(screen.queryByLabelText('Menu sheet')).toBeNull();
+    expect(state.covered).toBe(false);
+    expect(back.count()).toBe(0);
+  });
+});
+
+describe('a hosted sheet', () => {
+  it('rises over the keyboard, measured against the window', async () => {
+    const keyboard = fakeKeyboard('android');
+    try {
+      await render(
+        <SheetHost>
+          <Narrow />
+        </SheetHost>,
+      );
+      await keyboard.show(300);
+      expect(StyleSheet.flatten(within(host()).getByTestId('sheet-place').props.style)).toMatchObject({ bottom: 300 });
+      await keyboard.hide();
+      expect(StyleSheet.flatten(within(host()).getByTestId('sheet-place').props.style)).toMatchObject({ bottom: 0 });
+    } finally {
+      keyboard.restore();
+    }
+  });
+
+  it('follows a theme change at once', async () => {
+    await render(
+      <SheetHost>
+        <Narrow />
+      </SheetHost>,
+    );
+    const fill = () => StyleSheet.flatten(sheet('Menu').props.style).backgroundColor;
+    const dark = fill();
+    try {
+      await act(async () => applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Studio Light' }));
+      expect(fill()).not.toEqual(dark);
+    } finally {
+      await act(async () => applyAppearance(DEFAULT_APPEARANCE));
+    }
+    expect(fill()).toEqual(dark);
+  });
+});

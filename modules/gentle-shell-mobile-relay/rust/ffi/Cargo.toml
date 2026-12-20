@@ -1,0 +1,24 @@
+[package]
+name = "gentle-shell-mobile-ffi"
+description = "The native bridge: the gentle-shell-server relay connection, exported to the mobile app with UniFFI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "gentle_shell_mobile"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+thiserror = "2"
+# 0.31 is the UniFFI release uniffi-bindgen-react-native 0.31.x generates
+# bindings for; the two move together.
+uniffi = "0.31"
+# The relay's connection, hello exchange and tailnet dialing. Pinned like in
+# `../core`: the server refuses any client whose protocol version
+# is not exactly its own.
+pi-rpc = { git = "https://github.com/Gentleman-Programming/gentle-shell-gpui", rev = "8cb2aa0dc0788ace6dfbb2662be593cb0ac2981f" }

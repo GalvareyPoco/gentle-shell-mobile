@@ -1,0 +1,48 @@
+import { View } from 'react-native';
+
+import { useT } from '../i18n';
+import { ConversationView } from '../conversation/ui/ConversationView';
+import { titleOf } from '../inbox/grouping';
+import { useFleet, useFleetSnapshot } from '../state/FleetContext';
+import { tabKey } from '../state/tabs';
+import { EmptyState } from '../ui/common';
+import { sessionSurface } from './sessionSurface';
+import { useTheme } from '../theme/store';
+
+export interface SessionScreenProps {
+  machineId: string;
+  sessionId: string;
+  title: string;
+  onBack: () => void;
+}
+
+export function SessionScreen({ machineId, sessionId, title, onBack }: SessionScreenProps) {
+  useTheme();
+  const t = useT();
+  const fleet = useFleet();
+  const { machines } = useFleetSnapshot();
+  const view = machines.find((m) => m.machine.id === machineId);
+  const client = fleet.client(machineId);
+  if (!view || !client) {
+    return (
+      <View style={sessionSurface}>
+        <EmptyState icon="server" title={t('native.shell.machine_gone_title')} body={t('native.shell.machine_removed')} />
+      </View>
+    );
+  }
+  const session = view.sessions.find((s) => s.id === sessionId);
+  return (
+    <ConversationView
+      key={`${machineId}/${sessionId}`}
+      relay={client}
+      sessionId={sessionId}
+      title={session ? titleOf(session) : title}
+      machineName={view.machine.name}
+      cwd={session?.cwd}
+      sessionError={session?.state === 'error' ? session.error || t('native.session.stopped_error') : undefined}
+      onBack={onBack}
+      underTabStrip
+      tabKey={tabKey(machineId, sessionId)}
+    />
+  );
+}

@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+# The Rust side of the gentle-shell-mobile-relay native module: the UniFFI
+# bridge (ffi/, built by ubrn) and the relay client with gsm-probe (core/).
+members = ["ffi", "core"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false

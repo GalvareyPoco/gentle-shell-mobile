@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1030" width="1200" height="1030" role="img" aria-labelledby="title desc">
+  <title id="title">gentle-shell-mobile: message flow</title>
+  <desc id="desc">A prompt typed in the app goes through the Rust core and the session relay to the agent; the agent's events stream back while the session is attached; a gentle_ui call becomes a native card; an edit on the card goes back as a /gentle-ui:event command and the agent answers with an outcome and a new version.</desc>
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .h1 { font-size: 26px; font-weight: 700; fill: #F4E6EE; }
+      .sub { font-size: 15px; fill: #B9A3B1; }
+      .hd { font-size: 16px; font-weight: 700; fill: #F4E6EE; }
+      .hs { font-size: 12.5px; fill: #B9A3B1; }
+      .lb { font-size: 14px; fill: #E9DAE3; }
+      .nb { font-size: 13px; fill: #E3D2DC; }
+      .k { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; }
+      .num { font-size: 13px; font-weight: 700; }
+    </style>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2A1D27" stroke-width="1"/></pattern>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B1726"/><stop offset="0.55" stop-color="#1A1218"/><stop offset="1" stop-color="#16131D"/></linearGradient>
+    <marker id="aRose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#F095C8"/></marker>
+    <marker id="aMint" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#B4E7C7"/></marker>
+    <marker id="aAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#F2B86D"/></marker>
+    <marker id="aSky" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#A9C7EE"/></marker>
+    <marker id="aPlum" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#D7A0B8"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1200" height="1030" rx="22" fill="url(#bgGlow)"/>
+  <rect x="0" y="0" width="1200" height="1030" rx="22" fill="url(#grid)" opacity="0.7"/>
+  <circle cx="52" cy="50" r="7" fill="#F095C8"/><circle cx="52" cy="50" r="12" fill="none" stroke="#F095C8" stroke-opacity="0.35" stroke-width="2"/>
+  <text x="74" y="59" class="t h1">From a prompt to a card you can edit</text>
+  <text x="74" y="84" class="t sub">One turn of a conversation, and how an edit on a generated card goes back to the agent.</text>
+  <path d="M 110 168 L 110 1010" stroke="#5A4354" stroke-width="1.5" stroke-dasharray="3 6"/>
+  <rect x="25" y="110" width="170" height="58" rx="14" fill="#271B25" stroke="#F095C8" stroke-width="1.8"/>
+  <text x="110" y="135" class="t hd" text-anchor="middle">You</text>
+  <text x="110" y="155" class="t hs" text-anchor="middle">phone or tablet</text>
+  <path d="M 340 168 L 340 1010" stroke="#5A4354" stroke-width="1.5" stroke-dasharray="3 6"/>
+  <rect x="255" y="110" width="170" height="58" rx="14" fill="#271B25" stroke="#D7A0B8" stroke-width="1.8"/>
+  <text x="340" y="135" class="t hd" text-anchor="middle">App</text>
+  <text x="340" y="155" class="t hs" text-anchor="middle">conversation · genui</text>
+  <path d="M 560 168 L 560 1010" stroke="#5A4354" stroke-width="1.5" stroke-dasharray="3 6"/>
+  <rect x="475" y="110" width="170" height="58" rx="14" fill="#271B25" stroke="#F2B86D" stroke-width="1.8"/>
+  <text x="560" y="135" class="t hd" text-anchor="middle">Rust core</text>
+  <text x="560" y="155" class="t hs" text-anchor="middle">UniFFI · pi-rpc</text>
+  <path d="M 800 168 L 800 1010" stroke="#5A4354" stroke-width="1.5" stroke-dasharray="3 6"/>
+  <rect x="700" y="110" width="200" height="58" rx="14" fill="#271B25" stroke="#F095C8" stroke-width="1.8"/>
+  <text x="800" y="135" class="t hd" text-anchor="middle">gentle-shell-server</text>
+  <text x="800" y="155" class="t hs" text-anchor="middle">session relay</text>
+  <path d="M 1070 168 L 1070 1010" stroke="#5A4354" stroke-width="1.5" stroke-dasharray="3 6"/>
+  <rect x="985" y="110" width="170" height="58" rx="14" fill="#271B25" stroke="#B4E7C7" stroke-width="1.8"/>
+  <text x="1070" y="135" class="t hd" text-anchor="middle">Pi agent</text>
+  <text x="1070" y="155" class="t hs" text-anchor="middle">on your machine</text>
+  <rect x="28" y="196" width="1144" height="150" rx="14" fill="#F095C8" fill-opacity="0.06" stroke="#F095C8" stroke-opacity="0.28"/>
+  <circle cx="52" cy="218" r="12" fill="#F095C8" fill-opacity="0.18" stroke="#F095C8"/>
+  <text x="52" y="223" class="t num" text-anchor="middle" style="fill:#F095C8">1</text>
+  <text x="72" y="223" class="t k" style="fill:#F095C8">YOU ASK</text>
+  <rect x="28" y="356" width="1144" height="170" rx="14" fill="#B4E7C7" fill-opacity="0.06" stroke="#B4E7C7" stroke-opacity="0.28"/>
+  <circle cx="52" cy="378" r="12" fill="#B4E7C7" fill-opacity="0.18" stroke="#B4E7C7"/>
+  <text x="52" y="383" class="t num" text-anchor="middle" style="fill:#B4E7C7">2</text>
+  <text x="72" y="383" class="t k" style="fill:#B4E7C7">THE AGENT WORKS, LIVE</text>
+  <rect x="28" y="536" width="1144" height="190" rx="14" fill="#A9C7EE" fill-opacity="0.06" stroke="#A9C7EE" stroke-opacity="0.28"/>
+  <circle cx="52" cy="558" r="12" fill="#A9C7EE" fill-opacity="0.18" stroke="#A9C7EE"/>
+  <text x="52" y="563" class="t num" text-anchor="middle" style="fill:#A9C7EE">3</text>
+  <text x="72" y="563" class="t k" style="fill:#A9C7EE">IT DRAWS A CARD</text>
+  <rect x="28" y="736" width="1144" height="262" rx="14" fill="#F2B86D" fill-opacity="0.06" stroke="#F2B86D" stroke-opacity="0.28"/>
+  <circle cx="52" cy="758" r="12" fill="#F2B86D" fill-opacity="0.18" stroke="#F2B86D"/>
+  <text x="52" y="763" class="t num" text-anchor="middle" style="fill:#F2B86D">4</text>
+  <text x="72" y="763" class="t k" style="fill:#F2B86D">YOUR EDIT GOES BACK</text>
+  <path d="M 116 250 L 332 250" stroke="#F095C8" stroke-width="2.2" fill="none" marker-end="url(#aRose)"/>
+  <text x="225" y="240" class="t lb" text-anchor="middle">Type a prompt, Send</text>
+  <path d="M 346 290 L 552 290" stroke="#F095C8" stroke-width="2.2" fill="none" marker-end="url(#aRose)"/>
+  <text x="450" y="280" class="m lb" text-anchor="middle">request · prompt</text>
+  <path d="M 566 330 L 792 330" stroke="#F095C8" stroke-width="2.2" fill="none" marker-end="url(#aRose)"/>
+  <text x="680" y="320" class="t lb" text-anchor="middle">one JSON line over Tailscale or TLS</text>
+  <path d="M 806 400 L 1062 400" stroke="#B4E7C7" stroke-width="2.2" fill="none" marker-end="url(#aMint)"/>
+  <text x="935" y="390" class="m lb" text-anchor="middle">prompt</text>
+  <path d="M 1064 444 L 808 444" stroke="#B4E7C7" stroke-width="2.2" fill="none" stroke-dasharray="7 5" marker-end="url(#aMint)"/>
+  <text x="935" y="434" class="t lb" text-anchor="middle">text, thinking, tool steps</text>
+  <path d="M 794 488 L 348 488" stroke="#B4E7C7" stroke-width="2.2" fill="none" stroke-dasharray="7 5" marker-end="url(#aMint)"/>
+  <circle cx="560" cy="488" r="4.5" fill="#1A1218" stroke="#B4E7C7" stroke-width="2"/>
+  <text x="570" y="478" class="t lb" text-anchor="middle">event … (streamed while attached)</text>
+  <rect x="140" y="497" width="180" height="26" rx="13" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.3"/><text x="230" y="515" class="t nb" text-anchor="middle">transcript updates live</text>
+  <path d="M 1064 580 L 808 580" stroke="#A9C7EE" stroke-width="2.2" fill="none" marker-end="url(#aSky)"/>
+  <text x="935" y="570" class="m lb" text-anchor="middle">gentle_ui call · surface v1</text>
+  <path d="M 794 624 L 348 624" stroke="#A9C7EE" stroke-width="2.2" fill="none" marker-end="url(#aSky)"/>
+  <circle cx="560" cy="624" r="4.5" fill="#1A1218" stroke="#A9C7EE" stroke-width="2"/>
+  <text x="570" y="614" class="t lb" text-anchor="middle">event with the surface spec</text>
+  <path d="M 334 668 L 118 668" stroke="#A9C7EE" stroke-width="2.2" fill="none" marker-end="url(#aSky)"/>
+  <text x="225" y="658" class="t lb" text-anchor="middle">Native card: form, chart, board…</text>
+  <g transform="translate(150,680)">
+  <rect x="0" y="0" width="170" height="38" rx="9" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.4"/>
+  <rect x="10" y="10" width="64" height="7" rx="3.5" fill="#A9C7EE" fill-opacity="0.85"/>
+  <rect x="10" y="23" width="96" height="6" rx="3" fill="#A9C7EE" fill-opacity="0.35"/>
+  <rect x="122" y="9" width="38" height="20" rx="10" fill="#F095C8" fill-opacity="0.25" stroke="#F095C8"/>
+  <text x="141" y="24" class="t" style="font-size:11px;fill:#F4E6EE" text-anchor="middle">v1</text>
+</g>
+  <path d="M 116 806 L 332 806" stroke="#F2B86D" stroke-width="2.2" fill="none" marker-end="url(#aAmber)"/>
+  <text x="225" y="796" class="t lb" text-anchor="middle">Edit the card: pick, drag, review</text>
+  <path d="M 346 850 L 792 850" stroke="#F2B86D" stroke-width="2.2" fill="none" marker-end="url(#aAmber)"/>
+  <circle cx="560" cy="850" r="4.5" fill="#1A1218" stroke="#F2B86D" stroke-width="2"/>
+  <text x="570" y="840" class="m lb" text-anchor="middle">/gentle-ui:event  id · version · change</text>
+  <path d="M 806 894 L 1062 894" stroke="#F2B86D" stroke-width="2.2" fill="none" marker-end="url(#aAmber)"/>
+  <text x="935" y="884" class="t lb" text-anchor="middle">extension command, run at once</text>
+  <path d="M 1064 938 L 348 938" stroke="#F2B86D" stroke-width="2.2" fill="none" stroke-dasharray="7 5" marker-end="url(#aAmber)"/>
+  <circle cx="560" cy="938" r="4.5" fill="#1A1218" stroke="#F2B86D" stroke-width="2"/>
+  <circle cx="800" cy="938" r="4.5" fill="#1A1218" stroke="#F2B86D" stroke-width="2"/>
+  <text x="705" y="928" class="t lb" text-anchor="middle">gentle-ui.outcome, then surface v2</text>
+  <path d="M 334 982 L 118 982" stroke="#F2B86D" stroke-width="2.2" fill="none" marker-end="url(#aAmber)"/>
+  <text x="225" y="972" class="t lb" text-anchor="middle">Card shows “Sent”, then v2</text>
+</svg>

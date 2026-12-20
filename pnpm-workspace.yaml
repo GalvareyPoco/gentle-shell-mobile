@@ -1,0 +1,10 @@
+# The app, plus the local native module it links (modules/gentle-shell-mobile-relay).
+packages:
+  - modules/*
+
+# Build scripts pnpm may run. @parcel/watcher ships prebuilt binaries.
+allowBuilds:
+  '@parcel/watcher': false
+
+patchedDependencies:
+  react-native-webview@14.0.1: patches/react-native-webview@14.0.1.patch

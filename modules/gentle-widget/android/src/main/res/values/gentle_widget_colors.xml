@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget draws its own card, so it reads on light and dark launchers
+     alike; it follows the phone's light or dark mode (values-night), not
+     the app's theme. The chips' colors carry white text in both. -->
+<resources>
+  <color name="gentle_widget_bg">#F2FFFFFF</color>
+  <color name="gentle_widget_fg">#FF1F1D24</color>
+  <color name="gentle_widget_muted">#FF5E5A66</color>
+  <color name="gentle_widget_track">#33000000</color>
+  <color name="gentle_widget_working">#FF2563EB</color>
+  <color name="gentle_widget_needs">#FFB45309</color>
+  <color name="gentle_widget_done">#FF15803D</color>
+  <color name="gentle_widget_failed">#FFB91C1C</color>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="gentle_widget_bg">#F21F1D24</color>
+  <color name="gentle_widget_fg">#FFF2F0F5</color>
+  <color name="gentle_widget_muted">#FFB3AEBB</color>
+  <color name="gentle_widget_track">#40FFFFFF</color>
+  <color name="gentle_widget_working">#FF2563EB</color>
+  <color name="gentle_widget_needs">#FFB45309</color>
+  <color name="gentle_widget_done">#FF15803D</color>
+  <color name="gentle_widget_failed">#FFB91C1C</color>
+</resources>

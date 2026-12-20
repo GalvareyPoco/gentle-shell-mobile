@@ -1,0 +1,21 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "types": [
+      "jest"
+    ]
+  },
+  "exclude": [
+    "node_modules",
+    ".worktrees",
+    ".tools",
+    "odd",
+    "target",
+    "apps",
+    "android",
+    "ios",
+    "dist",
+    "modules/*/rust/target"
+  ]
+}

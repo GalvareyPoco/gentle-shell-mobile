@@ -1,0 +1,9 @@
+[tools]
+# Rust 1.100.1 with the cross targets the app's builds need: Android
+# (`pnpm rust:android`, scripts/rust-android.sh) and iOS (`pnpm rust:ios`).
+# The Rust workspace is modules/gentle-shell-mobile-relay/rust. See
+# docs/development.md.
+rust = { version = "1.100.1", targets = "aarch64-linux-android,x86_64-linux-android,aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios" }
+# Node for the Expo app. Install pnpm yourself; it follows package.json's
+# packageManager version.
+node = "26.13.1"

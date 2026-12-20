@@ -1,0 +1,3 @@
+<!-- The manifest the build uses (AGP 7.3+ takes the package from `namespace`). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+</manifest>

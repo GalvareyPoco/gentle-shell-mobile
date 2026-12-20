@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="gentle_widget_name">Agentes</string>
+  <string name="gentle_widget_description">Tus agentes trabajando: su estado y el progreso de su lista de tareas. Toca uno para abrir su sesión.</string>
+  <string name="gentle_widget_title">Agentes</string>
+  <string name="gentle_widget_empty">Ningún agente trabajando.</string>
+  <string name="gentle_widget_more">+%1$d más</string>
+</resources>

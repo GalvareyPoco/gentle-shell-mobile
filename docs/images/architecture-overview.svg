@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="title desc">
+  <title id="title">gentle-shell-mobile: system overview</title>
+  <desc id="desc">The phone or tablet app (React Native UI on a Rust core through UniFFI) connects over Tailscale or a paired TLS link to gentle-shell-server on your machine, which runs the Pi agents, terminals and files. Live notifications reach the phone as local notifications, through ntfy or UnifiedPush Web Push, and as an iOS Live Activity.</desc>
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .h1 { font-size: 26px; font-weight: 700; fill: #F4E6EE; }
+      .sub { font-size: 15px; fill: #B9A3B1; }
+      .h2 { font-size: 18px; font-weight: 700; fill: #F4E6EE; }
+      .h3 { font-size: 16px; font-weight: 700; }
+      .b { font-size: 14px; fill: #E3D2DC; }
+      .s { font-size: 13px; fill: #B9A3B1; }
+      .k { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; }
+    </style>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2A1D27" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2B1726"/>
+      <stop offset="0.55" stop-color="#1A1218"/>
+      <stop offset="1" stop-color="#16131D"/>
+    </linearGradient>
+    <linearGradient id="phoneFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2D1C29"/>
+      <stop offset="1" stop-color="#221821"/>
+    </linearGradient>
+    <linearGradient id="machineFill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A1F2E"/>
+      <stop offset="1" stop-color="#1F1823"/>
+    </linearGradient>
+    <marker id="aRose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F095C8"/></marker>
+    <marker id="aMint" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B4E7C7"/></marker>
+    <marker id="aAmber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F2B86D"/></marker>
+    <marker id="aSky" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A9C7EE"/></marker>
+    <marker id="aMuted" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8F7486"/></marker>
+  </defs>
+
+  <!-- background -->
+  <rect x="0" y="0" width="1200" height="800" rx="22" fill="url(#bgGlow)"/>
+  <rect x="0" y="0" width="1200" height="800" rx="22" fill="url(#grid)" opacity="0.7"/>
+
+  <!-- header -->
+  <circle cx="52" cy="50" r="7" fill="#F095C8"/>
+  <circle cx="52" cy="50" r="12" fill="none" stroke="#F095C8" stroke-opacity="0.35" stroke-width="2"/>
+  <text x="74" y="59" class="t h1">How gentle-shell-mobile connects</text>
+  <text x="74" y="84" class="t sub">Your agents keep running on your machine. The app talks to them directly, over your own network.</text>
+
+  <!-- ===== connections (drawn first, behind cards) ===== -->
+  <!-- Rust core to tailnet lane -->
+  <path d="M 372 418 C 410 418, 410 300, 452 300" fill="none" stroke="#B4E7C7" stroke-width="2.5"/>
+  <path d="M 748 300 C 790 300, 786 234, 824 234" fill="none" stroke="#B4E7C7" stroke-width="2.5" marker-end="url(#aMint)"/>
+  <!-- Rust core to TLS lane -->
+  <path d="M 372 432 C 410 432, 410 440, 452 440" fill="none" stroke="#F2B86D" stroke-width="2.5"/>
+  <path d="M 748 440 C 800 440, 786 254, 824 254" fill="none" stroke="#F2B86D" stroke-width="2.5" marker-end="url(#aAmber)"/>
+  <!-- server to agents and tools -->
+  <path d="M 994 280 L 994 300" fill="none" stroke="#F095C8" stroke-width="2" marker-end="url(#aRose)"/>
+  <path d="M 994 404 L 994 424" fill="none" stroke="#A9C7EE" stroke-width="2" marker-end="url(#aSky)"/>
+  <!-- notification feeds -->
+  <path d="M 205 528 L 205 604" fill="none" stroke="#8F7486" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#aMuted)"/>
+  <path d="M 994 528 C 994 560, 700 560, 700 604" fill="none" stroke="#8F7486" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#aMuted)"/>
+
+  <!-- ===== phone or tablet ===== -->
+  <rect x="40" y="116" width="332" height="412" rx="34" fill="url(#phoneFill)" stroke="#F095C8" stroke-width="2"/>
+  <rect x="166" y="128" width="80" height="8" rx="4" fill="#3A2735"/>
+  <text x="68" y="168" class="t k" fill="#F095C8">PHONE OR TABLET</text>
+  <text x="68" y="190" class="t s">Android · iOS · iPadOS</text>
+
+  <rect x="62" y="206" width="288" height="118" rx="14" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="80" y="234" class="t h3" fill="#F4E6EE">React Native app</text>
+  <text x="80" y="256" class="t b">Screens, conversation, generated UI</text>
+  <text x="80" y="277" class="t b">Relay client: one per machine</text>
+  <text x="80" y="306" class="m s">Expo · TypeScript</text>
+
+  <rect x="96" y="338" width="220" height="32" rx="16" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="206" y="359" class="m s" text-anchor="middle" fill="#A9C7EE" style="fill:#A9C7EE">UniFFI Turbo Module · JSON</text>
+  <path d="M 206 324 L 206 336" stroke="#A9C7EE" stroke-width="2"/>
+  <path d="M 206 372 L 206 384" stroke="#A9C7EE" stroke-width="2"/>
+
+  <rect x="62" y="384" width="288" height="118" rx="14" fill="#2B2019" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="80" y="412" class="t h3" fill="#F4E6EE">Rust core</text>
+  <text x="80" y="434" class="t b">Dial, hello, framing, keepalive</text>
+  <text x="80" y="455" class="t b">Pairing with a pinned host key</text>
+  <text x="80" y="484" class="m s">pi-rpc, the desktop's own code</text>
+
+  <!-- ===== network lanes ===== -->
+  <text x="600" y="214" class="t k" fill="#B9A3B1" text-anchor="middle">SESSION RELAY · ONE JSON OBJECT PER LINE</text>
+
+  <rect x="452" y="262" width="296" height="76" rx="38" fill="#1D2A24" stroke="#B4E7C7" stroke-width="2"/>
+  <text x="600" y="293" class="t h3" fill="#B4E7C7" text-anchor="middle">Tailscale tailnet</text>
+  <text x="600" y="318" class="t s" text-anchor="middle">WireGuard · the machine's owner</text>
+
+  <text x="600" y="380" class="t s" text-anchor="middle">or</text>
+
+  <rect x="452" y="402" width="296" height="76" rx="38" fill="#2C2418" stroke="#F2B86D" stroke-width="2"/>
+  <text x="600" y="433" class="t h3" fill="#F2B86D" text-anchor="middle">TLS 1.3 pairing</text>
+  <text x="600" y="458" class="t s" text-anchor="middle">6-digit confirm · pinned Ed25519 key</text>
+
+  <!-- ===== your machine ===== -->
+  <rect x="828" y="116" width="332" height="412" rx="20" fill="url(#machineFill)" stroke="#B48AA8" stroke-width="2"/>
+  <circle cx="852" cy="138" r="5" fill="#F095C8"/>
+  <circle cx="870" cy="138" r="5" fill="#F2B86D"/>
+  <circle cx="888" cy="138" r="5" fill="#B4E7C7"/>
+  <text x="852" y="176" class="t k" fill="#D7A0B8">YOUR MACHINE</text>
+
+  <rect x="850" y="192" width="288" height="88" rx="14" fill="#33202E" stroke="#F095C8" stroke-width="1.8"/>
+  <text x="868" y="221" class="t h3" fill="#F4E6EE">gentle-shell-server</text>
+  <text x="868" y="243" class="t b">Session relay, port 47471</text>
+  <text x="868" y="264" class="t s">Decides who may connect</text>
+
+  <rect x="850" y="302" width="288" height="102" rx="14" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="868" y="331" class="t h3" fill="#F4E6EE">Agents (Pi)</text>
+  <text x="868" y="353" class="t b">Sessions, tools, questions</text>
+  <text x="868" y="374" class="t b">gentle_ui generated cards</text>
+  <text x="868" y="394" class="m s">streamed as events</text>
+
+  <rect x="850" y="426" width="288" height="78" rx="14" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="868" y="455" class="t h3" fill="#F4E6EE">Terminals, files, Git</text>
+  <text x="868" y="478" class="t s">Engram memory · bots · updates</text>
+
+  <!-- other machines -->
+  <rect x="1072" y="126" width="58" height="26" rx="8" fill="#241A22" stroke="#6E5468" stroke-width="1.2"/>
+  <rect x="1080" y="133" width="58" height="26" rx="8" fill="#2A1F2E" stroke="#8F7486" stroke-width="1.2"/>
+  <text x="1109" y="151" class="m s" text-anchor="middle" style="font-size:12px">+N</text>
+  <text x="600" y="516" class="t s" text-anchor="middle">A host lists your other machines (+N);</text>
+  <text x="600" y="536" class="t s" text-anchor="middle">the app connects to each one directly.</text>
+
+  <!-- ===== live notifications band ===== -->
+  <text x="40" y="592" class="t k" fill="#F095C8">LIVE NOTIFICATIONS</text>
+
+  <!-- local -->
+  <rect x="40" y="606" width="330" height="168" rx="16" fill="#241A22" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="60" y="634" class="t h3" fill="#F4E6EE">Local</text>
+  <text x="60" y="654" class="t s">while the app is connected</text>
+  <rect x="60" y="670" width="290" height="30" rx="15" fill="#2E1E2B" stroke="#6E5468"/>
+  <text x="205" y="690" class="t b" text-anchor="middle">Session state from the relay</text>
+  <path d="M 205 700 L 205 716" stroke="#D7A0B8" stroke-width="1.8" marker-end="url(#aRose)"/>
+  <rect x="60" y="722" width="290" height="30" rx="15" fill="#2E1E2B" stroke="#6E5468"/>
+  <text x="205" y="742" class="t b" text-anchor="middle">System notification</text>
+
+  <!-- push -->
+  <rect x="390" y="606" width="420" height="168" rx="16" fill="#241A22" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="410" y="634" class="t h3" fill="#F4E6EE">Push from the machine</text>
+  <text x="410" y="654" class="t s">with the app closed · Web Push on Android</text>
+  <rect x="410" y="670" width="180" height="30" rx="15" fill="#2C2418" stroke="#7A6240"/>
+  <text x="500" y="690" class="t b" text-anchor="middle">ntfy topic</text>
+  <path d="M 500 700 L 500 716" stroke="#F2B86D" stroke-width="1.8" marker-end="url(#aAmber)"/>
+  <rect x="410" y="722" width="180" height="30" rx="15" fill="#2C2418" stroke="#7A6240"/>
+  <text x="500" y="742" class="t b" text-anchor="middle">ntfy app</text>
+  <rect x="610" y="670" width="180" height="30" rx="15" fill="#2C2418" stroke="#7A6240"/>
+  <text x="700" y="690" class="t b" text-anchor="middle">Web Push · UnifiedPush</text>
+  <path d="M 700 700 L 700 716" stroke="#F2B86D" stroke-width="1.8" marker-end="url(#aAmber)"/>
+  <rect x="610" y="722" width="180" height="30" rx="15" fill="#2C2418" stroke="#7A6240"/>
+  <text x="700" y="742" class="t b" text-anchor="middle">Live update · widget</text>
+
+  <!-- iOS -->
+  <rect x="830" y="606" width="330" height="168" rx="16" fill="#241A22" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="850" y="634" class="t h3" fill="#F4E6EE">iOS Live Activity</text>
+  <text x="850" y="654" class="t s">updated by the running app, no push</text>
+  <rect x="850" y="670" width="290" height="30" rx="15" fill="#1E2330" stroke="#4E6280"/>
+  <text x="995" y="690" class="t b" text-anchor="middle">ActivityKit</text>
+  <path d="M 995 700 L 995 716" stroke="#A9C7EE" stroke-width="1.8" marker-end="url(#aSky)"/>
+  <rect x="850" y="722" width="290" height="30" rx="15" fill="#1E2330" stroke="#4E6280"/>
+  <text x="995" y="742" class="t b" text-anchor="middle">Lock Screen · Dynamic Island</text>
+</svg>

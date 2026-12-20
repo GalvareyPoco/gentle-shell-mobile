@@ -1,0 +1,156 @@
+{
+  "about": "The combined live update, shared by src/notifications/live/__tests__/projects.test.ts and the Kotlin LiveSummaryFixtureTest: the same entries give the same title, compact text (every project with its counts, needs-you first, at most 80 characters, then \"+N more\" projects), lines and count of what was cut, in English, with the default line budget (9); no line ever shows a machine id.",
+  "cases": [
+    {
+      "name": "five sessions over three projects, mixed states",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Viabilidad de app nativa", "machineName": "mac", "state": "working", "since": 50, "done": 3, "total": 7, "project": "m1:/home/me/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "Fix login", "machineName": "mac", "state": "needs", "since": 40, "done": -1, "total": -1, "project": "m1:/home/me/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m1/c", "machineId": "m1", "sessionId": "c", "title": "Landing page", "machineName": "mac", "state": "working", "since": 60, "done": 1, "total": 4, "project": "m1:/home/me/webapp", "projectName": "webapp" },
+        { "key": "m2/d", "machineId": "m2", "sessionId": "d", "title": "Cleanup", "machineName": "Desktop", "state": "done", "since": 70, "done": -1, "total": -1, "project": "m2:/", "projectName": "/" },
+        { "key": "m1/e", "machineId": "m1", "sessionId": "e", "title": "Tests", "machineName": "mac", "state": "working", "since": 30, "done": -1, "total": -1, "project": "m1:/home/me/webapp", "projectName": "webapp" }
+      ],
+      "expected": {
+        "title": "5 agents · 1 needs you · 3 working · 1 done",
+        "text": "gentlemobile 1 needs you +1 · webapp 2 · / 1",
+        "lines": [
+          "gentlemobile · 1 needs you · 1 working · 3/7",
+          "• Review · Fix login",
+          "• Working · Viabilidad de app nativa · 3/7",
+          "webapp · 2 working · 1/4",
+          "• Working · Landing page · 1/4",
+          "• Working · Tests",
+          "/ · 1 done",
+          "• Done · Cleanup"
+        ],
+        "rows": ["m1/b", "m1/a", "m1/c", "m1/e", "m2/d"],
+        "more": 0,
+        "progress": "m1/c",
+        "target": "m1/b"
+      }
+    },
+    {
+      "name": "eleven sessions over three projects: every project shown, the most urgent sessions kept, only what is cut counted",
+      "entries": [
+        { "key": "m1/n1", "machineId": "m1", "sessionId": "n1", "title": "Ask", "machineName": "mac", "state": "needs", "since": 10, "done": -1, "total": -1, "project": "m1:/w/p1", "projectName": "p1" },
+        { "key": "m1/w1", "machineId": "m1", "sessionId": "w1", "title": "W1", "machineName": "mac", "state": "working", "since": 9, "done": -1, "total": -1, "project": "m1:/w/p1", "projectName": "p1" },
+        { "key": "m1/w2", "machineId": "m1", "sessionId": "w2", "title": "W2", "machineName": "mac", "state": "working", "since": 8, "done": -1, "total": -1, "project": "m1:/w/p1", "projectName": "p1" },
+        { "key": "m1/w3", "machineId": "m1", "sessionId": "w3", "title": "W3", "machineName": "mac", "state": "working", "since": 20, "done": 2, "total": 5, "project": "m1:/w/p2", "projectName": "p2" },
+        { "key": "m1/w4", "machineId": "m1", "sessionId": "w4", "title": "W4", "machineName": "mac", "state": "working", "since": 19, "done": 1, "total": 5, "project": "m1:/w/p2", "projectName": "p2" },
+        { "key": "m1/w5", "machineId": "m1", "sessionId": "w5", "title": "W5", "machineName": "mac", "state": "working", "since": 18, "done": -1, "total": -1, "project": "m1:/w/p2", "projectName": "p2" },
+        { "key": "m1/w6", "machineId": "m1", "sessionId": "w6", "title": "W6", "machineName": "mac", "state": "working", "since": 17, "done": -1, "total": -1, "project": "m1:/w/p2", "projectName": "p2" },
+        { "key": "m1/w7", "machineId": "m1", "sessionId": "w7", "title": "W7", "machineName": "mac", "state": "working", "since": 1, "done": -1, "total": -1, "project": "m1:/w/p4", "projectName": "p4" },
+        { "key": "m1/f1", "machineId": "m1", "sessionId": "f1", "title": "F1", "machineName": "mac", "state": "failed", "since": 5, "done": -1, "total": -1, "project": "m1:/w/p4", "projectName": "p4" },
+        { "key": "m1/d2", "machineId": "m1", "sessionId": "d2", "title": "D2", "machineName": "mac", "state": "done", "since": 3, "done": -1, "total": -1, "project": "m1:/w/p4", "projectName": "p4" },
+        { "key": "m1/d3", "machineId": "m1", "sessionId": "d3", "title": "D3", "machineName": "mac", "state": "done", "since": 2, "done": -1, "total": -1, "project": "m1:/w/p4", "projectName": "p4" }
+      ],
+      "expected": {
+        "title": "11 agents · 1 needs you · 7 working · 1 failed · 2 done",
+        "text": "p1 1 needs you +2 · p2 4 · p4 4",
+        "lines": [
+          "p1 · 1 needs you · 2 working",
+          "• Review · Ask",
+          "p2 · 4 working · 3/10",
+          "• Working · W3 · 2/5",
+          "• Working · W4 · 1/5",
+          "• Working · W5",
+          "p4 · 1 working · 1 failed · 2 done",
+          "• Working · W7",
+          "+6 more"
+        ],
+        "rows": ["m1/n1", "m1/w3", "m1/w4", "m1/w5", "m1/w7"],
+        "more": 6,
+        "progress": "m1/w3",
+        "target": "m1/n1"
+      }
+    },
+    {
+      "name": "four agents on two machines: every project and session shows, the two laptop workspaces apart",
+      "entries": [
+        { "key": "m-mxsdeiwq-0/s1", "machineId": "m-mxsdeiwq-0", "sessionId": "s1", "title": "Viabilidad de app nativa remota para Gentle Shell", "machineName": "studio-mac", "state": "needs", "since": 40, "done": 5, "total": 11, "project": "m-mxsdeiwq-0:/Users/me/projects/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m-mxshkque-0/h1", "machineId": "m-mxshkque-0", "sessionId": "h1", "title": "notas: sincronización sin conexión y límites del plan gratuito", "machineName": "studio-laptop", "state": "working", "since": 20, "done": -1, "total": -1, "project": "m-mxshkque-0:/home/me/work/notes", "projectName": "notes" },
+        { "key": "m-mxshkque-0/r1", "machineId": "m-mxshkque-0", "sessionId": "r1", "title": "Quitar el banner viejo de la app", "machineName": "studio-laptop", "state": "working", "since": 30, "done": -1, "total": -1, "project": "m-mxshkque-0:/home/me/work/relay-demo", "projectName": "relay-demo" },
+        { "key": "m-mxsdeiwq-0/u1", "machineId": "m-mxsdeiwq-0", "sessionId": "u1", "title": "Análisis del flujo de pago de la tienda", "machineName": "studio-mac", "state": "working", "since": 10, "done": -1, "total": -1, "project": "m-mxsdeiwq-0:/Users/me/work/shop", "projectName": "shop" }
+      ],
+      "expected": {
+        "title": "4 agents · 1 needs you · 3 working",
+        "text": "gentlemobile 1 needs you · relay-demo 1 · notes 1 · shop 1",
+        "lines": [
+          "gentlemobile · 1 needs you · 5/11",
+          "• Review · Viabilidad de app nativa remota para Gentle Shell · 5/11",
+          "relay-demo · 1 working",
+          "• Working · Quitar el banner viejo de la app",
+          "notes · 1 working",
+          "• Working · notas: sincronización sin conexión y límites del plan gratuito",
+          "shop · 1 working",
+          "• Working · Análisis del flujo de pago de la tienda"
+        ],
+        "rows": ["m-mxsdeiwq-0/s1", "m-mxshkque-0/r1", "m-mxshkque-0/h1", "m-mxsdeiwq-0/u1"],
+        "more": 0,
+        "progress": "m-mxsdeiwq-0/s1",
+        "target": "m-mxsdeiwq-0/s1"
+      }
+    },
+    {
+      "name": "sessions kept before their workspace was known: grouped by machine, named by the machine's name, never its id",
+      "entries": [
+        { "key": "m-mxsdeiwq-0/s1", "machineId": "m-mxsdeiwq-0", "sessionId": "s1", "title": "Viabilidad de app nativa", "machineName": "studio-mac", "state": "needs", "since": 40, "done": -1, "total": -1, "project": "m-mxsdeiwq-0:/Users/me/projects/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m-mxshkque-0/h1", "machineId": "m-mxshkque-0", "sessionId": "h1", "title": "Handoff", "machineName": "studio-laptop", "state": "working", "since": 20, "done": -1, "total": -1, "project": "", "projectName": "" },
+        { "key": "m-mxshkque-0/r1", "machineId": "m-mxshkque-0", "sessionId": "r1", "title": "Banner", "machineName": "studio-laptop", "state": "working", "since": 30, "done": -1, "total": -1, "project": "", "projectName": "" }
+      ],
+      "expected": {
+        "title": "3 agents · 1 needs you · 2 working",
+        "text": "gentlemobile 1 needs you · studio-laptop 2",
+        "lines": [
+          "gentlemobile · 1 needs you",
+          "• Review · Viabilidad de app nativa",
+          "studio-laptop · 2 working",
+          "• Working · Banner",
+          "• Working · Handoff"
+        ],
+        "rows": ["m-mxsdeiwq-0/s1", "m-mxshkque-0/r1", "m-mxshkque-0/h1"],
+        "more": 0,
+        "progress": null,
+        "target": "m-mxsdeiwq-0/s1"
+      }
+    },
+    {
+      "name": "five projects that don't fit the card's two lines: the first ones, then how many projects were cut",
+      "entries": [
+        { "key": "m1/n1", "machineId": "m1", "sessionId": "n1", "title": "Gate", "machineName": "mac", "state": "needs", "since": 50, "done": -1, "total": -1, "project": "m1:/w/gentle-shell-gpui", "projectName": "gentle-shell-gpui" },
+        { "key": "m1/w1", "machineId": "m1", "sessionId": "w1", "title": "Widget", "machineName": "mac", "state": "working", "since": 40, "done": 2, "total": 6, "project": "m1:/w/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m1/w2", "machineId": "m1", "sessionId": "w2", "title": "Tests", "machineName": "mac", "state": "working", "since": 35, "done": -1, "total": -1, "project": "m1:/w/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m2/r1", "machineId": "m2", "sessionId": "r1", "title": "Relay", "machineName": "laptop", "state": "working", "since": 30, "done": -1, "total": -1, "project": "m2:/w/relay-demo", "projectName": "relay-demo" },
+        { "key": "m2/h1", "machineId": "m2", "sessionId": "h1", "title": "Handoff", "machineName": "laptop", "state": "working", "since": 20, "done": -1, "total": -1, "project": "m2:/w/notes-sync", "projectName": "notes-sync" },
+        { "key": "m3/u1", "machineId": "m3", "sessionId": "u1", "title": "Landing", "machineName": "desktop", "state": "working", "since": 10, "done": -1, "total": -1, "project": "m3:/w/shop-landing", "projectName": "shop-landing" }
+      ],
+      "expected": {
+        "title": "6 agents · 1 needs you · 5 working",
+        "text": "gentle-shell-gpui 1 needs you · gentlemobile 2 · relay-demo 1 · +2 more",
+        "lines": [
+          "gentle-shell-gpui · 1 needs you",
+          "• Review · Gate",
+          "gentlemobile · 2 working · 2/6",
+          "• Working · Widget · 2/6",
+          "relay-demo · 1 working",
+          "• Working · Relay",
+          "notes-sync · 1 working",
+          "• Working · Handoff",
+          "+2 more"
+        ],
+        "rows": ["m1/n1", "m1/w1", "m2/r1", "m2/h1"],
+        "more": 2,
+        "progress": "m1/w1",
+        "target": "m1/n1"
+      }
+    },
+    {
+      "name": "a single ongoing session keeps its own notification",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Fix login", "machineName": "mac", "state": "working", "since": 5, "done": -1, "total": -1, "project": "m1:/home/me/gentlemobile", "projectName": "gentlemobile" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "Deploy", "machineName": "mac", "state": "done", "since": 9, "done": -1, "total": -1, "project": "m1:/home/me/webapp", "projectName": "webapp" }
+      ],
+      "expected": null
+    }
+  ]
+}

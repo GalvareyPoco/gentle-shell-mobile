@@ -1,0 +1,11 @@
+# Build outputs; `pnpm rust:android` / `pnpm rust:ios` make them again.
+# Cargo (the module's own workspace in rust/).
+rust/target/
+# The iOS framework (ubrn build ios).
+GentleShellMobileRelayFramework.xcframework/
+# The Rust static libraries (ubrn build android).
+android/src/main/jniLibs/
+# Gradle and CMake.
+android/build/
+android/.cxx/
+android/generated/

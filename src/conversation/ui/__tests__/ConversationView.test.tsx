@@ -1,0 +1,273 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+
+import { fakeRelay, pump } from '../../../testing/relayHarness';
+import { ConversationView } from '../ConversationView';
+
+jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+
+const SESSION = { id: 's-1', title: 'Tidy the repo', cwd: '/home/me/shop', state: 'idle', since: 1 };
+
+async function open(history: Record<string, unknown>[] = []) {
+  const relay = fakeRelay({ sessions: [SESSION] });
+  relay.host.conversation('s-1').messages.push(...history);
+  await pump();
+  await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" onBack={() => undefined} />);
+  await pump();
+  return relay;
+}
+
+async function type(text: string) {
+  await fireEvent.changeText(screen.getByLabelText('Message to the agent'), text);
+}
+
+describe('ConversationView', () => {
+  it('shows the header with title, machine and state', async () => {
+    await open();
+    expect(screen.getByText('Tidy the repo')).toBeTruthy();
+    expect(screen.getByText('Workstation')).toBeTruthy();
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+    expect(screen.getByText('No messages yet. Write the first one below.')).toBeTruthy();
+  });
+
+  it('an agent that stops before its first snapshot ends the conversation with its exit code and its last stderr lines', async () => {
+    const relay = fakeRelay({ sessions: [SESSION] });
+    relay.host.detachOnAttach = { type: 'detached', reason: "the session's agent stopped", exitCode: 1, stderr: ['Error: no API key', '    at main.js:3'] };
+    await pump();
+    await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" onBack={() => undefined} />);
+    await pump();
+    expect(screen.getByText('This session ended')).toBeTruthy();
+    expect(screen.getByText("The session's agent stopped: the agent exited with code 1.")).toBeTruthy();
+    expect(screen.getByTestId('ended-log').props.children).toBe('Error: no API key\n    at main.js:3');
+    expect(screen.queryByLabelText('Message to the agent')).toBeNull();
+  });
+
+  it('under the shell’s tab strip it draws no header of its own (the tab carries title and state)', async () => {
+    const relay = fakeRelay({ sessions: [SESSION] });
+    await pump();
+    await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" underTabStrip onBack={() => undefined} />);
+    await pump();
+    expect(screen.queryByText('Tidy the repo')).toBeNull();
+    expect(screen.queryByText('Workstation')).toBeNull();
+    expect(screen.queryByLabelText(/^State:/)).toBeNull();
+    expect(screen.queryByRole('header')).toBeNull();
+    // The conversation itself is all there.
+    expect(screen.getByText('No messages yet. Write the first one below.')).toBeTruthy();
+    expect(screen.getByLabelText('Message to the agent')).toBeTruthy();
+  });
+
+  it('sends a prompt and shows the streamed reply: text, a thinking block and a tool step going running → done', async () => {
+    const relay = await open();
+    await type('List the files');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    expect(relay.actions()).toEqual([{ type: 'prompt', message: 'List the files' }]);
+
+    await act(() => relay.host.conversation('s-1').playUntil('thinking_delta'));
+    await pump();
+    expect(screen.getByText('List the files')).toBeTruthy();
+    // A live thought reads along, open; the activity line names the turn.
+    expect(screen.getByLabelText('Thinking…').props.accessibilityState).toMatchObject({ expanded: true });
+    expect(screen.getByLabelText('State: Working')).toBeTruthy();
+    expect(screen.getByTestId('activity-row')).toBeTruthy();
+    expect(screen.getByText('✿ working…')).toBeTruthy();
+
+    await act(() => relay.host.conversation('s-1').playUntil('tool_execution_update'));
+    await pump();
+    expect(screen.getByText('Let me look at the folder.')).toBeTruthy();
+    // Finished, the thought folds.
+    expect(screen.getByLabelText('Thought').props.accessibilityState).toMatchObject({ expanded: false });
+    expect(screen.queryByText('The user wants the files listed. I will run ls.')).toBeNull();
+    expect(screen.getByLabelText('Bash, ls -la, running')).toBeTruthy();
+    // The activity line: the phase the call implies and the tool at work.
+    expect(screen.getByText('✿ exploring…')).toBeTruthy();
+    expect(screen.getByText('Bash ls -la')).toBeTruthy();
+
+    await act(() => relay.host.conversation('s-1').playAll());
+    await pump();
+    expect(screen.getByLabelText('Bash, ls -la, done')).toBeTruthy();
+    expect(screen.queryByLabelText('Bash, ls -la, running')).toBeNull();
+    expect(screen.getByText('Three entries')).toBeTruthy(); // the reply's markdown heading
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+
+    expect(screen.queryByText(/^✿ /)).toBeNull();
+
+    // A thought opens on a tap; a finished step unfolds into its card with its output.
+    await fireEvent.press(screen.getByLabelText('Thought'));
+    expect(screen.getByText('The user wants the files listed. I will run ls.')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Bash, ls -la, done'));
+    expect(screen.getByLabelText('Output')).toBeTruthy();
+  });
+
+  it('a line starting with ! runs as a shell on the machine and shows the desktop’s shell card (submit.rs `run_shell`, view.rs `card_spec` 3386-3410)', async () => {
+    const relay = await open();
+    await type('!ls');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    // Only the bash command: no prompt reaches the agent.
+    expect(relay.actions()).toEqual([{ type: 'bash', command: 'ls', excludeFromContext: false }]);
+    expect(screen.getByText('Shell')).toBeTruthy();
+    expect(screen.getByText(/README\.md/)).toBeTruthy();
+    expect(screen.getByLabelText('Message to the agent').props.value).toBe('');
+  });
+
+  it('turns Send into Stop while the agent works; Stop sends abort', async () => {
+    const relay = await open();
+    await type('List the files');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    await act(() => relay.host.conversation('s-1').playUntil('text_delta'));
+    await pump();
+
+    await fireEvent.press(screen.getByLabelText('Stop the agent'));
+    await pump();
+    // stop_then: the queue comes out first, so abort does not resume it.
+    expect(relay.actions()).toEqual([{ type: 'prompt', message: 'List the files' }, { type: 'clear_queue' }, { type: 'abort' }]);
+    expect(screen.getByLabelText('Send')).toBeTruthy();
+    expect(screen.getByText('Aborted')).toBeTruthy();
+
+    // Typing while it works steers the turn.
+    await type('again');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    await act(() => relay.host.conversation('s-1').playUntil('text_delta'));
+    await pump();
+    await type('only the src folder');
+    await fireEvent.press(screen.getByLabelText('Steer the running agent'));
+    await pump();
+    // prompt_command: mid-turn, a prompt with streamingBehavior steer.
+    expect(relay.actions().at(-1)).toEqual({ type: 'prompt', message: 'only the src folder', streamingBehavior: 'steer' });
+    // The queue: one row per message over the activity line, its count and Send now.
+    expect(screen.getByLabelText('Queued: only the src folder. Edit')).toBeTruthy();
+    expect(screen.getByText('1 queued')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Send now'));
+    await pump();
+    const types = relay.commands().map((c) => c.type);
+    expect(types.lastIndexOf('clear_queue')).toBeGreaterThan(-1);
+    expect(types.lastIndexOf('abort')).toBeGreaterThan(types.lastIndexOf('clear_queue'));
+  });
+
+  it('shows a confirm question as the desktop dialog above the composer; Yes sends confirmed: true', async () => {
+    const relay = await open();
+    await type('Please confirm before you run it');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    await act(() => relay.host.conversation('s-1').playUntil('extension_ui_request'));
+    await pump();
+
+    const dialog = screen.getByLabelText('Question from the agent');
+    expect(within(dialog).getByText('Run this command?')).toBeTruthy();
+    expect(within(dialog).getByLabelText('No')).toBeTruthy();
+    expect(within(dialog).getByLabelText('Cancel')).toBeTruthy();
+    expect(screen.getByLabelText('State: Needs you')).toBeTruthy();
+
+    await fireEvent.press(within(dialog).getByLabelText('Yes'));
+    await pump();
+    expect(relay.sent('answer')).toEqual([{ type: 'answer', session: 's-1', id: 'q-1', confirmed: true }]);
+    // The desktop's dialog just closes: no trail line.
+    expect(screen.queryByText(/^Approved · /)).toBeNull();
+    expect(screen.queryByLabelText('Question from the agent')).toBeNull();
+
+    await act(() => relay.host.conversation('s-1').playAll());
+    await pump();
+    expect(screen.getByLabelText('Bash, ls -la, done')).toBeTruthy();
+  });
+
+  it('shows "Jump to latest" only when the reader scrolled away from the end', async () => {
+    await open([
+      { role: 'user', content: [{ type: 'text', text: 'hello' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'hi there' }], stopReason: 'stop' },
+    ]);
+    expect(screen.getByText('hi there')).toBeTruthy();
+    expect(screen.queryByLabelText('Jump to latest')).toBeNull();
+    const list = screen.getByTestId('transcript');
+    const at = (y: number) => ({ nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 800 } } });
+    await fireEvent.scroll(list, at(400));
+    expect(screen.getByLabelText('Jump to latest')).toBeTruthy();
+    await fireEvent.scroll(list, at(20));
+    expect(screen.queryByLabelText('Jump to latest')).toBeNull();
+    await fireEvent.scroll(list, at(600));
+    await fireEvent.press(screen.getByLabelText('Jump to latest'));
+    expect(screen.queryByLabelText('Jump to latest')).toBeNull();
+  });
+
+  it('“Jump to latest” is the desktop’s small round arrow, 12 px above the end, not a wide pill over the cards', async () => {
+    await open([
+      { role: 'user', content: [{ type: 'text', text: 'hello' }] },
+      { role: 'assistant', content: [{ type: 'text', text: 'hi there' }], stopReason: 'stop' },
+    ]);
+    const list = screen.getByTestId('transcript');
+    await fireEvent.scroll(list, { nativeEvent: { contentOffset: { x: 0, y: 400 }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 800 } } });
+    const jump = screen.getByLabelText('Jump to latest');
+    const look = StyleSheet.flatten(typeof jump.props.style === 'function' ? jump.props.style({ pressed: false }) : jump.props.style) as Record<string, number>;
+    expect([look.width, look.height, look.borderRadius]).toEqual([32, 32, 16]);
+    // Only its arrow: no word widening it.
+    expect(screen.queryByText('Latest')).toBeNull();
+    const place = StyleSheet.flatten(screen.getByTestId('jump-latest-place').props.style) as Record<string, number | string>;
+    expect(place).toMatchObject({ position: 'absolute', bottom: 12 });
+  });
+
+  it("the header's pill is the desktop tab's state: the agent's run and questions, not the list's other work; error after a failure", async () => {
+    const relay = await open();
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+    const live = (state: string) => act(() => relay.host.setSessions([{ ...SESSION, state }]));
+
+    // The list says working (a subagent or job in the background) but no run is going: the
+    // desktop's tab is not running (`transcript.running`).
+    await live('working');
+    await pump();
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+
+    // Waiting-for-you comes from the questions the conversation has open.
+    await live('waiting');
+    await pump();
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+
+    // The session failed.
+    await live('error');
+    await pump();
+    expect(screen.getByLabelText('State: Error')).toBeTruthy();
+  });
+
+  it('the pill stays working from agent_end until agent_settled, as the desktop tab does', async () => {
+    const relay = await open();
+    await type('List the files');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    await act(() => relay.host.conversation('s-1').playUntil('agent_end'));
+    await pump();
+    expect(screen.getByLabelText('State: Working')).toBeTruthy();
+    await act(() => relay.host.conversation('s-1').playAll());
+    await pump();
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+  });
+
+  it('the pill goes working → open with the run and shows needs-you while a question is open', async () => {
+    const relay = await open();
+    await type('Please confirm before you run it');
+    await fireEvent.press(screen.getByLabelText('Send'));
+    await pump();
+    await act(() => relay.host.conversation('s-1').playUntil('text_delta'));
+    await pump();
+    expect(screen.getByLabelText('State: Working')).toBeTruthy();
+    await act(() => relay.host.conversation('s-1').playUntil('extension_ui_request'));
+    await pump();
+    expect(screen.getByLabelText('State: Needs you')).toBeTruthy();
+    await fireEvent.press(within(screen.getByLabelText('Question from the agent')).getByLabelText('Yes'));
+    await pump();
+    await act(() => relay.host.conversation('s-1').playAll());
+    await pump();
+    expect(screen.getByLabelText('State: Open')).toBeTruthy();
+  });
+
+  it('shows that the session ended when the host refuses it', async () => {
+    const relay = fakeRelay({ sessions: [] });
+    await pump();
+    await render(<ConversationView relay={relay.client} sessionId="gone" title="Old" machineName="Workstation" onBack={() => undefined} />);
+    await pump();
+    expect(screen.getByText('This session ended')).toBeTruthy();
+    expect(screen.getByText('The server refused this session: no such session.')).toBeTruthy();
+    expect(screen.queryByTestId('ended-log')).toBeNull();
+    expect(screen.queryByLabelText('Message to the agent')).toBeNull();
+  });
+});

@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Live updates: asking Android 16+ to promote an agent's ongoing
+       notification to a Live Update. A normal permission, granted at
+       install; the person can still turn Live Updates off per app. -->
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <!-- The distributors (the ntfy app, for one) this app may see and register with. -->
+  <queries>
+    <intent>
+      <action android:name="org.unifiedpush.android.distributor.REGISTER" />
+    </intent>
+  </queries>
+  <application>
+    <!-- Exported: the distributor broadcasts to it. The connector checks
+         each broadcast's registration token, and a message is shown only
+         once it decrypts with this phone's Web Push keys. -->
+    <receiver
+      android:name="com.gentlemobile.unifiedpush.PushReceiver"
+      android:enabled="true"
+      android:exported="true">
+      <intent-filter>
+        <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+        <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+        <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+        <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>
