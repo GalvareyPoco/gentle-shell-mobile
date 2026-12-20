@@ -2,7 +2,7 @@
   "expo": {
     "name": "Gentle Shell",
     "slug": "gentle-shell-mobile",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "scheme": "gentlemobile",
     "icon": "./assets/icon.png",
@@ -11,6 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.gentlemobile.app",
+      "buildNumber": "2",
       "infoPlist": {
         "UISupportedInterfaceOrientations~ipad": [
           "UIInterfaceOrientationPortrait",
@@ -25,6 +26,7 @@
     },
     "android": {
       "package": "com.gentlemobile.app",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#060407",
         "foregroundImage": "./assets/android-icon-foreground.png",
