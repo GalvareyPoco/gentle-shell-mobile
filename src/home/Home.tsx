@@ -15,16 +15,18 @@ import { colors, field, radius, space, touch, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Button, EmptyState, SectionLabel } from '../ui/common';
 import { Ico } from '../ui/Lucide';
-import { homeTerminal, recentSessions } from './home';
+import { homeTerminal, recentSessions, type HomeSidebar } from './home';
 
 export interface HomeProps {
   onOpen(target: { machineId: string; sessionId: string; title: string; cwd?: string }): void;
   onAgent(): void;
   onTerminal(machineId: string): void;
   onAddMachine(): void;
+  /** Where the machines' "+" can be reached, so the hint names the right gesture. */
+  sidebar: HomeSidebar;
 }
 
-export function Home({ onOpen, onAgent, onTerminal, onAddMachine }: HomeProps) {
+export function Home({ onOpen, onAgent, onTerminal, onAddMachine, sidebar }: HomeProps) {
   useTheme();
   const t = useT();
   const { machines } = useFleetSnapshot();
@@ -41,7 +43,7 @@ export function Home({ onOpen, onAgent, onTerminal, onAddMachine }: HomeProps) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const found = useMemo(() => paletteLines(homeRows(query, machines, reachable)), [query, machines, reachable, t]);
   const typed = query.trim().length > 0;
-  const terminal = homeTerminal(machines);
+  const terminal = homeTerminal(machines, sidebar);
   const several = machines.length > 1;
   const open = (row: SessionRowData) => onOpen({ machineId: row.machineId, sessionId: row.session.id, title: row.session.title, cwd: row.session.cwd });
   const pick = (row: PaletteRow) => {

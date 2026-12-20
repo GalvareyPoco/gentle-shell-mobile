@@ -546,6 +546,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       onAgent={() => newSession()}
       onTerminal={(machineId) => onScreen({ name: 'Terminal', machineId, cwd: '~' })}
       onAddMachine={() => setOverlay({ kind: 'addMachine' })}
+      sidebar={!docked ? 'drawer' : layout.compact ? 'rail' : 'open'}
     />
   );
   const tabStrip = (

@@ -678,6 +678,8 @@
   "native.home.sessions": "Sesiones",
   "native.home.terminal_offline": "No hay ninguna máquina conectada donde abrir una terminal",
   "native.home.terminal_pick": "Hay varias máquinas conectadas: abre la barra lateral (desliza desde el borde izquierdo) y toca el + de una máquina en Máquinas para abrir una terminal o sus archivos",
+  "native.home.terminal_pick_docked": "Hay varias máquinas conectadas: toca el + de una máquina en Máquinas, en la barra lateral, para abrir una terminal o sus archivos",
+  "native.home.terminal_pick_rail": "Hay varias máquinas conectadas: expande la barra lateral y toca el + de una máquina en Máquinas para abrir una terminal o sus archivos",
   "native.home.title": "Inicio",
   "native.hydration.allow": "Permitir notificaciones",
   "native.hydration.closed": "Con la app cerrada",
