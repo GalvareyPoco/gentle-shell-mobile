@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { FlatList } from 'react-native';
+import { FlatList, StyleSheet } from 'react-native';
 
 import type { AssistantItem, Item, UserItem } from '../../types';
 import { Expanded, ExpandedContext, ThoughtClock, ThoughtClockContext } from '../hooks';
@@ -178,6 +178,41 @@ describe('following the end (transcript_list.rs FollowMode::Tail)', () => {
     scrolls = [];
     await grow([...first, user('x')], 1500);
     expect(scrolls).toEqual([{ offset: 0, animated: false }]);
+  });
+});
+
+describe('"Jump to latest" over the end (rail.rs render_jump_down, the column\'s bottom fade)', () => {
+  const flat = (style: unknown) => StyleSheet.flatten(style as never) as Record<string, number | string>;
+  const room = () => flat(screen.getByTestId('transcript').props.contentContainerStyle).paddingTop;
+  const fade = () => screen.getByTestId('transcript-fade');
+
+  it('the end keeps room for the button and a fade under it, the same whether it shows or not, so nothing shifts as it appears', async () => {
+    const { list } = await show([user('hello'), reply('hi')]);
+    expect(screen.queryByLabelText('Jump to latest')).toBeNull();
+    const near = { room: room(), fade: flat(fade().props.style), touch: fade().props.pointerEvents };
+    // Scrolled to the end, the newest row ends above where the button sits (12 px up, 32 px tall).
+    expect(near.room).toBeGreaterThanOrEqual(12 + 32);
+    // The fade lies over that room only: the last line at the end stays clear, and it never takes a touch.
+    expect(near.fade).toMatchObject({ position: 'absolute', left: 0, right: 0, bottom: 0, height: near.room });
+    expect(near.touch).toBe('none');
+
+    await act(async () => fireEvent.scroll(list(), at(49)));
+    expect(screen.getByLabelText('Jump to latest')).toBeTruthy();
+    expect({ room: room(), fade: flat(fade().props.style), touch: fade().props.pointerEvents }).toEqual(near);
+
+    await act(async () => fireEvent.scroll(list(), at(10)));
+    expect(screen.queryByLabelText('Jump to latest')).toBeNull();
+    expect({ room: room(), fade: flat(fade().props.style), touch: fade().props.pointerEvents }).toEqual(near);
+  });
+
+  it('a press glides back to the newest message and the button goes', async () => {
+    const { list } = await show([user('hello'), reply('hi')]);
+    await act(async () => fireEvent.scroll(list(), at(700)));
+    scrolls = [];
+    await act(async () => fireEvent.press(screen.getByLabelText('Jump to latest')));
+    expect(scrolls).toEqual([{ offset: 0, animated: true }]);
+    expect(screen.queryByLabelText('Jump to latest')).toBeNull();
+    expect(fade()).toBeTruthy();
   });
 });
 
