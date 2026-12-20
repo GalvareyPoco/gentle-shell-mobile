@@ -19,6 +19,7 @@ export type DictationNotice =
   | 'denied'
   | 'on-device-unavailable'
   | 'on-device-language'
+  | 'on-device-download'
   | 'model-missing'
   | 'no-words'
   | 'downloading'
@@ -50,6 +51,11 @@ export interface DictationSink {
 export interface DictationOptions {
   module: RecognizerModule;
   onDevice: boolean;
+  /**
+   * iOS: its locale lists don't say which on-device models exist (installed equals supported), so
+   * only the start for a locale tells, refusing with `not-allowed` when that locale has none.
+   */
+  ios?: boolean;
   networkAllowed(): Promise<boolean>;
   language(): string;
   sink: DictationSink;
@@ -193,8 +199,10 @@ export class Dictation {
     return this.onDeviceExhausted(id, allowed, known, wanted);
   }
 
-  private onDeviceExhausted(id: number, allowed: boolean, known: RecognizerLocales | null, wanted: string): Promise<void> | void {
+  /** `modelMissing`: iOS refused on-device recognition for the locales tried (no dictation model there). */
+  private onDeviceExhausted(id: number, allowed: boolean, known: RecognizerLocales | null, wanted: string, modelMissing = false): Promise<void> | void {
     if (allowed) return this.startNetwork(id, wanted);
+    if (modelMissing) return this.refuse('on-device-download', { language: wanted, network: true });
     if (!known) return this.refuse('on-device-language', { network: true });
     const { downloadable } = localeCandidates(wanted, known);
     const first = downloadable[0];
@@ -274,13 +282,13 @@ export class Dictation {
     // On-device recognition that can't take this language (iOS answers `not-allowed` once the
     // microphone is granted; Android `language-not-supported`).
     if (this.onDeviceNow && (e.error === 'language-not-supported' || e.error === 'not-allowed') && !this.text()) {
-      void this.nextOnDevice();
+      void this.nextOnDevice(e.error);
       return;
     }
     this.finish(NOTICE[e.error] ?? 'failed');
   }
 
-  private async nextOnDevice(): Promise<void> {
+  private async nextOnDevice(error: ExpoSpeechRecognitionErrorCode): Promise<void> {
     const attempt = this.attempt!;
     const id = ++this.session;
     this.unsubscribe();
@@ -288,7 +296,7 @@ export class Dictation {
     if (attempt.index + 1 < attempt.tags.length) return this.listen(id, true, { ...attempt, index: attempt.index + 1 });
     const allowed = await within(this.options.networkAllowed().catch(() => false), SYSTEM_ANSWER_MS, false);
     if (id !== this.session) return;
-    return this.onDeviceExhausted(id, allowed, attempt.known, attempt.wanted);
+    return this.onDeviceExhausted(id, allowed, attempt.known, attempt.wanted, !!this.options.ios && error === 'not-allowed');
   }
 
   private noWords(): NoticeDetail {

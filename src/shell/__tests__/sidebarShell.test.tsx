@@ -886,7 +886,8 @@ const plusItem = (sheet: string, name: string) => within(screen.getByLabelText(`
 const machineRow = (root: ReturnType<typeof leftDrawer>) => within(root).getAllByTestId('machine-row').find((r) => String(r.props.accessibilityLabel).startsWith('Workstation,'))!;
 /** A machine row’s “+”: its own button beside the row, not inside it (an accessible row would swallow it on Android). */
 const machinePlus = (root: ReturnType<typeof leftDrawer>) => within(root).getByTestId('machine-plus-Workstation');
-const workspacePlus = () => within(within(leftDrawer()).getByTestId('workspace-row')).getByLabelText('New agent or terminal in this workspace');
+/** A workspace row’s “+”: its own button beside the row, for the same reason as the machine’s. */
+const workspacePlus = () => within(leftDrawer()).getByTestId('workspace-plus-shop');
 
 describe('the Workspaces header', () => {
   it('has the desktop’s folder-plus, “New workspace”, opening the workspace switcher (the palette’s Workspaces)', async () => {
@@ -899,6 +900,13 @@ describe('the Workspaces header', () => {
 });
 
 describe('a workspace row’s “+”', () => {
+  it('is its own button beside the row, not inside it', async () => {
+    await phone();
+    const row = within(leftDrawer()).getByTestId('workspace-row');
+    expect(workspacePlus().props.accessibilityLabel).toBe('New agent or terminal in this workspace');
+    expect(within(row).queryByLabelText('New agent or terminal in this workspace')).toBeNull();
+  });
+
   it('opens the desktop’s menu: New agent, New terminal, Continue last session, in that order', async () => {
     await phone();
     await fireEvent.press(workspacePlus());
@@ -1048,7 +1056,7 @@ describe('docked in a wide window', () => {
     await pump();
     const card = () => screen.getByTestId('docked-left');
     expect(within(card()).getByLabelText('New workspace')).toBeTruthy();
-    await fireEvent.press(within(within(card()).getByTestId('workspace-row')).getByLabelText('New agent or terminal in this workspace'));
+    await fireEvent.press(within(card()).getByTestId('workspace-plus-shop'));
     expect(names('shop')).toEqual(['New agent', 'New terminal', 'Continue last session']);
     await fireEvent.press(plusItem('shop', 'New terminal'));
     await pump();

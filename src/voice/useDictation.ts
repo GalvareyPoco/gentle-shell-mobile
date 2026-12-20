@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import type { ComposerDraft } from '../conversation/ui/composer/draft';
 import { getLanguage } from '../i18n/store';
@@ -32,11 +32,15 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
   const [dictation] = useState(() => {
     const module = loadRecognizer();
     const support = recognizerSupport(module);
+    const ios = Platform.OS === 'ios';
     const made =
       module && support.available
         ? new Dictation({
             module,
-            onDevice: support.onDevice,
+            // iOS answers supportsOnDeviceRecognition() for the device's default locale, not the
+            // dictation language: there the start for each locale decides.
+            onDevice: ios || support.onDevice,
+            ios,
             networkAllowed: async () => {
               const settings = appVoiceSettings();
               await settings.load();

@@ -4,6 +4,7 @@
 import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { type FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { FlatList as GestureFlatList, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useT } from '../../i18n';
 import { colors, motion, space, type } from '../../theme';
@@ -24,6 +25,12 @@ export const STICK_PX = 48;
 /** The jump-down button: the desktop's 32 px round arrow, 12 px above the transcript's end (rail.rs render_jump_down). */
 const JUMP_SIZE = 32;
 const JUMP_BOTTOM = 12;
+/**
+ * Room at the transcript's end, under the button: scrolled to the end, the newest row sits above
+ * where the button shows. A constant, never tied to the button showing, because any change in
+ * the inverted list's padding as the reader scrolls away would shift the conversation.
+ */
+const END_ROOM = JUMP_BOTTOM + JUMP_SIZE;
 
 /** Scrolled away: keep the reader's place as rows arrive at the end, never scrolling on its own. */
 const KEEP_PLACE = { minIndexForVisible: 0 } as const;
@@ -36,6 +43,27 @@ function idleTail(items: readonly Item[]): boolean {
   return true;
 }
 
+
+/**
+ * Rows fade into the panel over the end's room instead of cutting off on a hard edge, so what
+ * passes under the button reads as faded, not covered (view.rs, the column's bottom fade). Only on
+ * an opaque panel: over glass the panel's color would double into a dark band.
+ */
+function EndFade() {
+  return (
+    <View testID="transcript-fade" pointerEvents="none" style={styles.fade}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="transcript-fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.panel} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.panel} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#transcript-fade)" />
+      </Svg>
+    </View>
+  );
+}
 
 export function TranscriptList({
   items,
@@ -52,7 +80,7 @@ export function TranscriptList({
   onOlder?: () => void;
   onRetryHistory?: () => void;
 }) {
-  useTheme();
+  const { glass } = useTheme();
   const holding = useDragging();
   const t = useT();
   const list = useRef<FlatList<DisplayRow>>(null);
@@ -170,6 +198,7 @@ export function TranscriptList({
         ListEmptyComponent={empty && !tail ? <Text style={styles.empty}>{empty}</Text> : undefined}
       />
       </ThinkingContext.Provider>
+      {glass ? null : <EndFade />}
       {away ? (
         <View testID="jump-latest-place" style={styles.jumpWrap} pointerEvents="box-none">
           <Appear>
@@ -193,7 +222,8 @@ const keyOf = (row: DisplayRow) => row.key;
 
 const styles = themed(() => StyleSheet.create({
   wrap: { flex: 1 },
-  content: { paddingTop: 32 },
+  content: { paddingTop: END_ROOM },
+  fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: END_ROOM },
   tail: { paddingHorizontal: 12, paddingTop: ROW_GAP },
   history: { color: colors.faint, fontSize: 12, textAlign: 'center', paddingVertical: space.gap },
   empty: { color: colors.muted, fontSize: type.tab, textAlign: 'center', padding: space.section },

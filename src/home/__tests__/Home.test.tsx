@@ -187,6 +187,17 @@ describe('the home’s Terminal tile', () => {
     expect(within(home()).getAllByTestId('home-workspace').map((w) => w.props.accessibilityLabel)).toEqual(['shop', 'blog']);
     expect(within(home()).getByText('Laptop')).toBeTruthy();
   });
+
+  it('with several machines on a wide screen, points to the docked sidebar instead of a swipe', async () => {
+    await setWindow(1200);
+    await fleetOf([
+      { name: 'Workstation', address: 'box', sessions: [{ id: 'a', title: 'One', cwd: '/home/me/shop', since: 1 }] },
+      { name: 'Laptop', address: 'lap', sessions: [{ id: 'b', title: 'Two', cwd: '/home/me/blog', since: 1 }] },
+    ]);
+    expect(tile('Terminal').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(within(home()).getByText('Several machines are connected: tap a machine’s + under Machines in the sidebar for a terminal or its files')).toBeTruthy();
+    expect(within(home()).queryByText(/swipe in from the left edge/)).toBeNull();
+  });
 });
 
 describe('the home’s empty states', () => {

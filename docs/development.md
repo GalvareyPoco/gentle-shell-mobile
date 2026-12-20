@@ -139,8 +139,26 @@ keytool -genkeypair -v -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 100
 build. With both files present, the `release` build type is signed with
 them; without them it falls back to Expo's debug key and the release build
 warns about it. The password is read from its file at build time and never
-written into the project. Check a signed APK with
-`apksigner verify --print-certs app-release.apk`.
+written into the project.
+
+`plugins/withAbiSplits.js` makes Gradle build one release APK per
+architecture (no universal APK), so phones install only the arm64-v8a
+libraries. It keeps to the architectures the relay's Rust library is built
+for, arm64-v8a and x86_64; debug builds still produce one `app-debug.apk`.
+Build a release with:
+
+```bash
+pnpm rust:android
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64
+```
+
+The APKs are `app-arm64-v8a-release.apk` (phones) and
+`app-x86_64-release.apk` (emulators) in
+`android/app/build/outputs/apk/release/`; both share one `versionCode`. Run
+`pnpm rust:android` and Gradle together: the Rust step regenerates
+`modules/gentle-shell-mobile-relay/src/generated/`, and bundling an older copy
+makes the app stop at start with a UniFFI checksum mismatch. Check each signed
+APK with `apksigner verify --print-certs <apk>`.
 
 ## Build the iOS app
 

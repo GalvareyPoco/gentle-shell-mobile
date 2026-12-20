@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 
 import type { NativeKeyEvent } from '../../../../modules/gentle-keys';
 import { resetLanguageForTest, setLanguageForTest } from '../../../i18n/store';
@@ -290,7 +290,15 @@ describe('permission', () => {
   });
 });
 
-describe('on-device recognition', () => {
+// The phone-wide on-device answer gates dictation only on Android (iOS answers for its default locale).
+describe('on-device recognition (Android)', () => {
+  const OS = Platform.OS;
+  beforeEach(() => {
+    Platform.OS = 'android';
+  });
+  afterEach(() => {
+    Platform.OS = OS;
+  });
   const UNAVAILABLE = 'On-device recognition isn’t available on this phone. To dictate anyway, allow the network recognizer in Settings › General › Voice.';
 
   it('not supported and the network not allowed: explains, asks nothing and starts nothing', async () => {

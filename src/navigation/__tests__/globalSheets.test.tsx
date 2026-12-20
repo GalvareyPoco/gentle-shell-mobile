@@ -28,7 +28,7 @@ it('the drawer’s workspace “+” menu draws in the root host, outside the dr
     await fireEvent.press(screen.getByTestId('workspace-chip'));
     await pump();
     const side = () => screen.getByLabelText('Sidebar');
-    await fireEvent.press(within(within(side()).getByTestId('workspace-row')).getByLabelText('New agent or terminal in this workspace'));
+    await fireEvent.press(within(side()).getByTestId('workspace-plus-shop'));
     expect(within(side()).queryByLabelText('shop sheet')).toBeNull();
     expect(within(screen.getByTestId('sheet-host')).getByLabelText('shop sheet')).toBeTruthy();
     await act(async () => {

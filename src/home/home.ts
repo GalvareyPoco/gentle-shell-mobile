@@ -12,10 +12,19 @@ export function recentSessions(group: { rows: readonly SessionRowData[] }): Sess
     .map(([row]) => row);
 }
 
-export function homeTerminal(machines: readonly MachineView[]): { machineId: string } | { why: TextKey } {
+/** How the left sidebar, where each machine's "+" lives, is shown beside the home. */
+export type HomeSidebar = 'drawer' | 'rail' | 'open';
+
+const PICK: Record<HomeSidebar, TextKey> = {
+  drawer: 'native.home.terminal_pick',
+  rail: 'native.home.terminal_pick_rail',
+  open: 'native.home.terminal_pick_docked',
+};
+
+export function homeTerminal(machines: readonly MachineView[], sidebar: HomeSidebar): { machineId: string } | { why: TextKey } {
   const connected = machines.filter((m) => m.state === 'connected');
   if (connected.length === 0) return { why: 'native.home.terminal_offline' };
-  if (connected.length > 1) return { why: 'native.home.terminal_pick' };
+  if (connected.length > 1) return { why: PICK[sidebar] };
   const [only] = connected;
   if (!only.capabilities.terminalSessions) return { why: 'workspace.machines.terminal_unavailable' };
   return { machineId: only.machine.id };

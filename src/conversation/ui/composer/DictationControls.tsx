@@ -15,6 +15,7 @@ const NOTICE_TEXT: Record<DictationNotice, TextKey> = {
   denied: 'native.voice.denied',
   'on-device-unavailable': 'native.voice.on_device_unavailable',
   'on-device-language': 'native.voice.on_device_language',
+  'on-device-download': 'native.voice.on_device_download',
   'model-missing': 'native.voice.model_missing',
   'no-words': 'native.voice.no_words',
   downloading: 'native.voice.downloading',
