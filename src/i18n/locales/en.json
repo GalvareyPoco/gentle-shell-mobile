@@ -1298,6 +1298,7 @@
   "native.voice.network": "The speech recognizer couldn’t reach the network.",
   "native.voice.no_words": "The recognizer heard you but returned no words in {language}. Try again, or choose another dictation language in Settings › General › Voice.",
   "native.voice.no_words_download": "The recognizer heard you but returned no words in {language}. Its {language} voice model may be missing: download it, or choose another dictation language in Settings › General › Voice.",
+  "native.voice.on_device_download": "On-device dictation in {language} isn’t available on this device yet. Download that dictation language in Settings › General › Keyboard, then tap the mic again.",
   "native.voice.on_device_language": "On-device recognition isn’t available for this language on this phone. To dictate anyway, allow the network recognizer in Settings › General › Voice.",
   "native.voice.on_device_language_named": "On-device recognition isn’t available for {language} on this phone. To dictate anyway, allow the network recognizer (Settings › General › Voice).",
   "native.voice.on_device_unavailable": "On-device recognition isn’t available on this phone. To dictate anyway, allow the network recognizer in Settings › General › Voice.",

@@ -1298,6 +1298,7 @@
   "native.voice.network": "El reconocedor de voz no pudo conectarse a la red.",
   "native.voice.no_words": "El reconocedor te oyó pero no devolvió palabras en {language}. Inténtalo de nuevo o elige otro idioma de dictado en Configuración › General › Voz.",
   "native.voice.no_words_download": "El reconocedor te oyó pero no devolvió palabras en {language}. Puede faltar su modelo de voz {language}: descárgalo o elige otro idioma de dictado en Configuración › General › Voz.",
+  "native.voice.on_device_download": "El dictado en el dispositivo en {language} todavía no está disponible aquí. Descarga ese idioma de dictado en Ajustes › General › Teclado y vuelve a tocar el micrófono.",
   "native.voice.on_device_language": "El reconocimiento en el dispositivo no está disponible para este idioma en este teléfono. Para dictar igual, permite el reconocedor en red en Configuración › General › Voz.",
   "native.voice.on_device_language_named": "El reconocimiento en el dispositivo no está disponible para {language} en este teléfono. Para dictar igual, permite el reconocedor en red (Configuración › General › Voz).",
   "native.voice.on_device_unavailable": "El reconocimiento en el dispositivo no está disponible en este teléfono. Para dictar igual, permite el reconocedor en red en Configuración › General › Voz.",
