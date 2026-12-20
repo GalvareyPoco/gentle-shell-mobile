@@ -369,6 +369,19 @@ describe('LiveActivities', () => {
     ]);
   });
 
+  it('opens a session from a live link too, as Android writes it, also when it opened the app', async () => {
+    const s = setup();
+    s.setInitialUrl('gentlemobile://live?machine=m1&session=a&title=Fix%20login');
+    await s.driver.start();
+    await s.driver.settled();
+    s.openLink('gentlemobile://live?machine=m9&session=a');
+    s.openLink('gentlemobile://live?machine=m1&session=b&title=Docs');
+    expect(s.taps).toEqual([
+      { machineId: 'm1', sessionId: 'a', title: 'Fix login' },
+      { machineId: 'm1', sessionId: 'b', title: 'Docs' },
+    ]);
+  });
+
   it('stop lets go of the fleet and leaves the cards to iOS', async () => {
     const s = setup(working());
     await s.driver.start();
