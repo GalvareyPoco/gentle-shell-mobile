@@ -1,0 +1,19 @@
+# Who reviews a pull request. Later lines win over earlier ones for the same
+# file. Owners need write access, or GitHub ignores the line.
+
+# Everything.
+*                       @GalvareyPoco
+
+# What builds, signs, installs or updates the app on users' devices. Keep
+# this list to people trusted with releases.
+/.github/               @GalvareyPoco
+/plugins/               @GalvareyPoco
+/scripts/               @GalvareyPoco
+/targets/               @GalvareyPoco
+/modules/*/android/     @GalvareyPoco
+/modules/*/ios/         @GalvareyPoco
+/modules/*/rust/        @GalvareyPoco
+/app.json               @GalvareyPoco
+/package.json           @GalvareyPoco
+/pnpm-lock.yaml         @GalvareyPoco
+/mise.toml              @GalvareyPoco
