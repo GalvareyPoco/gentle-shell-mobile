@@ -92,6 +92,7 @@
       "./plugins/withCleartextPages",
       "./plugins/withLiveActivity",
       "./plugins/withReleaseSigning",
+      "./plugins/withAbiSplits",
       [
         "./plugins/withAppIcons",
         {

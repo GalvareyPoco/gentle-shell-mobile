@@ -139,8 +139,13 @@ keytool -genkeypair -v -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 100
 build. With both files present, the `release` build type is signed with
 them; without them it falls back to Expo's debug key and the release build
 warns about it. The password is read from its file at build time and never
-written into the project. Check a signed APK with
-`apksigner verify --print-certs app-release.apk`.
+written into the project.
+
+`plugins/withAbiSplits.js` makes Gradle build one APK per architecture in
+`-PreactNativeArchitectures` (no universal APK), so phones install only the
+arm64-v8a libraries: `app-arm64-v8a-release.apk` and
+`app-x86_64-release.apk` in `android/app/build/outputs/apk/release/`. Check
+each signed APK with `apksigner verify --print-certs <apk>`.
 
 ## Build the iOS app
 
