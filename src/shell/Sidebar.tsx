@@ -410,35 +410,46 @@ function Workspace({
   const dot = w.activity.needsYou ? colors.warning : w.activity.working ? colors.accent : null;
   return (
     <View>
-      {/* Chevron, badge, name, activity dot, count. */}
-      <Pressable
-        testID="workspace-row"
-        accessibilityRole="button"
-        accessibilityLabel={w.name}
-        accessibilityState={{ expanded: open }}
-        accessibilityHint={t('workspace.sidebar.toggle_tabs', w.name)}
-        onPress={onToggle}
-        onLongPress={onMenu}
-        style={({ pressed }) => [styles.row, styles.spaceRow, w.active && !open && styles.raised, pressed && styles.pressed]}
-      >
-        <View style={styles.chevron}>
-          <Ico name={open ? 'chevron-down' : 'chevron-right'} color={colors.faint} size={12} />
-        </View>
-        <Ico name="folder" color={w.active ? colors.fg : colors.muted} size={14} />
-        <Text style={[styles.spaceName, w.active && { color: colors.fg }]} numberOfLines={1}>
-          {w.name}
-        </Text>
-        {several ? (
-          <Text style={styles.meta} numberOfLines={1}>
-            {w.machineName}
+      {/* Chevron, badge, name, activity dot, count; the "+" beside the row, never inside it, for
+          the same Android reason as a machine row's. */}
+      <View style={[styles.machineLine, w.active && !open && styles.raised]}>
+        <Pressable
+          testID="workspace-row"
+          accessibilityRole="button"
+          accessibilityLabel={w.name}
+          accessibilityState={{ expanded: open }}
+          accessibilityHint={t('workspace.sidebar.toggle_tabs', w.name)}
+          onPress={onToggle}
+          onLongPress={onMenu}
+          style={({ pressed }) => [styles.row, styles.spaceRow, pressed && styles.pressed]}
+        >
+          <View style={styles.chevron}>
+            <Ico name={open ? 'chevron-down' : 'chevron-right'} color={colors.faint} size={12} />
+          </View>
+          <Ico name="folder" color={w.active ? colors.fg : colors.muted} size={14} />
+          <Text style={[styles.spaceName, w.active && { color: colors.fg }]} numberOfLines={1}>
+            {w.name}
           </Text>
-        ) : null}
-        {dot ? <View style={[styles.dot, { backgroundColor: dot }]} /> : null}
-        <Text style={styles.count}>{w.rows.length}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('workspace.sidebar.new_agent_or_terminal')} onPress={onAdd} hitSlop={8} style={({ pressed }) => [styles.small, pressed && styles.pressed]}>
+          {several ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {w.machineName}
+            </Text>
+          ) : null}
+          {dot ? <View style={[styles.dot, { backgroundColor: dot }]} /> : null}
+          <Text style={styles.count}>{w.rows.length}</Text>
+        </Pressable>
+        <Pressable
+          testID={`workspace-plus-${w.name}`}
+          accessibilityRole="button"
+          accessibilityLabel={t('workspace.sidebar.new_agent_or_terminal')}
+          accessibilityHint={w.name}
+          onPress={onAdd}
+          hitSlop={8}
+          style={({ pressed }) => [styles.small, pressed && styles.pressed]}
+        >
           <Ico name="plus" color={colors.muted} size={12} />
         </Pressable>
-      </Pressable>
+      </View>
       {open ? (
         <Guide>
           {w.rows.map((row) => (
@@ -609,7 +620,7 @@ const styles = themed(() => StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceHover },
   raised: { backgroundColor: colors.raised },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: ROW, paddingRight: space.gap, borderRadius: 6 },
-  spaceRow: { paddingLeft: 4 },
+  spaceRow: { flex: 1, minWidth: 0, paddingLeft: 4, paddingRight: 6 },
   chevron: { width: 20, alignItems: 'center' },
   spaceName: { flex: 1, color: colors.muted, fontSize: type.body - 0.5, fontWeight: '500' },
   rowText: { flex: 1, color: colors.muted, fontSize: type.body - 0.5 },
