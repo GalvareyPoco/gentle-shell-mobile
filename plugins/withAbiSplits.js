@@ -1,19 +1,23 @@
-// Builds one APK per architecture instead of a single APK carrying every native library, so a
-// phone downloads only arm64-v8a. The list is the same `reactNativeArchitectures` property the
-// build passes to React Native, so the APKs always match the libraries that were compiled.
+// Builds one release APK per architecture instead of a single APK carrying every native library,
+// so a phone downloads only arm64-v8a. The list is the `reactNativeArchitectures` property the
+// build passes to React Native, kept to the architectures the relay's Rust library is compiled
+// for (Expo's gradle.properties lists four; an APK without the relay library crashes at start).
+// Debug builds keep the single app-debug.apk that scripts and `expo run:android` install.
 
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const MARK = '// gentle-shell-mobile per-ABI APKs (plugins/withAbiSplits.js)';
 
 const SETUP = `${MARK}
-def gsmAbis = (findProperty("reactNativeArchitectures") ?: "arm64-v8a,x86_64").split(",").collect { it.trim() }
+def gsmRelayAbis = ["arm64-v8a", "x86_64"]
+def gsmAbis = (findProperty("reactNativeArchitectures") ?: gsmRelayAbis.join(",")).split(",").collect { it.trim() }.findAll { gsmRelayAbis.contains(it) }
+def gsmReleaseBuild = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }
 
 `;
 
 const SPLITS = `    splits {
         abi {
-            enable true
+            enable gsmReleaseBuild
             reset()
             include(*gsmAbis)
             universalApk false
