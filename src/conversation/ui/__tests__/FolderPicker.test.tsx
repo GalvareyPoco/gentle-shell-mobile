@@ -61,6 +61,15 @@ describe('FolderPicker', () => {
     expect(opened).toEqual(['fake-1']);
   });
 
+  it('lets the folder list scroll on its own inside a scrolling form', async () => {
+    const relay = fakeRelay({ folders: FOLDERS, home: '/home/me' });
+    await pump();
+    await render(<FolderPicker relay={relay.client} machineName="Workstation" onOpened={() => {}} />);
+    await pump();
+
+    expect(screen.getByTestId('folder-list').props.nestedScrollEnabled).toBe(true);
+  });
+
   it("says why it couldn't read a folder", async () => {
     const relay = fakeRelay({ folders: FOLDERS, home: '/home/me' });
     relay.host.browseError = 'permission denied';
