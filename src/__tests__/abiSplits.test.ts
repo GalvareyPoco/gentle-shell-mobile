@@ -8,7 +8,6 @@ const { addAbiSplits } = require('../../plugins/withAbiSplits') as { addAbiSplit
 const { addReleaseSigning } = require('../../plugins/withReleaseSigning') as { addReleaseSigning(gradle: string): string };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-// The part of Expo SDK 58's android/app/build.gradle the plugin edits.
 const TEMPLATE = `apply plugin: "com.android.application"
 
 android {
@@ -29,14 +28,12 @@ describe('the per-ABI APK plugin', () => {
     const gradle = addAbiSplits(TEMPLATE);
     const splits = gradle.slice(gradle.indexOf('    splits {'));
     expect(splits).toMatch(/abi \{\n\s+enable gsmReleaseBuild\n\s+reset\(\)\n\s+include\(\*gsmAbis\)\n\s+universalApk false\n/);
-    // Debug builds keep the single app-debug.apk that scripts and `expo run:android` install.
     expect(gradle).toContain('def gsmReleaseBuild = gradle.startParameter.taskNames.any { it.toLowerCase().contains("release") }');
     expect(gradle.indexOf('    splits {')).toBeGreaterThan(gradle.indexOf('android {'));
   });
 
   it('builds APKs only for the architectures the relay library is compiled for', () => {
     const gradle = addAbiSplits(TEMPLATE);
-    // Expo's gradle.properties lists four architectures; an APK without the relay library would crash at start.
     expect(gradle).toContain('def gsmRelayAbis = ["arm64-v8a", "x86_64"]');
     expect(gradle).toContain('def gsmAbis = (findProperty("reactNativeArchitectures") ?: gsmRelayAbis.join(",")).split(",").collect { it.trim() }.findAll { gsmRelayAbis.contains(it) }');
   });

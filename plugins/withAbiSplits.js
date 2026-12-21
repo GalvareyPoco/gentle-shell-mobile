@@ -1,9 +1,3 @@
-// Builds one release APK per architecture instead of a single APK carrying every native library,
-// so a phone downloads only arm64-v8a. The list is the `reactNativeArchitectures` property the
-// build passes to React Native, kept to the architectures the relay's Rust library is compiled
-// for (Expo's gradle.properties lists four; an APK without the relay library crashes at start).
-// Debug builds keep the single app-debug.apk that scripts and `expo run:android` install.
-
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const MARK = '// gentle-shell-mobile per-ABI APKs (plugins/withAbiSplits.js)';
@@ -25,7 +19,6 @@ const SPLITS = `    splits {
     }
 `;
 
-/** The app's build.gradle with per-ABI APKs; unchanged when they are already set up. */
 function addAbiSplits(gradle) {
   if (gradle.includes(MARK)) return gradle;
   const android = gradle.search(/^android \{\n/m);

@@ -190,9 +190,7 @@ describe('"Jump to latest" over the end (rail.rs render_jump_down, the column\'s
     const { list } = await show([user('hello'), reply('hi')]);
     expect(screen.queryByLabelText('Jump to latest')).toBeNull();
     const near = { room: room(), fade: flat(fade().props.style), touch: fade().props.pointerEvents };
-    // Scrolled to the end, the newest row ends above where the button sits (12 px up, 32 px tall).
     expect(near.room).toBeGreaterThanOrEqual(12 + 32);
-    // The fade lies over that room only: the last line at the end stays clear, and it never takes a touch.
     expect(near.fade).toMatchObject({ position: 'absolute', left: 0, right: 0, bottom: 0, height: near.room });
     expect(near.touch).toBe('none');
 

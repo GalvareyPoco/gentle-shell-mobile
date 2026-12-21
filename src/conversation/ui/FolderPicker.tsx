@@ -116,7 +116,7 @@ export function FolderPicker({ relay, machineName, onOpened }: FolderPickerProps
         </Pressable>
       </View>
 
-      <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+      <ScrollView testID="folder-list" nestedScrollEnabled style={styles.list} contentContainerStyle={styles.listContent}>
         {pick.loading ? (
           <View style={styles.status} accessibilityRole="progressbar">
             <Spinner color={colors.muted} size={14} />

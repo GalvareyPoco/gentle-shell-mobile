@@ -299,8 +299,6 @@ export class LiveActivities {
 
   private tapped(url: string | null | undefined): void {
     if (typeof url !== 'string' || !this.options.onTap) return;
-    // The cards write push links; a live link is the form Android's notifications and shared
-    // links use, and must open the same session here.
     const machines = this.options.fleet.snapshot().machines;
     const target = tapOfPushLink(url, machines) ?? tapOfLiveLink(url, machines);
     if (target) this.options.onTap(target);

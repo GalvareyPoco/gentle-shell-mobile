@@ -309,7 +309,6 @@ const SHIPPING = `export function ShippingStep() {
 }
 `;
 
-// Long enough for three-digit line numbers in the file viewer.
 const VALIDATION = `import type { CartLine } from '../cart/cart';
 
 export interface Address {
@@ -364,7 +363,6 @@ export function validateAddress(address: Address): FieldErrors<Address> {
   return errors;
 }
 
-/** The Luhn check: catches most typos in a card number before it reaches the provider. */
 export function luhn(digits: string): boolean {
   let sum = 0;
   let double = false;
