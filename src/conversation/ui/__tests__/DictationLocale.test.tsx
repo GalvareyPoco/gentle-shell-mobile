@@ -199,7 +199,6 @@ describe('a Spanish model the phone can download (Android)', () => {
   });
 });
 
-/** The library's start refusing on-device recognition for its locale: an error, then its end. */
 const refuseOnDevice = () =>
   act(async () => {
     for (const l of [...(mockRecognizer.listeners.get('error') ?? [])]) l({ error: 'not-allowed', message: 'On-device recognition is unavailable for this locale' });
@@ -209,7 +208,6 @@ const refuseOnDevice = () =>
 describe('no on-device Spanish at all (iPad)', () => {
   const DOWNLOAD = 'On-device dictation in es-PY isn’t available on this device yet. Download that dictation language in Settings › General › Keyboard, then tap the mic again.';
   const NO_SPEECH = 'No speech was heard in the recording.';
-  // iOS reports every supported locale as installed.
   const IOS_SPANISH = { locales: ['en-US', 'es-ES', 'es-MX'], installedLocales: ['en-US', 'es-ES', 'es-MX'] };
 
   it('tries each Spanish region on-device, then says to download the dictation language, offering the network recognizer only after a confirm', async () => {
@@ -247,7 +245,6 @@ describe('no on-device Spanish at all (iPad)', () => {
   it('the device’s own locale without on-device recognition still tries the dictation language on-device, and never the network', async () => {
     os('ios');
     mockRecognizer.canDownload = false;
-    // iOS answers supportsOnDeviceRecognition() for the device's default locale, not for the dictation language.
     mockRecognizer.onDevice = false;
     mockRecognizer.locales = { '': IOS_SPANISH };
     await mount();

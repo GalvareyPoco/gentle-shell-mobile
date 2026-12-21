@@ -37,8 +37,6 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
       module && support.available
         ? new Dictation({
             module,
-            // iOS answers supportsOnDeviceRecognition() for the device's default locale, not the
-            // dictation language: there the start for each locale decides.
             onDevice: ios || support.onDevice,
             ios,
             networkAllowed: async () => {

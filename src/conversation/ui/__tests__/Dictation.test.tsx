@@ -290,7 +290,6 @@ describe('permission', () => {
   });
 });
 
-// The phone-wide on-device answer gates dictation only on Android (iOS answers for its default locale).
 describe('on-device recognition (Android)', () => {
   const OS = Platform.OS;
   beforeEach(() => {
