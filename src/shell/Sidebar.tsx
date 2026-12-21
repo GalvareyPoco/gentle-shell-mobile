@@ -410,8 +410,6 @@ function Workspace({
   const dot = w.activity.needsYou ? colors.warning : w.activity.working ? colors.accent : null;
   return (
     <View>
-      {/* Chevron, badge, name, activity dot, count; the "+" beside the row, never inside it, for
-          the same Android reason as a machine row's. */}
       <View style={[styles.machineLine, w.active && !open && styles.raised]}>
         <Pressable
           testID="workspace-row"

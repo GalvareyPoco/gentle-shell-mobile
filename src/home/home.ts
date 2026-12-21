@@ -12,7 +12,6 @@ export function recentSessions(group: { rows: readonly SessionRowData[] }): Sess
     .map(([row]) => row);
 }
 
-/** How the left sidebar, where each machine's "+" lives, is shown beside the home. */
 export type HomeSidebar = 'drawer' | 'rail' | 'open';
 
 const PICK: Record<HomeSidebar, TextKey> = {

@@ -886,7 +886,6 @@ const plusItem = (sheet: string, name: string) => within(screen.getByLabelText(`
 const machineRow = (root: ReturnType<typeof leftDrawer>) => within(root).getAllByTestId('machine-row').find((r) => String(r.props.accessibilityLabel).startsWith('Workstation,'))!;
 /** A machine row’s “+”: its own button beside the row, not inside it (an accessible row would swallow it on Android). */
 const machinePlus = (root: ReturnType<typeof leftDrawer>) => within(root).getByTestId('machine-plus-Workstation');
-/** A workspace row’s “+”: its own button beside the row, for the same reason as the machine’s. */
 const workspacePlus = () => within(leftDrawer()).getByTestId('workspace-plus-shop');
 
 describe('the Workspaces header', () => {

@@ -51,10 +51,6 @@ export interface DictationSink {
 export interface DictationOptions {
   module: RecognizerModule;
   onDevice: boolean;
-  /**
-   * iOS: its locale lists don't say which on-device models exist (installed equals supported), so
-   * only the start for a locale tells, refusing with `not-allowed` when that locale has none.
-   */
   ios?: boolean;
   networkAllowed(): Promise<boolean>;
   language(): string;
@@ -199,7 +195,6 @@ export class Dictation {
     return this.onDeviceExhausted(id, allowed, known, wanted);
   }
 
-  /** `modelMissing`: iOS refused on-device recognition for the locales tried (no dictation model there). */
   private onDeviceExhausted(id: number, allowed: boolean, known: RecognizerLocales | null, wanted: string, modelMissing = false): Promise<void> | void {
     if (allowed) return this.startNetwork(id, wanted);
     if (modelMissing) return this.refuse('on-device-download', { language: wanted, network: true });

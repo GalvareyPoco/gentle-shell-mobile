@@ -22,7 +22,6 @@ export interface HomeProps {
   onAgent(): void;
   onTerminal(machineId: string): void;
   onAddMachine(): void;
-  /** Where the machines' "+" can be reached, so the hint names the right gesture. */
   sidebar: HomeSidebar;
 }
 

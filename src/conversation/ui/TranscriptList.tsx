@@ -25,11 +25,6 @@ export const STICK_PX = 48;
 /** The jump-down button: the desktop's 32 px round arrow, 12 px above the transcript's end (rail.rs render_jump_down). */
 const JUMP_SIZE = 32;
 const JUMP_BOTTOM = 12;
-/**
- * Room at the transcript's end, under the button: scrolled to the end, the newest row sits above
- * where the button shows. A constant, never tied to the button showing, because any change in
- * the inverted list's padding as the reader scrolls away would shift the conversation.
- */
 const END_ROOM = JUMP_BOTTOM + JUMP_SIZE;
 
 /** Scrolled away: keep the reader's place as rows arrive at the end, never scrolling on its own. */
@@ -44,11 +39,6 @@ function idleTail(items: readonly Item[]): boolean {
 }
 
 
-/**
- * Rows fade into the panel over the end's room instead of cutting off on a hard edge, so what
- * passes under the button reads as faded, not covered (view.rs, the column's bottom fade). Only on
- * an opaque panel: over glass the panel's color would double into a dark band.
- */
 function EndFade() {
   return (
     <View testID="transcript-fade" pointerEvents="none" style={styles.fade}>
