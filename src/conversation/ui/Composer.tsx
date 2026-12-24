@@ -254,7 +254,7 @@ export function Composer({
   const onAction = mode === 'stop' ? stop : send;
 
   const mic = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
-  const voiceLine = dictating ? <DictationLine transcribing={dictation.state === 'transcribing'} onCancel={dictation.cancel} /> : null;
+  const voiceLine = dictating ? <DictationLine state={dictation.state} levels={dictation.levels} onCancel={dictation.cancel} /> : null;
   const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} dictation={dictation} /> : null;
 
   let action: ReactNode;

@@ -1028,6 +1028,10 @@ dictation. The system recognizer is the default.
   speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
   is in the draft. Cancel, Esc, a send, leaving the composer and the
   background stop it, and nothing is written afterwards.
+- While dictating with a model, the composer draws the voice as a
+  live waveform with the elapsed time, and a soft wave while transcribing
+  (`src/conversation/ui/composer/VoiceWaveform.tsx`); it stands still with
+  reduced motion.
 - The model loads while the person speaks and leaves memory after 60
   seconds without use, in the background, when another is selected and
   before its file is deleted (`src/voice/local/transcriber.ts`).

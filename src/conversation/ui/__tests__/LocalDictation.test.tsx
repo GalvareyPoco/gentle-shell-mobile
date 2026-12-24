@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { Profiler } from 'react';
+import { AppState, StyleSheet } from 'react-native';
 
 import { MemoryStorage } from '../../../machines/store';
 import { setAppLocalVoice } from '../../../voice/local/app';
@@ -177,4 +178,78 @@ it('without a system recognizer, shows the mic once a model is selected', async 
   await act(async () => void (await fake.voice.store.select(BASE)));
   await press(MIC);
   expect(screen.getByText('Listening…')).toBeTruthy();
+});
+
+it('keeps the line’s height and its waveform from listening to transcribing', async () => {
+  const HIDDEN = { includeHiddenElements: true };
+  const height = () => StyleSheet.flatten(screen.getByTestId('dictation-line').props.style).height;
+  await mount();
+  await press(MIC);
+  const listening = height();
+  expect(listening).toEqual(expect.any(Number));
+  expect(fake.recorder.levelListeners.size).toBe(1);
+  expect(screen.getByText('0:00')).toBeTruthy();
+  await press('Stop and transcribe');
+  expect(height()).toBe(listening);
+  expect(screen.getByTestId('voice-waveform', HIDDEN)).toBeTruthy();
+  expect(screen.queryByText('0:00')).toBeNull();
+  expect(fake.recorder.levelListeners.size).toBe(0);
+  await answer('big');
+});
+
+describe('the live waveform', () => {
+  const HIDDEN = { includeHiddenElements: true };
+  const advance = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+  const measure = () => fireEvent(screen.getByTestId('voice-waveform', HIDDEN), 'layout', { nativeEvent: { layout: { width: 200, height: 28, x: 0, y: 0 } } });
+  const tallest = () =>
+    Math.max(...screen.getAllByTestId('voice-bar', HIDDEN).map((el) => (el.props.jestAnimatedStyle as { value: { transform: { scaleY: number }[] } }).value.transform[0]!.scaleY));
+
+  it('draws the voice without rendering the composer again, and starts quiet the next time', async () => {
+    fake = fakeVoice({ installed: [BASE] });
+    await fake.voice.store.select(BASE);
+    setAppLocalVoice(fake.voice);
+    const renders = jest.fn();
+    await render(
+      <Profiler id="composer" onRender={renders}>
+        <Composer disabled={false} working={false} waits={false} onSend={async () => undefined} onStop={async () => undefined} />
+      </Profiler>,
+    );
+    await press(MIC);
+    await measure();
+    await advance(50);
+    const quiet = tallest();
+    const before = renders.mock.calls.length;
+    for (let i = 0; i < 6; i++) {
+      await act(async () => fake.recorder.level(0.6));
+      await advance(80);
+    }
+    expect(tallest()).toBeGreaterThan(quiet * 3);
+    expect(renders.mock.calls.length).toBe(before);
+    await press('Cancel dictation');
+    expect(screen.queryByTestId('voice-waveform', HIDDEN)).toBeNull();
+    await press(MIC);
+    await measure();
+    await advance(200);
+    expect(tallest()).toBeCloseTo(quiet);
+  });
+
+  it('counts the time while listening, from zero on each start', async () => {
+    await mount();
+    await press(MIC);
+    await advance(7000);
+    expect(StyleSheet.flatten(screen.getByText('0:07').props.style)).toMatchObject({ fontVariant: ['tabular-nums'] });
+    await advance(58_000);
+    expect(screen.getByText('1:05')).toBeTruthy();
+    await press('Cancel dictation');
+    await press(MIC);
+    expect(screen.getByText('0:00')).toBeTruthy();
+  });
+
+  it('keeps the cancel control at 44 points', async () => {
+    await mount();
+    await press(MIC);
+    const { width, height } = StyleSheet.flatten(screen.getByLabelText('Cancel dictation').props.style);
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+  });
 });

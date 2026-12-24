@@ -6,6 +6,7 @@ import { getLanguage } from '../i18n/store';
 import { Dictation, type DictationNotice, type DictationSink, type DictationState, type NoticeDetail } from './dictation';
 import { SwitchingDictation } from './dictationSwitch';
 import { dictationLanguage } from './language';
+import { VoiceLevels, type LevelSource } from './levels';
 import { appLocalVoice } from './local/app';
 import { LocalDictation } from './local/localDictation';
 import { usesLocalModel } from './models/store';
@@ -20,6 +21,7 @@ export interface DictationControl {
   state: DictationState;
   notice: DictationNotice | null;
   detail: NoticeDetail | null;
+  levels: LevelSource;
   toggle(): void;
   cancel(): void;
   release(): void;
@@ -34,13 +36,17 @@ export interface UseDictationOptions {
 export function useDictation(draft: ComposerDraft, options: UseDictationOptions = {}): DictationControl {
   const [state, setState] = useState<DictationState>('idle');
   const [{ notice, detail }, setNotice] = useState<{ notice: DictationNotice | null; detail: NoticeDetail | null }>({ notice: null, detail: null });
-  const [{ dictation, system, voice }] = useState(() => {
+  const [{ dictation, system, voice, levels }] = useState(() => {
+    const levels = new VoiceLevels();
     const module = loadRecognizer();
     const support = recognizerSupport(module);
     const ios = Platform.OS === 'ios';
     const language = () => dictationLanguage(appVoiceSettings().get().language, getLanguage());
     const sink: DictationSink = {
-      state: setState,
+      state: (next) => {
+        if (next === 'starting') levels.reset();
+        setState(next);
+      },
       notice: (next, info) => setNotice({ notice: next, detail: next ? (info ?? null) : null }),
       live: (text) => draft.live(text),
       done: (text) => draft.done(text),
@@ -62,7 +68,7 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
           })
         : null;
     const voice = appLocalVoice();
-    if (!voice) return { dictation: system, system, voice };
+    if (!voice) return { dictation: system, system, voice, levels };
     const local = new LocalDictation({
       recorder: voice.recorder,
       transcriber: voice.transcriber,
@@ -73,8 +79,9 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
       models: voice.store,
       language,
       sink,
+      onLevel: (level) => levels.push(level),
     });
-    return { dictation: new SwitchingDictation({ system, local, models: voice.store, sink }), system, voice };
+    return { dictation: new SwitchingDictation({ system, local, models: voice.store, sink }), system, voice, levels };
   });
   const subscribe = useCallback((listener: () => void) => voice?.store.subscribe(listener) ?? (() => undefined), [voice]);
   const localChosen = () => !!voice && usesLocalModel(voice.store.get());
@@ -101,6 +108,7 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
     state,
     notice,
     detail,
+    levels,
     toggle: () => dictation?.toggle(),
     cancel: () => dictation?.cancel(),
     release: () => dictation?.release(),

@@ -1,15 +1,17 @@
+import { useEffect, useState } from 'react';
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT, type TextKey } from '../../../i18n';
 import { baseKey, useNativeKeys } from '../../../shell/keys';
 import { colors } from '../../../theme';
 import { Glyph } from '../../../theme/Glyph';
-import { PetalPulse } from '../../../theme/live';
 import { themed, useTheme } from '../../../theme/store';
 import { Button } from '../../../ui/common';
-import type { DictationNotice, NoticeDetail } from '../../../voice/dictation';
+import type { DictationNotice, DictationState, NoticeDetail } from '../../../voice/dictation';
+import type { LevelSource } from '../../../voice/levels';
 import { MicIcon } from '../../../voice/MicIcon';
 import type { DictationControl } from '../../../voice/useDictation';
+import { VoiceWaveform } from './VoiceWaveform';
 
 const NOTICE_TEXT: Record<DictationNotice, TextKey> = {
   denied: 'native.voice.denied',
@@ -67,15 +69,45 @@ export function MicButton({ dictation, disabled }: { dictation: DictationControl
   );
 }
 
-export function DictationLine({ transcribing, onCancel }: { transcribing: boolean; onCancel(): void }) {
+function Elapsed({ running }: { running: boolean }) {
+  useTheme();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const since = Date.now();
+    const timer = setInterval(() => setSeconds(Math.round((Date.now() - since) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return (
+    <Text numberOfLines={1} style={styles.elapsed}>
+      {`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`}
+    </Text>
+  );
+}
+
+export function DictationLine({ state, levels, onCancel }: { state: DictationState; levels: LevelSource; onCancel(): void }) {
   useTheme();
   const t = useT();
+  const transcribing = state === 'transcribing';
+  const phase = state === 'starting' || state === 'listening' ? state : 'settling';
   return (
-    <View style={styles.line}>
-      <PetalPulse size={12} />
-      <Text style={styles.lineText}>{transcribing ? t('native.voice.transcribing') : t('session.voice.listening')}</Text>
-      <View style={styles.spacer} />
-      <Pressable accessibilityRole="button" accessibilityLabel={t('native.voice.cancel')} onPress={onCancel} hitSlop={10} style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
+    <View testID="dictation-line" style={styles.line}>
+      <View style={styles.wave}>
+        {transcribing ? null : (
+          <Text numberOfLines={1} style={styles.spoken}>
+            {t('session.voice.listening')}
+          </Text>
+        )}
+        <VoiceWaveform levels={levels} phase={phase} />
+      </View>
+      {transcribing ? (
+        <Text numberOfLines={1} style={styles.lineText}>
+          {t('native.voice.transcribing')}
+        </Text>
+      ) : (
+        <Elapsed key={state === 'starting' ? 'starting' : 'running'} running={state === 'listening'} />
+      )}
+      <Pressable accessibilityRole="button" accessibilityLabel={t('native.voice.cancel')} onPress={onCancel} style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}>
         <Glyph name="x" color={colors.muted} size={12} />
       </Pressable>
     </View>
@@ -114,9 +146,12 @@ const styles = themed(() => StyleSheet.create({
   control: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
   pressed: { backgroundColor: colors.surfaceHover },
   off: { opacity: 0.45 },
-  spacer: { flex: 1, minWidth: 0 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
-  lineText: { color: colors.muted, fontSize: 12 },
+  line: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', width: '100%', maxWidth: 480, height: 44, gap: 8, paddingLeft: 4 },
+  lineText: { flexShrink: 1, color: colors.muted, fontSize: 12 },
+  wave: { flex: 1, minWidth: 0, flexDirection: 'row' },
+  spoken: { ...StyleSheet.absoluteFill, color: 'transparent', fontSize: 12 },
+  elapsed: { minWidth: 28, textAlign: 'right', color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  cancel: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   notice: { gap: 6, paddingHorizontal: 4, alignItems: 'flex-start' },
   noticeText: { color: colors.warning, fontSize: 12, lineHeight: 17 },
 }));

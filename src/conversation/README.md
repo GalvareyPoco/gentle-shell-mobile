@@ -263,6 +263,9 @@ phone's.
   text replaces it there (`conversation/ui/composer/draft.ts`). Nothing is ever sent by
   itself: a send while listening stops the microphone and sends what is
   shown. No recording is kept.
+- The recorder feeds the microphone level to `voice/levels.ts`, which
+  `composer/VoiceWaveform.tsx` draws on the UI thread without rendering the
+  composer; silence shows a row of quiet dots.
 - The microphone stops when the composer goes away and when the app goes
   to the background.
 - With a voice model selected in Settings › General › Voice models

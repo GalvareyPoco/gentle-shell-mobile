@@ -26,6 +26,7 @@ export class FakeRecorder {
   readonly log: string[] = [];
   readonly files = new Set<string>();
   readonly listeners = new Set<(reason: EndReason) => void>();
+  readonly levelListeners = new Set<(level: number) => void>();
   capturing = false;
   peak = 0.5;
   startGate: Promise<void> | null = null;
@@ -65,6 +66,13 @@ export class FakeRecorder {
     this.listeners.add(listener);
     return { remove: () => void this.listeners.delete(listener) };
   };
+  onLevel = (listener: (level: number) => void) => {
+    this.levelListeners.add(listener);
+    return { remove: () => void this.levelListeners.delete(listener) };
+  };
+  level(level: number, listeners = [...this.levelListeners]) {
+    for (const listener of listeners) listener(level);
+  }
   end(reason: EndReason) {
     for (const listener of [...this.listeners]) listener(reason);
   }

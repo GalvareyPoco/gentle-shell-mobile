@@ -13,6 +13,7 @@ function setup() {
   const recorder = new FakeRecorder();
   const speech = new FakeSpeech();
   const sink = new FakeSink();
+  const levels: number[] = [];
   const asks = {
     selected: { model: MODEL, path: '/models/base.bin' } as SelectedModel | 'missing' | null,
     permission: async (): Promise<boolean | 'late'> => true,
@@ -25,6 +26,7 @@ function setup() {
     models: { resolveSelected: async () => asks.selected },
     language: () => 'es-AR',
     sink,
+    onLevel: (level) => levels.push(level),
   });
   const listen = async () => {
     dictation.toggle();
@@ -37,7 +39,7 @@ function setup() {
     await flush();
     expect(dictation.state).toBe('transcribing');
   };
-  return { recorder, speech, sink, asks, transcriber, dictation, listen, transcribing };
+  return { recorder, speech, sink, levels, asks, transcriber, dictation, listen, transcribing };
 }
 type Setup = ReturnType<typeof setup>;
 
@@ -48,6 +50,7 @@ function nothingLeft({ recorder, dictation, sink }: Setup) {
   expect(recorder.capturing).toBe(false);
   expect([...recorder.files]).toEqual([]);
   expect(recorder.listeners.size).toBe(0);
+  expect(recorder.levelListeners.size).toBe(0);
   expect(sink.log).toContain('idle');
 }
 
@@ -305,4 +308,21 @@ it('clears a notice only when idle', async () => {
   s.dictation.cancel();
   s.dictation.clearNotice();
   expect(s.sink.notices).toEqual([null, null]);
+});
+
+it.each([
+  ['stop', (s: Setup) => s.dictation.stop()],
+  ['cancel', (s: Setup) => s.dictation.cancel()],
+  ['release', (s: Setup) => s.dictation.release()],
+])('passes the microphone level on while listening, and none after a %s', async (_what, finish) => {
+  const s = setup();
+  await s.listen();
+  s.recorder.level(0.4);
+  expect(s.levels).toEqual([0.4]);
+  const queued = [...s.recorder.levelListeners];
+  finish(s);
+  s.recorder.level(0.9, queued);
+  expect(s.levels).toEqual([0.4]);
+  expect(s.recorder.levelListeners.size).toBe(0);
+  await flush();
 });

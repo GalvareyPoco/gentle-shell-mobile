@@ -10,6 +10,7 @@ export interface LocalDictationOptions {
   models: Pick<ModelStore, 'resolveSelected'>;
   language(): string;
   sink: DictationSink;
+  onLevel(level: number): void;
 }
 
 const SILENT_PEAK = 0.005;
@@ -30,7 +31,7 @@ export class LocalDictation implements DictationEngine {
   private session = 0;
   private capturing = false;
   private microphone: Promise<unknown> = Promise.resolve();
-  private subscription: { remove(): void } | null = null;
+  private subscriptions: { remove(): void }[] = [];
   private speech: SpeechSession | null = null;
 
   constructor(private readonly options: LocalDictationOptions) {}
@@ -72,10 +73,13 @@ export class LocalDictation implements DictationEngine {
     this.options.sink.state(state);
   }
 
+  private unsubscribe(): void {
+    for (const subscription of this.subscriptions.splice(0)) subscription.remove();
+  }
+
   private close(): void {
     this.session++;
-    this.subscription?.remove();
-    this.subscription = null;
+    this.unsubscribe();
     if (this.capturing) this.microphone = this.options.recorder.abort().catch(() => undefined);
     this.capturing = false;
     this.speech?.end();
@@ -105,11 +109,16 @@ export class LocalDictation implements DictationEngine {
     if (stale()) return;
 
     let early: EndReason | null = null;
-    this.subscription = recorder.onEnded((reason) => {
-      if (stale()) return;
-      if (this.capturing) this.onEnded(reason);
-      else early = reason;
-    });
+    this.subscriptions.push(
+      recorder.onEnded((reason) => {
+        if (stale()) return;
+        if (this.capturing) this.onEnded(reason);
+        else early = reason;
+      }),
+      recorder.onLevel((level) => {
+        if (!stale() && this.current === 'listening') this.options.onLevel(level);
+      }),
+    );
     const opened = recorder.start().then(() => {
       if (stale()) return recorder.abort();
       this.capturing = true;
@@ -144,8 +153,7 @@ export class LocalDictation implements DictationEngine {
     const id = this.session;
     const { recorder, language, sink } = this.options;
     this.capturing = false;
-    this.subscription?.remove();
-    this.subscription = null;
+    this.unsubscribe();
     const stopped = recorder.stop();
     this.microphone = stopped.catch(() => undefined);
     this.set('transcribing');

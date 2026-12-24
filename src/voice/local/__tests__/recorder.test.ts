@@ -30,3 +30,19 @@ it('records even when the cleaning fails, and deletes one recording by its uri',
   recorder.discard('file:///1.wav');
   expect(log).toEqual(['clean', 'start', 'remove file:///1.wav']);
 });
+
+it('passes on the module’s levels until removed', () => {
+  const listeners = new Set<(e: { level: number }) => void>();
+  const module = {
+    addListener: (event: string, listener: (e: { level: number }) => void) => {
+      if (event === 'onLevel') listeners.add(listener);
+      return { remove: () => void listeners.delete(listener) };
+    },
+  } as unknown as GentleRecorderModule;
+  const levels: number[] = [];
+  const sub = dictationRecorder(module, () => undefined).onLevel((level) => levels.push(level));
+  for (const listener of listeners) listener({ level: 0.3 });
+  expect(levels).toEqual([0.3]);
+  sub.remove();
+  expect(listeners.size).toBe(0);
+});

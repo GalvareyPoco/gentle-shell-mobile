@@ -8,6 +8,7 @@ export interface DictationRecorder {
   abort(): Promise<void>;
   discard(uri: string): void;
   onEnded(listener: (reason: EndReason) => void): { remove(): void };
+  onLevel(listener: (level: number) => void): { remove(): void };
 }
 
 export function dictationRecorder(module: GentleRecorderModule, remove: (uri: string) => void): DictationRecorder {
@@ -27,5 +28,6 @@ export function dictationRecorder(module: GentleRecorderModule, remove: (uri: st
       }
     },
     onEnded: (listener) => module.addListener('onEnded', ({ reason }) => listener(reason)),
+    onLevel: (listener) => module.addListener('onLevel', ({ level }) => listener(level)),
   };
 }
