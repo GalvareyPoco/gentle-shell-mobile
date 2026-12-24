@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 670" width="1200" height="670" role="img" aria-labelledby="title desc">
+  <title id="title">gentle-shell-mobile: Android live update</title>
+  <desc id="desc">Session lists from connected machines and Web Push messages become stored entries on the phone, one per session. The entries are drawn as one promoted notification, with a pill in the status bar and a card, and as the home-screen widget. An entry leaves when its machine's session list no longer has it active, 15 minutes after finishing, after its machine is out of reach for 15 minutes, or after 3 hours without an update.</desc>
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .h1 { font-size: 26px; font-weight: 700; fill: #F4E6EE; }
+      .sub { font-size: 15px; fill: #B9A3B1; }
+      .h3 { font-size: 15.5px; font-weight: 700; fill: #F4E6EE; }
+      .s { font-size: 13px; fill: #C9B4C1; }
+      .p { font-size: 12px; }
+      .k { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; }
+      .num { font-size: 13px; font-weight: 700; }
+    </style>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2A1D27" stroke-width="1"/></pattern>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B1726"/><stop offset="0.55" stop-color="#1A1218"/><stop offset="1" stop-color="#16131D"/></linearGradient>
+    <marker id="aF095C8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F095C8"/></marker>
+    <marker id="aD7A0B8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D7A0B8"/></marker>
+    <marker id="aB4E7C7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B4E7C7"/></marker>
+    <marker id="aF2B86D" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F2B86D"/></marker>
+    <marker id="aA9C7EE" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A9C7EE"/></marker>
+    <marker id="a8F7486" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8F7486"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1200" height="670" rx="22" fill="url(#bgGlow)"/>
+  <rect x="0" y="0" width="1200" height="670" rx="22" fill="url(#grid)" opacity="0.7"/>
+  <circle cx="52" cy="50" r="7" fill="#F095C8"/><circle cx="52" cy="50" r="12" fill="none" stroke="#F095C8" stroke-opacity="0.35" stroke-width="2"/>
+  <text x="74" y="59" class="t h1">The Android live update</text>
+  <text x="74" y="84" class="t sub">What feeds it, what it shows, and how a session leaves it.</text>
+  <rect x="36" y="112" width="300" height="352" rx="18" fill="#221720" fill-opacity="0.85" stroke="#B4E7C7" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="58" y="140" class="t k" style="fill:#B4E7C7">IN</text>
+  <rect x="56" y="156" width="260" height="128" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="70" y="181" class="t h3">Session lists</text>
+  <text x="70" y="202" class="t s">from each connected machine,</text>
+  <text x="70" y="221" class="t s">while the app runs</text>
+  <text x="70" y="272" class="m p" style="fill:#B4E7C7">src/notifications/live</text>
+  <rect x="56" y="308" width="260" height="132" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="70" y="333" class="t h3">Web Push</text>
+  <text x="70" y="354" class="t s">from the machine, also with</text>
+  <text x="70" y="373" class="t s">the app closed; decrypted</text>
+  <text x="70" y="392" class="t s">on the phone</text>
+  <text x="70" y="428" class="m p" style="fill:#F2B86D">UnifiedPush</text>
+  <rect x="420" y="112" width="300" height="352" rx="18" fill="#221720" fill-opacity="0.85" stroke="#D7A0B8" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="442" y="140" class="t k" style="fill:#D7A0B8">KEPT ON THE PHONE</text>
+  <rect x="440" y="156" width="260" height="284" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="454" y="181" class="t h3">Stored entries</text>
+  <text x="454" y="202" class="t s">one per session: its state, its</text>
+  <text x="454" y="221" class="t s">plan and its actions</text>
+  <text x="454" y="428" class="m p" style="fill:#D7A0B8">gentle-unifiedpush</text>
+  <rect x="470" y="244" width="200" height="26" rx="13" fill="#33202E" stroke="#F095C8" stroke-width="1.4"/>
+  <text x="570" y="262" class="t s" text-anchor="middle" style="fill:#F095C8">Needs you</text>
+  <rect x="470" y="284" width="200" height="26" rx="13" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.4"/>
+  <text x="570" y="302" class="t s" text-anchor="middle" style="fill:#B4E7C7">Working</text>
+  <rect x="470" y="324" width="200" height="26" rx="13" fill="#2C2418" stroke="#F2B86D" stroke-width="1.4"/>
+  <text x="570" y="342" class="t s" text-anchor="middle" style="fill:#F2B86D">Failed</text>
+  <rect x="470" y="364" width="200" height="26" rx="13" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.4"/>
+  <text x="570" y="382" class="t s" text-anchor="middle" style="fill:#A9C7EE">Done</text>
+  <path d="M 316 220 L 436 220" fill="none" stroke="#B4E7C7" stroke-width="2.2" marker-end="url(#aB4E7C7)"/>
+  <path d="M 316 374 L 436 374" fill="none" stroke="#F2B86D" stroke-width="2.2" marker-end="url(#aF2B86D)"/>
+  <rect x="804" y="112" width="360" height="352" rx="18" fill="#221720" fill-opacity="0.85" stroke="#F095C8" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="826" y="140" class="t k" style="fill:#F095C8">SHOWN</text>
+  <rect x="824" y="156" width="320" height="184" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="838" y="181" class="t h3">Promoted notification</text>
+  <text x="838" y="202" class="t s">Android 16: a pill and a card</text>
+  <rect x="838" y="216" width="120" height="26" rx="13" fill="#F095C8" stroke="#F095C8" stroke-width="1.4"/>
+  <text x="898" y="234" class="t s" text-anchor="middle" style="fill:#1A1218">Review</text>
+  <rect x="838" y="252" width="292" height="74" rx="12" fill="#1A1218" stroke="#6E5468" stroke-width="1.2"/>
+  <text x="852" y="273" class="t s" style="fill:#F4E6EE">Session title</text>
+  <rect x="852" y="286" width="82" height="28" rx="14" fill="#2E1E2B" stroke="#6E5468" stroke-width="1.2"/>
+  <text x="893" y="305" class="t s" text-anchor="middle">Approve</text>
+  <rect x="942" y="286" width="64" height="28" rx="14" fill="#2E1E2B" stroke="#6E5468" stroke-width="1.2"/>
+  <text x="974" y="305" class="t s" text-anchor="middle">Deny</text>
+  <rect x="1014" y="286" width="64" height="28" rx="14" fill="#2E1E2B" stroke="#6E5468" stroke-width="1.2"/>
+  <text x="1046" y="305" class="t s" text-anchor="middle">Open</text>
+  <rect x="824" y="360" width="320" height="80" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="838" y="385" class="t h3">Home-screen widget</text>
+  <text x="838" y="406" class="t s">the same sessions, no network</text>
+  <text x="838" y="428" class="m p" style="fill:#A9C7EE">gentle-widget</text>
+  <path d="M 700 248 L 820 248" fill="none" stroke="#F095C8" stroke-width="2.2" marker-end="url(#aF095C8)"/>
+  <path d="M 700 400 L 820 400" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
+  <rect x="36" y="484" width="1128" height="150" rx="18" fill="#221720" fill-opacity="0.85" stroke="#F2B86D" stroke-opacity="0.45" stroke-width="1.4"/>
+  <text x="58" y="512" class="t k" style="fill:#F2B86D">WHEN A SESSION LEAVES</text>
+  <rect x="56" y="530" width="260" height="82" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="70" y="555" class="t h3">Not active any more</text>
+  <text x="70" y="576" class="t s">once its machine has sent</text>
+  <text x="70" y="595" class="t s">its session list</text>
+  <rect x="332" y="530" width="260" height="82" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="346" y="555" class="t h3">Finished</text>
+  <text x="346" y="576" class="t s">15 minutes after it finished</text>
+  <text x="346" y="595" class="t s">or stopped with an error</text>
+  <rect x="608" y="530" width="260" height="82" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="622" y="555" class="t h3">Machine out of reach</text>
+  <text x="622" y="576" class="t s">after 15 minutes without</text>
+  <text x="622" y="595" class="t s">a connection</text>
+  <rect x="884" y="530" width="260" height="82" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="898" y="555" class="t h3">No update</text>
+  <text x="898" y="576" class="t s">after 3 hours, for example</text>
+  <text x="898" y="595" class="t s">with the app closed</text>
+</svg>

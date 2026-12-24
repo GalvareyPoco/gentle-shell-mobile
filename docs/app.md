@@ -155,7 +155,8 @@ xcrun simctl launch booted com.gentlemobile.app
   icon and Android splash), `gentle-keys` (hardware-keyboard chords),
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
-  widget) and `gentle-live-activity` (iOS Live Activity; see its README).
+  widget), `gentle-recorder` (dictation's microphone and the voice models'
+  folder) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
 - `src/shell/`: the frame (`Shell.tsx`): title bar, tab strip, drawers,
@@ -364,7 +365,8 @@ bottom tab bar.
     `src/files/walk.ts`: read with `fs_list` breadth first, ranked as
     fuzzy.rs `rank_files`) and local branches (5, the current one first;
     opening one opens Git there, since the desktop's switch would be a
-    write). Workspaces adds the recent folders (a new session there);
+    write). Workspaces starts with the machines (a new session on a
+    connected one) and adds the recent folders (a new session there);
     Tabs, Files and Branches list theirs alone. Slash commands belong to
     the composer and are not in the palette.
   - `NoticesSheet.tsx`: the sessions that need you, then the failed ones.
@@ -765,8 +767,9 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   state. On Android 16 it is promoted as a Live Update with a status chip,
   and with two or more agents its card is about the first one: its title,
   project, plan and buttons, then, when it has no plan to draw, a short
-  line for each of the next four. Its colour is the theme's accent and
-  changes with the theme. Every maker gets the same standard promotion
+  line for each of the next four. The pill takes the colour of the theme's
+  scene when one is vivid enough behind white text, else the accent; the
+  progress bar takes the accent; both change with the theme. Every maker gets the same standard promotion
   request; One UI shows the pill once "Live notifications for all apps" is
   on in Developer options, which Settings › Notifications explains on
   Samsung phones with Android 16 or newer (the app can't read that

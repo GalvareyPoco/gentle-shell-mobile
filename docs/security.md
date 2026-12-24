@@ -13,7 +13,7 @@ content it does not trust, and what is known to remain.
 | What can the app do on a machine? | What the owner can do through the server: list, open, attach and close sessions, send prompts, answer questions and approvals, use a terminal, list and read files (`fs_list`, `fs_read`), read Engram (`engram`), run git reads through `exec`, manage bots (`bot_*`), read the host's machine list (`machines`). |
 | What does it never do? | Run commands on its own. `exec` is used only for git, as fixed argv arrays of read-only commands, never through a shell. A composer line starting with `!` (sent as the session's `bash` command, as on the desktop) and the terminal run only what the person typed. No file writes, no git writes. |
 | How is untrusted content contained? | Three WebViews show content the app does not trust: HTML drawn by an agent, the remote terminal and the in-app browser (see The WebViews). The first two load one inline document under a strict Content-Security-Policy and refuse every navigation after the first load. On Android a patched `react-native-webview` fails closed, ignores downloads, and denies camera, microphone and location. A terminal link opens only after a sheet shows its host and full URL. |
-| When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, on cancel, on send, when the composer goes away and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
+| When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, after 5 minutes, on cancel, when the composer goes away and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
 | What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session, the appearance, the voice settings and which voice model is selected. Voice models the person downloaded, in private storage out of device backups (see Dictation). The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
 | Encryption | WireGuard through Tailscale, or TLS 1.3 with raw Ed25519 keys for paired machines. Web Push messages are end-to-end encrypted to the app's own keys (RFC 8291) and decrypted on the phone. |
 
@@ -74,6 +74,7 @@ transcribes on the phone). The app uses no speech service of the phone.
 | Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. |
 | Model storage | The app's private storage, out of device backups (Android `no_backup`, iOS excluded from backup). Deleting a model in Settings removes its file. |
 
+## Git reads
 
 The Git screens (`src/git/commands.ts`) build each command as an
 argv array that starts with `git -c core.fsmonitor=false`. Diffs also pass
