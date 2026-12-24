@@ -1,4 +1,4 @@
-import { SPEECH_MODELS, speaks } from '../catalog';
+import { sourceOf, SPEECH_MODELS, speaks } from '../catalog';
 
 const WHISPER = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/';
 const PARAKEET = 'https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079/';
@@ -33,4 +33,13 @@ it('matches a language tag on its primary subtag', () => {
   expect(speaks(parakeet!, 'ja-JP')).toBe(false);
   expect(speaks(parakeet!, 'est')).toBe(false);
   expect(speaks(tiny!, 'ja-JP')).toBe(true);
+});
+
+it('names the source of each file from the address it is downloaded from', () => {
+  for (const model of SPEECH_MODELS) {
+    const { repository, revision, page } = sourceOf(model);
+    expect(model.url).toBe(`https://huggingface.co/${repository}/resolve/${revision}/${model.file}`);
+    expect(page).toBe(`https://huggingface.co/${repository}/blob/${revision}/${model.file}`);
+    expect(revision).toMatch(/^[0-9a-f]{40}$/);
+  }
 });

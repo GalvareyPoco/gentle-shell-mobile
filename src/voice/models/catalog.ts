@@ -55,6 +55,17 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
   ),
 ];
 
+export interface ModelSource {
+  repository: string;
+  revision: string;
+  page: string;
+}
+
+export function sourceOf({ url }: SpeechModel): ModelSource {
+  const [owner, name, , revision] = url.slice('https://huggingface.co/'.length).split('/');
+  return { repository: `${owner}/${name}`, revision: revision!, page: url.replace('/resolve/', '/blob/') };
+}
+
 export function speaks(model: SpeechModel, language: string): boolean {
   if (model.languages === 'multilingual') return true;
   const [primary = ''] = language.toLowerCase().split(/[-_]/);

@@ -1026,6 +1026,10 @@ the alternative, and the page says so.
   TDT 0.6B v3 (NVIDIA, CC-BY-4.0), converted and quantized. They download
   from huggingface.co on a tap, one at a time, and can be used once their
   size and SHA-256 match.
+- Each model's information button shows where it comes from: the Hugging
+  Face repository, the exact file and fixed revision, its size and
+  SHA-256, who made the original, and links to the file's page (which
+  shows the same SHA-256) and to the original.
 - A model that finishes downloading is selected by itself when none is.
   Deleting the selected one selects none, even with others installed.
 - The mic always shows. With no usable model (none selected, or the

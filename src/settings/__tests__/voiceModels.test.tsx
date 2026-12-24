@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Alert, StyleSheet } from 'react-native';
+import { Alert, Linking, StyleSheet } from 'react-native';
 
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { MemoryStorage } from '../../machines/store';
@@ -264,4 +264,36 @@ it('credits the models in About', async () => {
   expect(screen.getByText('Whisper by OpenAI')).toBeTruthy();
   expect(screen.getByText('Parakeet TDT 0.6B v3 by NVIDIA')).toBeTruthy();
   expect(screen.getByText(/CC-BY-4\.0 license\. Converted and quantized/)).toBeTruthy();
+});
+
+describe('where a model comes from', () => {
+  const model = SPEECH_MODELS.find((m) => m.id === BASE)!;
+
+  it('shows the exact file, its publisher and its fingerprint only when asked, and hides it again', async () => {
+    await mount();
+    const info = 'Where Whisper Base comes from';
+    expect(screen.queryByText(model.sha256)).toBeNull();
+    expect(screen.getByLabelText(info).props.accessibilityState).toMatchObject({ expanded: false });
+    await press(info);
+    expect(screen.getByLabelText(info).props.accessibilityState).toMatchObject({ expanded: true });
+    for (const text of ['ggerganov/whisper.cpp', model.file, '5359861c739e955e79d9a303bcbc70fb988958b1', '59,707,625 bytes', model.sha256]) expect(card(BASE).getByText(text)).toBeTruthy();
+    expect(card(BASE).getByText(/^Made by OpenAI\. Converted for phones by the maintainers of whisper\.cpp/)).toBeTruthy();
+    expect(card(BASE).getByText(/deletes the file if either is different/)).toBeTruthy();
+    expect(card(TINY).queryByText(/^Made by/)).toBeNull();
+    await press(info);
+    expect(screen.queryByText(model.sha256)).toBeNull();
+    expect(fake.files.downloads).toEqual([]);
+  });
+
+  it('opens that same file’s page and the original model in the browser', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await mount();
+    await press('Where Parakeet TDT 0.6B v3 comes from');
+    await press('View the file on Hugging Face');
+    await press('View the original by NVIDIA');
+    expect(open.mock.calls.map(([url]) => url)).toEqual([
+      'https://huggingface.co/ggml-org/parakeet-GGUF/blob/35156454d1a39de06863303dd209fd2bed6ee079/ggml-parakeet-tdt-0.6b-v3-q4_0.bin',
+      'https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3',
+    ]);
+  });
 });

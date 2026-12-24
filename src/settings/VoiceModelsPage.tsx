@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useLanguage, useT, type TextKey } from '../i18n';
 import { Fact, Section } from '../screens/SettingsParts';
 import { colors, radius, space, touch, type } from '../theme';
+import { Glyph } from '../theme/Glyph';
 import { themed, useTheme } from '../theme/store';
 import { Button, styles as common } from '../ui/common';
 import { dictationLanguage } from '../voice/language';
 import { appLocalVoice, type LocalVoice } from '../voice/local/app';
 import { useModels } from '../voice/local/useModels';
-import { SPEECH_MODELS, type SpeechModel } from '../voice/models/catalog';
-import { ENGINE_AUTHOR } from '../voice/models/credits';
+import { sourceOf, SPEECH_MODELS, type SpeechModel } from '../voice/models/catalog';
+import { ENGINE_AUTHOR, ENGINE_ORIGINAL } from '../voice/models/credits';
 import { recommendModel, type ModelFit, type RecommendationReason } from '../voice/models/recommend';
 import type { FailureReason, ModelsSnapshot, ModelStatus } from '../voice/models/store';
 import { appVoiceSettings, useVoicePrefs } from '../voice/settings';
@@ -146,6 +147,7 @@ interface ModelCardProps {
 function ModelCard({ model, status, fit, reason, chosen, busy, onDownload, onCancel, onUse, onDelete }: ModelCardProps) {
   useTheme();
   const t = useT();
+  const [showsSource, setShowsSource] = useState(false);
   const { name } = model;
   const size = formatSize(model.bytes);
   const installed = status.state === 'installed';
@@ -153,16 +155,28 @@ function ModelCard({ model, status, fit, reason, chosen, busy, onDownload, onCan
     model.languages === 'multilingual' ? t('native.settings.voice_models.multilingual') : t('native.settings.voice_models.european', { count: model.languages.length });
   return (
     <View testID={`voice-model-${model.id}`} style={styles.card}>
-      <View style={styles.heading}>
-        <Text style={styles.name}>{name}</Text>
-        {reason ? <Chip tone="success" label={t('native.settings.voice_models.recommended')} /> : null}
-        {chosen ? <Chip tone="info" label={t('native.settings.voice_models.in_use_chip')} /> : null}
-        {fit === 'good' ? null : <Chip tone="warning" label={t(FIT[fit])} />}
+      <View style={styles.top}>
+        <View style={styles.heading}>
+          <Text style={styles.name}>{name}</Text>
+          {reason ? <Chip tone="success" label={t('native.settings.voice_models.recommended')} /> : null}
+          {chosen ? <Chip tone="info" label={t('native.settings.voice_models.in_use_chip')} /> : null}
+          {fit === 'good' ? null : <Chip tone="warning" label={t(FIT[fit])} />}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('native.settings.voice_models.origin.show', { name })}
+          accessibilityState={{ expanded: showsSource }}
+          onPress={() => setShowsSource((shown) => !shown)}
+          style={({ pressed }) => [styles.info, (showsSource || pressed) && styles.infoOn]}
+        >
+          <Glyph name="info" color={showsSource ? colors.accent : colors.muted} size={18} />
+        </Pressable>
       </View>
       {reason ? <Text style={styles.reason}>{reason}</Text> : null}
       <Text style={styles.detail}>{t(installed ? 'native.settings.voice_models.size_installed' : 'native.settings.voice_models.size', { size })}</Text>
       <Text style={styles.detail}>{t('native.settings.voice_models.languages', { languages })}</Text>
       <Text style={styles.detail}>{t('native.settings.voice_models.license', { author: ENGINE_AUTHOR[model.engine], license: model.license })}</Text>
+      {showsSource ? <Origin model={model} /> : null}
       {status.state === 'failed' ? <Note tone="danger">{t(FAILURE[status.reason])}</Note> : null}
       {status.state === 'downloading' ? <Progress received={status.received} total={status.total} /> : null}
       {status.state === 'verifying' ? <Text style={styles.reason}>{t('native.settings.voice_models.verifying')}</Text> : null}
@@ -215,6 +229,40 @@ function ModelCard({ model, status, fit, reason, chosen, busy, onDownload, onCan
   );
 }
 
+function Origin({ model }: { model: SpeechModel }) {
+  useTheme();
+  const t = useT();
+  const language = useLanguage();
+  const { repository, revision, page } = sourceOf(model);
+  const author = ENGINE_AUTHOR[model.engine];
+  const open = (url: string) => void Linking.openURL(url).catch(() => undefined);
+  const facts: [TextKey, string][] = [
+    ['native.settings.voice_models.origin.repository', repository],
+    ['native.settings.voice_models.origin.file', model.file],
+    ['native.settings.voice_models.origin.revision', revision],
+    ['native.settings.voice_models.origin.size', t('native.settings.voice_models.origin.bytes', { bytes: new Intl.NumberFormat(language).format(model.bytes) })],
+    ['native.settings.voice_models.origin.sha256', model.sha256],
+  ];
+  return (
+    <View style={styles.origin}>
+      <Text style={styles.reason}>{t('native.settings.voice_models.origin.intro', { author })}</Text>
+      {facts.map(([label, value]) => (
+        <View key={label}>
+          <Text style={styles.detail}>{t(label)}</Text>
+          <Text selectable style={styles.exact}>
+            {value}
+          </Text>
+        </View>
+      ))}
+      <Text style={styles.reason}>{t('native.settings.voice_models.origin.check')}</Text>
+      <View style={styles.actions}>
+        <Button style={styles.action} label={t('native.settings.voice_models.origin.page')} onPress={() => open(page)} />
+        <Button style={styles.action} label={t('native.settings.voice_models.origin.original', { author })} onPress={() => open(ENGINE_ORIGINAL[model.engine])} />
+      </View>
+    </View>
+  );
+}
+
 function Progress({ received, total }: { received: number; total: number }) {
   useTheme();
   const t = useT();
@@ -235,7 +283,12 @@ const styles = themed(() =>
     page: { padding: space.section, gap: space.section },
     start: { color: colors.fg, fontSize: type.body },
     card: { gap: 4, paddingVertical: space.inset, borderTopWidth: 1, borderTopColor: colors.border },
-    heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
+    top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.gap },
+    info: { width: touch, height: touch, marginTop: -space.gap, alignItems: 'center', justifyContent: 'center', borderRadius: radius.row },
+    infoOn: { backgroundColor: colors.surfaceHover },
+    origin: { gap: space.gap, marginTop: 4, padding: space.inset, borderRadius: radius.row, backgroundColor: colors.well },
+    exact: { color: colors.fg, fontSize: 12, lineHeight: 17, fontFamily: type.monoFamily },
+    heading: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
     name: { flexShrink: 1, color: colors.fg, fontSize: type.body, fontWeight: '500' },
     reason: { color: colors.fg, fontSize: 12, lineHeight: 17 },
     detail: { color: colors.muted, fontSize: 12, lineHeight: 17 },
