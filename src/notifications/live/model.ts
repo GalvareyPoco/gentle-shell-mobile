@@ -23,6 +23,8 @@ export const ANSWER_TTL_MS = 5 * 60 * 1000;
 export const SUMMARY_ROWS = 5;
 export const SUMMARY_LINES = 9;
 export const SUMMARY_CHARS = 80;
+const CARD_LINES = 4;
+const CARD_LINE_CHARS = 40;
 
 export interface LiveProgress {
   done: number;
@@ -138,8 +140,8 @@ export function actionsOf(state: LiveState, question: string | null, ask: AskKin
   return ['open', 'answer'];
 }
 
-export function chipOf(state: LiveState): string {
-  return t(state === 'working' ? 'native.live.chip.working' : state === 'needs' ? 'native.live.chip.needs' : state === 'done' ? 'native.live.chip.done' : 'native.live.chip.failed');
+export function chipOf(state: LiveState, language: Language = getLanguage()): string {
+  return translate(language, state === 'working' ? 'native.live.chip.working' : state === 'needs' ? 'native.live.chip.needs' : state === 'done' ? 'native.live.chip.done' : 'native.live.chip.failed');
 }
 
 export function stateLineOf(state: LiveState): string {
@@ -199,6 +201,7 @@ export interface LiveProject {
 export interface LiveCard {
   title: string;
   text: string;
+  lines: string[];
   chip: string;
   progress: LiveEntry | null;
 }
@@ -280,7 +283,7 @@ export function summaryOf(entries: Iterable<LiveEntry>, language: Language = get
   if (more > 0) lines.push(count(language, 'native.live.summary.more', more));
   const lead = all[0];
   return {
-    card: cardOf(lead, counts, language),
+    card: cardOf(all, counts, language),
     title: summaryTitleOf(counts, language),
     active,
     needs: counts.needs,
@@ -296,18 +299,35 @@ export function summaryOf(entries: Iterable<LiveEntry>, language: Language = get
   };
 }
 
-function cardOf(lead: LiveEntry, counts: LiveCounts, language: Language): LiveCard {
+function shortened(line: string): string {
+  if (line.length <= CARD_LINE_CHARS) return line;
+  return `${line.slice(0, CARD_LINE_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
+}
+
+function cardLinesOf(others: readonly LiveEntry[], language: Language): string[] {
+  const lines = others.slice(0, CARD_LINES).map((e) => {
+    const state = e.state === 'working' ? '' : chipOf(e.state, language);
+    return shortened([state, projectNameOf(e), e.title].filter((part) => part !== '').join(' · '));
+  });
+  const more = others.length - lines.length;
+  return more > 0 ? [...lines, count(language, 'native.live.summary.more', more)] : lines;
+}
+
+function cardOf(all: readonly LiveEntry[], counts: LiveCounts, language: Language): LiveCard {
+  const [lead, ...others] = all;
+  const lines = cardLinesOf(others, language);
   const project = projectNameOf(lead);
   const join = (...parts: string[]) => parts.filter((part) => part !== '').join(' · ');
   if (lead.state === 'needs') {
     const several = counts.needs > 1 ? count(language, 'native.live.summary.needs_many', counts.needs) : '';
     const chip = translate(language, 'native.live.chip.needs');
-    return { title: lead.title, text: join(project, chip, several), chip, progress: null };
+    return { title: lead.title, text: join(project, chip, several), lines, chip, progress: null };
   }
   const { progress } = lead;
   return {
     title: lead.title,
     text: join(count(language, 'native.live.summary.working', counts.working), project, progress ? countsTextOf({ ...counts, working: 0 }, language) : ''),
+    lines,
     chip: progress ? `${progress.done}/${progress.total}` : translate(language, 'native.live.chip.working'),
     progress: progress ? lead : null,
   };

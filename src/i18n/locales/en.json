@@ -735,6 +735,8 @@
   "native.live.not_promoted": "Live Updates are not allowed for this app, so these show as ordinary ongoing notifications. Allow them in the system's Live Update settings.",
   "native.live.open": "Open",
   "native.live.reply_hint": "Your answer",
+  "native.live.samsung_note": "One UI shows the live pill for this app once \"Live notifications for all apps\" is on in Developer options. To reveal those options, open Settings, go to About phone > Software information and tap Build number seven times.",
+  "native.live.samsung_open": "Open Developer options",
   "native.live.section": "Agent activity",
   "native.live.session": "Session",
   "native.live.settings_channel": "Notification settings",

@@ -1,5 +1,5 @@
 {
-  "about": "The combined live update, shared by src/notifications/live/__tests__/projects.test.ts and the Kotlin LiveSummaryFixtureTest: the same entries give the same title, compact text (every project with its counts, needs-you first, at most 80 characters, then \"+N more\" projects), lines and count of what was cut, in English, with the default line budget (9); no line ever shows a machine id.",
+  "about": "The combined live update, shared by src/notifications/live/__tests__/projects.test.ts and the Kotlin LiveSummaryFixtureTest: the same entries give the same title, compact text (every project with its counts, needs-you first, at most 80 characters, then \"+N more\" projects), lines and count of what was cut, and the same card, whose lines name every other session (at most 4, about 40 characters each), in English, with the default line budget (9); no line ever shows a machine id.",
   "cases": [
     {
       "name": "five sessions over three projects, mixed states",
@@ -27,7 +27,7 @@
         "more": 0,
         "progress": "m1/c",
         "target": "m1/b",
-        "card": { "title": "Fix login", "text": "gentlemobile · Review", "chip": "Review", "progress": null }
+        "card": { "title": "Fix login", "text": "gentlemobile · Review", "lines": ["webapp · Landing page", "gentlemobile · Viabilidad de app nativa", "webapp · Tests", "Done · / · Cleanup"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -63,7 +63,7 @@
         "more": 6,
         "progress": "m1/w3",
         "target": "m1/n1",
-        "card": { "title": "Ask", "text": "p1 · Review", "chip": "Review", "progress": null }
+        "card": { "title": "Ask", "text": "p1 · Review", "lines": ["p2 · W3", "p2 · W4", "p2 · W5", "p2 · W6", "+6 more"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -91,7 +91,7 @@
         "more": 0,
         "progress": "m-mxsdeiwq-0/s1",
         "target": "m-mxsdeiwq-0/s1",
-        "card": { "title": "Viabilidad de app nativa remota para Gentle Shell", "text": "gentlemobile · Review", "chip": "Review", "progress": null }
+        "card": { "title": "Viabilidad de app nativa remota para Gentle Shell", "text": "gentlemobile · Review", "lines": ["relay-demo · Quitar el banner viejo de…", "notes · notas: sincronización sin conex…", "shop · Análisis del flujo de pago de la…"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -115,7 +115,7 @@
         "more": 0,
         "progress": null,
         "target": "m-mxsdeiwq-0/s1",
-        "card": { "title": "Viabilidad de app nativa", "text": "gentlemobile · Review", "chip": "Review", "progress": null }
+        "card": { "title": "Viabilidad de app nativa", "text": "gentlemobile · Review", "lines": ["studio-laptop · Banner", "studio-laptop · Handoff"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -146,7 +146,7 @@
         "more": 2,
         "progress": "m1/w1",
         "target": "m1/n1",
-        "card": { "title": "Gate", "text": "gentle-shell-gpui · Review", "chip": "Review", "progress": null }
+        "card": { "title": "Gate", "text": "gentle-shell-gpui · Review", "lines": ["gentlemobile · Widget", "gentlemobile · Tests", "relay-demo · Relay", "notes-sync · Handoff", "+1 more"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -180,6 +180,7 @@
         "card": {
           "title": "Checkout",
           "text": "2 working · webapp · 1 failed · 1 done",
+          "lines": ["notes · Docs", "Failed · notes · Lint", "Done · notes · Deploy"],
           "chip": "8/10",
           "progress": "m1/a"
         }
@@ -210,6 +211,7 @@
         "card": {
           "title": "Checkout",
           "text": "2 working · webapp",
+          "lines": ["notes · Docs"],
           "chip": "Working",
           "progress": null
         }
@@ -240,9 +242,29 @@
         "card": {
           "title": "Checkout",
           "text": "webapp · Review · 2 need you",
+          "lines": ["Review · notes · Docs"],
           "chip": "Review",
           "progress": null
         }
+      }
+    },
+    {
+      "name": "the card's lines: forty characters fit, a longer one is cut, never through a character",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Lead", "machineName": "mac", "state": "working", "since": 9, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "machineName": "mac", "state": "working", "since": 8, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" },
+        { "key": "m1/c", "machineId": "m1", "sessionId": "c", "title": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "machineName": "mac", "state": "working", "since": 7, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" },
+        { "key": "m1/d", "machineId": "m1", "sessionId": "d", "title": "cccccccccccccccccccccccccccccccc😀dddd", "machineName": "mac", "state": "working", "since": 6, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" }
+      ],
+      "expected": {
+        "title": "4 agents · 4 working",
+        "text": "app 4",
+        "lines": ["app · 4 working", "• Working · Lead", "• Working · aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "• Working · bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "• Working · cccccccccccccccccccccccccccccccc😀dddd"],
+        "rows": ["m1/a", "m1/b", "m1/c", "m1/d"],
+        "more": 0,
+        "progress": null,
+        "target": null,
+        "card": { "title": "Lead", "text": "4 working · app", "lines": ["app · aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app · bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…", "app · cccccccccccccccccccccccccccccccc…"], "chip": "Working", "progress": null }
       }
     },
     {

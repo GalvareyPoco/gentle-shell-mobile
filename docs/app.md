@@ -764,9 +764,13 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   in the session, never sent by itself); on a locked screen only its
   state. On Android 16 it is promoted as a Live Update with a status chip,
   and with two or more agents its card is about the first one: its title,
-  project, plan and buttons. On Samsung it also carries the two extras
-  One UI needs to show it (undocumented by Samsung), only while the app is
-  in the background. Finished ones stay 15 minutes. An ongoing one ends
+  project, plan and buttons, then, when it has no plan to draw, a short
+  line for each of the next four. Its colour is the theme's accent and
+  changes with the theme. Every maker gets the same standard promotion
+  request; One UI shows the pill once "Live notifications for all apps" is
+  on in Developer options, which Settings › Notifications explains on
+  Samsung phones with Android 16 or newer (the app can't read that
+  switch reliably). Finished ones stay 15 minutes. An ongoing one ends
   when its machine's session list no longer has it active, when the
   machine is removed or has been out of reach for 15 minutes, or 3 hours
   after its last update (app closed). The home-screen widget

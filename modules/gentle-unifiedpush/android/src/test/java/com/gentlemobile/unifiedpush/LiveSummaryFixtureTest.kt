@@ -34,16 +34,18 @@ class LiveSummaryFixtureTest {
       val card = expected["card"] as Map<*, *>
       assertEquals(name, card["title"], s.card.title)
       assertEquals(name, card["text"], s.card.text)
+      assertEquals(name, card["lines"], s.card.lines)
+      assertEquals(name, (listOf(card["text"]) + (card["lines"] as List<*>)).joinToString("\n"), s.card.expanded)
       assertEquals(name, card["chip"], s.card.chip)
       assertEquals(name, card["progress"], s.card.progress?.key)
       // The same whatever order they come in.
       assertEquals(name, s.lines, LiveModel.summary(entries.reversed(), labels)!!.lines)
-      // A promoted Live Update: the compact text first, within the card's two lines, then every line.
+      // Without the card (before Android 16): the compact text first, then every line.
       assertTrue(name, s.promoted)
       assertTrue(name, s.text.length <= LiveModel.COMPACT_CHARS)
       assertEquals(name, s.text + "\n" + s.lines.joinToString("\n"), LiveModel.expandedText(s))
       // None names a machine by its id.
-      for (line in s.lines + s.title + s.text) for (e in entries) assertFalse("$name: $line", line.contains(e.machine))
+      for (line in s.lines + s.card.lines + s.title + s.text) for (e in entries) assertFalse("$name: $line", line.contains(e.machine))
     }
   }
 

@@ -33,6 +33,7 @@ export interface GentleUnifiedPushModule {
   register(distributor: string, via: string): Promise<void>;
   /** Unregister, forget the endpoint and the keys (a later registration gets new ones). */
   unregister(): Promise<void>;
+  /** The live updates showing take a new colour at once. */
   setLook(color: string, channel: string, channelDescription: string, scheme: string): Promise<void>;
   /** Whether a notification with this key (`<session>|<state>`) was shown lately, by push or locally. */
   wasShown(key: string): boolean;

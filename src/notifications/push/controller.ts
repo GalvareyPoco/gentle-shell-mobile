@@ -4,7 +4,7 @@ import { t } from '../../i18n';
 import type { FleetSnapshot } from '../../machines/fleet';
 import type { KeyValueStorage } from '../../machines/store';
 import { systemClock, type Clock } from '../../relay/clock';
-import { themeNow } from '../../theme/store';
+import { subscribeTheme, themeNow } from '../../theme/store';
 import { notificationColor } from '../look';
 import type { TapTarget } from '../notifier';
 import { PushApiError, pushApi, type Http, type PushFailure } from './api';
@@ -120,6 +120,7 @@ export class PhonePush {
     const { native, linking } = this.options;
     if (linking) this.listenLinks(linking);
     if (!native) return;
+    this.stops.push(subscribeTheme(() => this.applyLook()));
     const sub = (event: 'onEndpoint' | 'onUnregistered' | 'onFailed', listener: (e: { endpoint?: unknown }) => void) => {
       try {
         const s = native.addListener(event as 'onEndpoint', listener as (e: { endpoint: string }) => void);

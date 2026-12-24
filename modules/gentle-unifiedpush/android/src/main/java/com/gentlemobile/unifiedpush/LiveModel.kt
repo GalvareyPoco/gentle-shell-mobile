@@ -178,10 +178,13 @@ data class LiveCard(
   val lead: LiveEntry,
   val text: String,
   val chip: String,
-  /** The lead, when its plan is what the card draws; null: the expanded text lists every agent. */
+  /** The other sessions, one short line each, then how many more. */
+  val lines: List<String>,
+  /** The lead, when its plan is what the card draws; null: the card draws [expanded]. */
   val progress: LiveEntry?,
 ) {
   val title: String get() = lead.title
+  val expanded: String get() = (listOf(text) + lines).joinToString("\n")
   val actions: List<LiveAction> get() = lead.actions.filter { it != LiveAction.OPEN } + LiveAction.OPEN
 }
 
@@ -257,11 +260,12 @@ object LiveModel {
   const val ONGOING_TIMEOUT_MS = 3L * 60 * 60 * 1000
 
   private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
-  private const val EXTRA_SAMSUNG_AUTOMATION = "android.ongoingActivityNoti.automation"
-  private const val EXTRA_SAMSUNG_AUTOMATION_PACKAGE = "android.ongoingActivityNoti.automationPackage"
 
   /** The combined notification's compact text: at most this many characters, about two lines of a phone's Live Update card (the app's `SUMMARY_CHARS`). */
   const val COMPACT_CHARS = 80
+
+  private const val CARD_LINES = 4
+  private const val CARD_LINE_CHARS = 40
 
   /** A pushed state's actions (the app's notice brings its own). */
   fun pushActions(state: LiveState, question: String?): List<LiveAction> =
@@ -301,33 +305,40 @@ object LiveModel {
   /** Whether `e`'s own notification asks to be promoted to a Live Update (Android 16+): while it is ongoing. The combined one is too ([LiveSummary.promoted]). */
   fun promotes(e: LiveEntry): Boolean = e.ongoing
 
-  /**
-   * The extras that ask for promotion. One UI ignores a plain promoted notification from an app off
-   * Samsung's own list unless these two undocumented extras are set; its `ongoingActivityNoti.style`
-   * extra would cancel them, so never add it.
-   */
-  fun promotionExtras(promoted: Boolean, manufacturer: String?, packageName: String): Map<String, Any> {
-    if (!promoted) return emptyMap()
-    val request = mapOf<String, Any>(EXTRA_REQUEST_PROMOTED_ONGOING to true)
-    if (!manufacturer.equals("samsung", ignoreCase = true)) return request
-    return request + mapOf(EXTRA_SAMSUNG_AUTOMATION to true, EXTRA_SAMSUNG_AUTOMATION_PACKAGE to packageName)
+  fun promotionExtras(promoted: Boolean): Map<String, Boolean> = if (promoted) mapOf(EXTRA_REQUEST_PROMOTED_ONGOING to true) else emptyMap()
+
+  private fun shortened(line: String): String {
+    if (line.length <= CARD_LINE_CHARS) return line
+    val cut = line.take(CARD_LINE_CHARS - 1)
+    return (if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut).trimEnd() + "…"
   }
 
-  /** The app's `cardOf`; `lead` is ongoing, as a summary always has ongoing entries and they rank first. */
-  private fun card(lead: LiveEntry, entries: List<LiveEntry>, labels: LiveLabels): LiveCard {
+  private fun cardLines(others: List<LiveEntry>, labels: LiveLabels): List<String> {
+    val lines = others.take(CARD_LINES).map { e ->
+      val state = if (e.state == LiveState.WORKING) "" else labels.chip(e.state)
+      shortened(listOf(state, projectNameOf(e), e.title).filter { it.isNotEmpty() }.joinToString(" · "))
+    }
+    val more = others.size - lines.size
+    return if (more > 0) lines + count(labels.summaryMore, more) else lines
+  }
+
+  /** The app's `cardOf`; `entries` are ranked, and the first is ongoing, as a summary always has ongoing entries. */
+  private fun card(entries: List<LiveEntry>, labels: LiveLabels): LiveCard {
+    val lead = entries.first()
+    val lines = cardLines(entries.drop(1), labels)
     val project = projectNameOf(lead)
     fun join(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString(" · ")
     if (lead.state == LiveState.NEEDS) {
       val needs = entries.count { it.state == LiveState.NEEDS }
-      return LiveCard(lead, join(project, labels.needs, if (needs > 1) count(labels.summaryNeedsMany, needs) else ""), labels.needs, null)
+      return LiveCard(lead, join(project, labels.needs, if (needs > 1) count(labels.summaryNeedsMany, needs) else ""), labels.needs, lines, null)
     }
     val working = count(labels.summaryWorking, entries.count { it.state == LiveState.WORKING })
-    if (!lead.hasProgress) return LiveCard(lead, join(working, project), labels.working, null)
+    if (!lead.hasProgress) return LiveCard(lead, join(working, project), labels.working, lines, null)
     val others = countsText(entries.filter { it.state != LiveState.WORKING }, labels)
-    return LiveCard(lead, join(working, project, others), "${lead.done}/${lead.total}", lead)
+    return LiveCard(lead, join(working, project, others), "${lead.done}/${lead.total}", lines, lead)
   }
 
-  fun expandedText(s: LiveSummary, first: String = s.text): String = first + "\n" + s.lines.joinToString("\n")
+  fun expandedText(s: LiveSummary): String = s.text + "\n" + s.lines.joinToString("\n")
 
   private fun compactProject(group: List<LiveEntry>, labels: LiveLabels): String {
     val name = projectNameOf(group.first())
@@ -414,7 +425,7 @@ object LiveModel {
       more = more,
       progress = sorted.firstOrNull { it.ongoing && it.hasProgress },
       target = sorted.firstOrNull { it.state == LiveState.NEEDS },
-      card = card(lead, sorted, labels),
+      card = card(sorted, labels),
       at = entries.maxOf { it.at },
       endsAt = entries.filter { it.ongoing }.maxOf { endsAt(it) },
       headers = headers,
@@ -434,6 +445,16 @@ object LiveModel {
     val post = if (wasCombined || everything) ordered(entries) else entries.filter { it.key == shown }
     return LivePlan(combined = false, cancel = ended.distinct(), post = post, summary = null, cancelSummary = wasCombined || everything)
   }
+
+  /** What to post again in a new colour: only what is `showing` (keys, or [SUMMARY_KEY]), so nothing dismissed comes back. */
+  fun repaint(combined: Boolean, entries: List<LiveEntry>, showing: Set<String>, labels: LiveLabels): LivePlan =
+    LivePlan(
+      combined = combined,
+      cancel = emptyList(),
+      post = entries.filter { it.key in showing },
+      summary = if (SUMMARY_KEY in showing) summary(entries, labels) else null,
+      cancelSummary = false,
+    )
 
   fun endsAt(entry: LiveEntry): Long = if (entry.ongoing) entry.at + ONGOING_TIMEOUT_MS else entry.expiresAt
 

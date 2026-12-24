@@ -735,6 +735,8 @@
   "native.live.not_promoted": "Las Live Updates no están permitidas para esta app, así que se muestran como notificaciones en curso comunes. Permítelas en los ajustes de Live Updates del sistema.",
   "native.live.open": "Abrir",
   "native.live.reply_hint": "Tu respuesta",
+  "native.live.samsung_note": "One UI muestra la píldora en vivo de esta app cuando \"Notificaciones en vivo para todas las aplicaciones\" (Live notifications for all apps) está activado en Opciones de desarrollador. Para mostrar esas opciones, abre Ajustes, ve a Acerca del teléfono > Información de software y toca Número de compilación siete veces.",
+  "native.live.samsung_open": "Abrir Opciones de desarrollador",
   "native.live.section": "Actividad de los agentes",
   "native.live.session": "Sesión",
   "native.live.settings_channel": "Ajustes de notificaciones",

@@ -506,19 +506,23 @@ class LiveModelTest {
     assertEquals("$long 1 · +1 more", LiveModel.summary(listOf(e("m1/a", LiveState.WORKING, 2, long), e("m1/b", LiveState.WORKING, 1, "y")), labels)!!.text)
   }
 
-  // Samsung shows a promoted notification only with these.
+  @Test fun aPromotedPostCarriesOnlyTheStandardRequest() {
+    assertEquals(mapOf("android.requestPromotedOngoing" to true), LiveModel.promotionExtras(true))
+    assertEquals(emptyMap<String, Boolean>(), LiveModel.promotionExtras(false))
+  }
 
-  @Test fun onSamsungAPromotedPostCarriesTheTwoOngoingActivityExtras() {
-    val samsung =
-      mapOf<String, Any>(
-        "android.requestPromotedOngoing" to true,
-        "android.ongoingActivityNoti.automation" to true,
-        "android.ongoingActivityNoti.automationPackage" to "com.gentlemobile",
-      )
-    for (maker in listOf("samsung", "Samsung", "SAMSUNG")) assertEquals(samsung, LiveModel.promotionExtras(true, maker, "com.gentlemobile"))
-    for (maker in listOf("Google", "Xiaomi", "", null)) assertEquals(mapOf<String, Any>("android.requestPromotedOngoing" to true), LiveModel.promotionExtras(true, maker, "com.gentlemobile"))
-    assertEquals(emptyMap<String, Any>(), LiveModel.promotionExtras(false, "samsung", "com.gentlemobile"))
-    assertEquals(emptyMap<String, Any>(), LiveModel.promotionExtras(false, "Google", "com.gentlemobile"))
+  @Test fun aNewColourRepaintsOnlyWhatIsShowingAsItWas() {
+    val one = entry("m1/a", LiveState.WORKING, 10)
+    val dismissed = entry("m1/b", LiveState.DONE, 20)
+    val own = LiveModel.repaint(false, listOf(one, dismissed), setOf("m1/a", "m1/gone"), labels)
+    assertEquals(LivePlan(combined = false, cancel = emptyList(), post = listOf(one), summary = null, cancelSummary = false), own)
+
+    val both = listOf(one, entry("m1/c", LiveState.NEEDS, 30))
+    val combined = LiveModel.repaint(true, both, setOf(LiveModel.SUMMARY_KEY), labels)
+    assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = LiveModel.summary(both, labels), cancelSummary = false), combined)
+
+    val swiped = LiveModel.repaint(true, both, emptySet(), labels)
+    assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = null, cancelSummary = false), swiped)
   }
 
   // An ongoing one the app no longer refreshes goes by itself.
@@ -568,10 +572,10 @@ class LiveModelTest {
     assertEquals(listOf(LiveAction.OPEN), actions(working, entry("m1/v", LiveState.WORKING, 1)))
   }
 
-  @Test fun theCardLeadsWithItsSessionAndExpandsToEveryAgent() {
+  @Test fun theCardLeadsWithItsSessionAndExpandsToTheOthers() {
     val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, "Docs"), entry("m1/b", LiveState.NEEDS, 2, "Fix login")), labels)!!
     assertEquals("m1/b", s.card.lead.key)
-    assertEquals("mac · Review\nmac · 1 needs you · 1 working\n• Review · Fix login\n• Working · Docs", LiveModel.expandedText(s, s.card.text))
+    assertEquals("mac · Review\nmac · Docs", s.card.expanded)
     // Off the card, the state alone (the lock screen).
     val planned = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, done = 8, total = 10), entry("m1/b", LiveState.WORKING, 2)), labels)!!
     assertEquals("8/10", planned.card.chip)
@@ -581,5 +585,7 @@ class LiveModelTest {
   @Test fun aCardWithNoProjectNamedLeavesItOut() {
     val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3).copy(machineName = ""), entry("m1/b", LiveState.WORKING, 2)), labels)!!
     assertEquals("2 working", s.card.text)
+    val unnamed = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 1, "Docs").copy(machineName = "", text = ""), entry("m1/b", LiveState.NEEDS, 2)), labels)!!
+    assertEquals(listOf("Docs"), unnamed.card.lines)
   }
 }

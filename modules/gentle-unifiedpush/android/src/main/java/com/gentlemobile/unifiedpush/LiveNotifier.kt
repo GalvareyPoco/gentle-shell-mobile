@@ -100,6 +100,17 @@ object LiveNotifier {
     }
   }
 
+  fun recolor(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+    synchronized(lock) {
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val showing = manager.activeNotifications.mapNotNull { it.tag }.filter { it.startsWith(TAG_PREFIX) }.map { it.removePrefix(TAG_PREFIX) }.toSet()
+      if (showing.isEmpty()) return
+      val store = LiveStore(context)
+      show(context, store, LiveModel.repaint(store.combined, store.entries(), showing, store.labels))
+    }
+  }
+
   /** The reply typed in an Answer's field, when `intent` (the one that opened the app) carries one. */
   fun takeReply(context: Context, intent: Intent?) {
     if (intent == null) return
@@ -194,16 +205,17 @@ object LiveNotifier {
       .setShowWhen(true)
       .setWhen(e.at)
       .setCategory(if (e.hasProgress) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-    PushNotifier.color(context, push)?.let { builder.setColor(it) }
+    val color = PushNotifier.color(context, push)
+    color?.let { builder.setColor(it) }
     // On a locked screen show only the state, never the session's title or machine.
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, e.chip, e.ongoing, e.at))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(LiveModel.remainingMs(e, now).coerceAtLeast(1))
     if (Build.VERSION.SDK_INT >= BAKLAVA) {
       builder.setShortCriticalText(e.chip)
-      builder.addExtras(promotion(context, LiveModel.promotes(e)))
+      builder.addExtras(promotion(LiveModel.promotes(e)))
       if (e.hasProgress) {
-        builder.setStyle(progressStyle(e))
+        builder.setStyle(progressStyle(e, color))
       } else {
         builder.setStyle(Notification.BigTextStyle().bigText(e.text))
       }
@@ -235,20 +247,21 @@ object LiveNotifier {
       .setShowWhen(true)
       .setWhen(s.at)
       .setCategory(if (bar != null) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-    PushNotifier.color(context, push)?.let { builder.setColor(it) }
+    val color = PushNotifier.color(context, push)
+    color?.let { builder.setColor(it) }
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, s.chip, true, s.at))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter((s.endsAt - System.currentTimeMillis()).coerceAtLeast(1))
     if (Build.VERSION.SDK_INT >= BAKLAVA) {
       builder.setShortCriticalText(card?.chip ?: s.chip)
-      builder.addExtras(promotion(context, s.promoted))
+      builder.addExtras(promotion(s.promoted))
     } else {
       builder.setSubText(s.chip)
     }
     if (Build.VERSION.SDK_INT >= BAKLAVA && card != null && bar != null) {
-      builder.setStyle(progressStyle(bar))
+      builder.setStyle(progressStyle(bar, color))
     } else {
-      builder.setStyle(Notification.BigTextStyle().bigText(linesText(s, card?.text ?: s.text)))
+      builder.setStyle(Notification.BigTextStyle().bigText(card?.expanded ?: linesText(s)))
       bar?.let { builder.setProgress(it.total, it.done, false) }
     }
     val target = card?.lead ?: s.target
@@ -265,9 +278,9 @@ object LiveNotifier {
   }
 
   /** The summary's lines ([LiveModel.expandedText]), the project headers bold where the system keeps it (it drops the styling of an ordinary big text). */
-  private fun linesText(s: LiveSummary, first: String): CharSequence {
-    val text = SpannableStringBuilder(LiveModel.expandedText(s, first))
-    var start = first.length + 1
+  private fun linesText(s: LiveSummary): CharSequence {
+    val text = SpannableStringBuilder(LiveModel.expandedText(s))
+    var start = s.text.length + 1
     for ((index, line) in s.lines.withIndex()) {
       if (index in s.headers) text.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, start + line.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       start += line.length + 1
@@ -276,14 +289,15 @@ object LiveNotifier {
   }
 
   @TargetApi(BAKLAVA)
-  private fun progressStyle(e: LiveEntry): Notification.ProgressStyle =
-    Notification.ProgressStyle().setProgressSegments(listOf(Notification.ProgressStyle.Segment(e.total))).setProgress(e.done)
+  private fun progressStyle(e: LiveEntry, color: Int?): Notification.ProgressStyle {
+    val segment = Notification.ProgressStyle.Segment(e.total)
+    color?.let { segment.setColor(it) }
+    return Notification.ProgressStyle().setProgressSegments(listOf(segment)).setProgress(e.done)
+  }
 
-  private fun promotion(context: Context, promoted: Boolean): Bundle {
+  private fun promotion(promoted: Boolean): Bundle {
     val extras = Bundle()
-    for ((name, value) in LiveModel.promotionExtras(promoted, Build.MANUFACTURER, context.packageName)) {
-      if (value is Boolean) extras.putBoolean(name, value) else extras.putString(name, value.toString())
-    }
+    for ((name, value) in LiveModel.promotionExtras(promoted)) extras.putBoolean(name, value)
     return extras
   }
 

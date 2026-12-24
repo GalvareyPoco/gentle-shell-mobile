@@ -79,7 +79,7 @@ class GentleUnifiedPushModule : Module() {
     }
 
     AsyncFunction("setLook") { color: String, channel: String, channelDescription: String, scheme: String ->
-      PushStore(context).setLook(color, channel, channelDescription, scheme)
+      if (PushStore(context).setLook(color, channel, channelDescription, scheme)) LiveNotifier.recolor(context)
     }
 
     Function("wasShown") { key: String ->
