@@ -161,6 +161,11 @@ export const DEPENDENCIES: Dependency[] = [
     "license": "MIT"
   },
   {
+    "name": "buffer",
+    "version": "6.0.3",
+    "license": "MIT"
+  },
+  {
     "name": "expo",
     "version": "58.1.4",
     "license": "MIT"
