@@ -46,8 +46,8 @@ class FakeNative implements GentleLiveActivityModule {
   }
 }
 
-function view(id: string, name: string, sessions: SessionEntry[], state: MachineView['state'] = 'connected'): MachineView {
-  return { machine: { id, name, host: `${id}.ts.net`, port: 47471 }, state, sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
+function view(id: string, name: string, sessions: SessionEntry[], state: MachineView['state'] = 'connected', listed = state === 'connected'): MachineView {
+  return { machine: { id, name, host: `${id}.ts.net`, port: 47471 }, state, sessions, listed, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
 }
 
 function setup(first: SessionEntry[] = [{ id: 'a', title: 'Fix login', state: 'idle' }]) {
@@ -106,8 +106,8 @@ function setup(first: SessionEntry[] = [{ id: 'a', title: 'Fix login', state: 'i
     onTap: (target) => taps.push(target),
     tint: () => '#f095c8',
   });
-  const set = (sessions: SessionEntry[], state: MachineView['state'] = 'connected') => {
-    snapshot = { machines: [view('m1', 'mac', sessions, state)] };
+  const set = (sessions: SessionEntry[], state: MachineView['state'] = 'connected', listed = state === 'connected') => {
+    snapshot = { machines: [view('m1', 'mac', sessions, state, listed)] };
     for (const l of [...listeners]) l();
   };
   const ask = (key: string, open: OpenAsk | null) => {
@@ -321,6 +321,14 @@ describe('LiveActivities', () => {
     s.set([]);
     await s.driver.settled();
     expect(s.native.ops().at(-1)).toBe('end act-1 - 0');
+  });
+
+  it('leaves the card while its machine is connected and has not sent its list yet', async () => {
+    const s = setup(working());
+    await s.driver.start();
+    s.set([], 'connected', false);
+    await s.driver.settled();
+    expect(s.native.ops().at(-1)).toBe('start m1/a working');
   });
 
   it('keeps going when iOS refuses a card (Live Activities turned off)', async () => {

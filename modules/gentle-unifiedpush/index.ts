@@ -17,6 +17,7 @@ export interface PushNativeState {
 
 export interface PushLook {
   color: string;
+  accent: string;
   channel: string;
   channelDescription: string;
   scheme: string;
@@ -33,7 +34,8 @@ export interface GentleUnifiedPushModule {
   register(distributor: string, via: string): Promise<void>;
   /** Unregister, forget the endpoint and the keys (a later registration gets new ones). */
   unregister(): Promise<void>;
-  setLook(color: string, channel: string, channelDescription: string, scheme: string): Promise<void>;
+  /** `color` tints notifications and the live pill, `accent` a live update's progress bar; those showing change at once. */
+  setLook(color: string, accent: string, channel: string, channelDescription: string, scheme: string): Promise<void>;
   /** Whether a notification with this key (`<session>|<state>`) was shown lately, by push or locally. */
   wasShown(key: string): boolean;
   markShown(key: string): void;
@@ -80,6 +82,18 @@ export interface LiveNotice {
   machineName: string;
 }
 
+/** An entry the native side keeps, posted by the app or by a push. */
+export interface LiveStored {
+  key: string;
+  /** '' for a pushed one the app hasn't taken over: then `hub`, the host's name for its machine, and `via`, the app's id of the machine subscribed to. */
+  machineId: string;
+  via: string | null;
+  hub: string | null;
+  aliases: string[];
+  sessionId: string;
+  state: LiveNotice['state'];
+}
+
 export interface LiveNativeState {
   /** Live updates are on (kept on the phone; on by default). */
   enabled: boolean;
@@ -121,6 +135,10 @@ export interface GentleLiveModule {
   liveSetLabels(labels: LiveLabels): Promise<void>;
   liveUpdate(notice: LiveNotice): Promise<void>;
   liveEnd(key: string): Promise<void>;
+  /** Missing in older builds, as is the event. */
+  liveEntries?(): Promise<LiveStored[]>;
+  /** A push changed the entry `key` while the app runs. */
+  addListener?(event: 'onLivePush', listener: (event: { key: string }) => void): PushSubscriptionRemove;
   /**
    * The reply typed in a live update for question `questionId` (its Answer's field, which opened
    * the app), taken once; null when there is none or it was for another question.

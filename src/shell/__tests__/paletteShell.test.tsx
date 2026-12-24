@@ -146,6 +146,7 @@ describe('workspace rows', () => {
     const shop = rowNamed('shop');
     expect(shop.props.accessibilityHint).toBe('2 tabs · current');
     expect(shop.props.accessibilityState).toMatchObject({ selected: true });
+    expect(rowNamed('Workstation').props.accessibilityState).toMatchObject({ selected: false });
     expect(rowNamed('api').props.accessibilityHint).toBe('1 tab');
     expect(within(shop).getByRole('button', { name: 'Rename' })).toBeTruthy();
     expect(within(shop).getByRole('button', { name: 'Close workspace' })).toBeTruthy();

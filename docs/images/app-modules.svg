@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 950" width="1200" height="950" role="img" aria-labelledby="title desc">
   <title id="title">gentle-shell-mobile: inside the app</title>
-  <desc id="desc">Layers of the app: screens and shell; features such as conversation, generated UI, terminal, files and Git, voice, notifications, Live Activity, updates, browser, themes; machines and the relay client over a transport seam; and the native modules, with the Rust relay core reached through UniFFI.</desc>
+  <desc id="desc">Layers of the app: screens and shell; features such as conversation, generated UI, terminal, files and Git, voice, notifications, Live Activity, updates, browser, themes; machines and the relay client over a transport seam; and the native modules, with the Rust relay core reached through UniFFI, and gentle-recorder and whisper.rn linked to Voice.</desc>
   <defs>
     <style>
       .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
@@ -101,30 +101,39 @@
   <text x="804" y="638" class="m p" style="fill:#B4E7C7">src/relay/index.ts</text>
   <rect x="36" y="678" width="1128" height="214" rx="18" fill="#221720" fill-opacity="0.85" stroke="#F2B86D" stroke-opacity="0.45" stroke-width="1.4"/>
   <text x="58" y="706" class="t k" style="fill:#F2B86D">NATIVE MODULES  ·  modules/</text>
-  <rect x="58" y="718" width="350" height="150" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <rect x="58" y="718" width="230" height="150" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
   <text x="72" y="743" class="t h3">gentle-shell-mobile-relay</text>
   <text x="72" y="764" class="t s">Rust core through a UniFFI</text>
   <text x="72" y="783" class="t s">Turbo Module: dial, framing,</text>
   <text x="72" y="802" class="t s">pairing (pi-rpc)</text>
   <text x="72" y="856" class="m p" style="fill:#F2B86D">rust/ffi · rust/core</text>
-  <rect x="424" y="718" width="232" height="68" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
-  <text x="438" y="743" class="t h3">gentle-unifiedpush</text>
-  <text x="438" y="764" class="t s">Web Push, live updates</text>
-  <rect x="668" y="718" width="232" height="68" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
-  <text x="682" y="743" class="t h3">gentle-widget</text>
-  <text x="682" y="764" class="t s">Android home widget</text>
-  <rect x="912" y="718" width="232" height="68" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
-  <text x="926" y="743" class="t h3">gentle-live-activity</text>
-  <text x="926" y="764" class="t s">iOS ActivityKit</text>
-  <rect x="424" y="798" width="232" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
-  <text x="438" y="823" class="t h3">gentle-app-icon</text>
-  <text x="438" y="844" class="t s">icon per theme</text>
-  <rect x="668" y="798" width="232" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
-  <text x="682" y="823" class="t h3">gentle-keys</text>
-  <text x="682" y="844" class="t s">hardware keyboard</text>
-  <rect x="912" y="798" width="232" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
-  <text x="926" y="823" class="t h3">optionalNative.ts</text>
-  <text x="926" y="844" class="t s">null when a build lacks one</text>
-  <path d="M 233 868 L 233 896" stroke="#F2B86D" stroke-width="2"/>
-  <rect x="133" y="896" width="200" height="26" rx="13" fill="#2C2418" stroke="#F2B86D" stroke-width="1.4"/><text x="233" y="914" class="t s" text-anchor="middle" style="fill:#F2B86D">to gentle-shell-server</text>
+  <rect x="304" y="718" width="199" height="68" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="318" y="743" class="t h3">gentle-unifiedpush</text>
+  <text x="318" y="764" class="t s">Web Push, live updates</text>
+  <rect x="517" y="718" width="199" height="68" rx="12" fill="#2C2418" stroke="#F2B86D" stroke-width="1.5"/>
+  <text x="531" y="743" class="t h3">gentle-widget</text>
+  <text x="531" y="764" class="t s">Android home widget</text>
+  <rect x="730" y="718" width="199" height="68" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="744" y="743" class="t h3">gentle-live-activity</text>
+  <text x="744" y="764" class="t s">iOS ActivityKit</text>
+  <rect x="943" y="718" width="199" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="957" y="743" class="t h3">gentle-recorder</text>
+  <text x="957" y="764" class="t s">mic, WAV, voice levels</text>
+  <rect x="304" y="798" width="199" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="318" y="823" class="t h3">gentle-app-icon</text>
+  <text x="318" y="844" class="t s">icon per theme</text>
+  <rect x="517" y="798" width="199" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="531" y="823" class="t h3">gentle-keys</text>
+  <text x="531" y="844" class="t s">hardware keyboard</text>
+  <rect x="730" y="798" width="199" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="744" y="823" class="t h3">optionalNative.ts</text>
+  <text x="744" y="844" class="t s">null when a build lacks one</text>
+  <rect x="943" y="798" width="199" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="957" y="823" class="t h3">whisper.rn</text>
+  <text x="957" y="844" class="t s">npm: Whisper, Parakeet</text>
+  <path d="M 1142 343 L 1155 343 L 1155 832" fill="none" stroke="#D7A0B8" stroke-width="1.6"/>
+  <path d="M 1155 752 L 1143 752" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
+  <path d="M 1155 832 L 1143 832" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
+  <path d="M 173 868 L 173 896" stroke="#F2B86D" stroke-width="2"/>
+  <rect x="73" y="896" width="200" height="26" rx="13" fill="#2C2418" stroke="#F2B86D" stroke-width="1.4"/><text x="173" y="914" class="t s" text-anchor="middle" style="fill:#F2B86D">to gentle-shell-server</text>
 </svg>

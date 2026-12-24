@@ -1,10 +1,10 @@
 import type { MachineView } from '../../../machines/fleet';
 import { NO_CAPABILITIES } from '../../../relay/capabilities';
 import type { SessionEntry } from '../../../relay/protocol';
-import { actionsOf, aliasesOf, KEEP_MS, noticeOf, stepLive, type LiveEntry, type LiveMap } from '../model';
+import { actionsOf, aliasesOf, endsAt, KEEP_MS, noticeOf, stepLive, type LiveEntry, type LiveMap } from '../model';
 
 function view(id: string, sessions: SessionEntry[], extra: Partial<MachineView> = {}): MachineView {
-  return { machine: { id, name: `${id}-name`, host: `${id}.tail1.ts.net`, port: 47471 }, state: 'connected', sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [], ...extra };
+  return { machine: { id, name: `${id}-name`, host: `${id}.tail1.ts.net`, port: 47471 }, state: 'connected', sessions, listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [], ...extra };
 }
 
 const NONE = new Map<string, { done: number; total: number }>();
@@ -87,9 +87,40 @@ describe('stepLive', () => {
   it('a machine out of reach keeps its entries as they were; a removed machine or a closed session drops them', () => {
     const working = stepLive(new Map(), [view('m1', [{ id: 's1', title: 'A', state: 'working' }])], NONE, 1);
     const away = stepLive(working, [view('m1', [{ id: 's1', title: 'A', state: 'working' }], { state: 'unreachable' })], NONE, 2);
-    expect(away.get('m1/s1')).toEqual(working.get('m1/s1'));
+    expect(away.get('m1/s1')).toEqual({ ...working.get('m1/s1'), awaySince: 2 });
     expect(stepLive(working, [], NONE, 3).size).toBe(0);
     expect(stepLive(working, [view('m1', [])], NONE, 3).size).toBe(0);
+  });
+
+  it('an ongoing entry goes once its machine has been out of reach for 15 minutes, and returns from the machine`s real state', () => {
+    const session = (state: string) => [{ id: 's1', title: 'A', state }];
+    const working = stepLive(new Map(), [view('m1', session('working'))], NONE, 1);
+    const away = (at: number, prev: LiveMap) => stepLive(prev, [view('m1', session('working'), { state: 'unreachable', listed: false })], NONE, at);
+    const first = away(100, working);
+    expect(endsAt(first.get('m1/s1')!)).toBe(100 + KEEP_MS);
+    const late = away(100 + KEEP_MS - 1, first);
+    expect(late.get('m1/s1')).toMatchObject({ state: 'working', since: 1 });
+    const gone = away(100 + KEEP_MS, late);
+    expect(gone.size).toBe(0);
+    expect(stepLive(gone, [view('m1', session('waiting'))], NONE, 9_000_000).get('m1/s1')).toMatchObject({ state: 'needs', since: 9_000_000 });
+    expect(stepLive(gone, [view('m1', session('idle'))], NONE, 9_000_000).size).toBe(0);
+  });
+
+  it('a machine back within the 15 minutes starts the count over', () => {
+    const on = [view('m1', [{ id: 's1', title: 'A', state: 'working' }])];
+    const off = [view('m1', [], { state: 'connecting', listed: false })];
+    let live: LiveMap = stepLive(new Map(), on, NONE, 0);
+    live = stepLive(live, off, NONE, 10);
+    live = stepLive(live, on, NONE, 20);
+    expect(endsAt(live.get('m1/s1')!)).toBeNull();
+    live = stepLive(live, off, NONE, 30);
+    expect(endsAt(live.get('m1/s1')!)).toBe(30 + KEEP_MS);
+  });
+
+  it('a connected machine that has not sent its list yet says nothing about its sessions', () => {
+    const working = stepLive(new Map(), [view('m1', [{ id: 's1', title: 'A', state: 'working' }])], NONE, 1);
+    expect(stepLive(working, [view('m1', [], { listed: false })], NONE, 2).get('m1/s1')?.state).toBe('working');
+    expect(stepLive(new Map(), [view('m1', [{ id: 's1', title: 'A', state: 'waiting' }], { listed: false })], NONE, 2).size).toBe(0);
   });
 
   it('a done entry outlives its session closing until it expires', () => {

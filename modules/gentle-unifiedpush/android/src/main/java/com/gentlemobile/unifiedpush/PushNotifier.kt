@@ -55,13 +55,18 @@ object PushNotifier {
     return if (id != 0) id else context.applicationInfo.icon
   }
 
-  internal fun color(context: Context, store: PushStore): Int? {
-    store.color?.let { text ->
-      try {
-        return Color.parseColor(text)
-      } catch (_: IllegalArgumentException) {
-      }
+  internal fun color(context: Context, store: PushStore): Int? = parsed(store.color) ?: defaultColor(context)
+
+  internal fun accent(context: Context, store: PushStore): Int? = parsed(store.accent) ?: color(context, store)
+
+  private fun parsed(text: String?): Int? =
+    try {
+      text?.let { Color.parseColor(it) }
+    } catch (_: IllegalArgumentException) {
+      null
     }
+
+  private fun defaultColor(context: Context): Int? {
     val id = context.resources.getIdentifier("notification_icon_color", "color", context.packageName)
     if (id == 0) return null
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) context.getColor(id) else null

@@ -38,8 +38,8 @@ export class FakeUnifiedPush implements GentleUnifiedPushModule {
     this.calls.push('unregister');
     this.current = { ...this.current, endpoint: null, keys: null };
   }
-  async setLook(color: string, channel: string, channelDescription: string, scheme: string) {
-    this.look = { color, channel, channelDescription, scheme };
+  async setLook(color: string, accent: string, channel: string, channelDescription: string, scheme: string) {
+    this.look = { color, accent, channel, channelDescription, scheme };
   }
   wasShown(key: string) {
     return this.shown.has(key);
@@ -94,7 +94,7 @@ export function defaultRespond(req: Seen): { status: number; body?: unknown } {
 }
 
 export function machineView(id: string, host: string, extra: Partial<MachineView> = {}): MachineView {
-  return { machine: { id, name: id, host, port: 47471 }, state: 'connected', sessions: [], reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [], ...extra };
+  return { machine: { id, name: id, host, port: 47471 }, state: 'connected', sessions: [], listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [], ...extra };
 }
 
 export function fakeFleet(machines: MachineView[]) {

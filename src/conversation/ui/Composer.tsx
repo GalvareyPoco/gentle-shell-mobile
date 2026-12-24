@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useT } from '../../i18n';
 import { insertion, slashMatches, slashQuery, type SlashCommand } from '../../controls/slash';
 import { SlashMenu } from '../../controls/SlashMenu';
+import { OpenVoiceModelsContext } from '../../shell/VoiceModelsContext';
 import { colors, motion, radius, type, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { useStyle } from '../../theme/appearance';
@@ -13,7 +14,7 @@ import { Ico } from '../../ui/Lucide';
 import { pickImages, type PickedImage } from './images';
 import { themed, useTheme } from '../../theme/store';
 import { useDictation } from '../../voice/useDictation';
-import { DictationNoticeLine, ListeningLine, MicButton, useEscapeCancels } from './composer/DictationControls';
+import { DictationLine, DictationNoticeLine, MicButton, useEscapeCancels } from './composer/DictationControls';
 import { type ComposerDraft, useComposerDraft } from './composer/draft';
 import { useTypingKisses } from './composer/TypingKisses';
 
@@ -108,7 +109,8 @@ export function Composer({
   const [error, setError] = useState('');
   const [focused, setFocused] = useState(false);
 
-  const dictation = useDictation(draft, { shortcut: shown && !disabled });
+  const openVoiceModels = useContext(OpenVoiceModelsContext);
+  const dictation = useDictation(draft, { shortcut: shown && !disabled, onNoModel: () => openVoiceModels?.() });
   const dictating = dictation.state !== 'idle';
   useEscapeCancels(dictation);
 
@@ -132,16 +134,11 @@ export function Composer({
   const empty = !text.trim() && !images.length;
   const mode = working && empty && !waits && !disabled ? 'stop' : 'send';
   const label = mode === 'stop' ? t('session.composer.stop_agent') : working ? t('session.composer.steer') : t('session.composer.send');
-  const blocked = mode === 'send' ? disabled || sending || empty : stopping;
+  const blocked = mode === 'send' ? disabled || sending || empty || dictating : stopping;
 
   const send = async () => {
     const message = text.trim();
-    if ((!message && !images.length) || sending || disabled || holding) return;
-    // The person sends what they see: the microphone stops and the text stays as it is.
-    if (dictating) {
-      dictation.release();
-      draft.keep();
-    }
+    if ((!message && !images.length) || sending || disabled || holding || dictating) return;
     const sent = images;
     setSending(true);
     setError('');
@@ -254,8 +251,8 @@ export function Composer({
   const onAction = mode === 'stop' ? stop : send;
 
   const mic = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
-  const voiceLine = dictating ? <ListeningLine onCancel={dictation.cancel} /> : null;
-  const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} dictation={dictation} /> : null;
+  const voiceLine = dictating ? <DictationLine state={dictation.state} levels={dictation.levels} onCancel={dictation.cancel} /> : null;
+  const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} /> : null;
 
   let action: ReactNode;
   if (look === 'bar') {
@@ -418,17 +415,21 @@ export function Composer({
   return (
     <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
       {matches.length ? <SlashMenu matches={matches} onPick={(name) => draft.edit(insertion(name))} /> : null}
+      {error || voiceNotice ? (
+        <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+          {voiceNotice}
+        </View>
+      ) : null}
       {voiceLine}
       <View style={styles.box}>
         {behind}
         {body}
       </View>
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
-      {voiceNotice}
     </View>
   );
 }
@@ -439,6 +440,7 @@ const styles = themed(() => StyleSheet.create({
   wrap: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, gap: 6 },
   wrapDocked: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   wrapStrip: { paddingBottom: 0 },
+  warningsInset: { paddingHorizontal: 12, paddingTop: 6 },
   box: { position: 'relative' },
   card: { position: 'relative' },
   innerOff: { opacity: 0.6 },

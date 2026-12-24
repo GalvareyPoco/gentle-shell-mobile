@@ -66,8 +66,13 @@ screen.
 - **Generated-UI cards.** When an agent draws with `gentle_ui` (forms,
   charts, boards, diagrams, timelines, reviews…), the card is a native
   component you can edit; your change goes straight back to the agent.
-- **Voice dictation.** Dictate prompts with the phone's own recognizer,
-  on-device first; nothing is sent until you press Send.
+- **Voice dictation.** Speak a prompt and watch the live waveform. A
+  [voice model](#voice-models) you download turns it into text on the
+  phone, with no cloud service. The text goes into your draft, and nothing
+  is sent until you press Send.
+- **A new session on any connected machine.** Pick the machine and the
+  folder. The workspace menu and the palette's Workspaces page list the
+  machines first.
 - **Session controls.** Model, effort, context with Compact, cost and usage,
   profiles, providers, background jobs, changes and the agent's plan.
 
@@ -86,7 +91,10 @@ screen.
   the machine, Web Push over UnifiedPush on Android with the app closed.
 - **Android live update and widget.** One ongoing notification for every
   working agent, with Approve / Deny / Answer when one needs you, and a
-  home-screen widget.
+  home-screen widget. On Android 16 it is also a pill in the status bar, in
+  the theme's color. Samsung's One UI shows the pill once **Live
+  notifications for all apps** is on in Developer options; Settings ›
+  Notifications explains how.
 - **iOS Live Activity.** The working sessions on the Lock Screen and in the
   Dynamic Island.
 - **Updates page.** See the machine's Gentle Shell, Pi and Engram versions,
@@ -157,6 +165,38 @@ Adding a host brings in every machine on its list that the phone can reach.
 
 <p align="right"><a href="#top">Back to top ↑</a></p>
 
+## Voice models
+
+Dictation needs one voice model on the phone:
+
+1. Tap the mic in the composer. With no model yet, it opens **Settings ›
+   General › Voice models**.
+2. Download a model. The app recommends one and says why.
+3. Go back, tap the mic, speak (up to 5 minutes) and tap again. The text
+   appears in your draft after you stop, not while you speak.
+
+| Model | Download | Languages | Made by | License |
+| --- | --- | --- | --- | --- |
+| Whisper Tiny | 44 MB | 99 | OpenAI | MIT |
+| Whisper Base | 60 MB | 99 | OpenAI | MIT |
+| Whisper Small | 190 MB | 99 | OpenAI | MIT |
+| Parakeet TDT 0.6B v3 | 356 MB | 25 European, with English and Spanish | NVIDIA | CC-BY-4.0 |
+| Whisper Large v3 Turbo | 574 MB | 99 | OpenAI | MIT |
+
+- **The recommendation is a heuristic.** It comes mostly from the phone's
+  memory and cores, then its processor type, free space and your dictation
+  language. It does not measure speed, so try another model if yours feels
+  slow.
+- **Small models make more mistakes outside English.** If yours does, try a
+  larger one.
+- **You can check where a model comes from.** Its information button shows
+  the Hugging Face repository, the exact file and version, and the SHA-256
+  the app checks.
+
+To dictate without a download, use your keyboard's own microphone.
+
+<p align="right"><a href="#top">Back to top ↑</a></p>
+
 ## How it works
 
 <p align="center">
@@ -181,15 +221,22 @@ object at a time.
 4. **Your edit goes back.** The change is sent as a `/gentle-ui:event`
    command; the agent answers with an outcome and a new version of the card.
 
+When you dictate, your voice never leaves the phone. The network is used only
+to download a model.
+
 <p align="center">
-  <img src="docs/images/app-modules.svg" alt="Inside the app: screens and shell, features, machines and the relay client over a transport seam, and the native modules including the Rust relay core" width="100%">
+  <img src="docs/images/voice-dictation.svg" alt="Dictation on the phone. Get a model: the Voice models page downloads it from huggingface.co on a tap, the app checks its size and SHA-256 and keeps it out of backups. Dictate: the microphone, gentle-recorder, whisper.rn and the draft in the composer all work on the phone; the recording is deleted and nothing is sent until you press Send" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/images/app-modules.svg" alt="Inside the app: screens and shell, features, machines and the relay client over a transport seam, and the native modules, including the Rust relay core and the two modules the Voice feature uses" width="100%">
 </p>
 
 | Path | What it is |
 | --- | --- |
 | `src/` | The app: shell, screens, features, the relay client ([architecture](docs/architecture.md)). |
 | `modules/gentle-shell-mobile-relay/` | The Rust core as a Turbo Module; its Cargo workspace is in `rust/` (`ffi`, `core`). |
-| `modules/gentle-*` | Other native modules: UnifiedPush and live updates, the Android widget, the iOS Live Activity, icons per theme, hardware keys. |
+| `modules/gentle-*` | Other native modules: UnifiedPush and live updates, the Android widget, the iOS Live Activity, the dictation recorder, icons per theme, hardware keys. |
 | `plugins/`, `patches/` | Expo config plugins and the `react-native-webview` security patch. |
 | `docs/` | Architecture, development, security and design ([index](docs/README.md)). |
 
@@ -212,6 +259,13 @@ or sessions.
   <img src="docs/images/screens/phone-themes.png" alt="Themes and an animated scene" width="24%">
 </p>
 
+<p align="center">
+  <img src="docs/images/screens/phone-voice-models.png" alt="The Voice models page with the recommended model" width="24%">
+  <img src="docs/images/screens/phone-model-source.png" alt="Where a voice model comes from: repository, file, version and SHA-256" width="24%">
+  <img src="docs/images/screens/phone-dictation.png" alt="Dictating a prompt with the live waveform" width="24%">
+  <img src="docs/images/screens/phone-transcribing.png" alt="The recording being transcribed on the phone" width="24%">
+</p>
+
 ### iPad
 
 <p align="center">
@@ -228,7 +282,8 @@ or sessions.
 | Who can connect? | The server decides: over Tailscale, the machine's owner; over pairing, devices the owner confirmed, with the machine's key pinned. |
 | What can the app do? | What you can do through the server. It never runs commands on its own: Git runs as fixed read-only commands; the terminal and `!command` run only what you type. |
 | Untrusted content? | Agent HTML, the terminal and the browser render in hardened WebViews; links open only after a confirmation. |
-| What is stored? | The machine list, tabs, drafts and appearance; the pairing key in private storage, out of backups. No passwords or tokens. |
+| Where does my voice go? | Nowhere: it is recorded and transcribed on the phone, then the recording is deleted. Only the text you send reaches the machine. |
+| What is stored? | The machine list, tabs, drafts, appearance and the voice models you download; the pairing key in private storage, out of backups. No passwords or tokens. |
 
 Found a vulnerability? Please report it privately: see
 [SECURITY.md](SECURITY.md). The full picture is in
@@ -268,6 +323,11 @@ a client on another relay protocol version.
   **[Expo](https://expo.dev)**, **[React Native](https://reactnative.dev)**,
   **[UniFFI](https://mozilla.github.io/uniffi-rs/)** and
   **[uniffi-bindgen-react-native](https://github.com/jhugman/uniffi-bindgen-react-native)**.
+- **[Whisper](https://github.com/openai/whisper)** by OpenAI (MIT) and
+  **[Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)**
+  by NVIDIA ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)),
+  converted and quantized for phones, and `whisper.rn` (MIT), which runs
+  them on whisper.cpp.
 
 ## License
 
