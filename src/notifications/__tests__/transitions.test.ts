@@ -7,7 +7,7 @@ import { changes, notificationOf, statesOf } from '../transitions';
 afterEach(() => resetLanguageForTest());
 
 function view(id: string, name: string, sessions: SessionEntry[], state: MachineView['state'] = 'connected'): MachineView {
-  return { machine: { id, name, host: `${id}.ts.net`, port: 47471 }, state, sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
+  return { machine: { id, name, host: `${id}.ts.net`, port: 47471 }, state, sessions, listed: state === 'connected', reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
 }
 
 const s = (id: string, state: string, title = `Title ${id}`, cwd?: string): SessionEntry => ({ id, title, state, ...(cwd ? { cwd } : {}) });

@@ -24,6 +24,8 @@ export interface MachineView {
   machine: Machine;
   state: ConnectionState;
   sessions: SessionEntry[];
+  /** The current connection brought a session list; until then `sessions` is empty or an earlier connection's. */
+  listed?: boolean;
   reason: string | null;
   capabilities: Capabilities;
   via: string | null;
@@ -45,6 +47,7 @@ export class Fleet {
   private readonly clients = new Map<string, { client: RelayClient; stop: () => void; key: string }>();
   private readonly listeners = new Set<() => void>();
   private readonly unreachable = new Map<string, Unreachable[]>();
+  private readonly listed = new WeakSet<RelayClient>();
   private current: FleetSnapshot = { machines: [] };
   private stopStore: (() => void) | null = null;
 
@@ -146,6 +149,7 @@ export class Fleet {
         requestTimeoutMs: this.options.requestTimeoutMs,
       });
       const stopState = client.onState((state) => {
+        this.listed.delete(client);
         if (state === 'connected') {
           client.list().catch(() => undefined);
           if (client.capabilities.host) client.machines().catch(() => undefined);
@@ -153,7 +157,10 @@ export class Fleet {
         this.changed();
       });
       const stopMessages = client.subscribe((message) => {
-        if (message.type === 'sessions') this.changed();
+        if (message.type === 'sessions') {
+          this.listed.add(client);
+          this.changed();
+        }
         if (message.type === 'machines') this.hostList(machine.id, message.host === true, message.machines);
       });
       this.clients.set(machine.id, {
@@ -192,6 +199,7 @@ export class Fleet {
           machine,
           state,
           sessions: client?.sessions ?? [],
+          listed: !!client && this.listed.has(client),
           reason: state === 'connected' ? null : reasonFor(machine, client?.closeReason ?? null),
           capabilities: client?.capabilities ?? NO_CAPABILITIES,
           via: machine.via ? (names.get(machine.via) ?? null) : null,

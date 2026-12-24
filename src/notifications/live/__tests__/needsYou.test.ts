@@ -5,7 +5,7 @@ import { askKindOf, asksNow, setOpenAsk, subscribeAsks, type OpenAsk } from '../
 import { actionsOf, noticeOf, stepLive, type LiveMap } from '../model';
 
 function view(sessions: SessionEntry[]): MachineView {
-  return { machine: { id: 'm1', name: 'Desktop', host: 'm1.tail1.ts.net', port: 47471 }, state: 'connected', sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
+  return { machine: { id: 'm1', name: 'Desktop', host: 'm1.tail1.ts.net', port: 47471 }, state: 'connected', sessions, listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
 }
 
 const NONE = new Map<string, { done: number; total: number }>();

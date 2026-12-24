@@ -25,17 +25,22 @@ class PushStore(context: Context) {
     }
 
   val color: String? get() = prefs.getString("color", null)
+  val accent: String? get() = prefs.getString("accent", null)
   val channelName: String get() = prefs.getString("channel", null) ?: "Sessions"
   val channelDescription: String? get() = prefs.getString("channelDescription", null)
   val scheme: String get() = prefs.getString("scheme", null) ?: DEFAULT_SCHEME
 
-  fun setLook(color: String, channel: String, description: String, scheme: String) {
+  /** Whether a colour changed. */
+  fun setLook(color: String, accent: String, channel: String, description: String, scheme: String): Boolean {
+    val before = this.color to this.accent
     val edit = prefs.edit()
     if (COLOR.matches(color)) edit.putString("color", color)
+    if (COLOR.matches(accent)) edit.putString("accent", accent)
     if (channel.isNotBlank()) edit.putString("channel", channel.take(TEXT_LIMIT))
     edit.putString("channelDescription", description.take(TEXT_LIMIT))
     if (SCHEME.matches(scheme)) edit.putString("scheme", scheme)
     edit.commit()
+    return (this.color to this.accent) != before
   }
 
   @Synchronized

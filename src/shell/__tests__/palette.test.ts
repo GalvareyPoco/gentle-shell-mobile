@@ -158,8 +158,23 @@ describe('paletteRows: categories', () => {
     expect(paletteRows('', [ws, off], both, folder, 'workspaces', undefined, undefined, remembered).filter((r) => r.group === 'Workspaces').map((r) => r.title)).toContain('notes');
   });
 
-  it('Workspaces lists every workspace and the recent folders to start a session in', () => {
-    expect(of('workspaces')).toEqual(['Workspaces: shop', 'Workspaces: docs', 'Recent folders: shop', 'Recent folders: docs']);
+  it('Workspaces starts with each machine: a connected one opens its new-session form, another only shows its state', () => {
+    const start = (query: string) => paletteRows(query, [ws, off], tabs, folder, 'workspaces').filter((r) => r.group === 'Machines');
+    expect(start('').map((r) => [r.title, r.meta, r.detail, r.disabled ?? false])).toEqual([
+      ['Workstation', '', 'Choose a folder for the agent', false],
+      ['Laptop', 'Unreachable', '', true],
+    ]);
+    expect(start('')[0].action).toEqual({ kind: 'newSession', machineId: 'm1' });
+    expect(start('lapt').map((r) => r.title)).toEqual(['Laptop']);
+  });
+
+  it('Workspaces offers “Add a machine” when there is none', () => {
+    const rows = paletteRows('', [], { tabs: [], active: null }, undefined, 'workspaces');
+    expect(rows.map((r) => [r.group, r.title, r.action])).toEqual([['Machines', 'Add a machine', { kind: 'screen', screen: 'RemoteAccess' }]]);
+  });
+
+  it('Workspaces lists the machines, every workspace and the recent folders to start a session in', () => {
+    expect(of('workspaces')).toEqual(['Machines: Workstation', 'Machines: Laptop', 'Workspaces: shop', 'Workspaces: docs', 'Recent folders: shop', 'Recent folders: docs']);
   });
 
   it('Workspaces lists the remembered empty ones too; choosing one opens the new-session form on its machine', () => {
@@ -174,7 +189,7 @@ describe('paletteRows: categories', () => {
     expect(rows[0].action).toMatchObject({ kind: 'session', sessionId: 's1' });
     expect(paletteRows('webap', [ws, off], tabs, undefined, 'all', undefined, undefined, remembered).find((r) => r.group === 'Workspaces')).toMatchObject({ title: 'webapp', action: { kind: 'newSession', machineId: 'm1' } });
     // Without remembered folders, as before.
-    expect(of('workspaces')).toEqual(['Workspaces: shop', 'Workspaces: docs', 'Recent folders: shop', 'Recent folders: docs']);
+    expect(of('workspaces').filter((row) => !row.startsWith('Machines'))).toEqual(['Workspaces: shop', 'Workspaces: docs', 'Recent folders: shop', 'Recent folders: docs']);
   });
 
   it('Commands lists the commands only', () => {

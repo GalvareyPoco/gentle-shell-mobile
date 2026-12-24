@@ -3,7 +3,8 @@
 // an accent tile, then a page of sections. Only categories with something
 // on the phone are listed (`settingsPages.ts`, which says why the others
 // are left out): General (a machine's Gentle Shell status, where agents
-// run, voice dictation, diagnostics), Appearance (`AppearancePage.tsx`), Agents (a machine's
+// run, voice dictation, diagnostics), its Voice models page (
+// `settings/VoiceModelsPage.tsx`), Appearance (`AppearancePage.tsx`), Agents (a machine's
 // Gentle AI settings; a pointer to the session's own controls), Models (a
 // machine's profiles and sign-ins), Remote access (the machines),
 // Notifications (this phone's and each machine's ntfy,
@@ -36,6 +37,7 @@ import { GentleShellSection } from '../settings/GentleShellSection';
 import { MachineDesktop } from '../settings/MachineDesktop';
 import { NotificationsPage } from '../settings/NotificationsPage';
 import { UpdatesSection } from '../settings/UpdatesSection';
+import { VoiceModelsPage } from '../settings/VoiceModelsPage';
 import { VoiceSection } from '../settings/VoiceSection';
 import { WaterReminderPage } from '../settings/WaterReminderPage';
 import { Droplets } from '../hydration/Droplets';
@@ -44,8 +46,10 @@ import { ProvidersSummary } from '../settings/ProvidersSummary';
 import { Fact, Section } from './SettingsParts';
 import { shownCategories, type SettingsIcon, type SettingsPageId } from './settingsPages';
 import { themed, useTheme } from '../theme/store';
+import { MicIcon } from '../voice/MicIcon';
+import { MODEL_CREDITS } from '../voice/models/credits';
 
-const ICONS: Record<Exclude<SettingsIcon, 'droplets'>, IcoName> = {
+const ICONS: Record<Exclude<SettingsIcon, 'droplets' | 'mic'>, IcoName> = {
   settings: 'settings',
   sparkles: 'sparkles',
   'shield-check': 'shield-check',
@@ -72,7 +76,7 @@ export function SettingsScreen({ onOpen }: { onOpen(page: SettingsPageId): void 
           onPress={() => onOpen(c.id)}
           style={({ pressed }) => [styles.category, pressed && styles.pressed]}
         >
-          <View style={styles.tile}>{c.icon === 'droplets' ? <Droplets color={colors.accent} size={14} /> : <Ico name={ICONS[c.icon]} color={colors.accent} size={14} />}</View>
+          <View style={styles.tile}><CategoryIcon icon={c.icon} /></View>
           <View style={styles.text}>
             <Text style={styles.label}>{c.label}</Text>
             <Text style={styles.detail} numberOfLines={1}>
@@ -84,6 +88,13 @@ export function SettingsScreen({ onOpen }: { onOpen(page: SettingsPageId): void 
       ))}
     </ScrollView>
   );
+}
+
+function CategoryIcon({ icon }: { icon: SettingsIcon }) {
+  useTheme();
+  if (icon === 'droplets') return <Droplets color={colors.accent} size={14} />;
+  if (icon === 'mic') return <MicIcon listening={false} color={colors.accent} />;
+  return <Ico name={ICONS[icon]} color={colors.accent} size={14} />;
 }
 
 export interface SettingsPageProps {
@@ -103,6 +114,7 @@ export function SettingsPageScreen({ page, demo, onOpen, onBack }: SettingsPageP
   if (page === 'models') return <ModelsPage onOpen={onOpen} />;
   if (page === 'notifications') return <NotificationsPage />;
   if (page === 'water') return <WaterReminderPage />;
+  if (page === 'voice-models') return <VoiceModelsPage />;
   if (page === 'updates') return <UpdatesPage />;
   return <View style={common.screen} />;
 }
@@ -128,7 +140,7 @@ function GeneralPage({ demo, onOpen }: { demo: boolean; onOpen?: OpenScreen }) {
           <Button small icon="globe" label={t('settings.nav.remote_access')} onPress={() => onOpen?.({ name: 'SettingsPage', page: 'remote-access' })} />
         </View>
       </Section>
-      <VoiceSection />
+      <VoiceSection onModels={() => onOpen?.({ name: 'SettingsPage', page: 'voice-models' })} />
       <Section icon="activity" title={t('settings.general.diagnostics.section')} description={t('native.settings.diagnostics_description')}>
         <Fact label={t('settings.about.version')} value={version} />
         <Fact label={t('native.settings.transport')} value={transportWord(t, demo)} accessibilityLabel={`${t('native.settings.transport')}: ${transportWord(t, demo)}`} />
@@ -259,6 +271,13 @@ function ThirdParty() {
           {open === l.name ? <Text style={styles.licenseText}>{l.text.trim()}</Text> : null}
         </View>
       ))}
+      <Text style={[common.eyebrow, styles.subhead]}>{t('native.settings.voice_models.credits')}</Text>
+      {MODEL_CREDITS.map(({ name, author, license, source }) => (
+        <View key={name} style={styles.credit}>
+          <Text style={styles.row}>{t('native.settings.voice_models.credit', { name, author })}</Text>
+          <Text style={styles.detail}>{t('native.settings.voice_models.credit_detail', { license, source })}</Text>
+        </View>
+      ))}
       <Text style={[common.eyebrow, styles.subhead]}>{t('native.settings.nerd_font_sets')}</Text>
       {NERD_FONT_ICON_SETS.map((s) => (
         <Text key={s.name} accessibilityLabel={`${s.name} · ${s.license}, ${s.upstream}`} style={styles.row}>
@@ -306,6 +325,7 @@ const styles = themed(() => StyleSheet.create({
   actions: { flexDirection: 'row', gap: space.gap, marginTop: space.gap },
   license: { flexDirection: 'row', alignItems: 'center', gap: space.gap, minHeight: touch, paddingVertical: 4, borderRadius: 8 },
   licenseText: { color: colors.muted, fontSize: 11, fontFamily: type.monoFamily, lineHeight: 16, padding: space.gap, borderRadius: 8, backgroundColor: colors.well },
+  credit: { paddingBottom: 4 },
   subhead: { marginTop: space.inset },
   row: { color: colors.fg, fontSize: 12.5, paddingVertical: 3 },
 }));

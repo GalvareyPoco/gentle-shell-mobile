@@ -38,7 +38,7 @@ object WidgetModel {
 
   fun view(rows: List<WidgetRow>, now: Long): WidgetView {
     val live = rows
-      .filter { it.state in STATES && (it.ongoing || it.expiresAt > now) }
+      .filter { it.state in STATES && (it.expiresAt > now || (it.ongoing && it.expiresAt <= 0)) }
       .sortedWith(compareBy<WidgetRow> { rank(it.state) }.thenByDescending { it.since }.thenBy { it.key })
     val groups = live.groupBy { it.project }.values.toList()
     val shown =

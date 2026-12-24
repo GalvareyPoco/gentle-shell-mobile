@@ -44,7 +44,7 @@ describe('SettingsScreen', () => {
         <SettingsScreen onOpen={(page) => opened.push(page)} />
       </FleetProvider>,
     );
-    expect(screen.getAllByTestId('settings-category').map((c) => c.props.accessibilityLabel)).toEqual(['General', 'Appearance', 'Agents', 'Models', 'Remote access', 'Notifications', 'Water reminder', 'Updates', 'About']);
+    expect(screen.getAllByTestId('settings-category').map((c) => c.props.accessibilityLabel)).toEqual(['General', 'Voice models', 'Appearance', 'Agents', 'Models', 'Remote access', 'Notifications', 'Water reminder', 'Updates', 'About']);
     for (const empty of ['Integrations', 'Extensions', 'Keyboard', 'Devices']) expect(screen.queryByText(empty)).toBeNull();
     await fireEvent.press(screen.getByLabelText('Remote access'));
     expect(opened).toEqual(['remote-access']);

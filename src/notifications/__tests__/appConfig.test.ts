@@ -14,9 +14,8 @@ interface Entry {
   $: Record<string, string>;
 }
 
-/** The dictation texts (iOS NSMicrophoneUsageDescription, NSSpeechRecognitionUsageDescription). */
+/** The dictation text (iOS NSMicrophoneUsageDescription). */
 const MICROPHONE = 'Gentle Shell uses the microphone only while you dictate a message.';
-const SPEECH = 'Gentle Shell turns your speech into text only while you dictate a message.';
 
 /** Every permission the app blocks on Android, exactly. */
 const BLOCKED = [
@@ -64,8 +63,8 @@ describe('app.json', () => {
     expect(app.expo.android.blockedPermissions).not.toContain('android.permission.RECORD_AUDIO');
   });
 
-  it('configures dictation (expo-speech-recognition) with the app’s own microphone and speech texts', () => {
-    expect(app.expo.plugins).toContainEqual(['expo-speech-recognition', { microphonePermission: MICROPHONE, speechRecognitionPermission: SPEECH }]);
+  it('has no speech recognition plugin: dictation runs on downloaded models', () => {
+    expect(JSON.stringify(app.expo.plugins)).not.toContain('speech-recognition');
   });
 
   it('keeps the camera without the microphone (QR scanning only)', () => {
@@ -137,29 +136,31 @@ describe('the iOS config after every plugin (prebuild, introspected)', () => {
     expect(ios.infoPlist.NSPhotoLibraryUsageDescription).toBe('Gentle Shell opens your photos only when you pick images to attach to a message.');
     expect(ios.infoPlist.NSCameraUsageDescription).toBe('Gentle Shell uses the camera only to scan the QR code of a machine you add.');
     expect(ios.infoPlist.NSMicrophoneUsageDescription).toBe(MICROPHONE);
-    expect(ios.infoPlist.NSSpeechRecognitionUsageDescription).toBe(SPEECH);
+    expect(ios.infoPlist).not.toHaveProperty('NSSpeechRecognitionUsageDescription');
     // expo-dev-launcher's Release phase deletes the description only when it is its own text.
     expect(ios.infoPlist.NSLocalNetworkUsageDescription).toMatch(/^Expo Dev Launcher /);
     expect(ios.infoPlist.NSBonjourServices).toEqual(['_expo._tcp']);
   }, 30_000);
 
-  it('on Android, the app asks for exactly INTERNET, VIBRATE, CAMERA and RECORD_AUDIO, and removes every blocked one', async () => {
+  it('on Android, the app asks for exactly INTERNET, VIBRATE, CAMERA and RECORD_AUDIO, and removes every blocked one, and looks for no speech service', async () => {
     const expoPkg = node.resolve('expo/package.json', { paths: [root] });
     const { getPrebuildConfigAsync } = node(node.resolve('@expo/prebuild-config', { paths: [expoPkg] })) as {
       getPrebuildConfigAsync(root: string, options: { platforms: string[] }): Promise<{ exp: object }>;
     };
     const { compileModsAsync } = node(node.resolve('@expo/config-plugins', { paths: [expoPkg] })) as {
-      compileModsAsync(config: object, options: object): Promise<{ _internal: { modResults: { android: { manifest: { manifest: { 'uses-permission': Entry[] } } } } } }>;
+      compileModsAsync(config: object, options: object): Promise<{ _internal: { modResults: { android: { manifest: { manifest: { 'uses-permission': Entry[]; queries?: unknown } } } } } }>;
     };
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const { exp } = await getPrebuildConfigAsync(root, { platforms: ['android'] });
       const out = await compileModsAsync(exp, { projectRoot: root, platforms: ['android'], introspect: true, assertMissingModProviders: false });
-      const uses = out._internal.modResults.android.manifest.manifest['uses-permission'];
+      const { manifest } = out._internal.modResults.android.manifest;
+      const uses = manifest['uses-permission'];
       const asked = uses.filter((u) => u.$['tools:node'] !== 'remove').map((u) => u.$['android:name']);
       const removed = uses.filter((u) => u.$['tools:node'] === 'remove').map((u) => u.$['android:name']);
       expect([...asked].sort()).toEqual(['android.permission.CAMERA', 'android.permission.INTERNET', 'android.permission.RECORD_AUDIO', 'android.permission.VIBRATE']);
       expect([...removed].sort()).toEqual([...BLOCKED].sort());
+      expect(JSON.stringify(manifest.queries ?? [])).not.toMatch(/speech|googlequicksearchbox/);
     } finally {
       warn.mockRestore();
     }

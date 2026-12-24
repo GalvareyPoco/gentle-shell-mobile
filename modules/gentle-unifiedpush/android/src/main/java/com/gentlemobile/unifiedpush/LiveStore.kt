@@ -62,7 +62,7 @@ class LiveStore(context: Context) {
     }
 
   fun entries(now: Long = System.currentTimeMillis()): List<LiveEntry> =
-    read().filter { !LiveModel.expired(it, now) }
+    all().filter { !LiveModel.expired(it, now) }
 
   /** Keep `entries` (at most [LIMIT], the newest) and the widget's view of them, with each one's link. */
   fun save(entries: List<LiveEntry>, link: (LiveEntry) -> String?) {
@@ -80,7 +80,7 @@ class LiveStore(context: Context) {
           .put("chip", e.chip)
           .put("done", e.done)
           .put("total", e.total)
-          .put("expiresAt", e.expiresAt)
+          .put("expiresAt", LiveModel.endsAt(e))
           .put("link", link(e) ?: "")
           .put("project", LiveModel.projectOf(e))
           .put("projectName", LiveModel.projectNameOf(e))
@@ -90,7 +90,8 @@ class LiveStore(context: Context) {
     prefs.edit().putString("entries", all.toString()).putString("widget", widget.toString()).commit()
   }
 
-  private fun read(): List<LiveEntry> {
+  /** Those due to go too. */
+  fun all(): List<LiveEntry> {
     val array =
       try {
         JSONArray(prefs.getString("entries", null) ?: "[]")

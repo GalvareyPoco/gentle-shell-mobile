@@ -227,7 +227,7 @@ pnpm lint                               # expo lint
 | --- | --- |
 | `pnpm test` | The relay client, the conversation model, rules and screens, against the in-memory demo relay (`src/relay/fakeTransport.ts`). Nothing needs a server or a device. |
 | `pnpm test:probes` | Mutation checks (`*.probes.test.ts(x)`) that prove a guard test catches the faults it is meant to. Kept out of the default run; run them before a release or after touching a guarded area. |
-| Kotlin unit tests | Web Push decryption, the live update and widget models (below). |
+| Kotlin unit tests | Web Push decryption, the live update and widget models, the dictation recorder (below). |
 
 Without pnpm on the path, the same tools run from the repository root as
 `./node_modules/.bin/jest`, `./node_modules/.bin/tsc --noEmit` and
@@ -238,7 +238,22 @@ The Android modules' Kotlin unit tests run with Gradle after `expo prebuild`:
 ```bash
 cd android
 ./gradlew :gentle-unifiedpush:testDebugUnitTest :gentle-widget:testDebugUnitTest
+./gradlew :gentle-recorder:testDebugUnitTest
 ```
+
+Run the recorder's tests on their own, not together with the first C++ build
+(`whisper.rn` and the other native code). Under that load its first test can
+time out.
+
+### Check the bundle
+
+```bash
+npx expo export --platform android      # into dist/ (git-ignored)
+```
+
+Run it after adding or changing a dependency. Jest can pass while the real
+bundle fails, because tests mock native packages. For example, `whisper.rn`
+has no main entry, so only `whisper.rn/index` resolves.
 
 ## Rust checks
 
@@ -276,6 +291,33 @@ mise exec -- cargo run --bin gsm-probe -- <host>.<tailnet>.ts.net --open /some/f
    module loaded the machine list starts empty (no demo machines).
 5. To watch the emulator from another window, mirror it with
    `scrcpy -s emulator-5554`.
+
+### Test dictation with recorded speech
+
+The emulator can take a recording as its microphone, so you can repeat the
+same test without speaking.
+
+1. Start the emulator with its gRPC service:
+
+   ```bash
+   emulator -avd <name> -grpc 8554
+   ```
+
+   Without `-grpc-use-token` or `-grpc-use-jwt`, calls to that port need no
+   authorization. Use it only on a computer and network you trust.
+2. In the app, download a model in Settings › General › Voice models.
+   Whisper Tiny is the smallest.
+3. Generate a client from
+   `$ANDROID_HOME/emulator/lib/emulator_controller.proto`.
+4. Prepare raw PCM: 16 kHz, mono, signed 16-bit little endian, without the
+   WAV header. That is the format the app records.
+5. Tap the mic, then stream the PCM to `EmulatorController.injectAudio` as
+   `AudioPacket` messages. In the first one set `format` to
+   `samplingRate: 16000`, `channels: Mono`, `format: AUD_FMT_S16`. Keep each
+   packet under 300 ms of audio, which is all the emulator buffers.
+6. When the stream ends, tap the mic again and read the draft.
+
+The emulator is not a guide to speed: a phone's processor is different.
 
 ## A device over the network
 

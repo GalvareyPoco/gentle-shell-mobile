@@ -1,6 +1,7 @@
 package com.gentlemobile.unifiedpush
 
 import android.Manifest
+import android.annotation.TargetApi
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -22,8 +23,6 @@ import android.text.style.StyleSpan
 object LiveNotifier {
   const val CHANNEL_ID = "agent_activity"
   private const val TAG_PREFIX = "live:"
-  /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING (public from API 37; read since Android 16). */
-  private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
   private const val BAKLAVA = 36
   private val lock = Any()
 
@@ -43,16 +42,30 @@ object LiveNotifier {
     }
   }
 
-  fun fromPush(context: Context, payload: PushPayload, push: PushStore) {
+  /** The key of the entry it changed; null when none. */
+  fun fromPush(context: Context, payload: PushPayload, push: PushStore): String? {
     synchronized(lock) {
       val store = LiveStore(context)
       val now = System.currentTimeMillis()
       val entries = store.entries(now).toMutableList()
-      val next = LiveModel.fromPush(payload, push.via, store.labels, entries, now) ?: return
-      val merged = LiveModel.merge(entries.firstOrNull { it.key == next.key }, next) ?: return
+      val next = LiveModel.fromPush(payload, push.via, store.labels, entries, now) ?: return null
+      val merged = LiveModel.merge(entries.firstOrNull { it.key == next.key }, next) ?: return null
       entries.removeAll { it.key == next.key }
       entries.add(merged)
       changed(context, store, entries, merged, emptyList())
+      return merged.key
+    }
+  }
+
+  fun entries(context: Context): List<LiveEntry> = synchronized(lock) { LiveStore(context).entries() }
+
+  /** Drop what is due to go, here and in the widget. */
+  fun sweep(context: Context) {
+    synchronized(lock) {
+      val store = LiveStore(context)
+      val now = System.currentTimeMillis()
+      val (gone, kept) = store.all().partition { LiveModel.expired(it, now) }
+      if (gone.isEmpty()) tellWidget(context, kept) else changed(context, store, kept, null, gone.map { it.key })
     }
   }
 
@@ -84,6 +97,17 @@ object LiveNotifier {
     synchronized(lock) {
       val store = LiveStore(context)
       show(context, store, LiveModel.plan(store.combined, store.entries(), null, emptyList(), store.labels, everything = true))
+    }
+  }
+
+  fun recolor(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+    synchronized(lock) {
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val showing = manager.activeNotifications.mapNotNull { it.tag }.filter { it.startsWith(TAG_PREFIX) }.map { it.removePrefix(TAG_PREFIX) }.toSet()
+      if (showing.isEmpty()) return
+      val store = LiveStore(context)
+      show(context, store, LiveModel.repaint(store.combined, store.entries(), showing, store.labels))
     }
   }
 
@@ -185,16 +209,12 @@ object LiveNotifier {
     // On a locked screen show only the state, never the session's title or machine.
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, e.chip, e.ongoing, e.at))
-    if (!e.ongoing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(LiveModel.remainingMs(e, now).coerceAtLeast(1))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(LiveModel.remainingMs(e, now).coerceAtLeast(1))
     if (Build.VERSION.SDK_INT >= BAKLAVA) {
       builder.setShortCriticalText(e.chip)
-      if (LiveModel.promotes(e)) builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, true) })
+      builder.addExtras(promotion(LiveModel.promotes(e)))
       if (e.hasProgress) {
-        builder.setStyle(
-          Notification.ProgressStyle()
-            .setProgressSegments(listOf(Notification.ProgressStyle.Segment(e.total)))
-            .setProgress(e.done),
-        )
+        builder.setStyle(progressStyle(e, PushNotifier.accent(context, push)))
       } else {
         builder.setStyle(Notification.BigTextStyle().bigText(e.text))
       }
@@ -213,12 +233,13 @@ object LiveNotifier {
     channel(context, store)
     val labels = store.labels
     val push = PushStore(context)
-    val bar = s.progress
+    val card = if (Build.VERSION.SDK_INT >= BAKLAVA && s.promoted) s.card else null
+    val bar = if (card != null) card.progress else s.progress
     val builder = newBuilder(context)
     builder
       .setSmallIcon(PushNotifier.smallIcon(context))
-      .setContentTitle(s.title)
-      .setContentText(s.text)
+      .setContentTitle(card?.title ?: s.title)
+      .setContentText(card?.text ?: s.text)
       .setOngoing(true)
       .setAutoCancel(false)
       .setOnlyAlertOnce(true)
@@ -228,18 +249,23 @@ object LiveNotifier {
     PushNotifier.color(context, push)?.let { builder.setColor(it) }
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, s.chip, true, s.at))
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter((s.endsAt - System.currentTimeMillis()).coerceAtLeast(1))
     if (Build.VERSION.SDK_INT >= BAKLAVA) {
-      builder.setShortCriticalText(s.chip)
-      builder.addExtras(Bundle().apply { putBoolean(EXTRA_REQUEST_PROMOTED_ONGOING, s.promoted) })
+      builder.setShortCriticalText(card?.chip ?: s.chip)
+      builder.addExtras(promotion(s.promoted))
     } else {
       builder.setSubText(s.chip)
     }
-    builder.setStyle(Notification.BigTextStyle().bigText(linesText(s)))
-    bar?.let { builder.setProgress(it.total, it.done, false) }
-    val target = s.target
+    if (Build.VERSION.SDK_INT >= BAKLAVA && card != null && bar != null) {
+      builder.setStyle(progressStyle(bar, PushNotifier.accent(context, push)))
+    } else {
+      builder.setStyle(Notification.BigTextStyle().bigText(card?.expanded ?: linesText(s)))
+      bar?.let { builder.setProgress(it.total, it.done, false) }
+    }
+    val target = card?.lead ?: s.target
     if (target != null) {
       activity(context, target, target.actions.indexOf(LiveAction.OPEN), push.scheme)?.let { builder.setContentIntent(it) }
-      addActions(context, builder, target, labels, push.scheme)
+      addActions(context, builder, target, labels, push.scheme, card?.actions ?: target.actions)
     } else {
       launch(context)?.let {
         builder.setContentIntent(it)
@@ -258,6 +284,19 @@ object LiveNotifier {
       start += line.length + 1
     }
     return text
+  }
+
+  @TargetApi(BAKLAVA)
+  private fun progressStyle(e: LiveEntry, color: Int?): Notification.ProgressStyle {
+    val segment = Notification.ProgressStyle.Segment(e.total)
+    color?.let { segment.setColor(it) }
+    return Notification.ProgressStyle().setProgressSegments(listOf(segment)).setProgress(e.done)
+  }
+
+  private fun promotion(promoted: Boolean): Bundle {
+    val extras = Bundle()
+    for ((name, value) in LiveModel.promotionExtras(promoted)) extras.putBoolean(name, value)
+    return extras
   }
 
   private fun newBuilder(context: Context): Notification.Builder =
@@ -280,8 +319,9 @@ object LiveNotifier {
     return public.build()
   }
 
-  private fun addActions(context: Context, builder: Notification.Builder, e: LiveEntry, labels: LiveLabels, scheme: String) {
-    for ((index, action) in e.actions.withIndex()) {
+  private fun addActions(context: Context, builder: Notification.Builder, e: LiveEntry, labels: LiveLabels, scheme: String, actions: List<LiveAction> = e.actions) {
+    for (action in actions) {
+      val index = e.actions.indexOf(action)
       val label =
         when (action) {
           LiveAction.OPEN -> labels.open
@@ -343,15 +383,14 @@ object LiveNotifier {
   }
 
   private fun tellWidget(context: Context, entries: List<LiveEntry>) {
-    val intent = Intent(LiveStore.ACTION_CHANGED).setPackage(context.packageName)
-    context.sendBroadcast(intent)
-    val due = entries.filter { !it.ongoing }.minOfOrNull { it.expiresAt } ?: return
+    context.sendBroadcast(Intent(LiveStore.ACTION_CHANGED).setPackage(context.packageName))
+    val due = entries.minOfOrNull { LiveModel.endsAt(it) } ?: return
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-    val later = PendingIntent.getBroadcast(context, ACTION_REQUEST, intent, flags)
+    val later = PendingIntent.getBroadcast(context, SWEEP_REQUEST, Intent(context, LiveSweepReceiver::class.java), flags)
     val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     // Inexact: no exact-alarm permission; the widget drops what has expired whenever it draws.
     alarms.set(AlarmManager.RTC, due, later)
   }
 
-  private const val ACTION_REQUEST = 0x11e
+  private const val SWEEP_REQUEST = 0x11e
 }

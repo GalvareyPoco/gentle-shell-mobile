@@ -13,8 +13,8 @@ content it does not trust, and what is known to remain.
 | What can the app do on a machine? | What the owner can do through the server: list, open, attach and close sessions, send prompts, answer questions and approvals, use a terminal, list and read files (`fs_list`, `fs_read`), read Engram (`engram`), run git reads through `exec`, manage bots (`bot_*`), read the host's machine list (`machines`). |
 | What does it never do? | Run commands on its own. `exec` is used only for git, as fixed argv arrays of read-only commands, never through a shell. A composer line starting with `!` (sent as the session's `bash` command, as on the desktop) and the terminal run only what the person typed. No file writes, no git writes. |
 | How is untrusted content contained? | Three WebViews show content the app does not trust: HTML drawn by an agent, the remote terminal and the in-app browser (see The WebViews). The first two load one inline document under a strict Content-Security-Policy and refuse every navigation after the first load. On Android a patched `react-native-webview` fails closed, ignores downloads, and denies camera, microphone and location. A terminal link opens only after a sheet shows its host and full URL. |
-| When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, on cancel, on send, when the composer goes away and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
-| What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session, the appearance and the voice setting. The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
+| When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, after 5 minutes, on cancel, when the composer goes away and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
+| What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session, the appearance, the voice settings and which voice model is selected. Voice models the person downloaded, in private storage out of device backups (see Dictation). The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
 | Encryption | WireGuard through Tailscale, or TLS 1.3 with raw Ed25519 keys for paired machines. Web Push messages are end-to-end encrypted to the app's own keys (RFC 8291) and decrypted on the phone. |
 
 ## Permissions
@@ -27,7 +27,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 | Permission | Platforms | Asked | For |
 | --- | --- | --- | --- |
 | Camera (`CAMERA`, `NSCameraUsageDescription`) | Android, iOS | When the person opens Scan a QR code | Scanning a machine's QR code or pairing link. The camera plugin is built without the microphone. |
-| Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`) | Android, iOS | On the first dictation | Dictation only (see below). |
+| Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
 | Photos (`NSPhotoLibraryUsageDescription`) | iOS | When the person picks images to attach | Attaching images to a message; Android's picker needs no permission. |
@@ -61,17 +61,20 @@ a LAN host on a device.
 
 ## Dictation
 
-`src/voice`, on the phone's own speech recognizer
-(`expo-speech-recognition`).
+`src/voice`, only on a voice model the person downloaded in Settings ›
+General › Voice models (`modules/gentle-recorder` records, `whisper.rn`
+transcribes on the phone). The app uses no speech service of the phone.
 
 | Topic | Rule |
 | --- | --- |
-| Microphone | On only while dictating (see the table above). The app asks for `RECORD_AUDIO` on Android and has `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` on iOS for this alone. |
-| On the phone | On-device recognition first: when the phone supports it for the app's language, the audio never leaves the phone. |
-| Leaving the phone | Only when on-device recognition is not available and Settings › General › Voice allows the network recognizer (off by default): then the audio goes to the phone's system speech service (Apple's on iOS; on Android the phone's speech service, usually Google's), not to the machine. Otherwise the composer says it cannot dictate. |
-| To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. No audio is ever sent to the machine. |
-| Kept | No recording is saved; the text is a draft like typed text. |
+| Microphone | On only while dictating (see the table above). The app asks for `RECORD_AUDIO` on Android and has `NSMicrophoneUsageDescription` on iOS for this alone. Without a usable model the mic opens the Voice models page and asks for nothing. If the app is in the background when the permission is answered, nothing records. |
+| Leaving the phone | Never. Recording and transcription both happen on the phone; no audio goes to a speech service, to the machine or anywhere else. |
+| To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. |
+| Recording | One temporary WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled and when it fails. One left by a crash is deleted before the next recording. The text is a draft like typed text. |
+| Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. |
+| Model storage | The app's private storage, out of device backups (Android `no_backup`, iOS excluded from backup). Deleting a model in Settings removes its file. |
 
+## Git reads
 
 The Git screens (`src/git/commands.ts`) build each command as an
 argv array that starts with `git -c core.fsmonitor=false`. Diffs also pass

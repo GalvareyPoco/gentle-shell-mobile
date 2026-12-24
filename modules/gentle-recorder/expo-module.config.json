@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["GentleRecorderModule"]
+  },
+  "android": {
+    "modules": ["com.gentlemobile.recorder.GentleRecorderModule"]
+  }
+}

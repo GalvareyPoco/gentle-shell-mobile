@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../i18n';
 import type { MachineView } from '../machines/fleet';
@@ -52,6 +52,32 @@ function PhoneSection() {
   );
 }
 
+const ANDROID_16 = 36;
+
+function onSamsungWithLiveUpdates(): boolean {
+  if (Platform.OS !== 'android' || Platform.Version < ANDROID_16) return false;
+  const { Brand, Manufacturer } = Platform.constants;
+  return [Brand, Manufacturer].some((name) => name?.toLowerCase() === 'samsung');
+}
+
+const openDeveloperOptions = () =>
+  Linking.sendIntent('android.settings.APPLICATION_DEVELOPMENT_SETTINGS')
+    .catch(() => Linking.openSettings())
+    .catch(() => undefined);
+
+function SamsungNote() {
+  useTheme();
+  const t = useT();
+  return (
+    <>
+      <Note tone="info">{t('native.live.samsung_note')}</Note>
+      <View style={styles.actions}>
+        <Button small icon="settings" label={t('native.live.samsung_open')} onPress={() => void openDeveloperOptions()} />
+      </View>
+    </>
+  );
+}
+
 function LiveSection() {
   useTheme();
   const t = useT();
@@ -81,6 +107,7 @@ function LiveSection() {
       <View style={styles.actions}>
         <Button small icon="settings" label={t(state.canPromote ? 'native.live.settings_promoted' : 'native.live.settings_channel')} onPress={() => void live.openSettings()} />
       </View>
+      {onSamsungWithLiveUpdates() ? <SamsungNote /> : null}
     </Section>
   );
 }

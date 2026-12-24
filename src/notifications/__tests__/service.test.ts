@@ -8,7 +8,7 @@ import { NOTIFICATIONS_KEY, PhoneNotifications } from '../service';
 import { flush } from '../../testing/relayHarness';
 
 function view(id: string, name: string, sessions: SessionEntry[]): MachineView {
-  return { machine: { id, name, host: `${id}.ts.net`, port: 47471 }, state: 'connected', sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
+  return { machine: { id, name, host: `${id}.ts.net`, port: 47471 }, state: 'connected', sessions, listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
 }
 
 class FakeNotifier implements Notifier {
