@@ -212,3 +212,22 @@ it('gives the listening text its own place beside the waveform, in a readable co
   expect(style.position).toBeUndefined();
   expect(style.color).toBe(StyleSheet.flatten(screen.getByText('0:00').props.style).color);
 });
+
+it('shows a warning above the message box, where the listening line was', async () => {
+  await transcribing();
+  await answer('');
+  const shown = JSON.stringify(screen.toJSON());
+  const warning = shown.indexOf('No speech was heard');
+  expect(warning).toBeGreaterThan(-1);
+  expect(warning).toBeLessThan(shown.indexOf('Message to the agent'));
+});
+
+it('shows a failed send above the message box too', async () => {
+  const onSend = jest.fn().mockRejectedValue(new Error('The machine is offline'));
+  setAppLocalVoice(null);
+  await render(<Composer disabled={false} working={false} waits={false} onSend={onSend} onStop={async () => undefined} initialText="Hello" />);
+  await press('Send');
+  const shown = JSON.stringify(screen.toJSON());
+  expect(shown.indexOf('The machine is offline')).toBeGreaterThan(-1);
+  expect(shown.indexOf('The machine is offline')).toBeLessThan(shown.indexOf('Message to the agent'));
+});

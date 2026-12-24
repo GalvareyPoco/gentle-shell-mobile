@@ -415,17 +415,21 @@ export function Composer({
   return (
     <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
       {matches.length ? <SlashMenu matches={matches} onPick={(name) => draft.edit(insertion(name))} /> : null}
+      {error || voiceNotice ? (
+        <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : null}
+          {voiceNotice}
+        </View>
+      ) : null}
       {voiceLine}
       <View style={styles.box}>
         {behind}
         {body}
       </View>
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : null}
-      {voiceNotice}
     </View>
   );
 }
@@ -436,6 +440,7 @@ const styles = themed(() => StyleSheet.create({
   wrap: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, gap: 6 },
   wrapDocked: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   wrapStrip: { paddingBottom: 0 },
+  warningsInset: { paddingHorizontal: 12, paddingTop: 6 },
   box: { position: 'relative' },
   card: { position: 'relative' },
   innerOff: { opacity: 0.6 },
