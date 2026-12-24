@@ -15,8 +15,12 @@ import java.util.concurrent.TimeUnit
 private class FakeSource(private val chunks: Int = Int.MAX_VALUE, private val pace: Long = 1) : PcmSource {
   private var served = 0
   @Volatile var released = false
+  private val firstChunkWritten = CountDownLatch(2)
+
+  fun awaitAudio() = assertTrue(firstChunkWritten.await(5, TimeUnit.SECONDS))
 
   override fun read(into: ShortArray): Int {
+    firstChunkWritten.countDown()
     if (served++ >= chunks) return -1
     Thread.sleep(pace)
     into.fill(16384)
@@ -72,7 +76,7 @@ class RecorderTest {
   @Test fun stopReturnsAWavWhoseHeaderMatchesItsData() {
     val recorder = recorder()
     recorder.start()
-    Thread.sleep(50)
+    sources.single().awaitAudio()
     val recording = recorder.stop()
     val bytes = ByteBuffer.wrap(recording.file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
     val data = bytes.getInt(40)
@@ -113,7 +117,7 @@ class RecorderTest {
   @Test fun goingToTheBackgroundInterruptsAndKeepsTheAudio() {
     val recorder = recorder()
     recorder.start()
-    Thread.sleep(20)
+    sources.single().awaitAudio()
     recorder.pause()
     awaitEnd()
     assertTrue(sources.single().released)
