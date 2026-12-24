@@ -34,10 +34,10 @@ const WAVELENGTH = 18;
 const SETTLING_REACH = 0.5;
 
 const ROOM_NOISE = 0.15;
-const SPEECH_SPAN = 0.65;
+const SPEECH_SPAN = 0.8;
 
 export function loudness(level: number): number {
-  return Math.min(1, Math.max(0, (level - ROOM_NOISE) / SPEECH_SPAN)) ** 0.8;
+  return Math.min(1, Math.max(0, (level - ROOM_NOISE) / SPEECH_SPAN)) ** 1.3;
 }
 
 export function barCount(width: number): number {

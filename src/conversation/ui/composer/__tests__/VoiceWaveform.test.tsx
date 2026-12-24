@@ -56,7 +56,9 @@ it('answers normal speech clearly and leaves room noise low', () => {
   expect(loudness(0)).toBe(0);
   expect(loudness(0.1)).toBe(0);
   expect(loudness(0.2)).toBeLessThan(0.2);
-  expect(loudness(0.5)).toBeGreaterThan(0.5);
+  expect(loudness(0.5)).toBeGreaterThan(0.25);
+  expect(loudness(0.8)).toBeLessThan(0.85);
+  expect(loudness(0.8) - loudness(0.65)).toBeGreaterThan(0.2);
   expect(loudness(1)).toBe(1);
 });
 
