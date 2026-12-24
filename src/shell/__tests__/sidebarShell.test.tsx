@@ -386,13 +386,14 @@ describe('the title bar’s workspace chip on a wide window', () => {
     expect(screen.getByTestId('workspace-chip').props.accessibilityState).toMatchObject({ expanded: false });
   });
 
-  it('lists the desktop’s entries in its order: workspaces (the current one checked), search, Bots, Machines, tab placement, Compact sidebar', async () => {
+  it('lists the desktop’s entries in its order after the new sessions: workspaces (the current one checked), search, Bots, Machines, tab placement, Compact sidebar', async () => {
     await shellAt(1200);
     await openMenu();
     const labels = within(menu())
       .getAllByRole('menuitem')
       .map((b) => b.props.accessibilityLabel as string);
     expect(labels).toEqual([
+      'New session on Workstation…',
       'shop',
       'blog',
       'Search workspaces…',
@@ -401,7 +402,6 @@ describe('the title bar’s workspace chip on a wide window', () => {
       'Fix the form',
       'Write the 1.4 changelog · Working',
       'Bots · Workstation',
-      'New session on Workstation…',
       // The machines Workstation lists that this phone has not reached: no sessions, no new one.
       'Laptop',
       'Build box',
@@ -684,7 +684,7 @@ describe('workspaces with no live session', () => {
     const names = within(menu)
       .getAllByRole('menuitem')
       .map((i) => i.props.accessibilityLabel as string);
-    expect(names.slice(0, 3)).toEqual(['shop', 'webapp', '/']);
+    expect(names.slice(1, 4)).toEqual(['shop', 'webapp', '/']);
     await fireEvent.press(within(menu).getByRole('menuitem', { name: 'webapp' }));
     await pump();
     expect(env.tabs.snapshot().active).toBeNull();
@@ -726,7 +726,7 @@ describe('deleting a workspace', () => {
     const names = within(screen.getByTestId('workspace-menu'))
       .getAllByRole('menuitem')
       .map((i) => i.props.accessibilityLabel as string);
-    expect(names.slice(0, 2)).toEqual(['shop', '/']);
+    expect(names.slice(1, 3)).toEqual(['shop', '/']);
     expect(names).not.toContain('webapp');
     expect(env.tabs.snapshot().tabs).toHaveLength(1);
     expect(env.sent('close')).toEqual([]);

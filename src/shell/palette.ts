@@ -7,7 +7,7 @@ import { shownCategories } from '../screens/settingsPages';
 import { keyOf, tabKey, type TabsState } from '../state/tabs';
 import type { Remembered } from '../state/workspaces';
 import type { ScreenRoute } from './routes';
-import { folderName, normalizeFolder, sidebarWorkspaces, type WorkspaceData } from './sidebar';
+import { CONNECTION_WORDS, folderName, normalizeFolder, sidebarWorkspaces, type WorkspaceData } from './sidebar';
 
 /**
  * Case-insensitive; a substring scores its position, a subsequence 100 plus its gaps; `null` when
@@ -117,6 +117,8 @@ export interface PaletteRow {
   action: PaletteAction;
   /** The shown tab, or the current one of its kind. */
   current: boolean;
+  /** Shown for its state only: neither pressed nor chosen with the keys. */
+  disabled?: boolean;
   /** A workspace's row: its key and name for Rename, and its open tabs for closing it. */
   workspace?: { key: string; name: string; tabs: string[] };
 }
@@ -163,6 +165,7 @@ export function paletteRows(
   const typed = needle.length > 0;
   const all = category === 'all';
   const rows: PaletteRow[] = [];
+  if (category === 'workspaces') rows.push(...startRows(needle, machines));
   if (all || category === 'workspaces') rows.push(...workspaceRows(needle, machines, tabs, all, names, remembered));
   if (all && typed) rows.push(...machineRows(needle, machines));
   if (category === 'workspaces') rows.push(...folderRows(needle, machines));
@@ -171,6 +174,31 @@ export function paletteRows(
   if (folder && (category === 'files' || (all && typed))) rows.push(...fileRows(needle, folder, all ? 8 : 60));
   if (folder && (category === 'branches' || (all && typed))) rows.push(...branchRows(needle, folder, all ? 5 : 60));
   return rows;
+}
+
+/** Where a workspace can start: each machine, its new-session form one tap away while connected. */
+function startRows(needle: string, machines: readonly MachineView[]): PaletteRow[] {
+  if (!machines.length) return [addMachineRow(GROUPS.machines)];
+  return machines
+    .filter((view) => fuzzyScore(needle, view.machine.name) !== null)
+    .map((view) => {
+      const connected = view.state === 'connected';
+      return {
+        key: `start:${view.machine.id}`,
+        icon: 'server',
+        title: view.machine.name,
+        meta: connected ? '' : CONNECTION_WORDS[view.state],
+        detail: connected ? t('workspace.machines.agent_folder') : '',
+        group: GROUPS.machines,
+        action: { kind: 'newSession', machineId: view.machine.id },
+        current: false,
+        ...(connected ? {} : { disabled: true }),
+      };
+    });
+}
+
+function addMachineRow(group: string): PaletteRow {
+  return { ...command('add-machine', 'server-plus', t('workspace.machines.add'), t('palette.commands.add_machine_why'), { kind: 'screen', screen: 'RemoteAccess' }), group };
 }
 
 /**
@@ -339,7 +367,7 @@ function commandRows(needle: string, machines: readonly MachineView[], tabs: Tab
     gentle('usage', 'gauge', t('palette.commands.usage'), t('palette.commands.usage_why'), { kind: 'overlay', overlay: 'usage' }),
     gentle('providers', 'key-round', t('palette.commands.providers'), t('palette.commands.providers_why'), { kind: 'overlay', overlay: 'providers' }),
     gentle('settings', 'settings', t('palette.commands.settings'), t('palette.commands.settings_why'), { kind: 'screen', screen: 'Settings' }),
-    gentle('add-machine', 'server-plus', t('workspace.machines.add'), t('palette.commands.add_machine_why'), { kind: 'screen', screen: 'RemoteAccess' }),
+    addMachineRow(GENTLE_GROUP),
     ...(live && shownView?.capabilities.files ? [gentle('files', 'files', t('palette.commands.files'), t('palette.commands.files_why'), { kind: 'panel', panel: 'files' })] : []),
     ...(live && shownView?.capabilities.exec ? [gentle('git-changes', 'git-branch', t('palette.commands.git_changes'), t('palette.commands.git_changes_why'), { kind: 'panel', panel: 'changes' })] : []),
     command('open-page', 'globe', t('native.browser.open_page'), t('native.browser.open_page_why'), { kind: 'newPage' }),

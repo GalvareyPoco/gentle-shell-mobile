@@ -1,11 +1,11 @@
-import type { GentleLiveModule, LiveLabels } from '../../../modules/gentle-unifiedpush';
+import type { GentleLiveModule, LiveLabels, LiveStored } from '../../../modules/gentle-unifiedpush';
 import { t } from '../../i18n';
-import type { FleetSnapshot } from '../../machines/fleet';
+import type { FleetSnapshot, MachineView } from '../../machines/fleet';
 import { systemClock, type Clock, type TimerHandle } from '../../relay/clock';
 import type { TapTarget } from '../notifier';
 import type { PushLinking } from '../push/controller';
 import { replyOfLiveLink, tapOfLiveLink } from './link';
-import { aliasesOf, ANSWER_TTL_MS, endsAt, KEEP_MS, noticeOf, stepLive, SUMMARY_LINES, type LiveMap, type LiveProgress, type OpenAsk } from './model';
+import { aliasesOf, ANSWER_TTL_MS, endsAt, KEEP_MS, noticeOf, ongoing, reached, REPOST_MS, stepLive, SUMMARY_LINES, type LiveEntry, type LiveMap, type LiveProgress, type OpenAsk } from './model';
 
 export interface LiveState {
   supported: boolean;
@@ -18,7 +18,7 @@ export interface LiveState {
 
 export interface LiveOptions {
   native: GentleLiveModule | null;
-  fleet: { snapshot(): FleetSnapshot; subscribe(listener: () => void): () => void };
+  fleet: { snapshot(): FleetSnapshot; subscribe(listener: () => void): () => void; refresh?(): Promise<void> };
   progress?: { snapshot(): ReadonlyMap<string, LiveProgress>; subscribe(listener: () => void): () => void };
   asks?: { snapshot(): ReadonlyMap<string, OpenAsk>; subscribe(listener: () => void): () => void };
   pushVia?: () => string | null;
@@ -27,6 +27,12 @@ export interface LiveOptions {
   onTap?(target: TapTarget): void;
   labels?(): LiveLabels;
   clock?: Clock;
+}
+
+interface Unsettled {
+  stored: LiveStored;
+  before: MachineView['sessions'] | null;
+  awaySince?: number;
 }
 
 const NO_PROGRESS: ReadonlyMap<string, LiveProgress> = new Map();
@@ -62,13 +68,25 @@ export function liveLabels(): LiveLabels {
   };
 }
 
+function machineOf(stored: LiveStored, machines: readonly MachineView[]): MachineView | undefined {
+  if (stored.machineId) return machines.find((m) => m.machine.id === stored.machineId);
+  const hub = stored.hub?.toLowerCase();
+  return machines.find((m) => aliasesOf(m.machine, stored.via).some((alias) => alias.toLowerCase() === hub));
+}
+
+function repostAt(entry: LiveEntry, postedAt: number): number {
+  return ongoing(entry.state) && entry.awaySince === undefined ? postedAt + REPOST_MS : Infinity;
+}
+
 export class LiveUpdates {
   private current: LiveState;
   private readonly listeners = new Set<() => void>();
   private stops: (() => void)[] = [];
   private entries: LiveMap = new Map();
-  private posted = new Map<string, string>();
+  private posted = new Map<string, { shown: string; at: number }>();
+  private readonly unsettled = new Map<string, Unsettled>();
   private timer: TimerHandle | null = null;
+  private stopped = false;
   private readonly clock: Clock;
 
   constructor(private readonly options: LiveOptions) {
@@ -87,6 +105,7 @@ export class LiveUpdates {
     const { native, fleet, progress, asks, linking } = this.options;
     if (linking) this.listenLinks(linking);
     if (!native) return;
+    this.stopped = false;
     await this.read();
     try {
       await native.liveSetLabels((this.options.labels ?? liveLabels)());
@@ -95,10 +114,21 @@ export class LiveUpdates {
     this.stops.push(fleet.subscribe(() => this.sync()));
     if (progress) this.stops.push(progress.subscribe(() => this.sync()));
     if (asks) this.stops.push(asks.subscribe(() => this.sync()));
+    if (native.liveEntries && native.addListener) {
+      const sub = native.addListener('onLivePush', ({ key }) => void this.pushed(key));
+      this.stops.push(() => sub.remove());
+    }
     this.sync();
+    const kept = await this.stored();
+    if (this.stopped) return;
+    for (const stored of kept) {
+      if (ongoing(stored.state) && !this.unsettled.has(stored.key)) this.unsettled.set(stored.key, { stored, before: null });
+    }
+    if (this.unsettled.size) this.sync();
   }
 
   stop(): void {
+    this.stopped = true;
     for (const stop of this.stops.splice(0)) stop();
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
@@ -138,6 +168,48 @@ export class LiveUpdates {
     }
   }
 
+  private async stored(): Promise<LiveStored[]> {
+    try {
+      return (await this.options.native?.liveEntries?.()) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** A push may be older than what the app knows, or newer: only a list asked for after it can tell. */
+  private async pushed(key: string): Promise<void> {
+    const { fleet } = this.options;
+    const machines = fleet.snapshot().machines;
+    fleet.refresh?.().catch(() => undefined);
+    const stored = (await this.stored()).find((s) => s.key === key);
+    if (!stored || this.stopped) return;
+    const entry = this.entries.get(key);
+    if (entry?.awaySince !== undefined) this.entries = new Map(this.entries).set(key, { ...entry, awaySince: this.clock.now() });
+    this.unsettled.set(key, { stored, before: machineOf(stored, machines)?.sessions ?? null });
+    this.sync();
+  }
+
+  private settle(machines: readonly MachineView[], now: number): string[] {
+    const ended: string[] = [];
+    for (const [key, item] of this.unsettled) {
+      const { stored } = item;
+      const machine = machineOf(stored, machines);
+      const entry = this.entries.get(key);
+      if (machine && !reached(machine)) {
+        item.awaySince ??= now;
+        if (entry || now < item.awaySince + KEEP_MS) continue;
+      } else if (machine && machine.sessions === item.before) {
+        delete item.awaySince;
+        continue;
+      }
+      this.unsettled.delete(key);
+      if (!entry) {
+        if (ongoing(stored.state)) ended.push(key);
+      } else if (entry.state !== stored.state) this.posted.delete(key);
+    }
+    return ended;
+  }
+
   private sync(): void {
     const { native, fleet, progress, asks } = this.options;
     if (!native) return;
@@ -145,8 +217,9 @@ export class LiveUpdates {
     const machines = fleet.snapshot().machines;
     this.entries = stepLive(this.entries, machines, progress?.snapshot() ?? NO_PROGRESS, now, asks?.snapshot() ?? NO_ASKS);
     const via = this.options.pushVia?.() ?? null;
-    for (const key of [...this.posted.keys()]) {
-      if (this.entries.has(key)) continue;
+    const gone = new Set([...this.posted.keys()].filter((key) => !this.entries.has(key)));
+    for (const key of this.settle(machines, now)) gone.add(key);
+    for (const key of gone) {
       this.posted.delete(key);
       native.liveEnd(key).catch(() => undefined);
     }
@@ -154,8 +227,9 @@ export class LiveUpdates {
       const machine = machines.find((m) => m.machine.id === entry.machineId)?.machine;
       const notice = noticeOf(entry, now, machine ? aliasesOf(machine, via) : []);
       const shown = JSON.stringify({ ...notice, at: 0, keepMs: notice.ongoing ? 0 : entry.since });
-      if (this.posted.get(key) === shown) continue;
-      this.posted.set(key, shown);
+      const last = this.posted.get(key);
+      if (last?.shown === shown && now < repostAt(entry, last.at)) continue;
+      this.posted.set(key, { shown, at: now });
       native.liveUpdate(notice).catch(() => undefined);
     }
     this.schedule(now);
@@ -165,7 +239,8 @@ export class LiveUpdates {
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
     let due = Infinity;
-    for (const entry of this.entries.values()) due = Math.min(due, endsAt(entry) ?? Infinity);
+    for (const [key, entry] of this.entries) due = Math.min(due, endsAt(entry) ?? Infinity, repostAt(entry, this.posted.get(key)?.at ?? now));
+    for (const [key, { awaySince }] of this.unsettled) if (awaySince !== undefined && !this.entries.has(key)) due = Math.min(due, awaySince + KEEP_MS);
     if (due === Infinity) return;
     this.timer = this.clock.setTimeout(() => {
       this.timer = null;

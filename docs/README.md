@@ -12,6 +12,8 @@ the notice in the [root README](../README.md)).
 | You're going to… | Read |
 | --- | --- |
 | Understand the pieces and where a feature lives | [`architecture.md`](architecture.md) |
+| Work on dictation or the voice models | [`architecture.md#dictation`](architecture.md#dictation) |
+| Work on the Android live update or the widget | [`architecture.md#the-android-live-update`](architecture.md#the-android-live-update) |
 | Change the bridge between Rust and TypeScript | [`architecture.md#the-bridge-contract`](architecture.md#the-bridge-contract) |
 | Set up a fresh clone, build for Android or iOS, sign a release, run the tests | [`development.md`](development.md) |
 | Follow a newer Gentle Shell server | [`development.md#moving-the-pi-rpc-pin`](development.md#moving-the-pi-rpc-pin) |
@@ -35,6 +37,7 @@ the notice in the [root README](../README.md)).
 │   │       └── core/                # a relay client on pi-rpc, and gsm-probe (command-line check)
 │   ├── gentle-app-icon/       # theme-matched app icons
 │   ├── gentle-keys/           # hardware-keyboard shortcuts
+│   ├── gentle-recorder/       # dictation's microphone, the phone's hardware, the voice models' folder
 │   ├── gentle-unifiedpush/    # Android Web Push through UnifiedPush, live updates
 │   ├── gentle-widget/         # Android home-screen widget
 │   ├── gentle-live-activity/  # iOS Live Activity (build flag GENTLE_LIVE_ACTIVITY=1)

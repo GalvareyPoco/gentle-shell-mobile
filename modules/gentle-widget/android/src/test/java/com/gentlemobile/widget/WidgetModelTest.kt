@@ -67,4 +67,13 @@ class WidgetModelTest {
     assertTrue(v.headers.isEmpty())
     assertEquals(0, v.more)
   }
+
+  @Test fun dropsAnOngoingRowOnceItsEndHasPassed() {
+    val v = WidgetModel.view(listOf(row("a", "working", expiresAt = 100), row("b", "needs", expiresAt = 50), row("c", "working", expiresAt = 101)), 100)
+    assertEquals(listOf("c"), v.rows.map { it.key })
+  }
+
+  @Test fun keepsAnOngoingRowStoredWithNoEnd() {
+    assertEquals(listOf("a"), WidgetModel.view(listOf(row("a", "working")), 100).rows.map { it.key })
+  }
 }

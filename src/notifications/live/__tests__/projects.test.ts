@@ -82,6 +82,7 @@ describe('the combined summary by project (shared fixture)', () => {
         more: s!.more,
         progress: s!.progress?.key ?? null,
         target: s!.target?.key ?? null,
+        card: { ...s!.card, progress: s!.card.progress?.key ?? null },
       }).toEqual(c.expected);
       // A header names a workspace or a machine, never a machine's id.
       const ids = (c.entries as FixtureEntry[]).map((e) => e.machineId);
@@ -115,7 +116,7 @@ describe('the combined summary by project (shared fixture)', () => {
 });
 
 function view(id: string, name: string, sessions: SessionEntry[]): MachineView {
-  return { machine: { id, name, host: `${id}.tail1.ts.net`, port: 47471 }, state: 'connected', sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
+  return { machine: { id, name, host: `${id}.tail1.ts.net`, port: 47471 }, state: 'connected', sessions, listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
 }
 
 describe('the project of a live entry', () => {

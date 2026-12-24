@@ -3,6 +3,8 @@ import { waitFor } from '@testing-library/react-native';
 import { MemoryStorage } from '../../../machines/store';
 import { FakeClock } from '../../../testing/fakeClock';
 import { flush } from '../../../testing/relayHarness';
+import { themeChanged, themeNow } from '../../../theme/store';
+import { notificationColor, pillColor } from '../../look';
 import type { TapTarget } from '../../notifier';
 import { PUSH_KEY, PhonePush, type PushOptions } from '../controller';
 import { ENDPOINT, FakeUnifiedPush, KEYS, NTFY, fakeFleet, fakeHttp, fakeLinking, machineView, type Seen } from '../testing/fakes';
@@ -60,6 +62,24 @@ describe('turning push on', () => {
     await t.push.enable(on);
     expect(t.native.look).toMatchObject({ color: expect.stringMatching(/^#[0-9a-f]{6}$/), channel: 'Sessions', scheme: 'gentlemobile' });
     t.push.stop();
+  });
+
+  it('gives them the new accent as soon as the theme changes, with push off, until stopped', async () => {
+    const { version: _version, ...before } = themeNow();
+    const t = setup();
+    themeChanged({ ...before, theme: 'Gentle' });
+    await t.push.start();
+    expect(t.native.look?.color).toBe(notificationColor('Gentle'));
+    expect(notificationColor('Clay')).not.toBe(notificationColor('Gentle'));
+    themeChanged({ ...before, theme: 'Koi Pond' });
+    expect(t.native.look).toMatchObject({ color: pillColor('Koi Pond'), accent: notificationColor('Koi Pond') });
+    themeChanged({ ...before, theme: 'Clay' });
+    expect(t.native.look).toMatchObject({ color: notificationColor('Clay'), accent: notificationColor('Clay'), channel: 'Sessions', scheme: 'gentlemobile' });
+    expect(t.native.calls).toEqual([]);
+    t.push.stop();
+    themeChanged({ ...before, theme: 'Gentle' });
+    expect(t.native.look?.color).toBe(notificationColor('Clay'));
+    themeChanged(before);
   });
 
   it('without a distributor, says so and asks nothing', async () => {

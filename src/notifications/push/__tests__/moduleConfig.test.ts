@@ -3,7 +3,7 @@
  */
 
 /* eslint-disable @typescript-eslint/no-require-imports -- Node built-ins and plain config files, loaded only by this test */
-const fs = require('fs') as { readFileSync(p: string, encoding: 'utf8'): string };
+const fs = require('fs') as { readFileSync(p: string, encoding: 'utf8'): string; readdirSync(p: string): string[] };
 const path = require('path') as { resolve(...parts: string[]): string };
 const app = require('../../../../app.json') as { expo: { plugins: unknown[]; android: { blockedPermissions: string[]; permissions?: string[] } } };
 /* eslint-enable @typescript-eslint/no-require-imports */
@@ -37,6 +37,10 @@ describe('the module’s manifest', () => {
     expect(manifest).toContain('com.gentlemobile.unifiedpush.PushReceiver');
   });
 
+  it('keeps the alarm that drops stale live updates to this app', () => {
+    expect(manifest).toMatch(/android:name="com\.gentlemobile\.unifiedpush\.LiveSweepReceiver"\s+android:exported="false"/);
+  });
+
   it('asks only for the Live Update promotion (a normal permission) and runs nothing at boot', () => {
     expect(manifest.match(/<uses-permission[^>]*>/g)).toEqual(['<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />']);
     expect(manifest).not.toMatch(/BOOT_COMPLETED/);
@@ -46,6 +50,15 @@ describe('the module’s manifest', () => {
 describe('the module’s config', () => {
   it('is Android only, with the module class', () => {
     expect(JSON.parse(read('expo-module.config.json'))).toEqual({ platforms: ['android'], android: { modules: ['com.gentlemobile.unifiedpush.GentleUnifiedPushModule'] } });
+  });
+});
+
+describe('the live update’s extras', () => {
+  it('never name Samsung’s automation, which heads the card "Gemini Intelligence"', () => {
+    const sources = 'android/src/main/java/com/gentlemobile/unifiedpush';
+    const files = fs.readdirSync(path.resolve(MODULE, sources)).filter((f) => f.endsWith('.kt'));
+    expect(files).toContain('LiveNotifier.kt');
+    expect(files.filter((f) => read(`${sources}/${f}`).includes('ongoingActivityNoti'))).toEqual([]);
   });
 });
 

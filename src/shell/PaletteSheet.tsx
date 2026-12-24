@@ -93,7 +93,7 @@ export function PaletteSheet({
   const wide = width >= MEDIUM_MIN;
   const [query, setQueryNow] = useState('');
   const [category, setCategoryNow] = useState<PaletteCategory>(initialCategory);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
   const [renaming, setRenaming] = useState<{ key: string; text: string } | null>(null);
   // An Enter the key event ran already: the field's own submit for it does nothing.
   const enterAt = useRef(0);
@@ -107,15 +107,18 @@ export function PaletteSheet({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const rows = useMemo(() => paletteRows(query, machines, tabs, folder, category, commands, names, remembered), [query, machines, tabs, folder, category, commands, names, remembered, t]);
   const lines = useMemo(() => paletteLines(rows), [rows]);
-  const chosen = rows[Math.min(selected, rows.length - 1)]?.key;
+  const enabled = useMemo(() => rows.filter((row) => !row.disabled), [rows]);
+  const start = Math.max(0, enabled.findIndex((row) => !row.key.startsWith('start:')));
+  const at = (i: number | null) => Math.min(i ?? start, enabled.length - 1);
+  const chosen = enabled[at(selected)]?.key;
   const { lift: overlap, ref: keyboardBox, onLayout: measureBox } = useKeyboardLift();
   const setQuery = (text: string) => {
     setQueryNow(text);
-    setSelected(0);
+    setSelected(null);
   };
   const setCategory = (next: PaletteCategory) => {
     setCategoryNow(next);
-    setSelected(0);
+    setSelected(null);
   };
   const run = (action: PaletteAction) => {
     if (action.kind !== 'slash') return onRun(action);
@@ -124,8 +127,9 @@ export function PaletteSheet({
     onRun({ kind: 'session', machineId: action.machineId, sessionId: action.sessionId, title: action.title, ...(action.cwd ? { cwd: action.cwd } : {}) });
   };
   const move = (delta: number) => {
-    if (!rows.length) return;
-    setSelected((i) => (((Math.min(i, rows.length - 1) + delta) % rows.length) + rows.length) % rows.length);
+    const n = enabled.length;
+    if (!n) return;
+    setSelected((i) => (((at(i) + delta) % n) + n) % n);
   };
   const cycle = (forward: boolean) => {
     const at = PALETTE_CATEGORIES.findIndex((c) => c.value === category);
@@ -140,7 +144,7 @@ export function PaletteSheet({
   };
   const pressEnter = () => {
     if (renaming) return finishRename(true);
-    const row = rows[Math.min(selected, rows.length - 1)];
+    const row = enabled[at(selected)];
     if (row) run(row.action);
   };
   const pressEscape = () => (renaming ? finishRename(false) : onClose());
@@ -310,9 +314,10 @@ function Row({ row, chosen, onPress, renaming, onRenameText, onRenameDone, onRen
       accessibilityRole="button"
       accessibilityLabel={row.title}
       accessibilityHint={[row.meta, row.detail].filter(Boolean).join(' · ') || undefined}
-      accessibilityState={{ selected: chosen }}
+      accessibilityState={{ selected: chosen, ...(row.disabled ? { disabled: true } : {}) }}
+      disabled={row.disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.row, chosen && styles.chosen, pressed && !chosen && styles.pressed]}
+      style={({ pressed }) => [styles.row, chosen && styles.chosen, pressed && !chosen && styles.pressed, row.disabled && styles.off]}
     >
       {chosen ? <View style={styles.bar} /> : null}
       <View style={styles.iconBox}>
@@ -399,6 +404,7 @@ const styles = themed(() => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 44, paddingLeft: space.inset, paddingRight: space.gap, borderRadius: 8 },
   chosen: { backgroundColor: colors.raised },
   pressed: { backgroundColor: colors.surfaceHover },
+  off: { opacity: 0.5 },
   bar: { position: 'absolute', left: 0, top: 11, height: 22, width: 3, borderRadius: 2, backgroundColor: colors.accent },
   iconBox: { width: 28, height: 28, borderRadius: 8, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.well, alignItems: 'center', justifyContent: 'center' },
   title: { flexShrink: 1, maxWidth: '60%', color: colors.fg, fontSize: type.body },

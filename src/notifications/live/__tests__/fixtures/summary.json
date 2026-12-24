@@ -1,5 +1,5 @@
 {
-  "about": "The combined live update, shared by src/notifications/live/__tests__/projects.test.ts and the Kotlin LiveSummaryFixtureTest: the same entries give the same title, compact text (every project with its counts, needs-you first, at most 80 characters, then \"+N more\" projects), lines and count of what was cut, in English, with the default line budget (9); no line ever shows a machine id.",
+  "about": "The combined live update, shared by src/notifications/live/__tests__/projects.test.ts and the Kotlin LiveSummaryFixtureTest: the same entries give the same title, compact text (every project with its counts, needs-you first, at most 80 characters, then \"+N more\" projects), lines and count of what was cut, and the same card, whose lines name every other session (at most 4, about 40 characters each), in English, with the default line budget (9); no line ever shows a machine id.",
   "cases": [
     {
       "name": "five sessions over three projects, mixed states",
@@ -26,7 +26,8 @@
         "rows": ["m1/b", "m1/a", "m1/c", "m1/e", "m2/d"],
         "more": 0,
         "progress": "m1/c",
-        "target": "m1/b"
+        "target": "m1/b",
+        "card": { "title": "Fix login", "text": "gentlemobile · Review", "lines": ["webapp · Landing page", "gentlemobile · Viabilidad de app nativa", "webapp · Tests", "Done · / · Cleanup"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -61,7 +62,8 @@
         "rows": ["m1/n1", "m1/w3", "m1/w4", "m1/w5", "m1/w7"],
         "more": 6,
         "progress": "m1/w3",
-        "target": "m1/n1"
+        "target": "m1/n1",
+        "card": { "title": "Ask", "text": "p1 · Review", "lines": ["p2 · W3", "p2 · W4", "p2 · W5", "p2 · W6", "+6 more"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -88,7 +90,8 @@
         "rows": ["m-mxsdeiwq-0/s1", "m-mxshkque-0/r1", "m-mxshkque-0/h1", "m-mxsdeiwq-0/u1"],
         "more": 0,
         "progress": "m-mxsdeiwq-0/s1",
-        "target": "m-mxsdeiwq-0/s1"
+        "target": "m-mxsdeiwq-0/s1",
+        "card": { "title": "Viabilidad de app nativa remota para Gentle Shell", "text": "gentlemobile · Review", "lines": ["relay-demo · Quitar el banner viejo de…", "notes · notas: sincronización sin conex…", "shop · Análisis del flujo de pago de la…"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -111,7 +114,8 @@
         "rows": ["m-mxsdeiwq-0/s1", "m-mxshkque-0/r1", "m-mxshkque-0/h1"],
         "more": 0,
         "progress": null,
-        "target": "m-mxsdeiwq-0/s1"
+        "target": "m-mxsdeiwq-0/s1",
+        "card": { "title": "Viabilidad de app nativa", "text": "gentlemobile · Review", "lines": ["studio-laptop · Banner", "studio-laptop · Handoff"], "chip": "Review", "progress": null }
       }
     },
     {
@@ -141,7 +145,126 @@
         "rows": ["m1/n1", "m1/w1", "m2/r1", "m2/h1"],
         "more": 2,
         "progress": "m1/w1",
-        "target": "m1/n1"
+        "target": "m1/n1",
+        "card": { "title": "Gate", "text": "gentle-shell-gpui · Review", "lines": ["gentlemobile · Widget", "gentlemobile · Tests", "relay-demo · Relay", "notes-sync · Handoff", "+1 more"], "chip": "Review", "progress": null }
+      }
+    },
+    {
+      "name": "nobody needs you and the lead has a plan: its progress on the card, the others' counts in its text",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Checkout", "machineName": "mac", "state": "working", "since": 50, "done": 8, "total": 10, "project": "m1:/w/webapp", "projectName": "webapp" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "Docs", "machineName": "mac", "state": "working", "since": 40, "done": -1, "total": -1, "project": "m1:/w/notes", "projectName": "notes" },
+        { "key": "m1/c", "machineId": "m1", "sessionId": "c", "title": "Lint", "machineName": "mac", "state": "failed", "since": 30, "done": -1, "total": -1, "project": "m1:/w/notes", "projectName": "notes" },
+        { "key": "m1/d", "machineId": "m1", "sessionId": "d", "title": "Deploy", "machineName": "mac", "state": "done", "since": 20, "done": -1, "total": -1, "project": "m1:/w/notes", "projectName": "notes" }
+      ],
+      "expected": {
+        "title": "4 agents · 2 working · 1 failed · 1 done",
+        "text": "webapp 1 · notes 3",
+        "lines": [
+          "webapp · 1 working · 8/10",
+          "• Working · Checkout · 8/10",
+          "notes · 1 working · 1 failed · 1 done",
+          "• Working · Docs",
+          "• Failed · Lint",
+          "• Done · Deploy"
+        ],
+        "rows": [
+          "m1/a",
+          "m1/b",
+          "m1/c",
+          "m1/d"
+        ],
+        "more": 0,
+        "progress": "m1/a",
+        "target": null,
+        "card": {
+          "title": "Checkout",
+          "text": "2 working · webapp · 1 failed · 1 done",
+          "lines": ["notes · Docs", "Failed · notes · Lint", "Done · notes · Deploy"],
+          "chip": "8/10",
+          "progress": "m1/a"
+        }
+      }
+    },
+    {
+      "name": "nobody needs you and the lead has no plan: another's plan is not the lead's",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Checkout", "machineName": "mac", "state": "working", "since": 50, "done": -1, "total": -1, "project": "m1:/w/webapp", "projectName": "webapp" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "Docs", "machineName": "mac", "state": "working", "since": 40, "done": 1, "total": 4, "project": "m1:/w/notes", "projectName": "notes" }
+      ],
+      "expected": {
+        "title": "2 agents · 2 working",
+        "text": "webapp 1 · notes 1",
+        "lines": [
+          "webapp · 1 working",
+          "• Working · Checkout",
+          "notes · 1 working · 1/4",
+          "• Working · Docs · 1/4"
+        ],
+        "rows": [
+          "m1/a",
+          "m1/b"
+        ],
+        "more": 0,
+        "progress": "m1/b",
+        "target": null,
+        "card": {
+          "title": "Checkout",
+          "text": "2 working · webapp",
+          "lines": ["notes · Docs"],
+          "chip": "Working",
+          "progress": null
+        }
+      }
+    },
+    {
+      "name": "two need you: the card is the newest one's and says how many",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Checkout", "machineName": "mac", "state": "needs", "since": 50, "done": 8, "total": 10, "project": "m1:/w/webapp", "projectName": "webapp" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "Docs", "machineName": "mac", "state": "needs", "since": 40, "done": -1, "total": -1, "project": "m1:/w/notes", "projectName": "notes" }
+      ],
+      "expected": {
+        "title": "2 agents · 2 need you",
+        "text": "webapp 1 needs you · notes 1 needs you",
+        "lines": [
+          "webapp · 1 needs you · 8/10",
+          "• Review · Checkout · 8/10",
+          "notes · 1 needs you",
+          "• Review · Docs"
+        ],
+        "rows": [
+          "m1/a",
+          "m1/b"
+        ],
+        "more": 0,
+        "progress": "m1/a",
+        "target": "m1/a",
+        "card": {
+          "title": "Checkout",
+          "text": "webapp · Review · 2 need you",
+          "lines": ["Review · notes · Docs"],
+          "chip": "Review",
+          "progress": null
+        }
+      }
+    },
+    {
+      "name": "the card's lines: forty characters fit, a longer one is cut, never through a character",
+      "entries": [
+        { "key": "m1/a", "machineId": "m1", "sessionId": "a", "title": "Lead", "machineName": "mac", "state": "working", "since": 9, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" },
+        { "key": "m1/b", "machineId": "m1", "sessionId": "b", "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "machineName": "mac", "state": "working", "since": 8, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" },
+        { "key": "m1/c", "machineId": "m1", "sessionId": "c", "title": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "machineName": "mac", "state": "working", "since": 7, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" },
+        { "key": "m1/d", "machineId": "m1", "sessionId": "d", "title": "cccccccccccccccccccccccccccccccc😀dddd", "machineName": "mac", "state": "working", "since": 6, "done": -1, "total": -1, "project": "m1:/w/app", "projectName": "app" }
+      ],
+      "expected": {
+        "title": "4 agents · 4 working",
+        "text": "app 4",
+        "lines": ["app · 4 working", "• Working · Lead", "• Working · aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "• Working · bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "• Working · cccccccccccccccccccccccccccccccc😀dddd"],
+        "rows": ["m1/a", "m1/b", "m1/c", "m1/d"],
+        "more": 0,
+        "progress": null,
+        "target": null,
+        "card": { "title": "Lead", "text": "4 working · app", "lines": ["app · aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "app · bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…", "app · cccccccccccccccccccccccccccccccc…"], "chip": "Working", "progress": null }
       }
     },
     {

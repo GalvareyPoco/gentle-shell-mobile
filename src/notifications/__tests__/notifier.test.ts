@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import { parseTheme } from '../../theme/palette';
 import { themeChanged } from '../../theme/store';
 import { THEMES } from '../../theme/themes';
-import { notificationColor } from '../look';
+import { notificationColor, pillColor } from '../look';
 import { CHANNEL_ID, expoNotifier, REMINDER_CHANNEL_ID } from '../notifier';
 
 jest.mock('expo-notifications', () => {
@@ -89,6 +89,13 @@ describe('expoNotifier', () => {
     }
     expect(notificationColor(name)).toBe(parseTheme(file).accent.toLowerCase());
     expect(N.scheduleNotificationAsync.mock.calls[0][0].content.color).toBe(notificationColor(name));
+  });
+
+  it('gives the live pill the scene’s colour where one is vivid enough behind white text, else the accent', () => {
+    expect(pillColor('Koi Pond')).toBe('#2f8070');
+    expect(pillColor('Honu Lagoon')).toBe('#1d7ad8');
+    expect(pillColor('Sakura Dusk')).toBe('#8c4a5e');
+    for (const name of ['Aurora', 'Cloud Drift', 'Moonlit', 'Gentle', 'Studio Light', 'No Such Theme']) expect(pillColor(name)).toBe(notificationColor(name));
   });
 
   it('falls back to the default theme’s accent for a theme it does not know', () => {

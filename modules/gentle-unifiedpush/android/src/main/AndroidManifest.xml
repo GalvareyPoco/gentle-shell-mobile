@@ -24,5 +24,9 @@
         <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
       </intent-filter>
     </receiver>
+    <!-- The alarm that drops the live updates that are due to go. -->
+    <receiver
+      android:name="com.gentlemobile.unifiedpush.LiveSweepReceiver"
+      android:exported="false" />
   </application>
 </manifest>

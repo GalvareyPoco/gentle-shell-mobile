@@ -155,7 +155,8 @@ xcrun simctl launch booted com.gentlemobile.app
   icon and Android splash), `gentle-keys` (hardware-keyboard chords),
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
-  widget) and `gentle-live-activity` (iOS Live Activity; see its README).
+  widget), `gentle-recorder` (dictation's microphone and the voice models'
+  folder) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
 - `src/shell/`: the frame (`Shell.tsx`): title bar, tab strip, drawers,
@@ -171,9 +172,10 @@ xcrun simctl launch booted com.gentlemobile.app
   the app root, full width, above drawers, newest on top),
   `keyboard.ts` (`useKeyboardLift`: how much of a view the soft keyboard
   covers), `SandboxedHtml.tsx`, confirmations, sliders.
-- `src/voice/`: dictation with the phone's recognizer (on-device first;
-  the network recognizer only by setting; text into the draft, never
-  sent by itself; Ctrl+Shift+Space / ⌃⇧Space).
+- `src/voice/`: dictation with a downloaded voice model (text into the
+  draft, never sent by itself; Ctrl+Shift+Space / ⌃⇧Space): `models/`
+  (the catalogue, the recommendation, the store) and `local/`
+  (recording, transcription, the loaded model). See "Voice models" below.
 - `src/notifications/`: local notifications and ntfy (see
   "Notifications"), UnifiedPush (`push/`), the Android live updates
   (`live/`) and their answers (`answers.ts`).
@@ -363,7 +365,8 @@ bottom tab bar.
     `src/files/walk.ts`: read with `fs_list` breadth first, ranked as
     fuzzy.rs `rank_files`) and local branches (5, the current one first;
     opening one opens Git there, since the desktop's switch would be a
-    write). Workspaces adds the recent folders (a new session there);
+    write). Workspaces starts with the machines (a new session on a
+    connected one) and adds the recent folders (a new session there);
     Tabs, Files and Branches list theirs alone. Slash commands belong to
     the composer and are not in the palette.
   - `NoticesSheet.tsx`: the sessions that need you, then the failed ones.
@@ -384,7 +387,8 @@ bottom tab bar.
     attention with "Run /gentle:doctor in a session to repair it.", and the
     rows Persona, Dev binary, Delegation assets, Review assets, Models as
     shell_status.rs words them), Where agents run (the machines, a link to
-    Remote access), Diagnostics (this app's). The desktop's Home, Agent
+    Remote access), Voice (the dictation language and
+    a button to its Voice models page), Diagnostics (this app's). The desktop's Home, Agent
     dir, Config dir, Launcher and setup checklist read that computer's own
     files (settings/snapshot.rs): no relay message reads them, and the page
     says so. Workspaces and Report a bug have no phone meaning (closing a
@@ -757,12 +761,23 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   with the app closed. iOS keeps local notifications and ntfy.
 - **Live updates (Android)** (`src/notifications/live`): one ongoing
   notification for the working agents, a line per session with the one
-  needing you first and the plan's progress, promoted as a Live Update
-  with a status chip on Android 16; updated by the running app and by
-  push; Approve / Deny / Answer when an agent needs you (prefilled in the
-  session, never sent by itself); kept 15 minutes after finishing; on a
-  locked screen only its state. The home-screen widget (`gentle-widget`)
-  shows the same agents.
+  needing you first and the plan's progress; updated by the running app
+  and by push; Approve / Deny / Answer when an agent needs you (prefilled
+  in the session, never sent by itself); on a locked screen only its
+  state. On Android 16 it is promoted as a Live Update with a status chip,
+  and with two or more agents its card is about the first one: its title,
+  project, plan and buttons, then, when it has no plan to draw, a short
+  line for each of the next four. The pill takes the colour of the theme's
+  scene when one is vivid enough behind white text, else the accent; the
+  progress bar takes the accent; both change with the theme. Every maker gets the same standard promotion
+  request; One UI shows the pill once "Live notifications for all apps" is
+  on in Developer options, which Settings › Notifications explains on
+  Samsung phones with Android 16 or newer (the app can't read that
+  switch reliably). Finished ones stay 15 minutes. An ongoing one ends
+  when its machine's session list no longer has it active, when the
+  machine is removed or has been out of reach for 15 minutes, or 3 hours
+  after its last update (app closed). The home-screen widget
+  (`gentle-widget`) shows the same agents.
 - **Live Activity (iOS)** (`src/liveActivity`, module
   `gentle-live-activity`): a Lock Screen and Dynamic Island card per
   working session, one combined card for two or more, updated while the
@@ -1002,12 +1017,59 @@ add `--literal-pathspecs … -- <paths>`, git/changes.rs `run_with` 42-48):
 - Create a branch: `switch -c <name> <at>`, or `branch -- <name> <at>`
   without switching (git/ops.rs 22-33).
 
+## Voice models
+
+Settings › General › Voice models (`src/settings/VoiceModelsPage.tsx`)
+manages the speech models dictation runs on. The app uses no speech
+service of the phone; without a download, the keyboard's own microphone is
+the alternative, and the page says so.
+
+- The page shows the phone's memory and cores, and recommends one model
+  from its memory, processor, free space and dictation language, with the
+  reason (`src/voice/models/recommend.ts`). The others follow with their
+  size, languages, license and whether they are heavy for the phone or do
+  not fit.
+- Whisper Tiny, Base, Small and Large v3 Turbo (OpenAI, MIT) and Parakeet
+  TDT 0.6B v3 (NVIDIA, CC-BY-4.0), converted and quantized. They download
+  from huggingface.co on a tap, one at a time, and can be used once their
+  size and SHA-256 match.
+- Each model's information button shows where it comes from: the Hugging
+  Face repository, the exact file and fixed revision, its size and
+  SHA-256, who made the original, and links to the file's page (which
+  shows the same SHA-256) and to the original.
+- A model that finishes downloading is selected by itself when none is.
+  Deleting the selected one selects none, even with others installed.
+- The mic always shows. With no usable model (none selected, or the
+  selected file gone), the mic and its shortcut open this page over the
+  conversation, without asking for the microphone; closing it returns to
+  the draft (`src/shell/VoiceModelsContext.ts`).
+- The microphone permission is asked on the first recording, through
+  `gentle-recorder`. Android pauses the app while its dialog shows, so
+  the background does not cancel a start then; if the app is still in the
+  background once it is answered, nothing records.
+- The dictation language (Settings › General › Voice) is a hint for the
+  Whisper models; Parakeet detects the language by itself.
+- The text appears after speaking, not live: tap the mic,
+  speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
+  is in the draft. Send waits until then. Cancel, Esc, leaving the composer
+  and the background stop it, and nothing is written afterwards.
+- While dictating, the composer draws the voice as a
+  live waveform with the elapsed time, and a soft wave while transcribing
+  (`src/conversation/ui/composer/VoiceWaveform.tsx`); it stands still with
+  reduced motion.
+- The model loads while the person speaks and leaves memory after 60
+  seconds without use, in the background, when another is selected and
+  before its file is deleted (`src/voice/local/transcriber.ts`).
+- It needs the native modules `gentle-recorder` and `whisper.rn`; a build
+  without them shows no mic, and the page says so.
+
 ## Third-party licenses
 
 Settings › About lists the notices of what the app bundles in full
 (xterm.js, its fit addon, Symbols Nerd Font Mono with its icon sets'
 licenses, the backdrop scenes' MIT notice) and the direct dependencies' licenses, from
-`src/screens/licenses.generated.ts`. Regenerate it after changing
+`src/screens/licenses.generated.ts`, and credits the voice models
+(`src/voice/models/credits.ts`). Regenerate it after changing
 `package.json` or `assets/terminal/`: from the repository root, run
 `node src/screens/licenses.generate.mjs` (it reads
 `assets/terminal/LICENSE.*`, `src/scenes/LICENSE`, the icon-set table of
