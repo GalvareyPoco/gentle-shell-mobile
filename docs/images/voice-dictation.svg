@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740" role="img" aria-labelledby="title desc">
+  <title id="title">gentle-shell-mobile: voice dictation</title>
+  <desc id="desc">Two lanes inside a boundary marked on this phone. Get a model: the Voice models page downloads a file from huggingface.co, the only network step, on a tap; the file goes to the private cache, its exact size and SHA-256 are checked, and it moves to a folder kept out of backups. Dictate: the microphone feeds gentle-recorder, which writes a temporary WAV and drives the live waveform; whisper.rn turns it into text with Whisper or Parakeet; the text goes into the draft in the composer. The recording is deleted, and nothing goes to your machine until you press Send.</desc>
+  <defs>
+    <style>
+      .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+      .m { font-family: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+      .h1 { font-size: 26px; font-weight: 700; fill: #F4E6EE; }
+      .sub { font-size: 15px; fill: #B9A3B1; }
+      .h3 { font-size: 15.5px; font-weight: 700; fill: #F4E6EE; }
+      .s { font-size: 13px; fill: #C9B4C1; }
+      .p { font-size: 12px; }
+      .k { font-size: 12px; font-weight: 700; letter-spacing: 1.6px; }
+      .num { font-size: 13px; font-weight: 700; }
+    </style>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke="#2A1D27" stroke-width="1"/></pattern>
+    <linearGradient id="bgGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2B1726"/><stop offset="0.55" stop-color="#1A1218"/><stop offset="1" stop-color="#16131D"/></linearGradient>
+    <marker id="aF095C8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F095C8"/></marker>
+    <marker id="aD7A0B8" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#D7A0B8"/></marker>
+    <marker id="aB4E7C7" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#B4E7C7"/></marker>
+    <marker id="aF2B86D" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#F2B86D"/></marker>
+    <marker id="aA9C7EE" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#A9C7EE"/></marker>
+    <marker id="a8F7486" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8F7486"/></marker>
+  </defs>
+  <rect x="0" y="0" width="1200" height="740" rx="22" fill="url(#bgGlow)"/>
+  <rect x="0" y="0" width="1200" height="740" rx="22" fill="url(#grid)" opacity="0.7"/>
+  <circle cx="52" cy="50" r="7" fill="#F095C8"/><circle cx="52" cy="50" r="12" fill="none" stroke="#F095C8" stroke-opacity="0.35" stroke-width="2"/>
+  <text x="74" y="59" class="t h1">Dictation on the phone</text>
+  <text x="74" y="84" class="t sub">The network is used to download a model. Your voice stays on the phone.</text>
+  <rect x="36" y="112" width="884" height="594" rx="34" fill="#221720" stroke="#F095C8" stroke-width="2" fill-opacity="0.85"/>
+  <text x="64" y="143" class="t k" style="fill:#F095C8">ON THIS PHONE</text>
+  <text x="960" y="143" class="t k" style="fill:#B9A3B1">OUTSIDE THE PHONE</text>
+  <rect x="52" y="158" width="852" height="262" rx="14" fill="#A9C7EE" fill-opacity="0.06" stroke="#A9C7EE" stroke-opacity="0.28"/>
+  <circle cx="76" cy="182" r="12" fill="#A9C7EE" fill-opacity="0.18" stroke="#A9C7EE"/>
+  <text x="76" y="187" class="t num" text-anchor="middle" style="fill:#A9C7EE">1</text>
+  <text x="96" y="187" class="t k" style="fill:#A9C7EE">GET A MODEL</text>
+  <rect x="52" y="436" width="852" height="250" rx="14" fill="#B4E7C7" fill-opacity="0.06" stroke="#B4E7C7" stroke-opacity="0.28"/>
+  <circle cx="76" cy="460" r="12" fill="#B4E7C7" fill-opacity="0.18" stroke="#B4E7C7"/>
+  <text x="76" y="465" class="t num" text-anchor="middle" style="fill:#B4E7C7">2</text>
+  <text x="96" y="465" class="t k" style="fill:#B4E7C7">DICTATE</text>
+  <rect x="70" y="204" width="180" height="200" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="84" y="229" class="t h3">Voice models page</text>
+  <text x="84" y="250" class="t s">recommends one from</text>
+  <text x="84" y="269" class="t s">the memory, processor,</text>
+  <text x="84" y="288" class="t s">free space and language</text>
+  <text x="84" y="392" class="m p" style="fill:#A9C7EE">src/settings</text>
+  <path d="M 250 252 L 956 252" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
+  <text x="585" y="242" class="t s" text-anchor="middle">Download, only when you tap it</text>
+  <rect x="960" y="204" width="204" height="200" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="974" y="229" class="t h3">huggingface.co</text>
+  <text x="974" y="250" class="t s">the only network step</text>
+  <text x="974" y="269" class="t s">a fixed file and revision</text>
+  <text x="974" y="288" class="t s">receives no audio or text</text>
+  <text x="974" y="392" class="m p" style="fill:#A9C7EE">src/voice/models</text>
+  <path d="M 960 360 L 886 360" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
+  <rect x="700" y="316" width="180" height="88" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="714" y="341" class="t h3">Private cache</text>
+  <text x="714" y="362" class="t s">holds the file</text>
+  <text x="714" y="381" class="t s">while it downloads</text>
+  <path d="M 700 360 L 676 360" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
+  <rect x="490" y="316" width="180" height="88" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="504" y="341" class="t h3">Check</text>
+  <text x="504" y="362" class="t s">exact size and SHA-256</text>
+  <text x="504" y="381" class="t s">no match: file deleted</text>
+  <path d="M 490 360 L 466 360" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
+  <rect x="280" y="316" width="180" height="88" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="294" y="341" class="t h3">No-backup folder</text>
+  <text x="294" y="362" class="t s">installed models,</text>
+  <text x="294" y="381" class="t s">kept out of backups</text>
+  <path d="M 370 404 C 370 460, 580 440, 580 492" fill="none" stroke="#A9C7EE" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#aA9C7EE)"/>
+  <text x="592" y="476" class="t s">loads the selected model</text>
+  <rect x="70" y="496" width="180" height="96" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="84" y="521" class="t h3">Microphone</text>
+  <text x="84" y="542" class="t s">tap, speak, tap again</text>
+  <text x="84" y="561" class="t s">up to 5 minutes</text>
+  <rect x="280" y="496" width="180" height="96" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="294" y="521" class="t h3">gentle-recorder</text>
+  <text x="294" y="542" class="t s">temporary WAV file</text>
+  <text x="294" y="561" class="t s">live waveform</text>
+  <rect x="490" y="496" width="180" height="96" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="504" y="521" class="t h3">whisper.rn</text>
+  <text x="504" y="542" class="t s">Whisper or Parakeet</text>
+  <text x="504" y="561" class="t s">after you stop speaking</text>
+  <rect x="700" y="496" width="180" height="96" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
+  <text x="714" y="521" class="t h3">Draft</text>
+  <text x="714" y="542" class="t s">text in the composer</text>
+  <text x="714" y="561" class="t s">yours to edit</text>
+  <path d="M 250 544 L 276 544" fill="none" stroke="#B4E7C7" stroke-width="2.2" marker-end="url(#aB4E7C7)"/>
+  <path d="M 460 544 L 486 544" fill="none" stroke="#B4E7C7" stroke-width="2.2" marker-end="url(#aB4E7C7)"/>
+  <path d="M 670 544 L 696 544" fill="none" stroke="#B4E7C7" stroke-width="2.2" marker-end="url(#aB4E7C7)"/>
+  <path d="M 370 592 L 370 630" fill="none" stroke="#8F7486" stroke-width="1.6" stroke-dasharray="7 5" marker-end="url(#a8F7486)"/>
+  <rect x="200" y="634" width="560" height="32" rx="16" fill="#271B25" stroke="#8F7486" stroke-width="1.4"/>
+  <text x="480" y="655" class="t s" text-anchor="middle">Recording deleted once transcribed, and when you cancel or it fails</text>
+  <path d="M 880 544 L 956 544" fill="none" stroke="#F095C8" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#aF095C8)"/>
+  <rect x="960" y="496" width="204" height="96" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
+  <text x="974" y="521" class="t h3">Your machine</text>
+  <text x="974" y="542" class="t s">gets the text only when</text>
+  <text x="974" y="561" class="t s">you press Send</text>
+</svg>

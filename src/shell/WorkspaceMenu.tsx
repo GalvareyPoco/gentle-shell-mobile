@@ -47,6 +47,7 @@ export interface WorkspaceMenuProps {
   onMachine(machineId: string): void;
   onSession(machineId: string, sessionId: string, title: string, cwd?: string): void;
   onNewSession(machineId: string): void;
+  onAddMachine?(): void;
   onTabs(layout: TabLayout): void;
   onCompact(): void;
   onClose(): void;
@@ -62,6 +63,8 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
     onClose();
     go();
   };
+  const connected = props.machines.filter((m) => m.state === 'connected');
+  const addMachine = props.machines.length === 0 ? props.onAddMachine : undefined;
   const menuTop = top + TITLE_BAR + 4;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
@@ -69,6 +72,11 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
       <View testID="workspace-menu-place" pointerEvents="box-none" style={[styles.place, { top: menuTop, width: Math.min(WIDTH, width - 16), maxHeight: Math.max(160, height - menuTop - 16) }]}>
         <View testID="workspace-menu" accessibilityLabel={t('workspace.chip.switch')} style={styles.menu}>
           <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+            {connected.map((m) => (
+              <Item key={m.machine.id} icon="plus" label={t('workspace.machines.new_session_on', m.machine.name)} onPress={act(() => props.onNewSession(m.machine.id))} />
+            ))}
+            {addMachine ? <Item icon="plus" label={t('workspace.machines.add')} onPress={act(addMachine)} /> : null}
+            {connected.length || addMachine ? <Separator /> : null}
             {chipWorkspaces(props.workspaces).map((w) => {
               const onDelete = props.onDelete;
               const item = <Item key={w.key} label={w.name} checked={w.active} onPress={act(() => props.onWorkspace(w))} />;
@@ -98,7 +106,6 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
               </>
             ) : null}
             {props.machines.map((m) => {
-              const connected = m.state === 'connected';
               return (
                 <Fragment key={m.machine.id}>
                   <Item icon="server" label={m.machine.name} onPress={act(() => props.onMachine(m.machine.id))} />
@@ -109,8 +116,7 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
                     const checked = props.shown?.machineId === m.machine.id && props.shown.sessionId === s.id;
                     return <Item key={s.id} icon="message-square" label={label} checked={checked} onPress={act(() => props.onSession(m.machine.id, s.id, s.title, s.cwd))} />;
                   })}
-                  {connected && m.capabilities.botDefinitions ? <Item icon="bot" label={t('bots.on_machine', m.machine.name)} onPress={act(() => props.onBots(m.machine.id))} /> : null}
-                  {connected ? <Item icon="plus" label={t('workspace.machines.new_session_on', m.machine.name)} onPress={act(() => props.onNewSession(m.machine.id))} /> : null}
+                  {m.state === 'connected' && m.capabilities.botDefinitions ? <Item icon="bot" label={t('bots.on_machine', m.machine.name)} onPress={act(() => props.onBots(m.machine.id))} /> : null}
                 </Fragment>
               );
             })}

@@ -10,10 +10,12 @@ connection; TypeScript owns the protocol and everything the person sees.
 | [System overview](images/architecture-overview.svg) | The app, the network paths (Tailscale or TLS pairing), the server and its agents, and the live-notification paths. |
 | [Message flow](images/message-flow.svg) | One turn: a prompt out, events streamed back, a generated-UI card, and an edit going back as `/gentle-ui:event`. |
 | [Inside the app](images/app-modules.svg) | The app's layers: shell, features, machines and the relay client, native modules. |
+| [Dictation](images/voice-dictation.svg) | How a voice model is downloaded and checked, and how speech becomes a draft on the phone. |
+| [Android live update](images/live-update.svg) | What feeds the notification and the widget, and when a session leaves them. |
 
 ## The pieces
 
-![Inside the app: screens and shell, features, machines and the relay client over a transport seam, and the native modules including the Rust relay core](images/app-modules.svg)
+![Inside the app: screens and shell, features, machines and the relay client over a transport seam, and the native modules, including the Rust relay core and the two modules the Voice feature uses](images/app-modules.svg)
 
 | Piece | Path | Owns |
 | --- | --- | --- |
@@ -35,16 +37,54 @@ connection; TypeScript owns the protocol and everything the person sees.
 | `gentle-keys` | Android, iOS | Hardware-keyboard chords sent as `onKey` events (React Native 0.88 sends none on iOS). |
 | `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish. |
 | `gentle-widget` | Android | The home-screen widget, drawn from what the live updates keep; no network. |
+| `gentle-recorder` | Android, iOS | Dictation's microphone: a 16 kHz mono WAV in the private cache with live levels, the microphone permission, the phone's memory and cores, and the no-backup folder of the voice models. |
 | `gentle-live-activity` | iOS | The Live Activity and Dynamic Island through ActivityKit, updated by the running app (no push); inert unless the build has the extension ([README](../modules/gentle-live-activity/README.md)). |
 
 Every module but the relay loads through one loader,
 `modules/optionalNative.ts` (`loadOptionalNative`): a build
 without the module, Jest and Expo Go get `null` instead of a crash, and the
-feature says it is unavailable.
+feature says it is unavailable. The npm module `whisper.rn` (whisper.cpp,
+which runs the voice models) is optional the same way, through
+`src/voice/local/whisper.ts`.
 
 Why Rust for so little: the connection is the same code the desktop uses
 (`pi-rpc`), not a re-implementation, and the pairing transport (connecting
 without Tailscale, over TLS 1.3 with raw Ed25519 keys) lives there too.
+
+### Dictation
+
+![Dictation on the phone. Get a model: the Voice models page downloads it from huggingface.co on a tap, the app checks its size and SHA-256 and keeps it out of backups. Dictate: the microphone, gentle-recorder, whisper.rn and the draft in the composer all work on the phone; the recording is deleted and nothing is sent until you press Send](images/voice-dictation.svg)
+
+| Part | Path | Owns |
+| --- | --- | --- |
+| Models | `src/voice/models/` | The catalogue (fixed revision, size and SHA-256 of each file), the recommendation, and the store that downloads, checks, selects and deletes. |
+| Local dictation | `src/voice/local/` | One dictation from the mic to the text, and the one model kept in memory. |
+| Recorder | `modules/gentle-recorder` | The WAV file, the voice levels, the phone's hardware and the models folder. |
+| Engine | `whisper.rn` (npm) | Runs the Whisper and Parakeet files. |
+
+- The model loads while the person speaks. The text comes after the
+  recording stops.
+- The recording is deleted once transcribed, and on a cancel or a failure.
+- The text goes into the draft, and Send waits until dictation ends.
+
+What may leave the phone: [security](security.md#dictation).
+
+### The Android live update
+
+![The Android live update: session lists and Web Push messages become stored entries, shown as a promoted notification with a pill and a card and as the home-screen widget; an entry leaves when its session is no longer active, 15 minutes after finishing or out of reach, or 3 hours without an update](images/live-update.svg)
+
+The running app (`src/notifications/live`) and Web Push both write to one
+store in `gentle-unifiedpush`. The notification and the widget are drawn
+from it, so both work with the app closed.
+
+- Two or more ongoing sessions share one notification. Its card on Android
+  16 is about the one that needs you first.
+- After a start, the app compares the stored entries with each machine's
+  session list. It ends an entry only once that list has arrived and the
+  session is not active in it.
+- An ongoing entry also ends after 15 minutes out of reach, when its machine
+  is removed, or 3 hours after its last update. A finished one stays 15
+  minutes.
 
 ## The bridge contract
 
@@ -153,7 +193,7 @@ All paths are under `src`.
 | How much of a view the soft keyboard covers (`useKeyboardLift`) | `ui/keyboard.ts` |
 | Screens: session, new session, Settings, machines, usage | `screens/` |
 | Conversation: transcript model, composer, questions, queued prompts (`PromptQueue`) | `conversation/` (`queue.ts`) |
-| Dictation (the phone's recognizer) | `voice/` |
+| Dictation (a downloaded voice model, on the phone) | `voice/` (`models/`, `local/`) |
 | Markdown | `markdown/` |
 | Session controls: model, effort, context, profiles, helpers, jobs, changes, plan | `controls/` |
 | Generative UI (`gentle_ui` kinds) | `genui/` |
@@ -186,5 +226,5 @@ Each folder's detail, and every known difference from the desktop, is in
 | --- | --- |
 | Rust core | `cargo test --workspace`: host tests against a loopback fake relay. |
 | App | `pnpm test` (Jest, jest-expo): the relay client, rules and screens against the in-memory demo relay (`src/relay/fakeTransport.ts`). |
-| Android modules | Kotlin unit tests of `gentle-unifiedpush` (Web Push decryption, live-update model) and `gentle-widget` (widget model), run by Gradle ([development](development.md#tests)). |
+| Android modules | Kotlin unit tests of `gentle-unifiedpush` (Web Push decryption, live-update model), `gentle-widget` (widget model) and `gentle-recorder` (recording, model files), run by Gradle ([development](development.md#tests)). |
 | On a device | The device check in [`development.md`](development.md#the-device-check). |

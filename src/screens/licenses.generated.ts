@@ -161,6 +161,11 @@ export const DEPENDENCIES: Dependency[] = [
     "license": "MIT"
   },
   {
+    "name": "buffer",
+    "version": "6.0.3",
+    "license": "MIT"
+  },
+  {
     "name": "expo",
     "version": "58.1.4",
     "license": "MIT"
@@ -206,6 +211,11 @@ export const DEPENDENCIES: Dependency[] = [
     "license": "MIT"
   },
   {
+    "name": "expo-notifications",
+    "version": "58.1.12",
+    "license": "MIT"
+  },
+  {
     "name": "expo-screen-capture",
     "version": "58.0.6",
     "license": "MIT"
@@ -223,6 +233,11 @@ export const DEPENDENCIES: Dependency[] = [
   {
     "name": "react-native",
     "version": "0.88.2",
+    "license": "MIT"
+  },
+  {
+    "name": "react-native-gesture-handler",
+    "version": "3.3.0",
     "license": "MIT"
   },
   {
@@ -253,6 +268,11 @@ export const DEPENDENCIES: Dependency[] = [
   {
     "name": "react-native-worklets",
     "version": "0.13.3",
+    "license": "MIT"
+  },
+  {
+    "name": "whisper.rn",
+    "version": "0.7.4",
     "license": "MIT"
   }
 ];

@@ -1,18 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useLanguage, useT } from '../i18n';
 import { LANGUAGES } from '../i18n/locale';
 import { Section } from '../screens/SettingsParts';
-import { useTheme } from '../theme/store';
-import { recognizerLocales, type RecognizerLocales } from '../voice/locale';
+import { colors, space, touch, type } from '../theme';
+import { themed, useTheme } from '../theme/store';
+import { Ico } from '../ui/Lucide';
+import { appLocalVoice } from '../voice/local/app';
+import { useModels } from '../voice/local/useModels';
 import { MicIcon } from '../voice/MicIcon';
-import { loadRecognizer } from '../voice/native';
+import { SPEECH_MODELS } from '../voice/models/catalog';
 import { appVoiceSettings, useVoicePrefs, type VoiceSettings } from '../voice/settings';
-import { recognizerSupport } from '../voice/support';
-import { Choice, Note, Setting, Switch } from './parts';
-
-const LOCALES_MS = 5_000;
-const MAX_OTHERS = 4;
+import { Choice, Note, Setting } from './parts';
 
 function languageName(code: string, ui: string): string {
   const own = LANGUAGES.find((l) => l.code === code);
@@ -25,52 +25,61 @@ function languageName(code: string, ui: string): string {
   return code;
 }
 
-const primary = (tag: string) => tag.replace(/_/g, '-').split('-')[0]!.toLowerCase();
-
-export function VoiceSection({ settings: given }: { settings?: VoiceSettings }) {
+export function VoiceSection({ settings: given, onModels }: { settings?: VoiceSettings; onModels?(): void }) {
   useTheme();
   const t = useT();
   const ui = useLanguage();
   const settings = given ?? appVoiceSettings();
   const prefs = useVoicePrefs(settings);
-  const [support] = useState(() => recognizerSupport());
-  const [known, setKnown] = useState<RecognizerLocales | null>(null);
-  useEffect(() => {
-    const module = loadRecognizer();
-    if (!module || !support.available) return;
-    let live = true;
-    void recognizerLocales(module, support.onDevice ? 'on-device' : 'network', LOCALES_MS).then((answer) => live && setKnown(answer));
-    return () => {
-      live = false;
-    };
-  }, [support]);
-  const installed = new Set((known?.installed ?? []).map(primary));
-  const others = [...installed].filter((code) => !LANGUAGES.some((l) => l.code === code)).sort().slice(0, MAX_OTHERS);
-  const languages = [...LANGUAGES.map((l) => l.code as string), ...others];
+  const [voice] = useState(appLocalVoice);
+  const models = useModels(voice);
+  const selected = SPEECH_MODELS.find((m) => m.id === models?.selected);
+  const codes = new Set<string>(LANGUAGES.map((l) => l.code));
+  if (prefs.language !== 'app') codes.add(prefs.language);
   const options = [
     { value: 'app', label: t('native.settings.voice.language_app') },
-    ...languages.map((code) => {
-      const name = languageName(code, ui);
-      return { value: code, label: installed.has(code) ? t('native.settings.voice.language_installed', { name }) : name };
-    }),
+    ...[...codes].map((code) => ({ value: code, label: languageName(code, ui) })),
   ];
   const languageLabel = t('native.settings.voice.language');
-  const label = t('native.settings.voice.network');
   return (
     <Section icon="settings" art={(color) => <MicIcon listening={false} color={color} />} title={t('native.settings.voice.section')} description={t('native.settings.voice.description')}>
+      <ModelsRow model={selected?.name ?? null} onPress={onModels} />
       <Setting label={languageLabel} hint={t('native.settings.voice.language_hint')}>
-        <Choice label={languageLabel} options={options} value={options.some((o) => o.value === prefs.language) ? prefs.language : 'app'} onChange={(code) => void settings.setLanguage(code)} />
+        <Choice label={languageLabel} options={options} value={prefs.language} onChange={(code) => void settings.setLanguage(code).catch(() => undefined)} />
       </Setting>
-      <Setting label={label} hint={t('native.settings.voice.network_hint')}>
-        <Switch label={label} value={prefs.networkFallback} onChange={(on) => void settings.setNetworkFallback(on)} />
-      </Setting>
-      {!support.available ? (
-        <Note tone="warning">{t('native.settings.voice.unavailable')}</Note>
-      ) : support.onDevice ? (
-        <Note tone="info">{t('native.settings.voice.on_device')}</Note>
-      ) : (
-        <Note tone="warning">{t('native.settings.voice.no_on_device')}</Note>
-      )}
+      {voice ? null : <Note tone="warning">{t('native.settings.voice_models.unavailable')}</Note>}
+      {models?.missing ? <Note tone="warning">{t('native.settings.voice_models.missing')}</Note> : null}
     </Section>
   );
 }
+
+function ModelsRow({ model, onPress }: { model: string | null; onPress?(): void }) {
+  useTheme();
+  const t = useT();
+  const title = t('native.settings.voice_models.title');
+  const detail = model ? t('native.settings.voice_models.in_use', { model }) : t('native.settings.voice_models.none');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${detail}`}
+      onPress={onPress}
+      style={({ pressed }) => [styles.models, pressed && styles.pressed]}
+    >
+      <View style={styles.text}>
+        <Text style={styles.label}>{title}</Text>
+        <Text style={styles.detail}>{detail}</Text>
+      </View>
+      <Ico name="chevron-right" color={colors.faint} size={14} />
+    </Pressable>
+  );
+}
+
+const styles = themed(() =>
+  StyleSheet.create({
+    models: { flexDirection: 'row', alignItems: 'center', gap: space.inset, minHeight: touch, paddingVertical: space.gap, borderTopWidth: 1, borderTopColor: colors.border },
+    pressed: { backgroundColor: colors.surfaceHover },
+    text: { flex: 1, gap: 2 },
+    label: { color: colors.fg, fontSize: type.body },
+    detail: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  }),
+);

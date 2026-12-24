@@ -17,10 +17,14 @@ export interface OpenAsk {
 }
 
 export const KEEP_MS = 15 * 60 * 1000;
+/** Below the 3 h after which the phone drops an ongoing one by itself (LiveModel.kt `ONGOING_TIMEOUT_MS`). */
+export const REPOST_MS = 60 * 60 * 1000;
 export const ANSWER_TTL_MS = 5 * 60 * 1000;
 export const SUMMARY_ROWS = 5;
 export const SUMMARY_LINES = 9;
 export const SUMMARY_CHARS = 80;
+const CARD_LINES = 4;
+const CARD_LINE_CHARS = 40;
 
 export interface LiveProgress {
   done: number;
@@ -40,6 +44,7 @@ export interface LiveEntry {
   ask: AskKind | null;
   project?: string;
   projectName?: string;
+  awaySince?: number;
 }
 
 export type LiveMap = ReadonlyMap<string, LiveEntry>;
@@ -69,10 +74,12 @@ export function projectOf(machineId: string, machineName: string, cwd: string | 
   return folder ? { project: `${machineId}:${folder}`, projectName: folderName(folder) } : { project: machineId, projectName: machineName };
 }
 
+export const reached = (m: MachineView): boolean => m.state === 'connected' && m.listed === true;
+
 export function stepLive(prev: LiveMap, machines: readonly MachineView[], progress: ReadonlyMap<string, LiveProgress>, now: number, asks: ReadonlyMap<string, OpenAsk> = NO_ASKS): Map<string, LiveEntry> {
-  const sessions = statesOf(machines);
+  const sessions = statesOf(machines.filter(reached));
   const known = new Set(machines.map((m) => m.machine.id));
-  const connected = new Set(machines.filter((m) => m.state === 'connected').map((m) => m.machine.id));
+  const listed = new Set(machines.filter(reached).map((m) => m.machine.id));
   const next = new Map<string, LiveEntry>();
   for (const [key, seen] of sessions) {
     const was = prev.get(key);
@@ -109,17 +116,19 @@ export function stepLive(prev: LiveMap, machines: readonly MachineView[], progre
   for (const [key, was] of prev) {
     if (next.has(key) || !known.has(was.machineId)) continue;
     // Out of reach: as it was. Listed no more: only a finished one stays, until it expires.
-    if (!connected.has(was.machineId) || !ongoing(was.state)) next.set(key, was);
+    if (!ongoing(was.state)) next.set(key, was);
+    else if (!listed.has(was.machineId)) next.set(key, { ...was, awaySince: was.awaySince ?? now });
   }
   for (const [key, entry] of next) if (expired(entry, now)) next.delete(key);
   return next;
 }
 
-export function endsAt(entry: Pick<LiveEntry, 'state' | 'since'>): number | null {
-  return ongoing(entry.state) ? null : entry.since + KEEP_MS;
+export function endsAt(entry: Pick<LiveEntry, 'state' | 'since' | 'awaySince'>): number | null {
+  const from = ongoing(entry.state) ? entry.awaySince : entry.since;
+  return from === undefined ? null : from + KEEP_MS;
 }
 
-export function expired(entry: Pick<LiveEntry, 'state' | 'since'>, now: number): boolean {
+export function expired(entry: Pick<LiveEntry, 'state' | 'since' | 'awaySince'>, now: number): boolean {
   const end = endsAt(entry);
   return end !== null && now >= end;
 }
@@ -131,8 +140,8 @@ export function actionsOf(state: LiveState, question: string | null, ask: AskKin
   return ['open', 'answer'];
 }
 
-export function chipOf(state: LiveState): string {
-  return t(state === 'working' ? 'native.live.chip.working' : state === 'needs' ? 'native.live.chip.needs' : state === 'done' ? 'native.live.chip.done' : 'native.live.chip.failed');
+export function chipOf(state: LiveState, language: Language = getLanguage()): string {
+  return translate(language, state === 'working' ? 'native.live.chip.working' : state === 'needs' ? 'native.live.chip.needs' : state === 'done' ? 'native.live.chip.done' : 'native.live.chip.failed');
 }
 
 export function stateLineOf(state: LiveState): string {
@@ -189,7 +198,16 @@ export interface LiveProject {
   rows: LiveEntry[];
 }
 
+export interface LiveCard {
+  title: string;
+  text: string;
+  lines: string[];
+  chip: string;
+  progress: LiveEntry | null;
+}
+
 export interface LiveSummary {
+  card: LiveCard;
   title: string;
   active: number;
   needs: number;
@@ -265,6 +283,7 @@ export function summaryOf(entries: Iterable<LiveEntry>, language: Language = get
   if (more > 0) lines.push(count(language, 'native.live.summary.more', more));
   const lead = all[0];
   return {
+    card: cardOf(all, counts, language),
     title: summaryTitleOf(counts, language),
     active,
     needs: counts.needs,
@@ -277,6 +296,40 @@ export function summaryOf(entries: Iterable<LiveEntry>, language: Language = get
     lead,
     target: all.find((e) => e.state === 'needs') ?? null,
     progress: all.find((e) => ongoing(e.state) && e.progress) ?? null,
+  };
+}
+
+function shortened(line: string): string {
+  if (line.length <= CARD_LINE_CHARS) return line;
+  return `${line.slice(0, CARD_LINE_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…`;
+}
+
+function cardLinesOf(others: readonly LiveEntry[], language: Language): string[] {
+  const lines = others.slice(0, CARD_LINES).map((e) => {
+    const state = e.state === 'working' ? '' : chipOf(e.state, language);
+    return shortened([state, projectNameOf(e), e.title].filter((part) => part !== '').join(' · '));
+  });
+  const more = others.length - lines.length;
+  return more > 0 ? [...lines, count(language, 'native.live.summary.more', more)] : lines;
+}
+
+function cardOf(all: readonly LiveEntry[], counts: LiveCounts, language: Language): LiveCard {
+  const [lead, ...others] = all;
+  const lines = cardLinesOf(others, language);
+  const project = projectNameOf(lead);
+  const join = (...parts: string[]) => parts.filter((part) => part !== '').join(' · ');
+  if (lead.state === 'needs') {
+    const several = counts.needs > 1 ? count(language, 'native.live.summary.needs_many', counts.needs) : '';
+    const chip = translate(language, 'native.live.chip.needs');
+    return { title: lead.title, text: join(project, chip, several), lines, chip, progress: null };
+  }
+  const { progress } = lead;
+  return {
+    title: lead.title,
+    text: join(count(language, 'native.live.summary.working', counts.working), project, progress ? countsTextOf({ ...counts, working: 0 }, language) : ''),
+    lines,
+    chip: progress ? `${progress.done}/${progress.total}` : translate(language, 'native.live.chip.working'),
+    progress: progress ? lead : null,
   };
 }
 
@@ -309,7 +362,7 @@ export function noticeOf(entry: LiveEntry, now: number, aliases: string[]): Live
   const state = stateLineOf(entry.state);
   const text = progress ? t('native.live.body_progress', { state, machine: entry.machineName, done: progress.done, total: progress.total }) : t('native.notify.body', { state, machine: entry.machineName });
   const actions = actionsOf(entry.state, entry.question, entry.ask);
-  const end = endsAt(entry);
+  const end = ongoing(entry.state) ? null : endsAt(entry);
   return {
     key: entry.key,
     machineId: entry.machineId,

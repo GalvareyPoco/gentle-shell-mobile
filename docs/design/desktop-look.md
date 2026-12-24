@@ -175,12 +175,14 @@ dp, followed live (fold, unfold, rotation, Split View, Stage Manager):
 | 840 and up (iPad landscape, large foldable) | docked, as above | docked at its saved width, yielding so the conversation keeps 360; under 200 it is a drawer again |
 
 - The workspace chip opens the desktop's workspace menu under it (`menu.rs` `open_workspace_selector`, `tab_panel.rs`
-  `tab_placement_menu`), over a scrim (tap or Back closes): the workspaces
+  `tab_placement_menu`), over a scrim (tap or Back closes): first "New
+  session on <machine>…" for each connected machine, so that it needs no
+  scrolling ("Add a machine" when there is none), then the workspaces
   (8 at most, the current one checked; a pick shows it), "Search
-  workspaces…" (the palette on Workspaces), "Bots" (the shown machine's),
-  "Machines" with each machine (a pick unfolds it in the sidebar), its
-  sessions ("<title> · <state>" unless idle, the shown one checked), "Bots ·
-  <machine>" and "New session on <machine>…"; then "Horizontal tabs" /
+  workspaces…" (the palette on Workspaces, which starts with the machines),
+  "Bots" (the shown machine's), "Machines" with each machine (a pick unfolds
+  it in the sidebar), its sessions ("<title> · <state>" unless idle, the
+  shown one checked) and "Bots · <machine>"; then "Horizontal tabs" /
   "Vertical tabs" and, with vertical tabs, "Compact sidebar". No keyboard
   hints. The Files button shows or hides the docked right sidebar
   ("Show/Hide Files sidebar").

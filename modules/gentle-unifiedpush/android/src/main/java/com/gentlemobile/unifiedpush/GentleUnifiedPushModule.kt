@@ -14,7 +14,7 @@ class GentleUnifiedPushModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GentleUnifiedPush")
 
-    Events("onEndpoint", "onUnregistered", "onFailed")
+    Events("onEndpoint", "onUnregistered", "onFailed", "onLivePush")
 
     OnCreate {
       current = this@GentleUnifiedPushModule
@@ -78,8 +78,8 @@ class GentleUnifiedPushModule : Module() {
       }
     }
 
-    AsyncFunction("setLook") { color: String, channel: String, channelDescription: String, scheme: String ->
-      PushStore(context).setLook(color, channel, channelDescription, scheme)
+    AsyncFunction("setLook") { color: String, accent: String, channel: String, channelDescription: String, scheme: String ->
+      if (PushStore(context).setLook(color, accent, channel, channelDescription, scheme)) LiveNotifier.recolor(context)
     }
 
     Function("wasShown") { key: String ->
@@ -113,6 +113,10 @@ class GentleUnifiedPushModule : Module() {
 
     AsyncFunction("liveEnd") { key: String ->
       LiveNotifier.end(context, key)
+    }
+
+    AsyncFunction("liveEntries") { ->
+      LiveNotifier.entries(context).map { LiveModel.listed(it) }
     }
 
     AsyncFunction("liveTakeReply") { questionId: String ->

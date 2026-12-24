@@ -79,7 +79,7 @@ describe('the keep', () => {
 
 describe('what a question asks for', () => {
   function view(sessions: SessionEntry[]): MachineView {
-    return { machine: { id: 'm1', name: 'mac', host: 'm1.tail1.ts.net', port: 47471 }, state: 'connected', sessions, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
+    return { machine: { id: 'm1', name: 'mac', host: 'm1.tail1.ts.net', port: 47471 }, state: 'connected', sessions, listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [] };
   }
   const step = (state: string, asks: Map<string, OpenAsk>, prev = new Map<string, LiveEntry>(), at = 1) => stepLive(prev, [view([{ id: 's1', title: 'Fix login', state }])], new Map(), at, asks);
   const unnamed = (kind: OpenAsk['kind']) => new Map([['m1/s1', { questionId: null, kind }]]);
