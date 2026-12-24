@@ -35,12 +35,15 @@ connection; TypeScript owns the protocol and everything the person sees.
 | `gentle-keys` | Android, iOS | Hardware-keyboard chords sent as `onKey` events (React Native 0.88 sends none on iOS). |
 | `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish. |
 | `gentle-widget` | Android | The home-screen widget, drawn from what the live updates keep; no network. |
+| `gentle-recorder` | Android, iOS | Dictation's microphone: a 16 kHz mono WAV in the private cache with live levels, the microphone permission, the phone's memory and cores, and the no-backup folder of the voice models. |
 | `gentle-live-activity` | iOS | The Live Activity and Dynamic Island through ActivityKit, updated by the running app (no push); inert unless the build has the extension ([README](../modules/gentle-live-activity/README.md)). |
 
 Every module but the relay loads through one loader,
 `modules/optionalNative.ts` (`loadOptionalNative`): a build
 without the module, Jest and Expo Go get `null` instead of a crash, and the
-feature says it is unavailable.
+feature says it is unavailable. The npm module `whisper.rn` (whisper.cpp,
+which runs the voice models) is optional the same way, through
+`src/voice/local/whisper.ts`.
 
 Why Rust for so little: the connection is the same code the desktop uses
 (`pi-rpc`), not a re-implementation, and the pairing transport (connecting

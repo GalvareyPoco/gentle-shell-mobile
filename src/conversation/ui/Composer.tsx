@@ -134,12 +134,11 @@ export function Composer({
   const empty = !text.trim() && !images.length;
   const mode = working && empty && !waits && !disabled ? 'stop' : 'send';
   const label = mode === 'stop' ? t('session.composer.stop_agent') : working ? t('session.composer.steer') : t('session.composer.send');
-  const blocked = mode === 'send' ? disabled || sending || empty : stopping;
+  const blocked = mode === 'send' ? disabled || sending || empty || dictating : stopping;
 
   const send = async () => {
     const message = text.trim();
-    if ((!message && !images.length) || sending || disabled || holding) return;
-    dictation.cancel();
+    if ((!message && !images.length) || sending || disabled || holding || dictating) return;
     const sent = images;
     setSending(true);
     setError('');

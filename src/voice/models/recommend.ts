@@ -1,11 +1,7 @@
+import type { DeviceHardware } from '../../../modules/gentle-recorder';
 import { SPEECH_MODELS, speaks, type SpeechModel } from './catalog';
 
-export interface Hardware {
-  totalMemory: number | null;
-  cores: number | null;
-  arch: 'arm64' | 'x86_64' | 'other';
-  lowRam: boolean;
-}
+export type Hardware = DeviceHardware;
 
 export type ModelFit = 'good' | 'heavy' | 'unsupported' | 'no-space';
 
@@ -62,7 +58,7 @@ function runsWell({ id }: SpeechModel, { totalMemory, cores, arch, lowRam }: Har
   return id === TURBO && totalMemory >= HEURISTICS.turboFromGib * GIB;
 }
 
-export function modelFit(
+function modelFit(
   model: SpeechModel,
   hardware: Hardware,
   language: string,

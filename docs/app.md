@@ -1034,8 +1034,8 @@ the alternative, and the page says so.
   Whisper models; Parakeet detects the language by itself.
 - The text appears after speaking, not live: tap the mic,
   speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
-  is in the draft. Cancel, Esc, a send, leaving the composer and the
-  background stop it, and nothing is written afterwards.
+  is in the draft. Send waits until then. Cancel, Esc, leaving the composer
+  and the background stop it, and nothing is written afterwards.
 - While dictating, the composer draws the voice as a
   live waveform with the elapsed time, and a soft wave while transcribing
   (`src/conversation/ui/composer/VoiceWaveform.tsx`); it stands still with

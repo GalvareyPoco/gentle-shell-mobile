@@ -260,8 +260,8 @@ machine's microphone, not the phone's.
 - The phone records first and transcribes after the second tap
   (`voice/local/`): the text appears once, at the end, at the cursor
   (`conversation/ui/composer/draft.ts`), and the temporary recording is
-  deleted. Nothing is ever sent by itself: a send while dictating cancels
-  the dictation and sends what is shown.
+  deleted. Nothing is ever sent by itself, and Send waits until the
+  dictation ends or is cancelled, so no words are lost.
 - The recorder feeds the microphone level to `voice/levels.ts`, which
   `composer/VoiceWaveform.tsx` draws on the UI thread without rendering the
   composer; silence shows a row of quiet dots.

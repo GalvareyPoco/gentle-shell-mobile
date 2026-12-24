@@ -46,8 +46,9 @@ export class VoiceSettings {
 
   async setLanguage(language: string): Promise<void> {
     await this.load();
-    this.apply({ language: readLanguage(language) });
-    await this.storage.setItem(VOICE_SETTINGS_KEY, JSON.stringify(this.prefs));
+    const next = { language: readLanguage(language) };
+    await this.storage.setItem(VOICE_SETTINGS_KEY, JSON.stringify(next));
+    this.apply(next);
   }
 
   private apply(next: VoicePrefs) {

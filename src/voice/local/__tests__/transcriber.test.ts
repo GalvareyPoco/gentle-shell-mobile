@@ -9,7 +9,7 @@ const B = { id: 'b', engine: 'parakeet' as const, path: '/models/b.bin' };
 
 function setup() {
   const speech = new FakeSpeech();
-  return { speech, transcriber: new Transcriber({ load: speech.load, maxThreads: 4 }) };
+  return { speech, transcriber: new Transcriber({ load: speech.load }) };
 }
 
 it('loads once, passes Whisper the primary language and reuses the context', async () => {
@@ -18,7 +18,7 @@ it('loads once, passes Whisper the primary language and reuses the context', asy
   await first.ready;
   const text = first.transcribe('file:///1.wav', 'es-AR');
   await flush();
-  expect(speech.jobs[0]).toMatchObject({ uri: 'file:///1.wav', options: { language: 'es', maxThreads: 4 } });
+  expect(speech.jobs[0]).toMatchObject({ uri: 'file:///1.wav', options: { language: 'es' } });
   speech.answer(' hola');
   expect(await text).toBe('hola');
   first.end();
@@ -30,7 +30,7 @@ it('gives Parakeet no language', async () => {
   const { speech, transcriber } = setup();
   void transcriber.open(B).transcribe('file:///1.wav', 'es');
   await flush();
-  expect(speech.jobs[0]!.options).toEqual({ maxThreads: 4 });
+  expect(speech.jobs[0]!.options).toEqual({});
 });
 
 it('releases after 60 s idle, never while a session is open', async () => {

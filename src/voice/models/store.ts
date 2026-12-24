@@ -144,13 +144,10 @@ export class ModelStore {
       this.setStatus(id, ABSENT);
       return false;
     }
-    await this.saveSelected(id);
+    await this.persist(id);
+    if (this.snapshot.models[id]?.state !== 'installed') return false;
+    this.apply({ ...this.snapshot, selected: id, missing: null });
     return true;
-  }
-
-  selectedPath(): string | null {
-    const model = this.find(this.snapshot.selected);
-    return model && this.onDisk(model) ? this.files.installedUri(model.file) : null;
   }
 
   async resolveSelected(): Promise<SelectedModel | 'missing' | null> {
@@ -274,6 +271,10 @@ export class ModelStore {
 
   private saveSelected(selected: string | null): Promise<void> {
     this.apply({ ...this.snapshot, selected, missing: null });
+    return this.persist(selected);
+  }
+
+  private persist(selected: string | null): Promise<void> {
     const save = this.saving.then(() => this.storage.setItem(VOICE_MODELS_KEY, JSON.stringify({ selected })));
     this.saving = save.catch(() => undefined);
     return save;

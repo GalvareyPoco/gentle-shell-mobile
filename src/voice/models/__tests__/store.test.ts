@@ -297,7 +297,7 @@ it('selects only installed models and persists nothing but the id', async () => 
   expect(store.get().selected).toBeNull();
   expect(await storage.getItem(VOICE_MODELS_KEY)).toBeNull();
   expect(await store.select('a')).toBe(true);
-  expect(store.selectedPath()).toBe('models/a.bin');
+  expect(await store.resolveSelected()).toEqual({ model: CATALOG[0], path: 'models/a.bin' });
   expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: 'a' });
 
   const next = setup({ 'a.bin': 1000 }, storage);
@@ -305,11 +305,11 @@ it('selects only installed models and persists nothing but the id', async () => 
   expect(next.store.get().selected).toBe('a');
 
   files.disk.delete('models/a.bin');
-  expect(store.selectedPath()).toBeNull();
+  expect(await store.resolveSelected()).toBe('missing');
   const gone = setup({}, storage);
   await gone.store.load();
   expect(gone.store.get().selected).toBeNull();
-  expect(gone.store.selectedPath()).toBeNull();
+  expect(await gone.store.resolveSelected()).toBe('missing');
 });
 
 it('clears the selection when its model is removed', async () => {
@@ -320,7 +320,7 @@ it('clears the selection when its model is removed', async () => {
   await store.remove('a');
   expect(state('a')).toEqual({ state: 'absent' });
   expect(store.get().selected).toBeNull();
-  expect(store.selectedPath()).toBeNull();
+  expect(await store.resolveSelected()).toBeNull();
   expect([...files.disk]).toEqual([]);
   expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: null });
 });
@@ -419,4 +419,15 @@ describe('a selected model whose file is gone', () => {
     expect(store.get()).toMatchObject({ selected: null, missing: 'a' });
     expect(state('a')).toEqual({ state: 'absent' });
   });
+});
+
+it('keeps the previous selection when the new one cannot be saved', async () => {
+  const { storage, store } = setup({ 'a.bin': 1000, 'b.bin': 2000 });
+  await store.select('a');
+  const write = jest.spyOn(storage, 'setItem').mockRejectedValueOnce(new Error('full'));
+  await expect(store.select('b')).rejects.toThrow('full');
+  write.mockRestore();
+  expect(store.get().selected).toBe('a');
+  expect(await store.select('b')).toBe(true);
+  expect(store.get().selected).toBe('b');
 });

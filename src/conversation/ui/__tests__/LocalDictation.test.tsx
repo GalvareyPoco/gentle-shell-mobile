@@ -80,13 +80,20 @@ it.each([
   expect(fake.recorder.files.size).toBe(0);
 });
 
-it('a send while transcribing sends what is shown and drops the rest', async () => {
-  const { onSend } = await transcribing();
+it('Send waits for the dictation, so no words are lost', async () => {
+  const { onSend } = await mount();
+  const sendDisabled = () => screen.getByLabelText('Send').props.accessibilityState.disabled;
+  expect(sendDisabled()).toBe(false);
+  await press(MIC);
+  expect(sendDisabled()).toBe(true);
   await press('Send');
-  expect(onSend).toHaveBeenCalledWith('Hello world', []);
-  expect(fake.speech.jobs[0]!.stops).toBe(1);
-  await answer('late');
-  expect(input().props.value).toBe('');
+  await press('Stop and transcribe');
+  expect(sendDisabled()).toBe(true);
+  await press('Send');
+  expect(onSend).not.toHaveBeenCalled();
+  await answer('big');
+  await press('Send');
+  expect(onSend).toHaveBeenCalledWith('Hello big world', []);
 });
 
 it('unmounting stops the transcription and deletes the recording', async () => {
@@ -196,4 +203,12 @@ describe('the live waveform', () => {
     expect(width).toBeGreaterThanOrEqual(44);
     expect(height).toBeGreaterThanOrEqual(44);
   });
+});
+
+it('gives the listening text its own place beside the waveform, in a readable colour', async () => {
+  await mount();
+  await press(MIC);
+  const style = StyleSheet.flatten(screen.getByText('Listening…').props.style);
+  expect(style.position).toBeUndefined();
+  expect(style.color).toBe(StyleSheet.flatten(screen.getByText('0:00').props.style).color);
 });

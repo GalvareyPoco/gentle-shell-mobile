@@ -9,7 +9,8 @@ import { Transcriber, type TranscriberOptions } from './transcriber';
 import { hasWhisper, loadSpeechContext } from './whisper';
 
 export interface LocalVoice {
-  readonly store: ModelStore;
+  /** Without `remove`: `removeModel` unloads the model before its file goes. */
+  readonly store: Omit<ModelStore, 'remove'>;
   readonly recorder: DictationRecorder;
   readonly transcriber: Transcriber;
   hardware(): Hardware;

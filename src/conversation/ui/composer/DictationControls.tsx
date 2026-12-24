@@ -80,20 +80,12 @@ export function DictationLine({ state, levels, onCancel }: { state: DictationSta
   return (
     <View testID="dictation-line" style={styles.line}>
       <View style={styles.wave}>
-        {transcribing ? null : (
-          <Text numberOfLines={1} style={styles.spoken}>
-            {t('session.voice.listening')}
-          </Text>
-        )}
         <VoiceWaveform levels={levels} phase={phase} />
       </View>
-      {transcribing ? (
-        <Text numberOfLines={1} style={styles.lineText}>
-          {t('native.voice.transcribing')}
-        </Text>
-      ) : (
-        <Elapsed key={state === 'starting' ? 'starting' : 'running'} running={state === 'listening'} />
-      )}
+      <Text numberOfLines={1} style={styles.lineText}>
+        {t(transcribing ? 'native.voice.transcribing' : 'session.voice.listening')}
+      </Text>
+      {transcribing ? null : <Elapsed key={state === 'starting' ? 'starting' : 'running'} running={state === 'listening'} />}
       <Pressable accessibilityRole="button" accessibilityLabel={t('native.voice.cancel')} onPress={onCancel} style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}>
         <Glyph name="x" color={colors.muted} size={12} />
       </Pressable>
@@ -121,7 +113,6 @@ const styles = themed(() => StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', alignSelf: 'center', width: '100%', maxWidth: 480, height: 44, gap: 8, paddingLeft: 4 },
   lineText: { flexShrink: 1, color: colors.muted, fontSize: 12 },
   wave: { flex: 1, minWidth: 0, flexDirection: 'row' },
-  spoken: { ...StyleSheet.absoluteFill, color: 'transparent', fontSize: 12 },
   elapsed: { minWidth: 28, textAlign: 'right', color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
   cancel: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   notice: { gap: 6, paddingHorizontal: 4, alignItems: 'flex-start' },

@@ -45,7 +45,7 @@ export function VoiceSection({ settings: given, onModels }: { settings?: VoiceSe
     <Section icon="settings" art={(color) => <MicIcon listening={false} color={color} />} title={t('native.settings.voice.section')} description={t('native.settings.voice.description')}>
       <ModelsRow model={selected?.name ?? null} onPress={onModels} />
       <Setting label={languageLabel} hint={t('native.settings.voice.language_hint')}>
-        <Choice label={languageLabel} options={options} value={prefs.language} onChange={(code) => void settings.setLanguage(code)} />
+        <Choice label={languageLabel} options={options} value={prefs.language} onChange={(code) => void settings.setLanguage(code).catch(() => undefined)} />
       </Setting>
       {voice ? null : <Note tone="warning">{t('native.settings.voice_models.unavailable')}</Note>}
       {models?.missing ? <Note tone="warning">{t('native.settings.voice_models.missing')}</Note> : null}

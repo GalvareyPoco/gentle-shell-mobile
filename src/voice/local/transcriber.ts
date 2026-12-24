@@ -9,7 +9,6 @@ export interface TranscriptResult {
 
 export interface TranscribeOptions {
   language?: string;
-  maxThreads?: number;
 }
 
 export interface SpeechContext {
@@ -32,7 +31,6 @@ export interface SpeechSession {
 
 export interface TranscriberOptions {
   load(model: LoadableModel): Promise<SpeechContext>;
-  maxThreads?: number;
   idleMs?: number;
 }
 
@@ -139,10 +137,8 @@ export class Transcriber {
   }
 
   private async run(context: SpeechContext, engine: SpeechEngine, audioUri: string, language: string, signal: AbortSignal): Promise<string | null> {
-    const { maxThreads } = this.options;
     const job = context.transcribe(audioUri, {
       ...(engine === 'whisper' ? { language: primaryLanguage(language) } : {}),
-      ...(maxThreads ? { maxThreads } : {}),
     });
     const stop = () => void job.stop().catch(ignore);
     let again: ReturnType<typeof setInterval> | undefined;
