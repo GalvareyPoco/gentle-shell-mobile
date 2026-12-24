@@ -32,7 +32,7 @@ class PushReceiver : MessagingReceiver() {
     val plain = WebPushDecrypt.decrypt(message, keys.privateKey, keys.publicKey, keys.auth) ?: return
     val payload = PushPayload.parse(plain) ?: return
     try {
-      LiveNotifier.fromPush(context, payload, store)
+      LiveNotifier.fromPush(context, payload, store)?.let { GentleUnifiedPushModule.emit("onLivePush", mapOf("key" to it)) }
     } catch (_: Exception) {
     }
     payload.dedupeKey?.let { key ->

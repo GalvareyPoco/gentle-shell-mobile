@@ -31,6 +31,11 @@ class LiveSummaryFixtureTest {
       assertEquals(name, expected["rows"], s.rows.map { it.key })
       assertEquals(name, expected["progress"], s.progress?.key)
       assertEquals(name, expected["target"], s.target?.key)
+      val card = expected["card"] as Map<*, *>
+      assertEquals(name, card["title"], s.card.title)
+      assertEquals(name, card["text"], s.card.text)
+      assertEquals(name, card["chip"], s.card.chip)
+      assertEquals(name, card["progress"], s.card.progress?.key)
       // The same whatever order they come in.
       assertEquals(name, s.lines, LiveModel.summary(entries.reversed(), labels)!!.lines)
       // A promoted Live Update: the compact text first, within the card's two lines, then every line.

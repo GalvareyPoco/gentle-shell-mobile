@@ -37,6 +37,10 @@ describe('the module’s manifest', () => {
     expect(manifest).toContain('com.gentlemobile.unifiedpush.PushReceiver');
   });
 
+  it('keeps the alarm that drops stale live updates to this app', () => {
+    expect(manifest).toMatch(/android:name="com\.gentlemobile\.unifiedpush\.LiveSweepReceiver"\s+android:exported="false"/);
+  });
+
   it('asks only for the Live Update promotion (a normal permission) and runs nothing at boot', () => {
     expect(manifest.match(/<uses-permission[^>]*>/g)).toEqual(['<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />']);
     expect(manifest).not.toMatch(/BOOT_COMPLETED/);

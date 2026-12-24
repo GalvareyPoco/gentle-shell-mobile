@@ -94,7 +94,7 @@ export function defaultRespond(req: Seen): { status: number; body?: unknown } {
 }
 
 export function machineView(id: string, host: string, extra: Partial<MachineView> = {}): MachineView {
-  return { machine: { id, name: id, host, port: 47471 }, state: 'connected', sessions: [], reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [], ...extra };
+  return { machine: { id, name: id, host, port: 47471 }, state: 'connected', sessions: [], listed: true, reason: null, capabilities: NO_CAPABILITIES, via: null, unreachable: [], ...extra };
 }
 
 export function fakeFleet(machines: MachineView[]) {

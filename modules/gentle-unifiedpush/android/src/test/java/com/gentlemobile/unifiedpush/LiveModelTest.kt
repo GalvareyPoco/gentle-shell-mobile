@@ -505,4 +505,81 @@ class LiveModelTest {
     val long = "x".repeat(100)
     assertEquals("$long 1 · +1 more", LiveModel.summary(listOf(e("m1/a", LiveState.WORKING, 2, long), e("m1/b", LiveState.WORKING, 1, "y")), labels)!!.text)
   }
+
+  // Samsung shows a promoted notification only with these.
+
+  @Test fun onSamsungAPromotedPostCarriesTheTwoOngoingActivityExtras() {
+    val samsung =
+      mapOf<String, Any>(
+        "android.requestPromotedOngoing" to true,
+        "android.ongoingActivityNoti.automation" to true,
+        "android.ongoingActivityNoti.automationPackage" to "com.gentlemobile",
+      )
+    for (maker in listOf("samsung", "Samsung", "SAMSUNG")) assertEquals(samsung, LiveModel.promotionExtras(true, maker, "com.gentlemobile"))
+    for (maker in listOf("Google", "Xiaomi", "", null)) assertEquals(mapOf<String, Any>("android.requestPromotedOngoing" to true), LiveModel.promotionExtras(true, maker, "com.gentlemobile"))
+    assertEquals(emptyMap<String, Any>(), LiveModel.promotionExtras(false, "samsung", "com.gentlemobile"))
+    assertEquals(emptyMap<String, Any>(), LiveModel.promotionExtras(false, "Google", "com.gentlemobile"))
+  }
+
+  // An ongoing one the app no longer refreshes goes by itself.
+
+  @Test fun anOngoingEntryNotRefreshedForThreeHoursIsGone() {
+    val hours = 3L * 60 * 60 * 1000
+    for (state in listOf("working", "needs")) {
+      val e = LiveModel.fromApp(app(state = state, at = 1_000))!!
+      assertFalse(LiveModel.expired(e, 1_000 + hours - 1))
+      assertTrue(LiveModel.expired(e, 1_000 + hours))
+      assertEquals(hours, LiveModel.remainingMs(e, 1_000))
+      assertEquals(0L, LiveModel.remainingMs(e, 1_000 + hours + 5))
+      assertEquals(1_000 + hours, LiveModel.endsAt(e))
+      val refreshed = LiveModel.merge(e, LiveModel.fromApp(app(state = state, at = 5_000))!!)!!
+      assertEquals(5_000 + hours, LiveModel.endsAt(refreshed))
+    }
+    val done = LiveModel.fromApp(app(state = "done", at = 1_000, keepMs = keep))!!
+    assertEquals(1_000 + keep, LiveModel.endsAt(done))
+  }
+
+  @Test fun theSummaryGoesWithItsLastOngoingEntry() {
+    val hours = 3L * 60 * 60 * 1000
+    val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 10), entry("m1/b", LiveState.NEEDS, 20), entry("m1/c", LiveState.DONE, 99)), labels)!!
+    assertEquals(20 + hours, s.endsAt)
+  }
+
+  @Test fun listsAStoredEntryWithItsRouteForTheApp() {
+    val pushed = LiveModel.fromPush(push("waiting"), "m1", labels, emptyList(), 2_000)!!
+    assertEquals(
+      mapOf("key" to "push:this/s1", "machineId" to "", "via" to "m1", "hub" to "this", "aliases" to listOf("this"), "sessionId" to "s1", "state" to "needs"),
+      LiveModel.listed(pushed),
+    )
+    assertEquals(
+      mapOf("key" to "m1/s1", "machineId" to "m1", "via" to null, "hub" to null, "aliases" to listOf("this", "tailscale://box.tail1.ts.net:47471"), "sessionId" to "s1", "state" to "working"),
+      LiveModel.listed(LiveModel.fromApp(app())!!),
+    )
+  }
+
+  // The promoted summary's card is its lead session's.
+
+  @Test fun theCardsButtonsAreTheLeadsWithOpenLast() {
+    fun actions(vararg entries: LiveEntry): List<LiveAction> = LiveModel.summary(entries.toList(), labels)!!.card.actions
+    val working = entry("m1/w", LiveState.WORKING, 9)
+    assertEquals(listOf(LiveAction.APPROVE, LiveAction.DENY, LiveAction.OPEN), actions(working, entry("m1/n", LiveState.NEEDS, 1, question = "q1", ask = LiveAsk.CONFIRM)))
+    assertEquals(listOf(LiveAction.REPLY, LiveAction.OPEN), actions(working, entry("m1/n", LiveState.NEEDS, 1).copy(actions = listOf(LiveAction.OPEN, LiveAction.REPLY))))
+    assertEquals(listOf(LiveAction.ANSWER, LiveAction.OPEN), actions(working, entry("m1/n", LiveState.NEEDS, 1)))
+    assertEquals(listOf(LiveAction.OPEN), actions(working, entry("m1/v", LiveState.WORKING, 1)))
+  }
+
+  @Test fun theCardLeadsWithItsSessionAndExpandsToEveryAgent() {
+    val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, "Docs"), entry("m1/b", LiveState.NEEDS, 2, "Fix login")), labels)!!
+    assertEquals("m1/b", s.card.lead.key)
+    assertEquals("mac · Review\nmac · 1 needs you · 1 working\n• Review · Fix login\n• Working · Docs", LiveModel.expandedText(s, s.card.text))
+    // Off the card, the state alone (the lock screen).
+    val planned = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, done = 8, total = 10), entry("m1/b", LiveState.WORKING, 2)), labels)!!
+    assertEquals("8/10", planned.card.chip)
+    assertEquals("Working", planned.chip)
+  }
+
+  @Test fun aCardWithNoProjectNamedLeavesItOut() {
+    val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3).copy(machineName = ""), entry("m1/b", LiveState.WORKING, 2)), labels)!!
+    assertEquals("2 working", s.card.text)
+  }
 }

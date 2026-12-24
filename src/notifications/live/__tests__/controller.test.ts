@@ -9,7 +9,8 @@ import { fakeFleet, fakeLinking, machineView } from '../../push/testing/fakes';
 import { PhoneNotifications } from '../../service';
 import { LiveUpdates } from '../controller';
 import type { OpenAsk } from '../asks';
-import { KEEP_MS } from '../model';
+import type { LiveStored } from '../../../../modules/gentle-unifiedpush';
+import { KEEP_MS, REPOST_MS } from '../model';
 import { FakeLive } from '../testing/fakes';
 import { flush } from '../../../testing/relayHarness';
 
@@ -189,6 +190,174 @@ describe('when an agent needs you', () => {
     await flush();
     expect(taps[1]).toEqual({ machineId: 'm1', sessionId: 's1', title: 'Fix' });
   });
+});
+
+describe('entries the native side kept that the app does not list', () => {
+  const kept = (part: Partial<LiveStored> = {}): LiveStored => ({ key: 'm1/old', machineId: 'm1', via: null, hub: null, aliases: [], sessionId: 'old', state: 'needs', ...part });
+  const pushed = (part: Partial<LiveStored> = {}): LiveStored => kept({ key: 'push:this/s1', machineId: '', via: 'm1', hub: 'this', aliases: ['this'], sessionId: 's1', ...part });
+  const waiting = { state: 'connecting', listed: false } as const;
+
+  async function started(stored: LiveStored[], machines: MachineView[]) {
+    const native = new FakeLive();
+    native.stored = stored;
+    const fleet = fakeFleet(machines);
+    const refreshes: number[] = [];
+    const clock = new FakeClock();
+    clock.advance(1_000);
+    const live = new LiveUpdates({ native, fleet: { ...fleet, refresh: async () => void refreshes.push(clock.now()) }, clock, permission: async () => true });
+    await live.start();
+    await flush();
+    return { native, fleet, clock, live, refreshes };
+  }
+
+  it('ends one once its machine sent its list, not when it only connected', async () => {
+    const { native, fleet } = await started([kept()], [m1([], waiting)]);
+    fleet.set([m1([], { listed: false })]);
+    expect(native.ended).toEqual([]);
+    fleet.set([m1([{ id: 'old', title: 'Old', state: 'idle' }])]);
+    expect(native.ended).toEqual(['m1/old']);
+    fleet.set([m1([])]);
+    expect(native.ended).toEqual(['m1/old']);
+  });
+
+  it('keeps one that is still active, as the app`s own', async () => {
+    const { native } = await started([kept()], [m1([{ id: 'old', title: 'Old', state: 'waiting' }])]);
+    expect(native.ended).toEqual([]);
+    expect(native.short()).toEqual(['m1/old:needs']);
+  });
+
+  it('settles each machine on its own', async () => {
+    const m2 = (extra: Partial<MachineView>) => machineView('m2', 'two.tail1.ts.net', extra);
+    const { native, fleet } = await started([kept(), kept({ key: 'm2/x', machineId: 'm2', sessionId: 'x' })], [m1([]), m2(waiting)]);
+    expect(native.ended).toEqual(['m1/old']);
+    fleet.set([m1([]), m2({})]);
+    expect(native.ended).toEqual(['m1/old', 'm2/x']);
+  });
+
+  it('finds a pushed one`s machine by the name its host gives it', async () => {
+    const byAddress = pushed({ key: 'push:t/s2', via: 'other', hub: 'tailscale://Box.tail1.ts.net:47471', sessionId: 's2' });
+    const { native, fleet } = await started([pushed(), byAddress], [m1([], waiting)]);
+    expect(native.ended).toEqual([]);
+    fleet.set([m1([{ id: 's1', title: 'A', state: 'idle' }])]);
+    expect(native.ended).toEqual(['push:this/s1', 'push:t/s2']);
+  });
+
+  it('ends one whose machine is no longer known', async () => {
+    const { native } = await started([kept({ key: 'gone/a', machineId: 'gone' }), pushed({ via: 'gone' })], [m1([], waiting)]);
+    expect(native.ended).toEqual(['gone/a', 'push:this/s1']);
+  });
+
+  it('leaves the finished ones to their 15 minutes', async () => {
+    const { native } = await started([kept({ state: 'done' }), kept({ key: 'm1/f', sessionId: 'f', state: 'failed' })], [m1([])]);
+    expect(native.ended).toEqual([]);
+  });
+
+  it('ends one whose machine stays out of reach for 15 minutes', async () => {
+    const { native, clock } = await started([kept()], [m1([], waiting)]);
+    clock.advance(KEEP_MS - 1);
+    expect(native.ended).toEqual([]);
+    clock.advance(1);
+    expect(native.ended).toEqual(['m1/old']);
+  });
+
+  it('works with a build that cannot list them, or fails to', async () => {
+    const old = new FakeLive();
+    old.stored = [kept()];
+    Object.assign(old, { liveEntries: undefined, addListener: undefined });
+    const { native, live } = await setup({ native: old });
+    expect(native.short()).toEqual(['m1/s1:working']);
+    expect(native.ended).toEqual([]);
+    live.stop();
+    const broken = new FakeLive();
+    broken.liveEntries = async () => {
+      throw new Error('no');
+    };
+    expect((await setup({ native: broken })).native.short()).toEqual(['m1/s1:working']);
+  });
+
+  it('a push for an idle session is ended once the machine lists again', async () => {
+    const idle = [{ id: 's1', title: 'A', state: 'idle' }];
+    const { native, fleet, refreshes } = await started([], [m1(idle)]);
+    native.push(pushed());
+    await flush();
+    expect(refreshes).toHaveLength(1);
+    expect(native.ended).toEqual([]);
+    fleet.set([m1([...idle])]);
+    expect(native.ended).toEqual(['push:this/s1']);
+  });
+
+  it('a late push over a finished one puts the finished one back', async () => {
+    const at = (state: string) => m1([{ id: 's1', title: 'A', state }]);
+    const { native, fleet } = await started([], [at('working')]);
+    fleet.set([at('idle')]);
+    native.push(kept({ key: 'm1/s1', sessionId: 's1' }));
+    await flush();
+    expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:done']);
+    fleet.set([at('idle')]);
+    expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:done', 'm1/s1:done']);
+    expect(native.ended).toEqual([]);
+  });
+
+  it('a true push is kept: the next list says the same', async () => {
+    const at = (state: string) => m1([{ id: 's1', title: 'A', state }]);
+    const { native, fleet } = await started([], [at('working')]);
+    native.push(kept({ key: 'm1/s1', sessionId: 's1' }));
+    await flush();
+    fleet.set([at('waiting')]);
+    expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs']);
+    expect(native.ended).toEqual([]);
+  });
+
+  it('a push for a machine out of reach starts its 15 minutes over', async () => {
+    const working = [{ id: 's1', title: 'A', state: 'working' }];
+    const { native, fleet, clock } = await started([], [m1(working)]);
+    fleet.set([m1(working, waiting)]);
+    clock.advance(KEEP_MS - 1);
+    native.push(kept({ key: 'm1/s1', sessionId: 's1' }));
+    await flush();
+    clock.advance(KEEP_MS - 1);
+    expect(native.ended).toEqual([]);
+    clock.advance(1);
+    expect(native.ended).toEqual(['m1/s1']);
+  });
+
+  it('stops listening to pushes when stopped', async () => {
+    const { native, live, refreshes } = await started([], [m1([])]);
+    live.stop();
+    native.push(pushed());
+    await flush();
+    expect(refreshes).toEqual([]);
+  });
+});
+
+it('a reconnection`s empty list before the real one ends nothing', async () => {
+  const { native, fleet } = await setup();
+  fleet.set([m1([], { state: 'connecting', listed: false })]);
+  fleet.set([m1([], { listed: false })]);
+  expect(native.ended).toEqual([]);
+  fleet.set([m1([])]);
+  expect(native.ended).toEqual(['m1/s1']);
+});
+
+it('ends an ongoing one 15 minutes after its machine went out of reach, and posts it again when it is back', async () => {
+  const { native, fleet, clock, set } = await setup();
+  fleet.set([m1([], { state: 'unreachable', listed: false })]);
+  clock.advance(KEEP_MS - 1);
+  expect(native.ended).toEqual([]);
+  clock.advance(1);
+  expect(native.ended).toEqual(['m1/s1']);
+  set('waiting');
+  expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs']);
+});
+
+it('posts a long-running one again before the phone would drop it', async () => {
+  const { native, clock } = await setup();
+  clock.advance(REPOST_MS - 1);
+  expect(native.posted).toHaveLength(1);
+  clock.advance(1);
+  expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:working']);
+  expect(native.posted[1].at).toBe(1_000 + REPOST_MS);
+  expect(REPOST_MS).toBeLessThan(3 * 60 * 60 * 1000);
 });
 
 it('without the native module, is unsupported and posts nothing', async () => {

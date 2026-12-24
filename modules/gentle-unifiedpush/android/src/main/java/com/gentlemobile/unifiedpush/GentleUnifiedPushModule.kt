@@ -14,7 +14,7 @@ class GentleUnifiedPushModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GentleUnifiedPush")
 
-    Events("onEndpoint", "onUnregistered", "onFailed")
+    Events("onEndpoint", "onUnregistered", "onFailed", "onLivePush")
 
     OnCreate {
       current = this@GentleUnifiedPushModule
@@ -113,6 +113,10 @@ class GentleUnifiedPushModule : Module() {
 
     AsyncFunction("liveEnd") { key: String ->
       LiveNotifier.end(context, key)
+    }
+
+    AsyncFunction("liveEntries") { ->
+      LiveNotifier.entries(context).map { LiveModel.listed(it) }
     }
 
     AsyncFunction("liveTakeReply") { questionId: String ->

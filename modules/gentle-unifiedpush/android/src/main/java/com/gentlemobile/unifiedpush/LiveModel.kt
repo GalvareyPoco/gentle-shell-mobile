@@ -173,6 +173,18 @@ data class LiveEntry(
   val hasProgress: Boolean get() = total > 0 && done in 0..total
 }
 
+/** What a promoted summary shows (Android 16+): a small card has room for one session, the lead one. */
+data class LiveCard(
+  val lead: LiveEntry,
+  val text: String,
+  val chip: String,
+  /** The lead, when its plan is what the card draws; null: the expanded text lists every agent. */
+  val progress: LiveEntry?,
+) {
+  val title: String get() = lead.title
+  val actions: List<LiveAction> get() = lead.actions.filter { it != LiveAction.OPEN } + LiveAction.OPEN
+}
+
 data class LiveSummary(
   /** "5 agents · 1 needs you · 3 working · 1 done". */
   val title: String,
@@ -186,7 +198,10 @@ data class LiveSummary(
   val progress: LiveEntry?,
   /** The session that needs you, whose actions and tap it offers; null: it opens the app. */
   val target: LiveEntry?,
+  val card: LiveCard,
   val at: Long,
+  /** When it goes by itself: with its last ongoing entry. */
+  val endsAt: Long,
   val headers: Set<Int> = emptySet(),
   /** Promoted to a Live Update: its compact [text] fits the card the system cuts to two lines. */
   val promoted: Boolean = true,
@@ -238,6 +253,13 @@ object LiveModel {
 
   const val SUMMARY_KEY = "summary"
 
+  /** An ongoing entry not refreshed for this long goes by itself: the app was closed or killed (the app posts again well before, `REPOST_MS`). */
+  const val ONGOING_TIMEOUT_MS = 3L * 60 * 60 * 1000
+
+  private const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
+  private const val EXTRA_SAMSUNG_AUTOMATION = "android.ongoingActivityNoti.automation"
+  private const val EXTRA_SAMSUNG_AUTOMATION_PACKAGE = "android.ongoingActivityNoti.automationPackage"
+
   /** The combined notification's compact text: at most this many characters, about two lines of a phone's Live Update card (the app's `SUMMARY_CHARS`). */
   const val COMPACT_CHARS = 80
 
@@ -279,7 +301,33 @@ object LiveModel {
   /** Whether `e`'s own notification asks to be promoted to a Live Update (Android 16+): while it is ongoing. The combined one is too ([LiveSummary.promoted]). */
   fun promotes(e: LiveEntry): Boolean = e.ongoing
 
-  fun expandedText(s: LiveSummary): String = s.text + "\n" + s.lines.joinToString("\n")
+  /**
+   * The extras that ask for promotion. One UI ignores a plain promoted notification from an app off
+   * Samsung's own list unless these two undocumented extras are set; its `ongoingActivityNoti.style`
+   * extra would cancel them, so never add it.
+   */
+  fun promotionExtras(promoted: Boolean, manufacturer: String?, packageName: String): Map<String, Any> {
+    if (!promoted) return emptyMap()
+    val request = mapOf<String, Any>(EXTRA_REQUEST_PROMOTED_ONGOING to true)
+    if (!manufacturer.equals("samsung", ignoreCase = true)) return request
+    return request + mapOf(EXTRA_SAMSUNG_AUTOMATION to true, EXTRA_SAMSUNG_AUTOMATION_PACKAGE to packageName)
+  }
+
+  /** The app's `cardOf`; `lead` is ongoing, as a summary always has ongoing entries and they rank first. */
+  private fun card(lead: LiveEntry, entries: List<LiveEntry>, labels: LiveLabels): LiveCard {
+    val project = projectNameOf(lead)
+    fun join(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString(" · ")
+    if (lead.state == LiveState.NEEDS) {
+      val needs = entries.count { it.state == LiveState.NEEDS }
+      return LiveCard(lead, join(project, labels.needs, if (needs > 1) count(labels.summaryNeedsMany, needs) else ""), labels.needs, null)
+    }
+    val working = count(labels.summaryWorking, entries.count { it.state == LiveState.WORKING })
+    if (!lead.hasProgress) return LiveCard(lead, join(working, project), labels.working, null)
+    val others = countsText(entries.filter { it.state != LiveState.WORKING }, labels)
+    return LiveCard(lead, join(working, project, others), "${lead.done}/${lead.total}", lead)
+  }
+
+  fun expandedText(s: LiveSummary, first: String = s.text): String = first + "\n" + s.lines.joinToString("\n")
 
   private fun compactProject(group: List<LiveEntry>, labels: LiveLabels): String {
     val name = projectNameOf(group.first())
@@ -366,7 +414,9 @@ object LiveModel {
       more = more,
       progress = sorted.firstOrNull { it.ongoing && it.hasProgress },
       target = sorted.firstOrNull { it.state == LiveState.NEEDS },
+      card = card(lead, sorted, labels),
       at = entries.maxOf { it.at },
+      endsAt = entries.filter { it.ongoing }.maxOf { endsAt(it) },
       headers = headers,
     )
   }
@@ -385,9 +435,15 @@ object LiveModel {
     return LivePlan(combined = false, cancel = ended.distinct(), post = post, summary = null, cancelSummary = wasCombined || everything)
   }
 
-  fun expired(entry: LiveEntry, now: Long): Boolean = !entry.ongoing && entry.expiresAt <= now
+  fun endsAt(entry: LiveEntry): Long = if (entry.ongoing) entry.at + ONGOING_TIMEOUT_MS else entry.expiresAt
 
-  fun remainingMs(entry: LiveEntry, now: Long): Long = if (entry.ongoing) 0 else maxOf(0, entry.expiresAt - now)
+  fun expired(entry: LiveEntry, now: Long): Boolean = endsAt(entry) <= now
+
+  fun remainingMs(entry: LiveEntry, now: Long): Long = maxOf(0, endsAt(entry) - now)
+
+  /** An entry as the app reads it back (index.ts `LiveStored`). */
+  fun listed(e: LiveEntry): Map<String, Any?> =
+    mapOf("key" to e.key, "machineId" to e.machine, "via" to e.via, "hub" to e.hub, "aliases" to e.aliases, "sessionId" to e.session, "state" to e.state.wire)
 
   /** The app's notice (index.ts `LiveNotice`), read strictly; null when it isn't one. */
   fun fromApp(map: Map<String, Any?>): LiveEntry? {

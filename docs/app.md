@@ -759,12 +759,18 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   with the app closed. iOS keeps local notifications and ntfy.
 - **Live updates (Android)** (`src/notifications/live`): one ongoing
   notification for the working agents, a line per session with the one
-  needing you first and the plan's progress, promoted as a Live Update
-  with a status chip on Android 16; updated by the running app and by
-  push; Approve / Deny / Answer when an agent needs you (prefilled in the
-  session, never sent by itself); kept 15 minutes after finishing; on a
-  locked screen only its state. The home-screen widget (`gentle-widget`)
-  shows the same agents.
+  needing you first and the plan's progress; updated by the running app
+  and by push; Approve / Deny / Answer when an agent needs you (prefilled
+  in the session, never sent by itself); on a locked screen only its
+  state. On Android 16 it is promoted as a Live Update with a status chip,
+  and with two or more agents its card is about the first one: its title,
+  project, plan and buttons. On Samsung it also carries the two extras
+  One UI needs to show it (undocumented by Samsung), only while the app is
+  in the background. Finished ones stay 15 minutes. An ongoing one ends
+  when its machine's session list no longer has it active, when the
+  machine is removed or has been out of reach for 15 minutes, or 3 hours
+  after its last update (app closed). The home-screen widget
+  (`gentle-widget`) shows the same agents.
 - **Live Activity (iOS)** (`src/liveActivity`, module
   `gentle-live-activity`): a Lock Screen and Dynamic Island card per
   working session, one combined card for two or more, updated while the

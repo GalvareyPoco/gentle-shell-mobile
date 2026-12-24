@@ -22,6 +22,7 @@ const machine: MachineView = {
   machine: { id: 'm1', name: 'mac', host: 'm1.ts.net', port: 47471 },
   state: 'connected',
   sessions: [{ id: 'a', title: 'Fix login', state: 'waiting' }],
+  listed: true,
   reason: null,
   capabilities: NO_CAPABILITIES,
   via: null,
