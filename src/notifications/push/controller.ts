@@ -5,7 +5,7 @@ import type { FleetSnapshot } from '../../machines/fleet';
 import type { KeyValueStorage } from '../../machines/store';
 import { systemClock, type Clock } from '../../relay/clock';
 import { subscribeTheme, themeNow } from '../../theme/store';
-import { notificationColor } from '../look';
+import { notificationColor, pillColor } from '../look';
 import type { TapTarget } from '../notifier';
 import { PushApiError, pushApi, type Http, type PushFailure } from './api';
 import { tapOfPushLink } from '../live/link';
@@ -58,7 +58,7 @@ export interface PushOptions {
   permission(): Promise<boolean>;
   linking?: PushLinking;
   onTap?(target: TapTarget): void;
-  look?(): { color: string; channel: string; channelDescription: string; scheme: string };
+  look?(): { color: string; accent: string; channel: string; channelDescription: string; scheme: string };
   endpointTimeoutMs?: number;
   clock?: Clock;
 }
@@ -92,7 +92,8 @@ function errorOf(error: unknown): PushError {
 }
 
 function defaultLook() {
-  return { color: notificationColor(themeNow().theme), channel: t('native.notify.channel'), channelDescription: t('native.notify.channel_description'), scheme: DEEP_LINK_SCHEME };
+  const { theme } = themeNow();
+  return { color: pillColor(theme), accent: notificationColor(theme), channel: t('native.notify.channel'), channelDescription: t('native.notify.channel_description'), scheme: DEEP_LINK_SCHEME };
 }
 
 export class PhonePush {
@@ -324,7 +325,7 @@ export class PhonePush {
     if (!native) return;
     try {
       const l = look();
-      native.setLook(l.color, l.channel, l.channelDescription, l.scheme).catch(() => undefined);
+      native.setLook(l.color, l.accent, l.channel, l.channelDescription, l.scheme).catch(() => undefined);
     } catch {
     }
   }

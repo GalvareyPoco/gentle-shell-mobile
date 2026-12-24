@@ -205,8 +205,7 @@ object LiveNotifier {
       .setShowWhen(true)
       .setWhen(e.at)
       .setCategory(if (e.hasProgress) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-    val color = PushNotifier.color(context, push)
-    color?.let { builder.setColor(it) }
+    PushNotifier.color(context, push)?.let { builder.setColor(it) }
     // On a locked screen show only the state, never the session's title or machine.
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, e.chip, e.ongoing, e.at))
@@ -215,7 +214,7 @@ object LiveNotifier {
       builder.setShortCriticalText(e.chip)
       builder.addExtras(promotion(LiveModel.promotes(e)))
       if (e.hasProgress) {
-        builder.setStyle(progressStyle(e, color))
+        builder.setStyle(progressStyle(e, PushNotifier.accent(context, push)))
       } else {
         builder.setStyle(Notification.BigTextStyle().bigText(e.text))
       }
@@ -247,8 +246,7 @@ object LiveNotifier {
       .setShowWhen(true)
       .setWhen(s.at)
       .setCategory(if (bar != null) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-    val color = PushNotifier.color(context, push)
-    color?.let { builder.setColor(it) }
+    PushNotifier.color(context, push)?.let { builder.setColor(it) }
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, s.chip, true, s.at))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter((s.endsAt - System.currentTimeMillis()).coerceAtLeast(1))
@@ -259,7 +257,7 @@ object LiveNotifier {
       builder.setSubText(s.chip)
     }
     if (Build.VERSION.SDK_INT >= BAKLAVA && card != null && bar != null) {
-      builder.setStyle(progressStyle(bar, color))
+      builder.setStyle(progressStyle(bar, PushNotifier.accent(context, push)))
     } else {
       builder.setStyle(Notification.BigTextStyle().bigText(card?.expanded ?: linesText(s)))
       bar?.let { builder.setProgress(it.total, it.done, false) }
