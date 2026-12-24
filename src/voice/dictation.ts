@@ -2,18 +2,9 @@ import type { ExpoSpeechRecognitionErrorCode } from 'expo-speech-recognition';
 
 import { hasLocale, localeCandidates, recognizerLocales, type RecognizerKind, type RecognizerLocales } from './locale';
 import type { RecognizerEvents, RecognizerModule } from './native';
+import { askPermission, SYSTEM_ANSWER_MS, within } from './permission';
 
-export type DictationState = 'idle' | 'starting' | 'listening' | 'stopping';
-
-export const SYSTEM_ANSWER_MS = 8_000;
-
-function within<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
+export type DictationState = 'idle' | 'starting' | 'listening' | 'stopping' | 'transcribing';
 
 export type DictationNotice =
   | 'denied'
@@ -32,6 +23,8 @@ export type DictationNotice =
   | 'language'
   | 'busy'
   | 'capture'
+  | 'voice-model-missing'
+  | 'voice-model-failed'
   | 'failed';
 
 export interface NoticeDetail {
@@ -46,6 +39,16 @@ export interface DictationSink {
   done(text: string): void;
   drop(): void;
   notice(notice: DictationNotice | null, detail?: NoticeDetail): void;
+}
+
+export interface DictationEngine {
+  readonly state: DictationState;
+  toggle(): void;
+  stop(): void;
+  cancel(): void;
+  release(): void;
+  download(): Promise<void>;
+  clearNotice(): void;
 }
 
 export interface DictationOptions {
@@ -66,7 +69,7 @@ const NOTICE: Partial<Record<ExpoSpeechRecognitionErrorCode, DictationNotice>> =
   'not-allowed': 'denied',
 };
 
-export class Dictation {
+export class Dictation implements DictationEngine {
   private current: DictationState = 'idle';
   private session = 0;
   private subscriptions: { remove(): void }[] = [];
@@ -215,19 +218,9 @@ export class Dictation {
 
   private async listen(id: number, onDevice: boolean, attempt: NonNullable<Dictation['attempt']>): Promise<void> {
     const { module } = this.options;
-    let granted: boolean | 'late' = false;
-    try {
-      // Ask only when not granted yet: on Android a request for a permission already granted can
-      // open and close the system's dialog without ever answering.
-      const current = await within(Promise.resolve(onDevice ? module.getMicrophonePermissionsAsync?.() : module.getPermissionsAsync?.()), SYSTEM_ANSWER_MS, undefined);
-      granted = current?.granted ?? false;
-      if (!granted) {
-        const asked = (onDevice ? module.requestMicrophonePermissionsAsync() : module.requestPermissionsAsync()).then((a) => a.granted);
-        granted = await within<boolean | 'late'>(asked, SYSTEM_ANSWER_MS, 'late');
-      }
-    } catch {
-      granted = false;
-    }
+    const granted = await (onDevice
+      ? askPermission(() => module.getMicrophonePermissionsAsync?.(), () => module.requestMicrophonePermissionsAsync())
+      : askPermission(() => module.getPermissionsAsync?.(), () => module.requestPermissionsAsync()));
     if (id !== this.session) return;
     if (granted === 'late') return this.refuse('failed');
     if (!granted) return this.refuse('denied');

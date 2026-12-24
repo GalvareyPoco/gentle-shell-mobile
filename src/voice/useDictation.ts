@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import type { ComposerDraft } from '../conversation/ui/composer/draft';
 import { getLanguage } from '../i18n/store';
-import { Dictation, type DictationNotice, type DictationState, type NoticeDetail } from './dictation';
+import { Dictation, type DictationNotice, type DictationSink, type DictationState, type NoticeDetail } from './dictation';
+import { SwitchingDictation } from './dictationSwitch';
 import { dictationLanguage } from './language';
+import { appLocalVoice } from './local/app';
+import { LocalDictation } from './local/localDictation';
+import { usesLocalModel } from './models/store';
 import { loadRecognizer } from './native';
+import { askPermission } from './permission';
 import { appVoiceSettings } from './settings';
 import { onDictationToggle } from './shortcut';
 import { recognizerSupport } from './support';
@@ -29,11 +34,19 @@ export interface UseDictationOptions {
 export function useDictation(draft: ComposerDraft, options: UseDictationOptions = {}): DictationControl {
   const [state, setState] = useState<DictationState>('idle');
   const [{ notice, detail }, setNotice] = useState<{ notice: DictationNotice | null; detail: NoticeDetail | null }>({ notice: null, detail: null });
-  const [dictation] = useState(() => {
+  const [{ dictation, system, voice }] = useState(() => {
     const module = loadRecognizer();
     const support = recognizerSupport(module);
     const ios = Platform.OS === 'ios';
-    const made =
+    const language = () => dictationLanguage(appVoiceSettings().get().language, getLanguage());
+    const sink: DictationSink = {
+      state: setState,
+      notice: (next, info) => setNotice({ notice: next, detail: next ? (info ?? null) : null }),
+      live: (text) => draft.live(text),
+      done: (text) => draft.done(text),
+      drop: () => draft.drop(),
+    };
+    const system =
       module && support.available
         ? new Dictation({
             module,
@@ -44,18 +57,31 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
               await settings.load();
               return settings.get().networkFallback;
             },
-            language: () => dictationLanguage(appVoiceSettings().get().language, getLanguage()),
-            sink: {
-              state: setState,
-              notice: (next, info) => setNotice({ notice: next, detail: next ? (info ?? null) : null }),
-              live: (text) => draft.live(text),
-              done: (text) => draft.done(text),
-              drop: () => draft.drop(),
-            },
+            language,
+            sink,
           })
         : null;
-    return made;
+    const voice = appLocalVoice();
+    if (!voice) return { dictation: system, system, voice };
+    const local = new LocalDictation({
+      recorder: voice.recorder,
+      transcriber: voice.transcriber,
+      permission: async () => {
+        await appVoiceSettings().load();
+        return module ? askPermission(() => module.getMicrophonePermissionsAsync?.(), () => module.requestMicrophonePermissionsAsync()) : true;
+      },
+      models: voice.store,
+      language,
+      sink,
+    });
+    return { dictation: new SwitchingDictation({ system, local, models: voice.store, sink }), system, voice };
   });
+  const subscribe = useCallback((listener: () => void) => voice?.store.subscribe(listener) ?? (() => undefined), [voice]);
+  const localChosen = () => !!voice && usesLocalModel(voice.store.get());
+  const supported = useSyncExternalStore(subscribe, localChosen, localChosen) || !!system;
+  useEffect(() => {
+    void voice?.store.load();
+  }, [voice]);
   useEffect(() => () => dictation?.release(), [dictation]);
   // The microphone never stays on behind the app: going to the background stops it too.
   useEffect(() => {
@@ -67,11 +93,11 @@ export function useDictation(draft: ComposerDraft, options: UseDictationOptions 
   }, [dictation]);
   const shortcut = !!options.shortcut;
   useEffect(() => {
-    if (!dictation || !shortcut) return;
+    if (!dictation || !supported || !shortcut) return;
     return onDictationToggle(() => dictation.toggle());
-  }, [dictation, shortcut]);
+  }, [dictation, supported, shortcut]);
   return {
-    supported: !!dictation,
+    supported,
     state,
     notice,
     detail,

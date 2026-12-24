@@ -13,7 +13,7 @@ import { Ico } from '../../ui/Lucide';
 import { pickImages, type PickedImage } from './images';
 import { themed, useTheme } from '../../theme/store';
 import { useDictation } from '../../voice/useDictation';
-import { DictationNoticeLine, ListeningLine, MicButton, useEscapeCancels } from './composer/DictationControls';
+import { DictationLine, DictationNoticeLine, MicButton, useEscapeCancels } from './composer/DictationControls';
 import { type ComposerDraft, useComposerDraft } from './composer/draft';
 import { useTypingKisses } from './composer/TypingKisses';
 
@@ -254,7 +254,7 @@ export function Composer({
   const onAction = mode === 'stop' ? stop : send;
 
   const mic = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
-  const voiceLine = dictating ? <ListeningLine onCancel={dictation.cancel} /> : null;
+  const voiceLine = dictating ? <DictationLine transcribing={dictation.state === 'transcribing'} onCancel={dictation.cancel} /> : null;
   const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} dictation={dictation} /> : null;
 
   let action: ReactNode;

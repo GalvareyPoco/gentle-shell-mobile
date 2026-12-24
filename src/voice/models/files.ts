@@ -39,7 +39,7 @@ function download(url: string, partUri: string, { signal, onProgress }: Download
     });
     // On Android a cancelled task may never settle, or may still write its file, so the abort ends the wait itself.
     const abort = () => {
-      reject(new Error('Download cancelled'));
+      reject(new Error('cancelled'));
       task.cancel();
     };
     const settle = (finish: () => void) => {
@@ -53,7 +53,7 @@ function download(url: string, partUri: string, { signal, onProgress }: Download
     if (signal.aborted) return abort();
     signal.addEventListener('abort', abort);
     task.downloadAsync().then(
-      (file) => settle(() => (file ? resolve() : reject(new Error('Download paused')))),
+      (file) => settle(() => (file ? resolve() : reject(new Error('paused')))),
       (error: unknown) => settle(() => reject(error)),
     );
   });

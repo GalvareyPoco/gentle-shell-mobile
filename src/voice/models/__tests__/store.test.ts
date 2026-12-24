@@ -344,3 +344,42 @@ it('loads with unreadable storage', async () => {
   expect(store.get().selected).toBeNull();
   expect(state('a')).toEqual({ state: 'installed' });
 });
+
+describe('a selected model whose file is gone', () => {
+  async function selectedThenGone() {
+    const first = setup({ 'a.bin': 1000 });
+    await first.store.select('a');
+    const next = setup({}, first.storage);
+    await next.store.load();
+    return next;
+  }
+
+  it('is remembered as missing after a restart, until another engine is chosen', async () => {
+    const { store, storage } = await selectedThenGone();
+    expect(store.get()).toMatchObject({ selected: null, missing: 'a' });
+    expect(await store.resolveSelected()).toBe('missing');
+    expect(await store.select(null)).toBe(true);
+    expect(store.get().missing).toBeNull();
+    expect(await store.resolveSelected()).toBeNull();
+    expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: null });
+  });
+
+  it('is selected again once it is downloaded again', async () => {
+    const { store, files } = await selectedThenGone();
+    const done = store.download('a');
+    await flush();
+    files.finish(1000);
+    expect(await done).toBe('installed');
+    expect(store.get()).toMatchObject({ selected: 'a', missing: null });
+  });
+
+  it('is noticed while the app runs, too', async () => {
+    const { store, files, state } = setup({ 'a.bin': 1000 });
+    await store.select('a');
+    expect(await store.resolveSelected()).toEqual({ model: CATALOG[0], path: 'models/a.bin' });
+    files.disk.delete('models/a.bin');
+    expect(await store.resolveSelected()).toBe('missing');
+    expect(store.get()).toMatchObject({ selected: null, missing: 'a' });
+    expect(state('a')).toEqual({ state: 'absent' });
+  });
+});

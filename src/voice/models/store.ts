@@ -17,7 +17,17 @@ export type ModelStatus =
 export interface ModelsSnapshot {
   loaded: boolean;
   selected: string | null;
+  missing: string | null;
   models: Readonly<Record<string, ModelStatus>>;
+}
+
+export function usesLocalModel({ selected, missing }: ModelsSnapshot): boolean {
+  return selected !== null || missing !== null;
+}
+
+export interface SelectedModel {
+  model: SpeechModel;
+  path: string;
 }
 
 export type DownloadOutcome = 'installed' | 'failed' | 'cancelled' | 'refused';
@@ -41,7 +51,7 @@ interface Job {
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {
-    const abort = () => reject(new Error('Cancelled'));
+    const abort = () => reject(new Error('cancelled'));
     if (signal.aborted) abort();
     signal.addEventListener('abort', abort);
     work.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort));
@@ -79,6 +89,7 @@ export class ModelStore {
     this.snapshot = {
       loaded: false,
       selected: null,
+      missing: null,
       models: Object.fromEntries(catalog.map((model) => [model.id, ABSENT])),
     };
   }
@@ -126,7 +137,7 @@ export class ModelStore {
     if (this.active?.model.id === id) return;
     this.files.remove(this.files.installedUri(model.file));
     this.setStatus(id, ABSENT);
-    if (this.snapshot.selected === id) await this.saveSelected(null);
+    if (this.snapshot.selected === id || this.snapshot.missing === id) await this.saveSelected(null);
   }
 
   async select(id: string | null): Promise<boolean> {
@@ -146,6 +157,15 @@ export class ModelStore {
   selectedPath(): string | null {
     const model = this.find(this.snapshot.selected);
     return model && this.onDisk(model) ? this.files.installedUri(model.file) : null;
+  }
+
+  async resolveSelected(): Promise<SelectedModel | 'missing' | null> {
+    await this.load();
+    const model = this.find(this.snapshot.selected);
+    if (!model) return this.snapshot.missing ? 'missing' : null;
+    if (this.onDisk(model)) return { model, path: this.files.installedUri(model.file) };
+    this.apply({ ...this.snapshot, selected: null, missing: model.id, models: { ...this.snapshot.models, [model.id]: ABSENT } });
+    return 'missing';
   }
 
   private find(id: string | null): SpeechModel | undefined {
@@ -169,9 +189,9 @@ export class ModelStore {
     const models = Object.fromEntries(
       this.catalog.map((model): [string, ModelStatus] => [model.id, this.onDisk(model) ? { state: 'installed' } : ABSENT]),
     );
-    const stored = readSelected(raw);
-    const selected = stored !== null && models[stored]?.state === 'installed' ? stored : null;
-    this.apply({ loaded: true, selected, models });
+    const stored = this.find(readSelected(raw))?.id ?? null;
+    const installed = stored !== null && models[stored]?.state === 'installed';
+    this.apply({ loaded: true, selected: installed ? stored : null, missing: installed ? null : stored, models });
   }
 
   private async run(job: Job, previous: Promise<unknown>): Promise<DownloadOutcome> {
@@ -195,6 +215,7 @@ export class ModelStore {
     if (signal.aborted) return 'cancelled';
     this.active = null;
     this.setStatus(model.id, failure ? { state: 'failed', reason: failure } : { state: 'installed' });
+    if (!failure && this.snapshot.missing === model.id) await this.saveSelected(model.id).catch(() => undefined);
     return failure ? 'failed' : 'installed';
   }
 
@@ -258,7 +279,7 @@ export class ModelStore {
   }
 
   private saveSelected(selected: string | null): Promise<void> {
-    this.apply({ ...this.snapshot, selected });
+    this.apply({ ...this.snapshot, selected, missing: null });
     const save = this.saving.then(() => this.storage.setItem(VOICE_MODELS_KEY, JSON.stringify({ selected })));
     this.saving = save.catch(() => undefined);
     return save;

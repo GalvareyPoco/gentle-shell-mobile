@@ -238,7 +238,7 @@ file may be gone. At most 50 drafts are kept, the most recently edited.
 
 ## Dictation
 
-The composer dictates with the phone's own speech recognizer
+By default the composer dictates with the phone's own speech recognizer
 (`expo-speech-recognition`, `src/voice`), not the desktop's
 Parakeet: the server has no message that takes the phone's audio, and the
 desktop's `voice_*` methods record the machine's microphone, not the
@@ -265,6 +265,11 @@ phone's.
   shown. No recording is kept.
 - The microphone stops when the composer goes away and when the app goes
   to the background.
+- With a voice model selected in Settings › General › Voice models
+  (`voice/dictationSwitch.ts` picks the engine on each start), the phone
+  records first and transcribes after the second tap (`voice/local/`):
+  the text appears once, at the end, and the temporary recording is
+  deleted. See "Voice models" in `docs/app.md`.
 
 ## Header state
 

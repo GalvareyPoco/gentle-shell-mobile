@@ -28,6 +28,8 @@ const NOTICE_TEXT: Record<DictationNotice, TextKey> = {
   language: 'native.voice.language',
   busy: 'native.voice.busy',
   capture: 'session.voice.error.capture_failed',
+  'voice-model-missing': 'native.voice.voice_model_missing',
+  'voice-model-failed': 'native.voice.voice_model_failed',
   failed: 'native.voice.failed',
 };
 
@@ -49,7 +51,7 @@ export function MicButton({ dictation, disabled }: { dictation: DictationControl
   const t = useT();
   const dictating = dictation.state !== 'idle';
   const listening = dictation.state === 'starting' || dictation.state === 'listening';
-  const off = disabled || dictation.state === 'stopping';
+  const off = disabled || dictation.state === 'stopping' || dictation.state === 'transcribing';
   return (
     <Pressable
       accessibilityRole="button"
@@ -65,13 +67,13 @@ export function MicButton({ dictation, disabled }: { dictation: DictationControl
   );
 }
 
-export function ListeningLine({ onCancel }: { onCancel(): void }) {
+export function DictationLine({ transcribing, onCancel }: { transcribing: boolean; onCancel(): void }) {
   useTheme();
   const t = useT();
   return (
     <View style={styles.line}>
       <PetalPulse size={12} />
-      <Text style={styles.lineText}>{t('session.voice.listening')}</Text>
+      <Text style={styles.lineText}>{transcribing ? t('native.voice.transcribing') : t('session.voice.listening')}</Text>
       <View style={styles.spacer} />
       <Pressable accessibilityRole="button" accessibilityLabel={t('native.voice.cancel')} onPress={onCancel} hitSlop={10} style={({ pressed }) => [styles.control, pressed && styles.pressed]}>
         <Glyph name="x" color={colors.muted} size={12} />
