@@ -1,6 +1,6 @@
 import { NativeModules } from 'react-native';
 
-export type Language = 'en' | 'es';
+export type Language = 'en' | 'es' | 'zh';
 
 export type LanguagePreference = 'system' | Language;
 
@@ -17,7 +17,7 @@ export function normalizeLanguage(value: string | null | undefined): Language {
 }
 
 export function readPreference(raw: string | null | undefined): LanguagePreference {
-  return raw === 'en' || raw === 'es' || raw === 'system' ? raw : 'system';
+  return raw === 'en' || raw === 'es' || raw === 'zh' || raw === 'system' ? raw : 'system';
 }
 
 export function systemLocale(): string {

@@ -1,13 +1,13 @@
 # The interface language
 
-The app's own text in English and Spanish, after the desktop app's
+The app's own text in English, Spanish and Chinese, after the desktop app's
 (`crates/core/src/locale.rs`, `crates/app/src/shared/language.rs` at
 desktop commit `d67fc27`, the measurement point the catalog was copied
 from; the `pi-rpc` pin is `8cb2aa0`).
 
 ## Source and license
 
-`locales/en.json` and `locales/es.json` hold two kinds of keys:
+`locales/en.json`, `locales/es.json` and `locales/zh.json` hold two kinds of keys:
 
 - **The desktop's keys** (`workspace.*`, `session.*`, `settings.*`,
   `palette.*`, `usage.*`, `providers.*`, `date.*`, …): copied with their
@@ -83,3 +83,12 @@ English and never read storage unless they ask.
    and `__tests__/i18n.test.ts` checks that both files have the same keys
    and placeholders and no empty text. The scan's `NOT_TRANSLATED_YET`
    holds only strings that never reach the screen, each with its reason.
+
+## Chinese (zh)
+
+`locales/zh.json` has every key the other catalogs have. Its desktop keys
+(`workspace.*`, `session.*`, `settings.*`, `palette.*`, `usage.*`, `providers.*`,
+`date.*`, …) are copied from the Chinese desktop build's
+`crates/core/locales/zh-CN.json`; its `native.*` keys (and the few `genui.*`
+the phone adds) are translated here. Placeholders `{name}` and `{}`, the plural
+pairs and the machine-facing text follow the same rules as English and Spanish.

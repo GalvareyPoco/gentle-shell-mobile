@@ -50,7 +50,7 @@ function bound(language: Language): Translate {
   return fn;
 }
 
-const BOUND: Record<Language, Translate> = { en: bound('en'), es: bound('es') };
+const BOUND: Record<Language, Translate> = { en: bound('en'), es: bound('es'), zh: bound('zh') };
 
 export const t: Translate = (() => {
   const fn = ((key: TextKey, params?: Params) => translate(getLanguage(), key, params)) as Translate;

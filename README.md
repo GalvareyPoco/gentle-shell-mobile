@@ -110,7 +110,7 @@ screen.
   branches.
 - **Many machines.** Add a host by address, QR code or pairing link; every
   machine on its list that the phone can reach joins and stays in sync.
-- **English and Spanish.**
+- **English, Spanish and Chinese.**
 
 Every screen in detail, and every difference from the desktop:
 [`docs/app.md`](docs/app.md).
