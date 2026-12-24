@@ -100,7 +100,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { overlay, open: setOverlay, close, openConfig, pageBack, replace: showOverlay, leave, switchTab, registerGuard } = useOverlays();
   const demo = useContext(DemoContext);
-  const [newOn, setNewOn] = useState<string | undefined>(undefined);
+  const [newOn, setNewOn] = useState<{ machineId?: string; asked: number }>({ asked: 0 });
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -261,7 +261,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
 
   const newSession = (machineId?: string) =>
     leave(() => {
-      setNewOn(machineId);
+      setNewOn((last) => ({ machineId, asked: machineId ? last.asked + 1 : last.asked }));
       setComposing(true);
       store.activate(null);
       closeDrawer();
@@ -538,8 +538,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     </EditProfilesContext.Provider>
   ) : composing ? (
     <NewSessionScreen
-      key={newOn ?? 'new'}
-      machineId={newOn}
+      key={newOn.machineId ? `${newOn.machineId}:${newOn.asked}` : 'new'}
+      machineId={newOn.machineId}
       onHome={() => setComposing(false)}
       onAddMachine={() => onScreen({ name: 'SettingsPage', page: 'remote-access' })}
       onOpened={(machineId, sessionId, cwd, text) => {
@@ -789,6 +789,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           onMachine={(machineId) => run({ kind: 'machine', machineId })}
           onSession={openSession}
           onNewSession={(machineId) => newSession(machineId)}
+          onAddMachine={() => setOverlay({ kind: 'addMachine' })}
           onTabs={(next) => sidebars.setTabs(next)}
           onCompact={() => sidebars.setCompact(prefs.left)}
           onClose={close}
