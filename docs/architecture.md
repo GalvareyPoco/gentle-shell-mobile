@@ -153,7 +153,7 @@ All paths are under `src`.
 | How much of a view the soft keyboard covers (`useKeyboardLift`) | `ui/keyboard.ts` |
 | Screens: session, new session, Settings, machines, usage | `screens/` |
 | Conversation: transcript model, composer, questions, queued prompts (`PromptQueue`) | `conversation/` (`queue.ts`) |
-| Dictation (the phone's recognizer) | `voice/` |
+| Dictation (the phone's recognizer, or a downloaded voice model) | `voice/` (`models/`, `local/`) |
 | Markdown | `markdown/` |
 | Session controls: model, effort, context, profiles, helpers, jobs, changes, plan | `controls/` |
 | Generative UI (`gentle_ui` kinds) | `genui/` |

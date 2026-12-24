@@ -173,7 +173,10 @@ xcrun simctl launch booted com.gentlemobile.app
   covers), `SandboxedHtml.tsx`, confirmations, sliders.
 - `src/voice/`: dictation with the phone's recognizer (on-device first;
   the network recognizer only by setting; text into the draft, never
-  sent by itself; Ctrl+Shift+Space / ⌃⇧Space).
+  sent by itself; Ctrl+Shift+Space / ⌃⇧Space), or with a downloaded
+  voice model: `models/` (the catalogue, the recommendation, the store)
+  and `local/` (recording, transcription, the loaded model). See "Voice
+  models" below.
 - `src/notifications/`: local notifications and ntfy (see
   "Notifications"), UnifiedPush (`push/`), the Android live updates
   (`live/`) and their answers (`answers.ts`).
@@ -384,7 +387,8 @@ bottom tab bar.
     attention with "Run /gentle:doctor in a session to repair it.", and the
     rows Persona, Dev binary, Delegation assets, Review assets, Models as
     shell_status.rs words them), Where agents run (the machines, a link to
-    Remote access), Diagnostics (this app's). The desktop's Home, Agent
+    Remote access), Voice (the dictation language, the network recognizer
+    and a button to its Voice models page), Diagnostics (this app's). The desktop's Home, Agent
     dir, Config dir, Launcher and setup checklist read that computer's own
     files (settings/snapshot.rs): no relay message reads them, and the page
     says so. Workspaces and Report a bug have no phone meaning (closing a
@@ -1002,12 +1006,41 @@ add `--literal-pathspecs … -- <paths>`, git/changes.rs `run_with` 42-48):
 - Create a branch: `switch -c <name> <at>`, or `branch -- <name> <at>`
   without switching (git/ops.rs 22-33).
 
+## Voice models
+
+Settings › General › Voice models (`src/settings/VoiceModelsPage.tsx`)
+manages the speech models that can replace the phone's recognizer for
+dictation. The system recognizer is the default.
+
+- The page shows the phone's memory and cores, and recommends one model
+  from its memory, processor, free space and dictation language, with the
+  reason (`src/voice/models/recommend.ts`). The others follow with their
+  size, languages, license and whether they are heavy for the phone or do
+  not fit.
+- Whisper Tiny, Base, Small and Large v3 Turbo (OpenAI, MIT) and Parakeet
+  TDT 0.6B v3 (NVIDIA, CC-BY-4.0), converted and quantized. They download
+  from huggingface.co on a tap, one at a time, and can be used once their
+  size and SHA-256 match.
+- `useDictation` chooses the engine on each start: a selected model, or
+  the system recognizer. When the selected model's file is gone the
+  composer says so. Downloading it again selects it again.
+- With a model, the text appears after speaking, not live: tap the mic,
+  speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
+  is in the draft. Cancel, Esc, a send, leaving the composer and the
+  background stop it, and nothing is written afterwards.
+- The model loads while the person speaks and leaves memory after 60
+  seconds without use, in the background, when another is selected and
+  before its file is deleted (`src/voice/local/transcriber.ts`).
+- It needs the native modules `gentle-recorder` and `whisper.rn`; a build
+  without them says so on the page and dictates with the system recognizer.
+
 ## Third-party licenses
 
 Settings › About lists the notices of what the app bundles in full
 (xterm.js, its fit addon, Symbols Nerd Font Mono with its icon sets'
 licenses, the backdrop scenes' MIT notice) and the direct dependencies' licenses, from
-`src/screens/licenses.generated.ts`. Regenerate it after changing
+`src/screens/licenses.generated.ts`, and credits the voice models
+(`src/voice/models/credits.ts`). Regenerate it after changing
 `package.json` or `assets/terminal/`: from the repository root, run
 `node src/screens/licenses.generate.mjs` (it reads
 `assets/terminal/LICENSE.*`, `src/scenes/LICENSE`, the icon-set table of

@@ -6,13 +6,14 @@ describe('settings categories', () => {
   });
 
   it('shows only the pages that have something in them', () => {
-    expect(shownCategories().map((c) => c.id)).toEqual(['general', 'appearance', 'agents', 'models', 'remote-access', 'notifications', 'water', 'updates', 'about']);
+    expect(shownCategories().map((c) => c.id)).toEqual(['general', 'voice-models', 'appearance', 'agents', 'models', 'remote-access', 'notifications', 'water', 'updates', 'about']);
   });
 
   it('names each shown page’s sections after the desktop’s pages', () => {
     const sections = Object.fromEntries(shownCategories().map((c) => [c.id, c.sections]));
     expect(sections).toEqual({
       general: ['Gentle Shell', 'Where agents run', 'Voice', 'Diagnostics'],
+      'voice-models': ['This phone', 'Dictation engine', 'Models'],
       appearance: ['Workspace', 'Typography', 'Themes', 'Visual effects'],
       agents: ['Gentle AI', 'Per session'],
       models: ['Profiles & providers'],
@@ -25,11 +26,21 @@ describe('settings categories', () => {
   });
 
   it('lists the desktop’s Notifications › Water reminder page (navigation.rs `NotificationsWater`) after its category', () => {
-    expect(SETTINGS_SUBPAGES.map((p) => [p.id, p.parent])).toEqual([['water', 'notifications']]);
+    expect(SETTINGS_SUBPAGES.map((p) => [p.id, p.parent])).toEqual([
+      ['voice-models', 'general'],
+      ['water', 'notifications'],
+    ]);
     const water = categoryOf('water');
     expect(water.label).toBe('Water reminder');
     expect(water.description).toBe('A reminder to drink water');
     expect(water.icon).toBe('droplets');
+  });
+
+  it('lists Voice models after General', () => {
+    const page = categoryOf('voice-models');
+    expect(page.label).toBe('Voice models');
+    expect(page.description).toBe('Dictate without the network, on this phone');
+    expect(page.icon).toBe('mic');
   });
 
   it('says why each left-out category is left out', () => {

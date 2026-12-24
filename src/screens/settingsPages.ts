@@ -1,8 +1,8 @@
 import { t, type TextKey } from '../i18n';
 
-export type SettingsPageId = 'general' | 'appearance' | 'agents' | 'models' | 'integrations' | 'remote-access' | 'notifications' | 'water' | 'extensions' | 'updates' | 'about';
+export type SettingsPageId = 'general' | 'appearance' | 'agents' | 'models' | 'integrations' | 'remote-access' | 'notifications' | 'water' | 'voice-models' | 'extensions' | 'updates' | 'about';
 
-export type SettingsIcon = 'settings' | 'sparkles' | 'shield-check' | 'cpu' | 'plug' | 'globe' | 'bell' | 'droplets' | 'puzzle' | 'refresh-cw' | 'info';
+export type SettingsIcon = 'settings' | 'sparkles' | 'shield-check' | 'cpu' | 'plug' | 'globe' | 'bell' | 'droplets' | 'mic' | 'puzzle' | 'refresh-cw' | 'info';
 
 export interface SettingsCategory {
   id: SettingsPageId;
@@ -50,6 +50,14 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
 ];
 
 export const SETTINGS_SUBPAGES: readonly SettingsCategory[] = [
+  category(
+    'voice-models',
+    'native.settings.voice_models.title',
+    'mic',
+    ['native.settings.voice_models.phone', 'native.settings.voice_models.engine', 'native.settings.voice_models.models'],
+    undefined,
+    { parent: 'general', description: 'native.settings.voice_models.description' },
+  ),
   category('water', 'settings.nav.notifications.water', 'droplets', ['settings.notifications.hydration.section'], undefined, { parent: 'notifications', description: 'settings.nav.notifications.water.description' }),
 ];
 
