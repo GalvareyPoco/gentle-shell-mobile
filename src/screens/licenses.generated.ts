@@ -221,11 +221,6 @@ export const DEPENDENCIES: Dependency[] = [
     "license": "MIT"
   },
   {
-    "name": "expo-speech-recognition",
-    "version": "58.2.0",
-    "license": "MIT"
-  },
-  {
     "name": "expo-status-bar",
     "version": "58.0.6",
     "license": "MIT"

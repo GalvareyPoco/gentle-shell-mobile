@@ -27,7 +27,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 | Permission | Platforms | Asked | For |
 | --- | --- | --- | --- |
 | Camera (`CAMERA`, `NSCameraUsageDescription`) | Android, iOS | When the person opens Scan a QR code | Scanning a machine's QR code or pairing link. The camera plugin is built without the microphone. |
-| Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`) | Android, iOS | On the first dictation | Dictation only (see below). |
+| Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
 | Photos (`NSPhotoLibraryUsageDescription`) | iOS | When the person picks images to attach | Attaching images to a message; Android's picker needs no permission. |
@@ -61,18 +61,16 @@ a LAN host on a device.
 
 ## Dictation
 
-`src/voice`, on the phone's own speech recognizer
-(`expo-speech-recognition`) by default, or on a voice model the person
-downloaded and selected in Settings › General › Voice models
-(`modules/gentle-recorder` records, `whisper.rn` transcribes on the phone).
+`src/voice`, only on a voice model the person downloaded in Settings ›
+General › Voice models (`modules/gentle-recorder` records, `whisper.rn`
+transcribes on the phone). The app uses no speech service of the phone.
 
 | Topic | Rule |
 | --- | --- |
-| Microphone | On only while dictating (see the table above). The app asks for `RECORD_AUDIO` on Android and has `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` on iOS for this alone. |
-| On the phone | On-device recognition first: when the phone supports it for the app's language, the audio never leaves the phone. With a voice model selected, recording and transcription both happen on the phone, and the system recognizer is not used; if the model's file is gone, the composer says so instead of changing engine. |
-| Leaving the phone | Never with a voice model. With the system recognizer, only when on-device recognition is not available and Settings › General › Voice allows the network recognizer (off by default): then the audio goes to the phone's system speech service (Apple's on iOS; on Android the phone's speech service, usually Google's), not to the machine. Otherwise the composer says it cannot dictate. |
-| To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. No audio is ever sent to the machine. |
-| Recording | The system recognizer is never asked to save audio. A voice model needs a temporary recording: one WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled and when it fails. One left by a crash is deleted before the next recording with a voice model. The text is a draft like typed text. |
+| Microphone | On only while dictating (see the table above). The app asks for `RECORD_AUDIO` on Android and has `NSMicrophoneUsageDescription` on iOS for this alone. Without a usable model the mic opens the Voice models page and asks for nothing. If the app is in the background when the permission is answered, nothing records. |
+| Leaving the phone | Never. Recording and transcription both happen on the phone; no audio goes to a speech service, to the machine or anywhere else. |
+| To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. |
+| Recording | One temporary WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled and when it fails. One left by a crash is deleted before the next recording. The text is a draft like typed text. |
 | Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. |
 | Model storage | The app's private storage, out of device backups (Android `no_backup`, iOS excluded from backup). Deleting a model in Settings removes its file. |
 

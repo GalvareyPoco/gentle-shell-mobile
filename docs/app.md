@@ -171,12 +171,10 @@ xcrun simctl launch booted com.gentlemobile.app
   the app root, full width, above drawers, newest on top),
   `keyboard.ts` (`useKeyboardLift`: how much of a view the soft keyboard
   covers), `SandboxedHtml.tsx`, confirmations, sliders.
-- `src/voice/`: dictation with the phone's recognizer (on-device first;
-  the network recognizer only by setting; text into the draft, never
-  sent by itself; Ctrl+Shift+Space / ⌃⇧Space), or with a downloaded
-  voice model: `models/` (the catalogue, the recommendation, the store)
-  and `local/` (recording, transcription, the loaded model). See "Voice
-  models" below.
+- `src/voice/`: dictation with a downloaded voice model (text into the
+  draft, never sent by itself; Ctrl+Shift+Space / ⌃⇧Space): `models/`
+  (the catalogue, the recommendation, the store) and `local/`
+  (recording, transcription, the loaded model). See "Voice models" below.
 - `src/notifications/`: local notifications and ntfy (see
   "Notifications"), UnifiedPush (`push/`), the Android live updates
   (`live/`) and their answers (`answers.ts`).
@@ -387,8 +385,8 @@ bottom tab bar.
     attention with "Run /gentle:doctor in a session to repair it.", and the
     rows Persona, Dev binary, Delegation assets, Review assets, Models as
     shell_status.rs words them), Where agents run (the machines, a link to
-    Remote access), Voice (the dictation language, the network recognizer
-    and a button to its Voice models page), Diagnostics (this app's). The desktop's Home, Agent
+    Remote access), Voice (the dictation language and
+    a button to its Voice models page), Diagnostics (this app's). The desktop's Home, Agent
     dir, Config dir, Launcher and setup checklist read that computer's own
     files (settings/snapshot.rs): no relay message reads them, and the page
     says so. Workspaces and Report a bug have no phone meaning (closing a
@@ -1009,8 +1007,9 @@ add `--literal-pathspecs … -- <paths>`, git/changes.rs `run_with` 42-48):
 ## Voice models
 
 Settings › General › Voice models (`src/settings/VoiceModelsPage.tsx`)
-manages the speech models that can replace the phone's recognizer for
-dictation. The system recognizer is the default.
+manages the speech models dictation runs on. The app uses no speech
+service of the phone; without a download, the keyboard's own microphone is
+the alternative, and the page says so.
 
 - The page shows the phone's memory and cores, and recommends one model
   from its memory, processor, free space and dictation language, with the
@@ -1021,14 +1020,23 @@ dictation. The system recognizer is the default.
   TDT 0.6B v3 (NVIDIA, CC-BY-4.0), converted and quantized. They download
   from huggingface.co on a tap, one at a time, and can be used once their
   size and SHA-256 match.
-- `useDictation` chooses the engine on each start: a selected model, or
-  the system recognizer. When the selected model's file is gone the
-  composer says so. Downloading it again selects it again.
-- With a model, the text appears after speaking, not live: tap the mic,
+- A model that finishes downloading is selected by itself when none is.
+  Deleting the selected one selects none, even with others installed.
+- The mic always shows. With no usable model (none selected, or the
+  selected file gone), the mic and its shortcut open this page over the
+  conversation, without asking for the microphone; closing it returns to
+  the draft (`src/shell/VoiceModelsContext.ts`).
+- The microphone permission is asked on the first recording, through
+  `gentle-recorder`. Android pauses the app while its dialog shows, so
+  the background does not cancel a start then; if the app is still in the
+  background once it is answered, nothing records.
+- The dictation language (Settings › General › Voice) is a hint for the
+  Whisper models; Parakeet detects the language by itself.
+- The text appears after speaking, not live: tap the mic,
   speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
   is in the draft. Cancel, Esc, a send, leaving the composer and the
   background stop it, and nothing is written afterwards.
-- While dictating with a model, the composer draws the voice as a
+- While dictating, the composer draws the voice as a
   live waveform with the elapsed time, and a soft wave while transcribing
   (`src/conversation/ui/composer/VoiceWaveform.tsx`); it stands still with
   reduced motion.
@@ -1036,7 +1044,7 @@ dictation. The system recognizer is the default.
   seconds without use, in the background, when another is selected and
   before its file is deleted (`src/voice/local/transcriber.ts`).
 - It needs the native modules `gentle-recorder` and `whisper.rn`; a build
-  without them says so on the page and dictates with the system recognizer.
+  without them shows no mic, and the page says so.
 
 ## Third-party licenses
 

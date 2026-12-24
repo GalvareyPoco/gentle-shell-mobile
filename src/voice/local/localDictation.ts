@@ -1,4 +1,4 @@
-import type { DictationEngine, DictationNotice, DictationSink, DictationState } from '../dictation';
+import type { DictationNotice, DictationSink, DictationState } from '../dictation';
 import type { ModelStore, SelectedModel } from '../models/store';
 import type { DictationRecorder, EndReason } from './recorder';
 import { ModelLoadError, type SpeechSession, type Transcriber } from './transcriber';
@@ -6,14 +6,15 @@ import { ModelLoadError, type SpeechSession, type Transcriber } from './transcri
 export interface LocalDictationOptions {
   recorder: DictationRecorder;
   transcriber: Pick<Transcriber, 'open'>;
-  permission(): Promise<boolean | 'late'>;
   models: Pick<ModelStore, 'resolveSelected'>;
-  language(): string;
+  language(): Promise<string>;
   sink: DictationSink;
   onLevel(level: number): void;
+  onNoModel(): void;
 }
 
 const SILENT_PEAK = 0.005;
+const RETURN_MS = 1_000;
 
 const RECORDER_NOTICE: Record<string, DictationNotice> = {
   ERR_PERMISSION: 'denied',
@@ -26,10 +27,13 @@ function recorderNotice(error: unknown): DictationNotice {
   return RECORDER_NOTICE[code] ?? 'failed';
 }
 
-export class LocalDictation implements DictationEngine {
+export class LocalDictation {
   private current: DictationState = 'idle';
   private session = 0;
   private capturing = false;
+  private asking = false;
+  private away = false;
+  private returned: () => void = () => undefined;
   private microphone: Promise<unknown> = Promise.resolve();
   private subscriptions: { remove(): void }[] = [];
   private speech: SpeechSession | null = null;
@@ -52,20 +56,19 @@ export class LocalDictation implements DictationEngine {
 
   cancel(): void {
     if (this.current === 'idle') return;
-    this.release();
-    this.options.sink.drop();
-  }
-
-  release(): void {
-    if (this.current === 'idle') return;
     this.close();
     this.set('idle');
   }
 
-  async download(): Promise<void> {}
+  leave(): void {
+    this.away = true;
+    // Android pauses the app while the permission dialog shows, so only the answer can tell.
+    if (!this.asking) this.cancel();
+  }
 
-  clearNotice(): void {
-    if (this.current === 'idle') this.options.sink.notice(null);
+  enter(): void {
+    this.away = false;
+    this.returned();
   }
 
   private set(state: DictationState): void {
@@ -79,6 +82,7 @@ export class LocalDictation implements DictationEngine {
 
   private close(): void {
     this.session++;
+    this.asking = false;
     this.unsubscribe();
     if (this.capturing) this.microphone = this.options.recorder.abort().catch(() => undefined);
     this.capturing = false;
@@ -89,22 +93,43 @@ export class LocalDictation implements DictationEngine {
   private refuse(notice: DictationNotice): void {
     this.close();
     this.options.sink.notice(notice);
-    this.options.sink.drop();
     this.set('idle');
+  }
+
+  private async inFront(): Promise<boolean> {
+    if (!this.away) return true;
+    const deadline = Date.now() + RETURN_MS;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, RETURN_MS);
+      this.returned = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    // Android pauses timers in the background, so coming back late can end the wait instead.
+    return !this.away && Date.now() < deadline;
   }
 
   private async start(): Promise<void> {
     const id = ++this.session;
     const stale = () => id !== this.session;
-    const { models, permission, recorder, sink, transcriber } = this.options;
+    const { models, recorder, sink, transcriber, onNoModel } = this.options;
     this.set('starting');
     sink.notice(null);
     const chosen = await models.resolveSelected().catch((): 'missing' => 'missing');
     if (stale()) return;
-    if (!chosen || chosen === 'missing') return this.refuse('voice-model-missing');
-    const granted = await permission();
+    if (!chosen || chosen === 'missing') {
+      this.cancel();
+      return onNoModel();
+    }
+    this.asking = true;
+    const granted = await recorder.permission();
     if (stale()) return;
-    if (granted !== true) return this.refuse(granted === 'late' ? 'failed' : 'denied');
+    if (!granted) return this.refuse('denied');
+    const inFront = await this.inFront();
+    if (stale()) return;
+    if (!inFront) return this.cancel();
+    this.asking = false;
     await this.microphone;
     if (stale()) return;
 
@@ -162,7 +187,7 @@ export class LocalDictation implements DictationEngine {
       async (recording): Promise<{ text: string } | { notice: DictationNotice }> => {
         try {
           if (id !== this.session || recording.peak < SILENT_PEAK) return { text: '' };
-          const text = await speech.transcribe(recording.uri, language());
+          const text = await speech.transcribe(recording.uri, await language());
           return text === null ? { notice: 'failed' } : { text };
         } catch (error) {
           return { notice: error instanceof ModelLoadError ? 'voice-model-failed' : 'failed' };

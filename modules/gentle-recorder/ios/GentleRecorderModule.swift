@@ -1,3 +1,4 @@
+import AVFoundation
 import ExpoModulesCore
 
 public class GentleRecorderModule: Module {
@@ -23,6 +24,16 @@ public class GentleRecorderModule: Module {
 
     OnDestroy {
       self.recorder.destroy()
+    }
+
+    AsyncFunction("getPermission") { () -> [String: Bool] in
+      GentleRecorderModule.permission
+    }
+
+    AsyncFunction("requestPermission") { (promise: Promise) in
+      AVAudioSession.sharedInstance().requestRecordPermission { _ in
+        promise.resolve(GentleRecorderModule.permission)
+      }
     }
 
     AsyncFunction("start") { () throws -> Void in
@@ -59,6 +70,11 @@ public class GentleRecorderModule: Module {
     AsyncFunction("installModel") { (fromUri: String, name: String) throws -> String in
       try ModelFiles.install(fromUri, name).absoluteString
     }
+  }
+
+  private static var permission: [String: Bool] {
+    let status = AVAudioSession.sharedInstance().recordPermission
+    return ["granted": status == .granted, "canAskAgain": status != .denied]
   }
 
   private static var arch: String {

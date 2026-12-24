@@ -1,86 +1,22 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { AppState, Linking, Platform } from 'react-native';
+import { AppState, Linking } from 'react-native';
 
 import type { NativeKeyEvent } from '../../../../modules/gentle-keys';
 import { resetLanguageForTest, setLanguageForTest } from '../../../i18n/store';
 import { MemoryStorage } from '../../../machines/store';
+import { OpenVoiceModelsContext } from '../../../shell/VoiceModelsContext';
+import { fakeTimeHere } from '../../../testing/fakeTimeHere';
+import { setAppLocalVoice } from '../../../voice/local/app';
+import { deferred } from '../../../voice/local/testing/fakes';
+import { fakeVoice, type FakeVoice } from '../../../voice/local/testing/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../../voice/settings';
 import { requestDictationToggle } from '../../../voice/shortcut';
-import { Composer } from '../Composer';
-import { fakeTimeHere } from '../../../testing/fakeTimeHere';
+import { Composer, type ComposerProps } from '../Composer';
 
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-file-system', () => ({ File: class {} }));
 jest.mock('expo-image-manipulator', () => ({ SaveFormat: {}, ImageManipulator: {} }));
 
-type Listener = (event: unknown) => void;
-interface Permission {
-  granted: boolean;
-  canAskAgain: boolean;
-  status: string;
-  expires: 'never';
-}
-const GRANTED: Permission = { granted: true, canAskAgain: true, status: 'granted', expires: 'never' };
-const DENIED: Permission = { granted: false, canAskAgain: false, status: 'denied', expires: 'never' };
-
-/** The native recognizer as JS sees it. */
-const mockRecognizer = {
-  present: true,
-  available: true,
-  onDevice: true,
-  permission: GRANTED as Permission,
-  /** What the system reports before any request (not asked yet, by default). */
-  current: { granted: false, canAskAgain: true, status: 'undetermined', expires: 'never' } as Permission,
-  /** A request that never answers (seen on Android when the permission is already granted). */
-  hangs: false,
-  starts: [] as Record<string, unknown>[],
-  stops: 0,
-  aborts: 0,
-  asked: [] as string[],
-  listeners: new Map<string, Set<Listener>>(),
-  isRecognitionAvailable() {
-    return this.available;
-  },
-  supportsOnDeviceRecognition() {
-    return this.onDevice;
-  },
-  async getPermissionsAsync() {
-    return this.current;
-  },
-  async getMicrophonePermissionsAsync() {
-    return this.current;
-  },
-  requestPermissionsAsync() {
-    this.asked.push('speech+microphone');
-    return this.hangs ? new Promise<Permission>(() => undefined) : Promise.resolve(this.permission);
-  },
-  requestMicrophonePermissionsAsync() {
-    this.asked.push('microphone');
-    return this.hangs ? new Promise<Permission>(() => undefined) : Promise.resolve(this.permission);
-  },
-  start(options: Record<string, unknown>) {
-    this.starts.push(options);
-  },
-  stop() {
-    this.stops++;
-  },
-  abort() {
-    this.aborts++;
-  },
-  addListener(name: string, listener: Listener) {
-    const set = this.listeners.get(name) ?? new Set<Listener>();
-    set.add(listener);
-    this.listeners.set(name, set);
-    return { remove: () => void set.delete(listener) };
-  },
-  reset() {
-    Object.assign(this, { present: true, available: true, onDevice: true, permission: GRANTED, current: { granted: false, canAskAgain: true, status: 'undetermined', expires: 'never' }, hangs: false, starts: [], stops: 0, aborts: 0, asked: [] });
-    this.listeners.clear();
-  },
-};
-jest.mock('../../../voice/native', () => ({ loadRecognizer: () => (mockRecognizer.present ? mockRecognizer : null) }));
-
-/** The keys module (hardware Esc). */
 const mockKeys = {
   listeners: new Set<(e: NativeKeyEvent) => void>(),
   palette: [] as boolean[],
@@ -94,379 +30,293 @@ const mockKeys = {
 };
 jest.mock('../../../../modules/gentle-keys', () => ({ loadKeysModule: () => mockKeys }));
 
-/** The recognizer sends an event. */
-const emit = (name: string, payload: unknown = null) =>
+const BASE = 'whisper-base';
+const MIC = 'Voice dictation';
+const STOP = 'Stop and transcribe';
+const props: ComposerProps = { disabled: false, working: false, waits: false, onSend: async () => undefined, onStop: async () => undefined };
+const input = () => screen.getByLabelText('Message to the agent');
+const press = (label: string) =>
   act(async () => {
-    for (const l of [...(mockRecognizer.listeners.get(name) ?? [])]) l(payload);
+    fireEvent.press(screen.getByLabelText(label));
   });
-const result = (transcript: string, isFinal: boolean) => emit('result', { isFinal, results: [{ transcript, confidence: 0.9, segments: [] }] });
+const shortcut = () =>
+  act(async () => {
+    requestDictationToggle();
+  });
 
+fakeTimeHere();
+
+let fake: FakeVoice;
 let settings: VoiceSettings;
+let appStates: ((state: string) => void)[];
+let spy: jest.SpyInstance;
+const openModels = jest.fn();
+const appGoes = (state: string) => act(async () => appStates.forEach((fn) => fn(state)));
+
 beforeEach(() => {
-  mockRecognizer.reset();
+  openModels.mockClear();
   settings = new VoiceSettings(new MemoryStorage());
   setAppVoiceSettings(settings);
+  appStates = [];
+  spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (state: string) => void) => {
+    appStates.push(fn);
+    return { remove: () => undefined };
+  }) as unknown as typeof AppState.addEventListener);
 });
 afterEach(() => {
+  spy.mockRestore();
+  setAppLocalVoice(undefined);
   setAppVoiceSettings(null);
   resetLanguageForTest();
 });
 
-const MIC = 'Voice dictation';
-const STOP = 'Stop and transcribe';
-const input = () => screen.getByLabelText('Message to the agent');
+const composer = (given: Partial<ComposerProps> = {}) => (
+  <OpenVoiceModelsContext.Provider value={openModels}>
+    <Composer {...props} {...given} />
+  </OpenVoiceModelsContext.Provider>
+);
 
-async function mount(initialText = '', onSend = jest.fn(async () => undefined)) {
-  await render(<Composer disabled={false} working={false} waits={false} onSend={onSend} onStop={async () => undefined} initialText={initialText} />);
-  return { onSend };
+async function ready(selected: string | null = BASE) {
+  fake = fakeVoice({ installed: [BASE] });
+  if (selected) await fake.voice.store.select(selected);
+  setAppLocalVoice(fake.voice);
 }
 
-async function placeCursor(at: number) {
-  await fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start: at, end: at } } });
-}
-
-async function tapMic() {
-  await act(async () => {
-    fireEvent.press(screen.getByLabelText(MIC));
-  });
+async function mount(given?: Partial<ComposerProps>) {
+  await ready();
+  return render(composer(given));
 }
 
 describe('the mic button', () => {
-  it('shows when the phone has a recognizer, and asks nothing before it is tapped', async () => {
-    await mount();
+  it('shows when this build runs local models, even with none downloaded, and asks nothing before it is tapped', async () => {
+    fake = fakeVoice();
+    setAppLocalVoice(fake.voice);
+    await render(composer());
     expect(screen.getByLabelText(MIC)).toBeTruthy();
-    expect(mockRecognizer.asked).toEqual([]);
-    expect(mockRecognizer.starts).toEqual([]);
+    expect(fake.recorder.asked).toBe(0);
+    expect(openModels).not.toHaveBeenCalled();
   });
 
-  it('is not there when the phone has no recognizer', async () => {
-    mockRecognizer.available = false;
-    await mount();
+  it('is not there in a build without the native modules, nor does the shortcut hear it', async () => {
+    setAppLocalVoice(null);
+    await render(composer());
     expect(screen.queryByLabelText(MIC)).toBeNull();
-  });
-
-  it('is not there when this build has no recognizer module', async () => {
-    mockRecognizer.present = false;
-    await mount();
-    expect(screen.queryByLabelText(MIC)).toBeNull();
+    expect(requestDictationToggle()).toBe(false);
   });
 });
 
-describe('dictating', () => {
-  it('starts on a tap, on-device, in the app’s language, with live partials', async () => {
-    await mount();
-    await tapMic();
-    expect(mockRecognizer.asked).toEqual(['microphone']);
-    expect(mockRecognizer.starts).toEqual([expect.objectContaining({ lang: 'en-US', interimResults: true, requiresOnDeviceRecognition: true })]);
-    expect(screen.getByLabelText(STOP)).toBeTruthy();
-    expect(screen.getByText('Listening…')).toBeTruthy();
-  });
-
-  it('shows the partial in place at the cursor and puts the final text there, never sending it', async () => {
-    const { onSend } = await mount('Hello world');
-    await placeCursor(5);
-    await tapMic();
-    await result('big', false);
-    expect(input().props.value).toBe('Hello big world');
-    await result('big blue', false);
-    expect(input().props.value).toBe('Hello big blue world');
-    // Tap again: stop, and the recognizer's final text replaces the partial.
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText(STOP));
-    });
-    expect(mockRecognizer.stops).toBe(1);
-    await result('big blue sky', true);
-    await emit('end');
-    expect(input().props.value).toBe('Hello big blue sky world');
-    expect(onSend).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(MIC)).toBeTruthy();
-    expect(screen.queryByText('Listening…')).toBeNull();
-  });
-
-  it('keeps every finished phrase of a long dictation', async () => {
-    await mount();
-    await tapMic();
-    await result('one', true);
-    await result('two', false);
-    expect(input().props.value).toBe('one two');
-    await result('two', true);
-    await emit('end');
-    expect(input().props.value).toBe('one two');
-  });
-
-  it('cancels with the cancel control: the partial goes, the draft stays', async () => {
-    await mount('Hello world');
-    await placeCursor(5);
-    await tapMic();
-    await result('big', false);
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText('Cancel dictation'));
-    });
-    expect(mockRecognizer.aborts).toBe(1);
-    expect(input().props.value).toBe('Hello world');
-    // A late result is not written.
-    await result('late', true);
-    await emit('end');
-    expect(input().props.value).toBe('Hello world');
-    expect(screen.getByLabelText(MIC)).toBeTruthy();
-  });
-
-  it('cancels with Esc in the field', async () => {
-    await mount('Hi');
-    await placeCursor(2);
-    await tapMic();
-    await result('there', false);
-    await act(async () => {
-      fireEvent(input(), 'keyPress', { nativeEvent: { key: 'Escape' } });
-    });
-    expect(mockRecognizer.aborts).toBe(1);
+describe('with no usable model', () => {
+  const nothingRecorded = () => {
+    expect(fake.recorder.asked).toBe(0);
+    expect(fake.recorder.log).toEqual([]);
     expect(input().props.value).toBe('Hi');
+    expect(screen.getByLabelText(MIC).props.accessibilityState).toMatchObject({ busy: false });
+    expect(screen.queryByRole('alert')).toBeNull();
+  };
+
+  it.each([
+    ['the mic', () => press(MIC)],
+    ['the shortcut', shortcut],
+  ])('%s opens the Voice models page without asking for the microphone, and keeps the draft', async (_what, tap) => {
+    await ready(null);
+    await render(composer({ initialText: 'Hi' }));
+    await tap();
+    expect(openModels).toHaveBeenCalledTimes(1);
+    nothingRecorded();
   });
 
-  it('cancels with a hardware Esc, which the keys module catches only while listening', async () => {
-    await mount('Hi');
-    await placeCursor(2);
-    expect(mockKeys.palette[mockKeys.palette.length - 1] ?? false).toBe(false);
-    await tapMic();
-    expect(mockKeys.palette[mockKeys.palette.length - 1]).toBe(true);
-    await result('there', false);
+  it('opens it when the selected model’s file is gone', async () => {
+    await ready();
+    await render(composer({ initialText: 'Hi' }));
+    fake.files.disk.clear();
+    await press(MIC);
+    expect(openModels).toHaveBeenCalledTimes(1);
+    nothingRecorded();
+  });
+
+  it.each([
+    ['records when a model turns out to be selected', BASE, 0],
+    ['opens the page when none is', null, 1],
+  ])('loads the stored choice first, then %s', async (_what, selected, opened) => {
+    await ready(selected);
+    const gate = deferred<void>();
+    const { storage } = fake;
+    const read = storage.getItem.bind(storage);
+    storage.getItem = async (key) => {
+      await gate.promise;
+      return read(key);
+    };
+    fake = fakeVoice({ installed: [BASE], storage });
+    setAppLocalVoice(fake.voice);
+    await render(composer());
+    await press(MIC);
+    expect(openModels).not.toHaveBeenCalled();
+    expect(fake.recorder.asked).toBe(0);
+    await act(async () => gate.resolve());
+    expect(openModels).toHaveBeenCalledTimes(opened);
+    expect(fake.recorder.capturing).toBe(!opened);
+  });
+});
+
+describe('while dictating', () => {
+  it('a hardware Esc cancels, which the keys module catches only then', async () => {
+    await mount({ initialText: 'Hi' });
+    expect(mockKeys.palette.at(-1) ?? false).toBe(false);
+    await press(MIC);
+    expect(mockKeys.palette.at(-1)).toBe(true);
     await act(async () => {
       for (const l of [...mockKeys.listeners]) l({ key: 'Escape', code: 'Escape', meta: false, ctrl: false, alt: false, shift: false, repeat: false });
     });
-    expect(mockRecognizer.aborts).toBe(1);
+    expect(fake.recorder.log).toEqual(['start', 'abort']);
     expect(input().props.value).toBe('Hi');
-    expect(mockKeys.palette[mockKeys.palette.length - 1]).toBe(false);
+    expect(mockKeys.palette.at(-1)).toBe(false);
   });
 
-  it('says nothing was heard when the recognizer ends without text', async () => {
-    await mount('Hi');
-    await tapMic();
-    await emit('error', { error: 'no-speech', message: 'No speech' });
-    await emit('end');
-    expect(input().props.value).toBe('Hi');
-    expect(screen.getByText('No speech was heard in the recording.')).toBeTruthy();
+  it('stops when the composer goes away', async () => {
+    const view = await mount();
+    await press(MIC);
+    await act(async () => view.unmount());
+    expect(fake.recorder.log).toEqual(['start', 'abort']);
   });
 
-  it('sends only when the person taps send, with what they see', async () => {
-    const { onSend } = await mount();
-    await tapMic();
-    await result('hello', false);
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText('Send'));
-    });
-    expect(mockRecognizer.aborts).toBe(1);
-    expect(onSend).toHaveBeenCalledWith('hello', []);
+  it('stops when the app goes to the background, not when it is only inactive', async () => {
+    await mount();
+    await press(MIC);
+    await appGoes('inactive');
+    expect(fake.recorder.capturing).toBe(true);
+    await appGoes('background');
+    expect(fake.recorder.log).toEqual(['start', 'abort']);
+    await appGoes('active');
+    expect(fake.recorder.capturing).toBe(false);
+    expect(screen.getByLabelText(MIC)).toBeTruthy();
   });
 });
 
 describe('the language', () => {
-  it('follows the app’s Spanish, in the phone’s region when the phone speaks Spanish', async () => {
+  const heardIn = async () => {
+    await press(screen.queryByLabelText(MIC) ? MIC : 'Dictado por voz');
+    await press(screen.queryByLabelText(STOP) ? STOP : 'Detener y transcribir');
+    return fake.speech.jobs[0]!.options;
+  };
+
+  it('follows the app by default', async () => {
     setLanguageForTest('es');
-    const intl = jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => ({ resolvedOptions: () => ({ locale: 'es-AR' }) }) as unknown as Intl.DateTimeFormat);
-    try {
-      await mount();
-      await act(async () => {
-        fireEvent.press(screen.getByLabelText('Dictado por voz'));
-      });
-      expect(mockRecognizer.starts[0]).toMatchObject({ lang: 'es-AR' });
-    } finally {
-      intl.mockRestore();
-    }
+    await mount();
+    expect(await heardIn()).toMatchObject({ language: 'es' });
+  });
+
+  it('is the one chosen in Settings › General › Voice', async () => {
+    await settings.setLanguage('es');
+    await mount();
+    expect(await heardIn()).toMatchObject({ language: 'es' });
   });
 });
 
-describe('permission', () => {
-  it('denied: nothing starts, the composer says so and opens the phone’s settings', async () => {
-    mockRecognizer.permission = DENIED;
+describe('the microphone permission', () => {
+  it('denied: nothing records, the composer says so and opens the phone’s settings', async () => {
     const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
-    await mount('Hi');
-    await tapMic();
-    expect(mockRecognizer.starts).toEqual([]);
+    await mount({ initialText: 'Hi' });
+    fake.recorder.answer = async () => false;
+    await press(MIC);
+    expect(fake.recorder.log).toEqual([]);
     expect(screen.getByText('Gentle Shell can’t use the microphone. Allow it in the phone’s settings to dictate.')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Open settings'));
+    await press('Open settings');
     expect(openSettings).toHaveBeenCalledTimes(1);
     expect(input().props.value).toBe('Hi');
     openSettings.mockRestore();
   });
-});
 
-describe('on-device recognition (Android)', () => {
-  const OS = Platform.OS;
-  beforeEach(() => {
-    Platform.OS = 'android';
-  });
-  afterEach(() => {
-    Platform.OS = OS;
-  });
-  const UNAVAILABLE = 'On-device recognition isn’t available on this phone. To dictate anyway, allow the network recognizer in Settings › General › Voice.';
-
-  it('not supported and the network not allowed: explains, asks nothing and starts nothing', async () => {
-    mockRecognizer.onDevice = false;
+  async function asking() {
     await mount();
-    await tapMic();
-    expect(mockRecognizer.asked).toEqual([]);
-    expect(mockRecognizer.starts).toEqual([]);
-    expect(screen.getByText(UNAVAILABLE)).toBeTruthy();
-  });
+    const answer = deferred<boolean>();
+    fake.recorder.answer = () => answer.promise;
+    await press(MIC);
+    await appGoes('background');
+    return answer;
+  }
 
-  it('not supported and the network allowed: the system service, with its permissions', async () => {
-    mockRecognizer.onDevice = false;
-    await settings.setNetworkFallback(true);
-    await mount();
-    await tapMic();
-    expect(mockRecognizer.asked).toEqual(['speech+microphone']);
-    expect(mockRecognizer.starts).toEqual([expect.objectContaining({ requiresOnDeviceRecognition: false })]);
-  });
-
-  it('supported but not for this language, the network not allowed: explains and stops', async () => {
-    await mount();
-    await tapMic();
-    await emit('error', { error: 'language-not-supported', message: '' });
-    expect(mockRecognizer.starts).toHaveLength(1);
-    expect(screen.getByText('On-device recognition isn’t available for this language on this phone. To dictate anyway, allow the network recognizer in Settings › General › Voice.')).toBeTruthy();
-    expect(screen.getByLabelText(MIC)).toBeTruthy();
-  });
-
-  it('supported but not for this language, the network allowed: starts again on the system service', async () => {
-    await settings.setNetworkFallback(true);
-    await mount();
-    await tapMic();
-    await emit('error', { error: 'language-not-supported', message: '' });
-    expect(mockRecognizer.starts).toEqual([expect.objectContaining({ requiresOnDeviceRecognition: true }), expect.objectContaining({ requiresOnDeviceRecognition: false })]);
-    expect(mockRecognizer.asked).toEqual(['microphone', 'speech+microphone']);
+  it('its dialog pauses the app (Android): granting records from that same tap', async () => {
+    const answer = await asking();
+    await appGoes('active');
+    await act(async () => answer.resolve(true));
+    expect(fake.recorder.log).toEqual(['start']);
     expect(screen.getByLabelText(STOP)).toBeTruthy();
+    await appGoes('background');
+    expect(fake.recorder.log).toEqual(['start', 'abort']);
+  });
+
+  it('granted while the app stays in the background: does not record, then or later', async () => {
+    const answer = await asking();
+    await act(async () => answer.resolve(true));
+    await act(async () => void (await jest.advanceTimersByTimeAsync(5_000)));
+    expect(screen.getByLabelText(MIC).props.accessibilityState).toMatchObject({ busy: false });
+    await appGoes('active');
+    expect(fake.recorder.log).toEqual([]);
+  });
+
+  it('waits for a person who reads the dialog', async () => {
+    const answer = await asking();
+    await act(async () => void (await jest.advanceTimersByTimeAsync(60_000)));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await appGoes('active');
+    await act(async () => answer.resolve(true));
+    expect(fake.recorder.log).toEqual(['start']);
   });
 });
 
-// Ctrl+Shift+Space (⌃⇧Space on an iPad), the desktop's `session::ToggleVoice`.
 describe('the dictation shortcut', () => {
-  const props = { working: false, waits: false, onSend: async () => undefined, onStop: async () => undefined };
-  const shortcut = () =>
-    act(async () => {
-      requestDictationToggle();
-    });
-
   it('starts and stops dictation in the shown composer, like its mic, and never sends', async () => {
     const onSend = jest.fn(async () => undefined);
-    await render(<Composer {...props} disabled={false} onSend={onSend} initialText="Hi" />);
-    await placeCursor(2);
+    await mount({ onSend, initialText: 'Hi' });
     await shortcut();
-    expect(mockRecognizer.starts).toHaveLength(1);
     expect(screen.getByLabelText(STOP)).toBeTruthy();
-    await result('there', false);
     await shortcut();
-    expect(mockRecognizer.stops).toBe(1);
-    await result('there', true);
-    await emit('end');
+    await act(async () => fake.speech.answer('there'));
     expect(input().props.value).toBe('Hi there');
     expect(onSend).not.toHaveBeenCalled();
   });
 
   it('only the shown composer reacts: a hidden one does not', async () => {
+    await ready();
     await render(
       <>
-        <Composer {...props} disabled={false} shown={false} initialText="hidden" />
-        <Composer {...props} disabled={false} initialText="shown" />
+        {composer({ shown: false, initialText: 'hidden' })}
+        {composer({ initialText: 'shown' })}
       </>,
     );
     const [hidden, shown] = screen.getAllByLabelText('Message to the agent');
-    await fireEvent(shown, 'selectionChange', { nativeEvent: { selection: { start: 5, end: 5 } } });
     await shortcut();
-    expect(mockRecognizer.starts).toHaveLength(1);
-    await result('one', true);
-    await emit('end');
-    expect(shown.props.value).toBe('shown one');
-    expect(hidden.props.value).toBe('hidden');
+    await shortcut();
+    await act(async () => fake.speech.answer('one'));
+    expect(shown!.props.value).toBe('shown one');
+    expect(hidden!.props.value).toBe('hidden');
   });
 
   it('a hidden composer alone does nothing; shown again, it reacts', async () => {
-    const view = await render(<Composer {...props} disabled={false} shown={false} />);
+    const view = await mount({ shown: false });
     await shortcut();
-    expect(mockRecognizer.starts).toEqual([]);
-    expect(mockRecognizer.asked).toEqual([]);
-    await view.rerender(<Composer {...props} disabled={false} shown />);
+    expect(fake.recorder.asked).toBe(0);
+    await view.rerender(composer({ shown: true }));
     await shortcut();
-    expect(mockRecognizer.starts).toHaveLength(1);
+    expect(fake.recorder.log).toEqual(['start']);
   });
 
   it('a disabled composer (offline, session over) does not start, as its mic does not', async () => {
-    await render(<Composer {...props} disabled />);
+    await mount({ disabled: true });
     await shortcut();
-    expect(mockRecognizer.starts).toEqual([]);
+    expect(fake.recorder.asked).toBe(0);
+    expect(openModels).not.toHaveBeenCalled();
   });
 
   it('says whether a composer took it', async () => {
     expect(requestDictationToggle()).toBe(false);
-    const view = await render(<Composer {...props} disabled={false} />);
+    const view = await mount();
     let took = false;
     await act(async () => {
       took = requestDictationToggle();
     });
     expect(took).toBe(true);
-    await view.unmount();
+    await act(async () => view.unmount());
     expect(requestDictationToggle()).toBe(false);
-  });
-});
-
-describe('the microphone stays only while dictating', () => {
-  it('keeps no recording: start never asks the recognizer to save audio', async () => {
-    await mount();
-    await tapMic();
-    expect(mockRecognizer.starts[0]).not.toHaveProperty('recordingOptions');
-  });
-
-  it('stops when the composer goes away', async () => {
-    const { unmount } = await render(<Composer disabled={false} working={false} waits={false} onSend={async () => undefined} onStop={async () => undefined} />);
-    await tapMic();
-    await act(async () => unmount());
-    expect(mockRecognizer.stops + mockRecognizer.aborts).toBeGreaterThan(0);
-  });
-
-  it('stops when the app goes to the background', async () => {
-    const listeners: ((state: string) => void)[] = [];
-    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (state: string) => void) => {
-      listeners.push(fn);
-      return { remove: () => undefined };
-    }) as unknown as typeof AppState.addEventListener);
-    try {
-      await mount();
-      await tapMic();
-      expect(mockRecognizer.stops + mockRecognizer.aborts).toBe(0);
-      await act(async () => listeners.forEach((fn) => fn('inactive')));
-      expect(mockRecognizer.stops + mockRecognizer.aborts).toBe(0);
-      await act(async () => listeners.forEach((fn) => fn('background')));
-      expect(mockRecognizer.stops + mockRecognizer.aborts).toBeGreaterThan(0);
-    } finally {
-      spy.mockRestore();
-    }
-  });
-});
-
-describe('a permission already granted', () => {
-  it('starts at once without asking again, even when the system’s request would never answer', async () => {
-    mockRecognizer.current = GRANTED;
-    mockRecognizer.hangs = true;
-    await mount();
-    await tapMic();
-    expect(mockRecognizer.asked).toEqual([]);
-    expect(mockRecognizer.starts).toHaveLength(1);
-    expect(screen.getByText('Listening…')).toBeTruthy();
-  });
-});
-
-describe('a system that never answers', () => {
-  // The give-up timer is src/voice's own: Jest's timers move it.
-  fakeTimeHere();
-
-  it('gives up on a permission request after a while and says so, starting nothing', async () => {
-    mockRecognizer.hangs = true;
-    await mount();
-    await tapMic();
-    await act(async () => {
-      await jest.advanceTimersByTimeAsync(10_000);
-    });
-    expect(mockRecognizer.starts).toEqual([]);
-    expect(screen.getByText('Dictation stopped unexpectedly.')).toBeTruthy();
-    expect(screen.queryByText('Listening…')).toBeNull();
   });
 });

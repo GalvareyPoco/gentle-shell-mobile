@@ -97,7 +97,9 @@ it('downloads, verifies and installs, with stable snapshots', async () => {
   const { files, store, state, clock } = setup();
   await store.load();
   const seen: unknown[] = [];
-  const stop = store.subscribe(() => seen.push(state('a')));
+  const stop = store.subscribe(() => {
+    if (seen.at(-1) !== state('a')) seen.push(state('a'));
+  });
   const done = store.download('a');
   await flush();
   expect(files.downloads[0]!.url).toBe('https://models.test/a.bin');
@@ -308,9 +310,6 @@ it('selects only installed models and persists nothing but the id', async () => 
   await gone.store.load();
   expect(gone.store.get().selected).toBeNull();
   expect(gone.store.selectedPath()).toBeNull();
-
-  expect(await store.select(null)).toBe(true);
-  expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: null });
 });
 
 it('clears the selection when its model is removed', async () => {
@@ -324,6 +323,41 @@ it('clears the selection when its model is removed', async () => {
   expect(store.selectedPath()).toBeNull();
   expect([...files.disk]).toEqual([]);
   expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: null });
+});
+
+it('selects a downloaded model by itself when none is selected, and only then', async () => {
+  const { files, storage, store } = setup();
+  const stored = async () => JSON.parse((await storage.getItem(VOICE_MODELS_KEY)) ?? 'null');
+  let done = store.download('a');
+  await flush();
+  files.finish(1000);
+  expect(await done).toBe('installed');
+  expect(store.get().selected).toBe('a');
+  expect(await stored()).toEqual({ selected: 'a' });
+
+  done = store.download('b');
+  await flush();
+  files.hash = async () => 'sha-b';
+  files.finish(2000);
+  expect(await done).toBe('installed');
+  expect(store.get().selected).toBe('a');
+
+  await store.remove('a');
+  expect(store.get()).toMatchObject({ selected: null, missing: null, models: { b: { state: 'installed' } } });
+  expect(await stored()).toEqual({ selected: null });
+});
+
+it('selects nothing after a download that fails or is cancelled', async () => {
+  const { files, store } = setup();
+  let done = store.download('a');
+  await flush();
+  files.finish(999);
+  expect(await done).toBe('failed');
+  done = store.download('a');
+  await flush();
+  await store.cancel('a');
+  expect(await done).toBe('cancelled');
+  expect(store.get().selected).toBeNull();
 });
 
 it('removing a model that is downloading cancels it', async () => {
@@ -354,14 +388,17 @@ describe('a selected model whose file is gone', () => {
     return next;
   }
 
-  it('is remembered as missing after a restart, until another engine is chosen', async () => {
-    const { store, storage } = await selectedThenGone();
+  it('is remembered as missing after a restart, until another model is downloaded', async () => {
+    const { store, storage, files } = await selectedThenGone();
     expect(store.get()).toMatchObject({ selected: null, missing: 'a' });
     expect(await store.resolveSelected()).toBe('missing');
-    expect(await store.select(null)).toBe(true);
-    expect(store.get().missing).toBeNull();
-    expect(await store.resolveSelected()).toBeNull();
-    expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: null });
+    const done = store.download('b');
+    await flush();
+    files.hash = async () => 'sha-b';
+    files.finish(2000);
+    expect(await done).toBe('installed');
+    expect(store.get()).toMatchObject({ selected: 'b', missing: null });
+    expect(JSON.parse((await storage.getItem(VOICE_MODELS_KEY))!)).toEqual({ selected: 'b' });
   });
 
   it('is selected again once it is downloaded again', async () => {

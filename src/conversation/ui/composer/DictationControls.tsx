@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT, type TextKey } from '../../../i18n';
 import { baseKey, useNativeKeys } from '../../../shell/keys';
@@ -7,7 +7,7 @@ import { colors } from '../../../theme';
 import { Glyph } from '../../../theme/Glyph';
 import { themed, useTheme } from '../../../theme/store';
 import { Button } from '../../../ui/common';
-import type { DictationNotice, DictationState, NoticeDetail } from '../../../voice/dictation';
+import type { DictationNotice, DictationState } from '../../../voice/dictation';
 import type { LevelSource } from '../../../voice/levels';
 import { MicIcon } from '../../../voice/MicIcon';
 import type { DictationControl } from '../../../voice/useDictation';
@@ -15,22 +15,9 @@ import { VoiceWaveform } from './VoiceWaveform';
 
 const NOTICE_TEXT: Record<DictationNotice, TextKey> = {
   denied: 'native.voice.denied',
-  'on-device-unavailable': 'native.voice.on_device_unavailable',
-  'on-device-language': 'native.voice.on_device_language',
-  'on-device-download': 'native.voice.on_device_download',
-  'model-missing': 'native.voice.model_missing',
-  'no-words': 'native.voice.no_words',
-  downloading: 'native.voice.downloading',
-  downloaded: 'native.voice.downloaded',
-  'download-scheduled': 'native.voice.download_scheduled',
-  'download-dialog': 'native.voice.download_dialog',
-  'download-failed': 'native.voice.download_failed',
   'no-speech': 'session.voice.error.no_speech',
-  network: 'native.voice.network',
-  language: 'native.voice.language',
   busy: 'native.voice.busy',
   capture: 'session.voice.error.capture_failed',
-  'voice-model-missing': 'native.voice.voice_model_missing',
   'voice-model-failed': 'native.voice.voice_model_failed',
   failed: 'native.voice.failed',
 };
@@ -53,7 +40,7 @@ export function MicButton({ dictation, disabled }: { dictation: DictationControl
   const t = useT();
   const dictating = dictation.state !== 'idle';
   const listening = dictation.state === 'starting' || dictation.state === 'listening';
-  const off = disabled || dictation.state === 'stopping' || dictation.state === 'transcribing';
+  const off = disabled || dictation.state === 'transcribing';
   return (
     <Pressable
       accessibilityRole="button"
@@ -114,30 +101,15 @@ export function DictationLine({ state, levels, onCancel }: { state: DictationSta
   );
 }
 
-function noticeKey(notice: DictationNotice, detail: NoticeDetail | null): TextKey {
-  if (notice === 'on-device-language' && detail?.language) return 'native.voice.on_device_language_named';
-  if (notice === 'no-words' && detail?.download) return 'native.voice.no_words_download';
-  return NOTICE_TEXT[notice];
-}
-
-export function DictationNoticeLine({ notice, dictation }: { notice: DictationNotice; dictation?: Pick<DictationControl, 'detail' | 'download' | 'allowNetwork'> }) {
+export function DictationNoticeLine({ notice }: { notice: DictationNotice }) {
   useTheme();
   const t = useT();
-  const detail = dictation?.detail ?? null;
-  const language = detail?.language ?? '';
-  const askNetwork = () =>
-    Alert.alert(t('native.voice.allow_network_title'), t('native.voice.allow_network_confirm'), [
-      { text: t('native.voice.allow_network_cancel'), style: 'cancel' },
-      { text: t('native.voice.allow_network_ok'), onPress: () => dictation?.allowNetwork() },
-    ]);
   return (
     <View style={styles.notice}>
       <Text accessibilityRole="alert" style={styles.noticeText}>
-        {t(noticeKey(notice, detail), { language })}
+        {t(NOTICE_TEXT[notice])}
       </Text>
       {notice === 'denied' ? <Button small icon="settings" label={t('native.voice.open_settings')} onPress={() => void Linking.openSettings().catch(() => undefined)} /> : null}
-      {detail?.download ? <Button small label={t('native.voice.download', { language: detail.download })} onPress={() => dictation?.download()} /> : null}
-      {detail?.network && dictation ? <Button small icon="settings" label={t('native.voice.allow_network')} onPress={askNetwork} /> : null}
     </View>
   );
 }

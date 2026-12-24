@@ -10,17 +10,11 @@ import { SPEECH_MODELS } from '../../voice/models/catalog';
 import { setAppVoiceSettings, VoiceSettings } from '../../voice/settings';
 import { VoiceSection } from '../VoiceSection';
 
-const mockRecognizer = { available: true };
-jest.mock('../../voice/native', () => ({
-  loadRecognizer: () => ({ isRecognitionAvailable: () => mockRecognizer.available, supportsOnDeviceRecognition: () => mockRecognizer.available }),
-}));
-
 const TINY = 'whisper-tiny';
 const BASE = 'whisper-base';
 
 let fake: FakeVoice;
 beforeEach(() => {
-  mockRecognizer.available = true;
   setAppVoiceSettings(new VoiceSettings(new MemoryStorage()));
 });
 afterEach(() => {
@@ -40,7 +34,8 @@ async function mount(options: Parameters<typeof fakeVoice>[0] & { selected?: str
 }
 
 const card = (id: string) => within(screen.getByTestId(`voice-model-${id}`));
-const system = () => screen.getByRole('radio', { name: 'System recognizer' });
+const START = 'Download a model to dictate.';
+const KEYBOARD = 'To dictate without a download, use your keyboard’s own microphone.';
 const press = (label: string) =>
   act(async () => {
     fireEvent.press(screen.getByLabelText(label));
@@ -48,14 +43,23 @@ const press = (label: string) =>
 const settle = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)));
 
 describe('Settings › General › Voice models', () => {
-  it('shows the hardware, how dictation behaves and the system recognizer selected', async () => {
+  it('shows the hardware, how dictation behaves and the keyboard as an alternative, with no engine to choose', async () => {
     await mount();
     expect(screen.getByLabelText('Memory: 8 GB')).toBeTruthy();
     expect(screen.getByLabelText('Cores: 8')).toBeTruthy();
-    expect(screen.getByText(/the text appears after you stop speaking, not live/)).toBeTruthy();
-    expect(system().props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByText(/^The text appears after you stop speaking, not live/)).toBeTruthy();
+    expect(screen.getByText(KEYBOARD)).toBeTruthy();
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+    expect(screen.queryByText(/recognizer/i)).toBeNull();
     expect(screen.getByText(/downloaded from huggingface\.co, only when you tap Download/)).toBeTruthy();
     expect(fake.files.downloads).toEqual([]);
+  });
+
+  it('starts by saying to download a model, only while none is installed', async () => {
+    await mount({ installed: [BASE] });
+    expect(screen.queryByText(START)).toBeNull();
+    await act(async () => void (await fake.voice.removeModel(BASE)));
+    expect(screen.getByText(START)).toBeTruthy();
   });
 
   it('says when the hardware cannot be read', async () => {
@@ -103,7 +107,7 @@ describe('Settings › General › Voice models', () => {
     expect(card('parakeet-tdt-v3').getByText('Not for your dictation language')).toBeTruthy();
   });
 
-  it('downloads on a tap, shows the percentage, then can be used', async () => {
+  it('downloads on a tap, shows the percentage, then is in use by itself', async () => {
     let now = 1_000;
     jest.spyOn(Date, 'now').mockImplementation(() => now);
     await mount();
@@ -118,13 +122,18 @@ describe('Settings › General › Voice models', () => {
     expect(screen.getByLabelText(/^Download Whisper Tiny/).props.accessibilityState).toMatchObject({ disabled: true });
     fake.files.finish();
     await settle();
-    expect(system().props.accessibilityState).toMatchObject({ selected: true });
+    expect(fake.voice.store.get().selected).toBe(BASE);
+    expect(card(BASE).getByText('In use')).toBeTruthy();
+    expect(screen.queryByText(START)).toBeNull();
+  });
+
+  it('changes the model in use', async () => {
+    await mount({ installed: [TINY, BASE], selected: TINY });
+    expect(card(TINY).getByText('In use')).toBeTruthy();
     await press('Use Whisper Base');
     expect(fake.voice.store.get().selected).toBe(BASE);
     expect(card(BASE).getByText('In use')).toBeTruthy();
-    expect(system().props.accessibilityState).toMatchObject({ selected: false });
-    await act(async () => void fireEvent.press(system()));
-    expect(fake.voice.store.get().selected).toBeNull();
+    expect(screen.getAllByText('In use')).toHaveLength(1);
   });
 
   it('cancels a download', async () => {
@@ -150,17 +159,18 @@ describe('Settings › General › Voice models', () => {
     await press('Cancel the download of Whisper Base');
   });
 
-  it('deletes only once confirmed, going back to the system recognizer', async () => {
+  it('deletes only once confirmed, then uses none', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    await mount({ installed: [BASE], selected: BASE });
+    await mount({ installed: [TINY, BASE], selected: BASE });
     await press('Delete Whisper Base');
-    expect(alert).toHaveBeenCalledWith('Delete Whisper Base?', 'This frees 60 MB. Dictation goes back to the system recognizer.', expect.anything());
-    expect(fake.files.disk.size).toBe(1);
+    expect(alert).toHaveBeenCalledWith('Delete Whisper Base?', 'This frees 60 MB. To dictate again, choose or download another model.', expect.anything());
+    expect(fake.files.disk.size).toBe(2);
     const confirm = alert.mock.calls[0]![2]!.find((b) => b.style === 'destructive')!;
     await act(async () => confirm.onPress?.());
     await settle();
-    expect(fake.files.disk.size).toBe(0);
-    expect(system().props.accessibilityState).toMatchObject({ selected: true });
+    expect([...fake.files.disk.keys()]).toEqual([expect.stringContaining('tiny')]);
+    expect(fake.voice.store.get().selected).toBeNull();
+    expect(screen.queryByText('In use')).toBeNull();
   });
 
   it('says when a model could not be deleted', async () => {
@@ -174,14 +184,13 @@ describe('Settings › General › Voice models', () => {
     expect(screen.getByLabelText('Use Whisper Base')).toBeTruthy();
   });
 
-  it('says when the selected model is gone, with no engine marked until one is chosen', async () => {
+  it('says when the selected model is gone, until one is chosen', async () => {
     const before = fakeVoice({ installed: [BASE] });
     await before.voice.store.select(BASE);
-    await mount({ storage: before.storage });
-    expect(screen.getByText('The model you selected isn’t on this phone any more. Download it again or choose another engine.')).toBeTruthy();
-    expect(system().props.accessibilityState).toMatchObject({ selected: false });
-    await act(async () => void fireEvent.press(system()));
-    expect(system().props.accessibilityState).toMatchObject({ selected: true });
+    await mount({ installed: [TINY], storage: before.storage });
+    expect(screen.getByText('The model you selected isn’t on this phone any more. Download it again or choose another.')).toBeTruthy();
+    expect(screen.queryByText('In use')).toBeNull();
+    await press('Use Whisper Tiny');
     expect(screen.queryByText(/isn’t on this phone any more/)).toBeNull();
   });
 
@@ -198,14 +207,16 @@ describe('Settings › General › Voice models', () => {
   it('says when this build cannot run local models, offering none', async () => {
     setAppLocalVoice(null);
     await render(<SettingsPageScreen page="voice-models" demo={false} />);
-    expect(screen.getByText('This build of the app can’t run voice models on the phone. Dictation uses the system recognizer.')).toBeTruthy();
+    expect(screen.getByText('This build of the app can’t run voice models on the phone, so the composer has no mic.')).toBeTruthy();
+    expect(screen.getByText(KEYBOARD)).toBeTruthy();
+    expect(screen.queryByText(START)).toBeNull();
     expect(screen.queryAllByTestId(/^voice-model-/)).toEqual([]);
     expect(screen.queryByLabelText(/^Download/)).toBeNull();
   });
 
   it('has touch targets at least 44 high and names that may wrap', async () => {
     await mount({ installed: [TINY], selected: TINY });
-    for (const node of [...screen.getAllByRole('button'), ...screen.getAllByRole('radio')]) {
+    for (const node of screen.getAllByRole('button')) {
       const style = StyleSheet.flatten(node.props.style) as { height?: number; minHeight?: number };
       expect(style.minHeight ?? style.height).toBeGreaterThanOrEqual(44);
     }
@@ -215,7 +226,8 @@ describe('Settings › General › Voice models', () => {
   it('is in Spanish', async () => {
     setLanguageForTest('es');
     await mount();
-    expect(screen.getByRole('radio', { name: 'Reconocedor del sistema' })).toBeTruthy();
+    expect(screen.getByText('Descarga un modelo para dictar.')).toBeTruthy();
+    expect(screen.getByText('Para dictar sin descargar nada, usa el micrófono de tu teclado.')).toBeTruthy();
     expect(screen.getByLabelText('Descargar Whisper Base, 60 MB desde huggingface.co')).toBeTruthy();
   });
 });
@@ -227,23 +239,23 @@ describe('Settings › General › Voice', () => {
     return onModels;
   };
 
-  it('opens the page from a button that names the engine in use', async () => {
+  it('opens the page from a button that names the model in use', async () => {
     fake = fakeVoice({ installed: [BASE] });
     setAppLocalVoice(fake.voice);
     const onModels = await section();
-    await press('Voice models, in use: System recognizer');
+    await press('Voice models, None selected');
     expect(onModels).toHaveBeenCalledTimes(1);
     await act(async () => void (await fake.voice.store.select(BASE)));
-    expect(screen.getByLabelText('Voice models, in use: Whisper Base')).toBeTruthy();
+    expect(screen.getByLabelText('Voice models, In use: Whisper Base')).toBeTruthy();
     expect(screen.getByText('Dictation in the composer uses a voice model on this phone. The text goes into your message and is never sent by itself.')).toBeTruthy();
-    expect(screen.queryByText(/On-device recognition is available/)).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText(/recognizer|network/i)).toBeNull();
   });
 
-  it('without a system recognizer, points to the models only when this build can run them', async () => {
-    mockRecognizer.available = false;
-    setAppLocalVoice(fakeVoice().voice);
+  it('says when this build cannot dictate', async () => {
+    setAppLocalVoice(null);
     await section();
-    expect(screen.getByText('This phone has no speech recognizer. Download a voice model below to dictate.')).toBeTruthy();
+    expect(screen.getByText('This build of the app can’t run voice models on the phone, so the composer has no mic.')).toBeTruthy();
   });
 });
 

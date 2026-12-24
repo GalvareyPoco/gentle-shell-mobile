@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useT } from '../../i18n';
 import { insertion, slashMatches, slashQuery, type SlashCommand } from '../../controls/slash';
 import { SlashMenu } from '../../controls/SlashMenu';
+import { OpenVoiceModelsContext } from '../../shell/VoiceModelsContext';
 import { colors, motion, radius, type, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { useStyle } from '../../theme/appearance';
@@ -108,7 +109,8 @@ export function Composer({
   const [error, setError] = useState('');
   const [focused, setFocused] = useState(false);
 
-  const dictation = useDictation(draft, { shortcut: shown && !disabled });
+  const openVoiceModels = useContext(OpenVoiceModelsContext);
+  const dictation = useDictation(draft, { shortcut: shown && !disabled, onNoModel: () => openVoiceModels?.() });
   const dictating = dictation.state !== 'idle';
   useEscapeCancels(dictation);
 
@@ -137,11 +139,7 @@ export function Composer({
   const send = async () => {
     const message = text.trim();
     if ((!message && !images.length) || sending || disabled || holding) return;
-    // The person sends what they see: the microphone stops and the text stays as it is.
-    if (dictating) {
-      dictation.release();
-      draft.keep();
-    }
+    dictation.cancel();
     const sent = images;
     setSending(true);
     setError('');
@@ -255,7 +253,7 @@ export function Composer({
 
   const mic = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
   const voiceLine = dictating ? <DictationLine state={dictation.state} levels={dictation.levels} onCancel={dictation.cancel} /> : null;
-  const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} dictation={dictation} /> : null;
+  const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} /> : null;
 
   let action: ReactNode;
   if (look === 'bar') {

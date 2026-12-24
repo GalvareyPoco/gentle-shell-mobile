@@ -16,17 +16,17 @@ function setup() {
   const levels: number[] = [];
   const asks = {
     selected: { model: MODEL, path: '/models/base.bin' } as SelectedModel | 'missing' | null,
-    permission: async (): Promise<boolean | 'late'> => true,
+    models: 0,
   };
   const transcriber = new Transcriber({ load: speech.load });
   const dictation = new LocalDictation({
     recorder,
     transcriber,
-    permission: () => asks.permission(),
     models: { resolveSelected: async () => asks.selected },
-    language: () => 'es-AR',
+    language: async () => 'es',
     sink,
     onLevel: (level) => levels.push(level),
+    onNoModel: () => void asks.models++,
   });
   const listen = async () => {
     dictation.toggle();
@@ -137,26 +137,15 @@ it('a capture that ends before start answers is not lost', async () => {
   expect(s.dictation.state).toBe('transcribing');
 });
 
-describe.each(['cancel', 'release'] as const)('%s', (how) => {
+describe.each([
+  ['cancel', (s: Setup) => s.dictation.cancel()],
+  ['the background', (s: Setup) => s.dictation.leave()],
+] as const)('%s', (how, end) => {
   const ended = (s: Setup) => {
     nothingLeft(s);
     expect(s.sink.log).not.toContainEqual(expect.stringMatching(/^done/));
-    expect(s.sink.log.filter((l) => l === 'drop')).toHaveLength(how === 'cancel' ? 1 : 0);
     expect(s.sink.notices).toEqual([null]);
   };
-
-  it('while asking for the permission: never records', async () => {
-    const s = setup();
-    const answer = deferred<boolean>();
-    s.asks.permission = () => answer.promise;
-    s.dictation.toggle();
-    await flush();
-    s.dictation[how]();
-    answer.resolve(true);
-    await flush();
-    expect(s.recorder.log).toEqual([]);
-    ended(s);
-  });
 
   it('while the microphone opens: closes it', async () => {
     const s = setup();
@@ -164,7 +153,7 @@ describe.each(['cancel', 'release'] as const)('%s', (how) => {
     s.recorder.startGate = gate.promise;
     s.dictation.toggle();
     await flush();
-    s.dictation[how]();
+    end(s);
     gate.resolve();
     await flush();
     expect(s.recorder.log).toEqual(['start', 'abort']);
@@ -177,7 +166,8 @@ describe.each(['cancel', 'release'] as const)('%s', (how) => {
     s.recorder.startGate = gate.promise;
     s.dictation.toggle();
     await flush();
-    s.dictation[how]();
+    end(s);
+    if (how === 'the background') s.dictation.enter();
     s.dictation.toggle();
     await flush();
     gate.resolve();
@@ -191,7 +181,7 @@ describe.each(['cancel', 'release'] as const)('%s', (how) => {
     const gate = deferred<void>();
     s.speech.loadGate = gate.promise;
     await s.listen();
-    s.dictation[how]();
+    end(s);
     gate.resolve();
     await flush();
     expect(s.speech.jobs).toEqual([]);
@@ -203,7 +193,7 @@ describe.each(['cancel', 'release'] as const)('%s', (how) => {
     const gate = deferred<void>();
     s.speech.loadGate = gate.promise;
     await s.transcribing();
-    s.dictation[how]();
+    end(s);
     gate.resolve();
     await flush();
     expect(s.speech.jobs).toEqual([]);
@@ -213,7 +203,7 @@ describe.each(['cancel', 'release'] as const)('%s', (how) => {
   it('while transcribing: stops the native job and ignores its late text', async () => {
     const s = setup();
     await s.transcribing();
-    s.dictation[how]();
+    end(s);
     await flush();
     expect(s.speech.jobs[0]!.stops).toBe(1);
     s.speech.answer('late');
@@ -222,30 +212,106 @@ describe.each(['cancel', 'release'] as const)('%s', (how) => {
   });
 });
 
-describe('refusals', () => {
-  it('a model whose file is gone: says so and records nothing', async () => {
+describe('without a usable model', () => {
+  it.each([null, 'missing'] as const)('%s: asks for one instead of the microphone', async (selected) => {
     const s = setup();
-    s.asks.selected = 'missing';
+    s.asks.selected = selected;
     s.dictation.toggle();
     await flush();
-    expect(s.sink.notices).toEqual([null, 'voice-model-missing']);
+    expect(s.asks.models).toBe(1);
+    expect(s.sink.log).toEqual(['starting', 'idle']);
+    expect(s.sink.notices).toEqual([null]);
+    expect(s.recorder.asked).toBe(0);
+    nothingLeft(s);
+  });
+
+  it('asks for nothing when cancelled while the choice loads', async () => {
+    const s = setup();
+    s.asks.selected = null;
+    s.dictation.toggle();
+    s.dictation.cancel();
+    await flush();
+    expect(s.asks.models).toBe(0);
+  });
+});
+
+describe('while the permission is asked', () => {
+  async function asking() {
+    const s = setup();
+    const answer = deferred<boolean>();
+    s.recorder.answer = () => answer.promise;
+    s.dictation.toggle();
+    await flush();
+    return { s, answer };
+  }
+
+  it('a cancel never records', async () => {
+    const { s, answer } = await asking();
+    s.dictation.cancel();
+    answer.resolve(true);
+    await flush();
     expect(s.recorder.log).toEqual([]);
     nothingLeft(s);
   });
 
   it.each([
-    [false, 'denied'],
-    ['late', 'failed'],
-  ] as const)('permission %s', async (answer, notice) => {
-    const s = setup();
-    s.asks.permission = async () => answer;
-    s.dictation.toggle();
+    ['back before the answer', 0],
+    ['back just after the answer', 500],
+  ])('the background does not cancel: records once granted, %s', async (_what, late) => {
+    const { s, answer } = await asking();
+    s.dictation.leave();
+    expect(s.dictation.state).toBe('starting');
+    if (!late) s.dictation.enter();
+    answer.resolve(true);
     await flush();
-    expect(s.sink.notices).toEqual([null, notice]);
+    if (late) {
+      expect(s.recorder.log).toEqual([]);
+      await jest.advanceTimersByTimeAsync(late);
+      s.dictation.enter();
+      await flush();
+    }
+    expect(s.dictation.state).toBe('listening');
+    s.dictation.leave();
+    await flush();
+    expect(s.recorder.log).toEqual(['start', 'abort']);
+  });
+
+  it('granted in the background: gives up soon and never records', async () => {
+    const { s, answer } = await asking();
+    s.dictation.leave();
+    answer.resolve(true);
+    await flush();
+    await jest.advanceTimersByTimeAsync(2_000);
+    s.dictation.enter();
+    await flush();
+    expect(s.recorder.log).toEqual([]);
+    expect(s.sink.notices).toEqual([null]);
+    nothingLeft(s);
+  });
+
+  it('granted in the background with its timers paused (Android): coming back much later does not record', async () => {
+    const { s, answer } = await asking();
+    s.dictation.leave();
+    answer.resolve(true);
+    await flush();
+    jest.setSystemTime(Date.now() + 600_000);
+    s.dictation.enter();
+    await flush();
     expect(s.recorder.log).toEqual([]);
     nothingLeft(s);
   });
 
+  it('a denial says so', async () => {
+    const { s, answer } = await asking();
+    answer.resolve(false);
+    await flush();
+    expect(s.sink.notices).toEqual([null, 'denied']);
+    expect(s.recorder.log).toEqual([]);
+    nothingLeft(s);
+  });
+});
+
+describe('refusals', () => {
   it.each([
     ['ERR_PERMISSION', 'denied'],
     ['ERR_BUSY', 'busy'],
@@ -300,20 +366,10 @@ describe('refusals', () => {
   });
 });
 
-it('clears a notice only when idle', async () => {
-  const s = setup();
-  await s.listen();
-  s.dictation.clearNotice();
-  expect(s.sink.notices).toEqual([null]);
-  s.dictation.cancel();
-  s.dictation.clearNotice();
-  expect(s.sink.notices).toEqual([null, null]);
-});
-
 it.each([
   ['stop', (s: Setup) => s.dictation.stop()],
   ['cancel', (s: Setup) => s.dictation.cancel()],
-  ['release', (s: Setup) => s.dictation.release()],
+  ['background', (s: Setup) => s.dictation.leave()],
 ])('passes the microphone level on while listening, and none after a %s', async (_what, finish) => {
   const s = setup();
   await s.listen();

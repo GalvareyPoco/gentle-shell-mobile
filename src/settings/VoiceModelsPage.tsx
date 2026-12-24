@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useLanguage, useT, type TextKey } from '../i18n';
 import { Fact, Section } from '../screens/SettingsParts';
@@ -9,13 +9,11 @@ import { Button, styles as common } from '../ui/common';
 import { dictationLanguage } from '../voice/language';
 import { appLocalVoice, type LocalVoice } from '../voice/local/app';
 import { useModels } from '../voice/local/useModels';
-import { MicIcon } from '../voice/MicIcon';
 import { SPEECH_MODELS, type SpeechModel } from '../voice/models/catalog';
 import { ENGINE_AUTHOR } from '../voice/models/credits';
 import { recommendModel, type ModelFit, type RecommendationReason } from '../voice/models/recommend';
 import type { FailureReason, ModelsSnapshot, ModelStatus } from '../voice/models/store';
 import { appVoiceSettings, useVoicePrefs } from '../voice/settings';
-import { recognizerSupport } from '../voice/support';
 import { Chip, Note } from './parts';
 
 const REASON: Record<RecommendationReason, TextKey> = {
@@ -59,7 +57,14 @@ export function VoiceModelsPage() {
   const snapshot = useModels(voice);
   return (
     <ScrollView style={common.screen} contentContainerStyle={styles.page}>
-      {voice && snapshot ? <Models voice={voice} snapshot={snapshot} /> : <Note tone="warning">{t('native.settings.voice_models.unavailable')}</Note>}
+      {voice && snapshot ? (
+        <Models voice={voice} snapshot={snapshot} />
+      ) : (
+        <>
+          <Note tone="warning">{t('native.settings.voice_models.unavailable')}</Note>
+          <Note tone="info">{t('native.settings.voice_models.keyboard')}</Note>
+        </>
+      )}
     </ScrollView>
   );
 }
@@ -69,7 +74,6 @@ function Models({ voice, snapshot }: { voice: LocalVoice; snapshot: ModelsSnapsh
   const ui = useLanguage();
   const prefs = useVoicePrefs(appVoiceSettings());
   const [hardware] = useState(() => voice.hardware());
-  const [system] = useState(() => recognizerSupport().available);
   const [problem, setProblem] = useState<TextKey | null>(null);
   const { store } = voice;
   const installed = SPEECH_MODELS.filter((model) => snapshot.models[model.id]?.state === 'installed').map((model) => model.id);
@@ -82,7 +86,7 @@ function Models({ voice, snapshot }: { voice: LocalVoice; snapshot: ModelsSnapsh
     setProblem(null);
     work.catch(() => setProblem(failure));
   };
-  const use = (id: string | null) => attempt(store.select(id), 'native.settings.voice_models.change_failed');
+  const use = (id: string) => attempt(store.select(id), 'native.settings.voice_models.change_failed');
   const remove = (model: SpeechModel) =>
     Alert.alert(
       t('native.settings.voice_models.delete_title', { name: model.name }),
@@ -95,17 +99,16 @@ function Models({ voice, snapshot }: { voice: LocalVoice; snapshot: ModelsSnapsh
 
   return (
     <>
+      {snapshot.loaded && !installed.length ? <Text style={styles.start}>{t('native.settings.voice_models.start')}</Text> : null}
       <Section icon="cpu" title={t('native.settings.voice_models.phone')}>
         <Fact label={t('native.settings.voice_models.memory')} value={hardware.totalMemory ? formatMemory(hardware.totalMemory) : unknown} />
         <Fact label={t('native.settings.voice_models.cores')} value={hardware.cores ? String(hardware.cores) : unknown} />
         <Note tone="info">{t('native.settings.voice_models.after_speaking')}</Note>
-      </Section>
-      <Section icon="settings" art={(color) => <MicIcon listening={false} color={color} />} title={t('native.settings.voice_models.engine')}>
-        <SystemOption chosen={snapshot.loaded && !snapshot.selected && !snapshot.missing} available={system} onChoose={() => use(null)} />
-        {snapshot.missing ? <Note tone="warning">{t('native.settings.voice_models.missing')}</Note> : null}
-        {problem ? <Note tone="danger">{t(problem)}</Note> : null}
+        <Note tone="info">{t('native.settings.voice_models.keyboard')}</Note>
       </Section>
       <Section icon="sparkles" title={t('native.settings.voice_models.models')} description={t('native.settings.voice_models.source')}>
+        {snapshot.missing ? <Note tone="warning">{t('native.settings.voice_models.missing')}</Note> : null}
+        {problem ? <Note tone="danger">{t(problem)}</Note> : null}
         {recommended ? null : <Note tone="warning">{t(REASON[reason])}</Note>}
         {ordered.map((model) => (
           <ModelCard
@@ -124,27 +127,6 @@ function Models({ voice, snapshot }: { voice: LocalVoice; snapshot: ModelsSnapsh
         ))}
       </Section>
     </>
-  );
-}
-
-function SystemOption({ chosen, available, onChoose }: { chosen: boolean; available: boolean; onChoose(): void }) {
-  useTheme();
-  const t = useT();
-  const label = t('native.settings.voice_models.system');
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: chosen, checked: chosen }}
-      onPress={() => (chosen ? undefined : onChoose())}
-      style={styles.option}
-    >
-      <View style={[styles.dot, chosen && styles.dotOn]}>{chosen ? <View style={styles.dotCore} /> : null}</View>
-      <View style={styles.optionText}>
-        <Text style={styles.name}>{label}</Text>
-        <Text style={styles.detail}>{t(available ? 'native.settings.voice_models.system_hint' : 'native.settings.voice.unavailable')}</Text>
-      </View>
-    </Pressable>
   );
 }
 
@@ -251,11 +233,7 @@ function Progress({ received, total }: { received: number; total: number }) {
 const styles = themed(() =>
   StyleSheet.create({
     page: { padding: space.section, gap: space.section },
-    option: { flexDirection: 'row', alignItems: 'flex-start', gap: space.inset, minHeight: touch, paddingVertical: space.gap },
-    optionText: { flex: 1, gap: 2 },
-    dot: { width: 18, height: 18, marginTop: 2, borderRadius: 9, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-    dotOn: { borderColor: colors.accent },
-    dotCore: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accent },
+    start: { color: colors.fg, fontSize: type.body },
     card: { gap: 4, paddingVertical: space.inset, borderTopWidth: 1, borderTopColor: colors.border },
     heading: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
     name: { flexShrink: 1, color: colors.fg, fontSize: type.body, fontWeight: '500' },

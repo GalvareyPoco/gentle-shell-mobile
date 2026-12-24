@@ -54,7 +54,7 @@ export const SETTINGS_SUBPAGES: readonly SettingsCategory[] = [
     'voice-models',
     'native.settings.voice_models.title',
     'mic',
-    ['native.settings.voice_models.phone', 'native.settings.voice_models.engine', 'native.settings.voice_models.models'],
+    ['native.settings.voice_models.phone', 'native.settings.voice_models.models'],
     undefined,
     { parent: 'general', description: 'native.settings.voice_models.description' },
   ),

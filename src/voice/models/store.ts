@@ -21,10 +21,6 @@ export interface ModelsSnapshot {
   models: Readonly<Record<string, ModelStatus>>;
 }
 
-export function usesLocalModel({ selected, missing }: ModelsSnapshot): boolean {
-  return selected !== null || missing !== null;
-}
-
 export interface SelectedModel {
   model: SpeechModel;
   path: string;
@@ -140,15 +136,13 @@ export class ModelStore {
     if (this.snapshot.selected === id || this.snapshot.missing === id) await this.saveSelected(null);
   }
 
-  async select(id: string | null): Promise<boolean> {
+  async select(id: string): Promise<boolean> {
     await this.load();
-    if (id !== null) {
-      const model = this.find(id);
-      if (!model || this.snapshot.models[id]?.state !== 'installed') return false;
-      if (!this.onDisk(model)) {
-        this.setStatus(id, ABSENT);
-        return false;
-      }
+    const model = this.find(id);
+    if (!model || this.snapshot.models[id]?.state !== 'installed') return false;
+    if (!this.onDisk(model)) {
+      this.setStatus(id, ABSENT);
+      return false;
     }
     await this.saveSelected(id);
     return true;
@@ -215,7 +209,7 @@ export class ModelStore {
     if (signal.aborted) return 'cancelled';
     this.active = null;
     this.setStatus(model.id, failure ? { state: 'failed', reason: failure } : { state: 'installed' });
-    if (!failure && this.snapshot.missing === model.id) await this.saveSelected(model.id).catch(() => undefined);
+    if (!failure && this.snapshot.selected === null) await this.saveSelected(model.id).catch(() => undefined);
     return failure ? 'failed' : 'installed';
   }
 

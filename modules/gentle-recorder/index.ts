@@ -13,7 +13,14 @@ export interface DeviceHardware {
   lowRam: boolean;
 }
 
+export interface MicrophonePermission {
+  granted: boolean;
+  canAskAgain: boolean;
+}
+
 export interface GentleRecorderModule {
+  getPermission(): Promise<MicrophonePermission>;
+  requestPermission(): Promise<MicrophonePermission>;
   start(): Promise<void>;
   stop(): Promise<Recording>;
   abort(): Promise<void>;

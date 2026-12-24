@@ -1,8 +1,10 @@
 import type { GentleRecorderModule, Recording } from '../../../modules/gentle-recorder';
+import { askPermission } from '../permission';
 
 export type EndReason = 'interrupted' | 'limit' | 'failed';
 
 export interface DictationRecorder {
+  permission(): Promise<boolean>;
   start(): Promise<void>;
   stop(): Promise<Recording>;
   abort(): Promise<void>;
@@ -14,6 +16,7 @@ export interface DictationRecorder {
 export function dictationRecorder(module: GentleRecorderModule, remove: (uri: string) => void): DictationRecorder {
   let cleaned: Promise<void> | null = null;
   return {
+    permission: () => askPermission(module),
     start: async () => {
       cleaned ??= module.clean().catch(() => undefined);
       await cleaned;

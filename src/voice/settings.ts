@@ -1,5 +1,3 @@
-// The network recognizer is off by default, so the voice stays on the phone.
-
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { MemoryStorage, type KeyValueStorage } from '../machines/store';
@@ -7,11 +5,10 @@ import { MemoryStorage, type KeyValueStorage } from '../machines/store';
 export const VOICE_SETTINGS_KEY = 'gentle-shell-mobile/voice/v1';
 
 export interface VoicePrefs {
-  networkFallback: boolean;
   language: string;
 }
 
-const DEFAULTS: VoicePrefs = { networkFallback: false, language: 'app' };
+const DEFAULTS: VoicePrefs = { language: 'app' };
 
 function readLanguage(value: unknown): string {
   return typeof value === 'string' && /^[a-z]{2,3}$/i.test(value) ? value.toLowerCase() : 'app';
@@ -39,10 +36,7 @@ export class VoiceSettings {
         const raw = await this.storage.getItem(VOICE_SETTINGS_KEY);
         const parsed = raw ? (JSON.parse(raw) as Partial<Record<keyof VoicePrefs, unknown>>) : null;
         if (parsed && typeof parsed === 'object') {
-          this.apply({
-            networkFallback: typeof parsed.networkFallback === 'boolean' ? parsed.networkFallback : DEFAULTS.networkFallback,
-            language: readLanguage(parsed.language),
-          });
+          this.apply({ language: readLanguage(parsed.language) });
         }
       } catch {
       }
@@ -50,25 +44,14 @@ export class VoiceSettings {
     return this.loading;
   }
 
-  async setNetworkFallback(on: boolean): Promise<void> {
-    await this.load();
-    await this.save({ ...this.prefs, networkFallback: on });
-  }
-
   async setLanguage(language: string): Promise<void> {
     await this.load();
-    await this.save({ ...this.prefs, language: readLanguage(language) });
-  }
-
-  private async save(next: VoicePrefs) {
-    this.apply(next);
-    // The default language is left out, so a store written before the language setting existed reads the same.
-    const stored = this.prefs.language === 'app' ? { networkFallback: this.prefs.networkFallback } : this.prefs;
-    await this.storage.setItem(VOICE_SETTINGS_KEY, JSON.stringify(stored));
+    this.apply({ language: readLanguage(language) });
+    await this.storage.setItem(VOICE_SETTINGS_KEY, JSON.stringify(this.prefs));
   }
 
   private apply(next: VoicePrefs) {
-    if (next.networkFallback === this.prefs.networkFallback && next.language === this.prefs.language) return;
+    if (next.language === this.prefs.language) return;
     this.prefs = next;
     for (const l of [...this.listeners]) l();
   }

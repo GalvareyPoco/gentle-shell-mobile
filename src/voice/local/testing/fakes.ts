@@ -28,6 +28,8 @@ export class FakeRecorder {
   readonly listeners = new Set<(reason: EndReason) => void>();
   readonly levelListeners = new Set<(level: number) => void>();
   capturing = false;
+  asked = 0;
+  answer: () => Promise<boolean> = async () => true;
   peak = 0.5;
   startGate: Promise<void> | null = null;
   startError: { code: string } | null = null;
@@ -35,6 +37,10 @@ export class FakeRecorder {
   private count = 0;
   private current = '';
 
+  permission = () => {
+    this.asked++;
+    return this.answer();
+  };
   start = async () => {
     this.log.push('start');
     await this.startGate;
@@ -125,8 +131,6 @@ export class FakeSink {
   readonly log: string[] = [];
   readonly notices: (string | null)[] = [];
   state = (state: DictationState) => void this.log.push(state);
-  live = (text: string) => void this.log.push(`live ${text}`);
   done = (text: string) => void this.log.push(`done ${text}`);
-  drop = () => void this.log.push('drop');
   notice = (notice: string | null) => void this.notices.push(notice);
 }

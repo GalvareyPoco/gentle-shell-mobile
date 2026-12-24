@@ -66,9 +66,8 @@ screen.
 - **Generated-UI cards.** When an agent draws with `gentle_ui` (forms,
   charts, boards, diagrams, timelines, reviews…), the card is a native
   component you can edit; your change goes straight back to the agent.
-- **Voice dictation.** Dictate prompts with the phone's own recognizer,
-  on-device first, or with a voice model you download and run on the
-  phone; nothing is sent until you press Send.
+- **Voice dictation.** Dictate prompts with a voice model you download and
+  run on the phone; nothing is sent until you press Send.
 - **Session controls.** Model, effort, context with Compact, cost and usage,
   profiles, providers, background jobs, changes and the agent's plan.
 

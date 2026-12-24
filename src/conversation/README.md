@@ -238,41 +238,35 @@ file may be gone. At most 50 drafts are kept, the most recently edited.
 
 ## Dictation
 
-By default the composer dictates with the phone's own speech recognizer
-(`expo-speech-recognition`, `src/voice`), not the desktop's
-Parakeet: the server has no message that takes the phone's audio, and the
-desktop's `voice_*` methods record the machine's microphone, not the
-phone's.
+The composer dictates with a voice model downloaded to the phone
+(`src/voice`), not the desktop's Parakeet: the server has no message that
+takes the phone's audio, and the desktop's `voice_*` methods record the
+machine's microphone, not the phone's.
 
-- The mic shows beside the action only when the phone has a recognizer
-  (`voice/support.ts`). A tap starts, another stops; Ctrl+Shift+Space
+- The mic shows beside the action in every build with the native modules
+  (`voice/local/app.ts`). A tap starts, another stops; Ctrl+Shift+Space
   (⌃⇧Space on an iPad, the desktop's `ctrl-shift-space`, app/mod.rs 658)
   does the same with a hardware keyboard, in the shown conversation's
   composer only (`voice/shortcut.ts`; the module `modules/gentle-keys`
   catches it while the text field has the focus) and not while the
-  composer is disabled. Esc or the cancel control drops what was being
-  heard.
-- On-device first: a phone that recognizes speech on-device does so
-  (`requiresOnDeviceRecognition`, the microphone permission only). Without
-  on-device recognition, or without it for the app's language, the
-  system's network recognizer is used only when Settings › General ›
-  Voice allows it (off by default); otherwise the composer says why.
-- Permission is asked on the first start, never before; a denial says so
-  with a way to the phone's settings.
-- The text heard shows in place at the cursor while speaking and the final
-  text replaces it there (`conversation/ui/composer/draft.ts`). Nothing is ever sent by
-  itself: a send while listening stops the microphone and sends what is
-  shown. No recording is kept.
+  composer is disabled. Esc or the cancel control drops the dictation.
+- With no usable model (none selected, or its file gone) the mic opens
+  Settings › General › Voice models over the conversation instead
+  (`shell/VoiceModelsContext.ts`), without asking for the microphone. The
+  draft stays.
+- Permission is asked on the first recording, never before; a denial says
+  so with a way to the phone's settings. Android pauses the app while its
+  dialog shows, so that does not cancel the start.
+- The phone records first and transcribes after the second tap
+  (`voice/local/`): the text appears once, at the end, at the cursor
+  (`conversation/ui/composer/draft.ts`), and the temporary recording is
+  deleted. Nothing is ever sent by itself: a send while dictating cancels
+  the dictation and sends what is shown.
 - The recorder feeds the microphone level to `voice/levels.ts`, which
   `composer/VoiceWaveform.tsx` draws on the UI thread without rendering the
   composer; silence shows a row of quiet dots.
 - The microphone stops when the composer goes away and when the app goes
-  to the background.
-- With a voice model selected in Settings › General › Voice models
-  (`voice/dictationSwitch.ts` picks the engine on each start), the phone
-  records first and transcribes after the second tap (`voice/local/`):
-  the text appears once, at the end, and the temporary recording is
-  deleted. See "Voice models" in `docs/app.md`.
+  to the background. See "Voice models" in `docs/app.md`.
 
 ## Header state
 
@@ -424,8 +418,8 @@ The demo relay and the tests run a scripted agent per session
   as the reader scrolls). The desktop also renews a grown live tail with a
   fresh `get_messages` checkpoint (`bound_live_history`); the phone does not.
 - The desktop's tab title, prompt history picker, key hints and its
-  composer styles other than Card are not ported. Voice uses the phone's
-  recognizer instead of the machine's Parakeet (see Dictation). The permission mode and
+  composer styles other than Card are not ported. Voice uses a
+  model on the phone instead of the machine's Parakeet (see Dictation). The permission mode and
   review mode chips are (`src/controls`, Desktop channel
   `get/set_permission_mode`, `get/set_review_mode`); the relay forwards
   every Desktop method of an attached client (relay.rs `desktop_payload`,

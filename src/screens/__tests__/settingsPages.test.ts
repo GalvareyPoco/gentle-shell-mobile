@@ -13,7 +13,7 @@ describe('settings categories', () => {
     const sections = Object.fromEntries(shownCategories().map((c) => [c.id, c.sections]));
     expect(sections).toEqual({
       general: ['Gentle Shell', 'Where agents run', 'Voice', 'Diagnostics'],
-      'voice-models': ['This phone', 'Dictation engine', 'Models'],
+      'voice-models': ['This phone', 'Models'],
       appearance: ['Workspace', 'Typography', 'Themes', 'Visual effects'],
       agents: ['Gentle AI', 'Per session'],
       models: ['Profiles & providers'],

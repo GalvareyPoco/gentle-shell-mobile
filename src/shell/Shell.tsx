@@ -1,5 +1,5 @@
 import { Component, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PanResponder, Platform, StyleSheet, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
+import { Keyboard, PanResponder, Platform, StyleSheet, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
@@ -65,6 +65,7 @@ import { appHydration, type HydrationClock } from '../hydration';
 import { WaterReminderLayer } from '../hydration/WaterReminder';
 import { ACTIVITY_BAR_WIDTH, ActivityBar, ActivityRail } from './ActivityRail';
 import { EditProfilesContext } from './EditProfilesContext';
+import { OpenVoiceModelsContext } from './VoiceModelsContext';
 import { railSelected, railTools, type RailTool } from './rail';
 import { themed, useTheme } from '../theme/store';
 
@@ -279,6 +280,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     const page = configPage(route);
     if (page && overlay?.kind === 'config') return setOverlay({ kind: 'config', pages: [...overlay.pages, page] });
     openRoute(route);
+  };
+
+  const openVoiceModels = () => {
+    Keyboard.dismiss();
+    openConfig({ kind: 'page', page: 'voice-models' });
   };
 
   const startIn = async (machineId: string, cwd: string) => {
@@ -526,7 +532,9 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
 
   const shownScreen = shown ? (
     <EditProfilesContext.Provider value={() => openConfig({ kind: 'profiles', machineId: shown.machineId, sessionId: shown.sessionId })}>
-      <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} />
+      <OpenVoiceModelsContext.Provider value={openVoiceModels}>
+        <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} />
+      </OpenVoiceModelsContext.Provider>
     </EditProfilesContext.Provider>
   ) : composing ? (
     <NewSessionScreen

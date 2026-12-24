@@ -1,29 +1,21 @@
-import type { PermissionAnswer } from './native';
+import type { GentleRecorderModule } from '../../modules/gentle-recorder';
 
-export const SYSTEM_ANSWER_MS = 8_000;
+const STATUS_MS = 8_000;
 
-export function within<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback), ms);
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
-export async function askPermission(
-  current: () => Promise<PermissionAnswer> | undefined,
-  request: () => Promise<PermissionAnswer>,
-): Promise<boolean | 'late'> {
+export async function askPermission(module: Pick<GentleRecorderModule, 'getPermission' | 'requestPermission'>): Promise<boolean> {
   try {
     // Ask only when not granted yet: on Android a request for a permission already granted can
     // open and close the system's dialog without ever answering.
-    const known = await within(Promise.resolve(current()), SYSTEM_ANSWER_MS, undefined);
-    if (known?.granted) return true;
-    return await within<boolean | 'late'>(
-      request().then((answer) => answer.granted),
-      SYSTEM_ANSWER_MS,
-      'late',
-    );
+    const known = await within(module.getPermission(), STATUS_MS);
+    return known?.granted || (await module.requestPermission()).granted;
   } catch {
     return false;
   }

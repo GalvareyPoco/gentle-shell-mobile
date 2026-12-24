@@ -1,5 +1,7 @@
 import type { GentleRecorderModule } from '../../../../modules/gentle-recorder';
+import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { dictationRecorder } from '../recorder';
+import { deferred, flush } from '../testing/fakes';
 
 function setup(clean: () => Promise<void> = async () => undefined) {
   const log: string[] = [];
@@ -45,4 +47,46 @@ it('passes on the module’s levels until removed', () => {
   expect(levels).toEqual([0.3]);
   sub.remove();
   expect(listeners.size).toBe(0);
+});
+
+describe('the microphone permission', () => {
+  fakeTimeHere();
+  const GRANTED = { granted: true, canAskAgain: true };
+  const NOT_YET = { granted: false, canAskAgain: true };
+
+  function permissions(parts: Pick<GentleRecorderModule, 'getPermission' | 'requestPermission'>) {
+    const requestPermission = jest.fn(parts.requestPermission);
+    return { requestPermission, recorder: dictationRecorder({ ...parts, requestPermission } as unknown as GentleRecorderModule, () => undefined) };
+  }
+
+  it('is not asked again once granted', async () => {
+    const { recorder, requestPermission } = permissions({ getPermission: async () => GRANTED, requestPermission: async () => GRANTED });
+    expect(await recorder.permission()).toBe(true);
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('is asked when not granted yet, answering %s', async (granted) => {
+    const { recorder, requestPermission } = permissions({ getPermission: async () => NOT_YET, requestPermission: async () => ({ granted, canAskAgain: granted }) });
+    expect(await recorder.permission()).toBe(granted);
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+
+  it('is denied when the module fails', async () => {
+    const { recorder } = permissions({ getPermission: async () => NOT_YET, requestPermission: () => Promise.reject(new Error('no activity')) });
+    expect(await recorder.permission()).toBe(false);
+  });
+
+  it('gives up on a status that never comes, but never on the person', async () => {
+    const answer = deferred<typeof GRANTED>();
+    const { recorder, requestPermission } = permissions({ getPermission: () => new Promise(() => undefined), requestPermission: () => answer.promise });
+    const settled = jest.fn();
+    void recorder.permission().then(settled);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(600_000);
+    expect(settled).not.toHaveBeenCalled();
+    answer.resolve(GRANTED);
+    await flush();
+    expect(settled).toHaveBeenCalledWith(true);
+  });
 });
