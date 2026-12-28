@@ -58,17 +58,12 @@ export interface TalkState {
   place: Place | null;
   sending: readonly string[];
   note: Note | null;
-  last: Told | null;
-}
-
-export interface Told {
-  to: string;
-  text: string;
 }
 
 export interface TalkOptions {
   chats: ChatWorks<PickedImage>;
   clock?: Clock;
+  onSent?(to: { key: string; title: string }, text: string, sent?: string): void;
 }
 
 export const askKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
@@ -78,19 +73,21 @@ function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
 }
 
 export class Talk {
-  private state: TalkState = { chosen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null, last: null };
+  private state: TalkState = { chosen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
   private readonly out = new Map<string, Held>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
   private readonly done = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private readonly chats: ChatWorks<PickedImage>;
   private readonly clock: Clock;
+  private readonly onSent: NonNullable<TalkOptions['onSent']>;
   private machines: readonly MachineView[] | null = null;
   private said: { draft: string; text: string } | null = null;
 
   constructor(options: TalkOptions) {
     this.chats = options.chats;
     this.clock = options.clock ?? systemClock;
+    this.onSent = options.onSent ?? (() => undefined);
     void this.chats.load().then(() => this.set({}));
   }
 
@@ -209,12 +206,12 @@ export class Talk {
     const session = isNew ? await this.start(to, client) : refOf(to);
     if (!session) return;
     held.goesTo(chatKey(client, session.sessionId, subagent?.id));
-    const done = await deliver(client, session.sessionId, subagent ? aboutSubagent(subagent, text) : text, this.clock);
+    const goes = subagent ? aboutSubagent(subagent, text) : text;
+    const done = await deliver(client, session.sessionId, goes, this.clock);
     if (done.kind === 'sent') {
       const sent = subagent ? fillEach(t('command_center.sent_about'), session.title, subagent.name) : t('command_center.sent', session.title);
       const words = isNew ? t('command_center.sent_new', to.name) : sent;
-      const who = isNew ? t('command_center.new_session_in', to.name) : (subagent?.name ?? session.title);
-      this.set({ last: { to: who, text } });
+      this.onSent({ key: tabKey(session.machineId, session.sessionId), title: isNew ? t('command_center.new_session_in', to.name) : session.title }, text, goes);
       return this.over(from, { kind: 'sent', text: words, open: session });
     }
     const why = done.kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent';
@@ -308,7 +305,7 @@ export class Talk {
     const note: Note | null = answered.marked ? null : { kind: 'sent', text: fillEach(t('command_center.sent_answer'), to.title, oneLine(said, SAID_LETTERS)) };
     const { chosen, reading } = this.state;
     const here = chosen?.key === to.key && reading?.id === question.id;
-    if (note) this.set({ last: { to: to.title, text: said } });
+    if (note) this.onSent(to, said);
     this.set(here ? { answered, note } : { note });
   }
 

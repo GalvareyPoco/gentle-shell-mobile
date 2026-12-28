@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import type { SessionSubagent } from '../../relay/protocol';
-import { RowMark } from '../../shell/StateMark';
 import { alpha, card, colors, radius, space, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { Ico } from '../../ui/Lucide';
+import { PulseDot } from '../../ui/motion';
 import { crewColor, STATES, SubagentWord } from '../CrewCards';
 import { sameCard } from '../MachineMap';
 import { NumberBadge, TodoLine } from '../parts';
@@ -16,6 +16,7 @@ import type { Pressed } from './Asks';
 import type { Spot } from './mapLayout';
 
 export const DIM = 0.28;
+const DOT = 7;
 
 interface Placed extends Spot {
   dim: boolean;
@@ -27,12 +28,14 @@ export interface MapCardProps extends Placed {
   quiet: boolean;
   titleLines: number;
   since: string;
+  told?: string;
+  breathes: boolean;
   number: number;
   total: number;
   onChoose(session: CenterSession, from: Pressed): void;
 }
 
-export const MapCard = memo(function MapCard({ session, quiet, titleLines, since, number, total, dim, chosen, onChoose, ...spot }: MapCardProps) {
+export const MapCard = memo(function MapCard({ session, quiet, titleLines, since, told, breathes, number, total, dim, chosen, onChoose, ...spot }: MapCardProps) {
   useTheme();
   const t = useT();
   const me = useRef<Pressed>(null);
@@ -48,7 +51,7 @@ export const MapCard = memo(function MapCard({ session, quiet, titleLines, since
       ref={me}
       testID={quiet ? 'center-folded' : 'center-card'}
       accessibilityRole="button"
-      accessibilityLabel={[title, folder, word, since, place, ...tasks, why].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, folder, word, since, place, ...tasks, why, told].filter(Boolean).join(', ')}
       accessibilityState={{ selected: chosen }}
       onPress={() => onChoose(session, me.current)}
       style={({ pressed }) => [quiet ? styles.quiet : styles.card, !quiet && state === 'needs' && styles.needs, chosen && styles.chosen, pressed && styles.pressed, styles.placed, spot, dim && styles.dim]}
@@ -74,7 +77,7 @@ export const MapCard = memo(function MapCard({ session, quiet, titleLines, since
             </Text>
           </View>
         </View>
-        {number ? <NumberBadge number={number} /> : state === 'working' ? <RowMark mark="working" /> : null}
+        {number ? <NumberBadge number={number} /> : state === 'working' ? <WorkingDot color={color} breathes={breathes} /> : null}
       </View>
       {todo ? <TodoLine todo={todo} /> : null}
       {why ? (
@@ -82,9 +85,23 @@ export const MapCard = memo(function MapCard({ session, quiet, titleLines, since
           {why}
         </Text>
       ) : null}
+      {told ? (
+        <Text style={styles.told} numberOfLines={1}>
+          {told}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }, sameCard);
+
+function WorkingDot({ color, breathes }: { color: string; breathes: boolean }) {
+  if (!breathes) return <View style={[styles.dot, { backgroundColor: color }]} />;
+  return (
+    <View testID="center-breathes">
+      <PulseDot color={color} size={DOT} />
+    </View>
+  );
+}
 
 export interface MapAgentProps extends Placed {
   session: CenterSession;
@@ -146,5 +163,7 @@ const styles = themed(() =>
     names: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
     name: { flex: 1, minWidth: 0, color: colors.fg, fontSize: type.tab, lineHeight: type.tab * 1.28, fontWeight: '500' },
     why: { color: colors.danger, fontSize: type.tab, lineHeight: type.tab * 1.28 },
+    told: { color: colors.petal, fontSize: type.tab, lineHeight: type.tab * 1.28 },
+    dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   }),
 );

@@ -15,17 +15,21 @@ import { colors, space, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { FormScrollView } from '../ui/FormScrollView';
 import { useKeyboardLift } from '../ui/keyboard';
-import { useAttention, useCenter, useTalk } from './context';
+import { useAttention, useCenter, useLetters, useTalk } from './context';
 import { useSessionDetails, useSubagentDetails, type PanelDetails } from './details';
-import { Field, LastLine, TalkLine } from './Field';
+import { Field, TalkLine } from './Field';
 import { useHeard, type Heard } from './heard';
+import { useNames } from './live/names';
+import type { Message } from './live/traffic';
 import { MachineMap } from './MachineMap';
 import type { Way } from './motion';
 import { useOnScreen } from './onScreen';
 import { Panel } from './Panel';
 import type { Pressed } from './phone/Asks';
 import { CenterSheet } from './phone/CenterSheet';
+import { LastLine } from './phone/LastLine';
 import { COLUMN_MOST, PhoneCenter } from './phone/PhoneCenter';
+import { SaidSheet } from './phone/SaidSheet';
 import { WriteCard } from './phone/WriteCard';
 import { usePress } from './press';
 import type { Standing } from './QuestionBody';
@@ -95,6 +99,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const { attention } = useCenter();
   const { finished, later } = useAttention();
   const { talk, state } = useTalk();
+  const { letters, scene } = useLetters();
+  const { ties } = scene;
   const now = useNow(TICK_MS);
   const reduced = useReducedMotion();
   const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
@@ -127,8 +133,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const heard = useHeard(client, told?.sessionId, told?.key ?? null, listening);
   useEffect(() => talk.advance(sessions, forYou(sessions, later), fleet), [talk, fleet, sessions, later, state]);
   const live = useMemo(
-    () => ({ machines, sessions, later, known, state, details, subagentReading, heard, listening }),
-    [machines, sessions, later, known, state, details, subagentReading, heard, listening],
+    () => ({ machines, sessions, later, known, state, details, subagentReading, heard, listening, ties }),
+    [machines, sessions, later, known, state, details, subagentReading, heard, listening, ties],
   );
   const { value: view, lift, touches } = useHeld(live);
   const several = view.machines.length > 1;
@@ -177,6 +183,26 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [asksWho, setAsksWho] = useState(false);
+  const [saying, setSaying] = useState<{ between: Message | null } | null>(null);
+  const whoNames = useNames(view.sessions);
+  const lastLine = useRef<Pressed>(null);
+  const watched = phone && seen && !(sheet && chosen) && !asksWho && !saying;
+  useEffect(() => {
+    letters.watch(watched);
+    return () => letters.watch(false);
+  }, [letters, watched]);
+  const saidOf = useCallback((between: Message) => {
+    Keyboard.dismiss();
+    setSaying({ between });
+  }, []);
+  const saidAll = () => {
+    Keyboard.dismiss();
+    setSaying({ between: null });
+  };
+  const closeSaid = () => {
+    setSaying(null);
+    if (lastLine.current) AccessibilityInfo.sendAccessibilityEvent(lastLine.current, 'focus');
+  };
 
   const side = useRef<ComponentRef<typeof ScrollView>>(null);
 
@@ -436,17 +462,22 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           onFold={fold}
           chosen={chosenKey}
           subagent={subagent?.id ?? null}
-          under={reads}
+          under={reads || !!saying}
+          still={reduced || !watched}
+          ties={view.ties}
+          names={whoNames}
           dock={
             <>
-              {!reads && spoken ? talkLine : view.state.last ? <LastLine last={view.state.last} /> : null}
+              {!reads && spoken ? talkLine : <LastLine scene={scene} names={whoNames} still={reduced || !watched} fresh={letters.fresh} pressed={lastLine} onPress={saidAll} />}
               <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} />
             </>
           }
           footer={footer}
           onChoose={openSheet}
+          onSaid={saidOf}
         />
       </Animated.View>
+      {saying ? <SaidSheet written={scene.written} between={saying.between} names={whoNames} now={now} onClose={closeSaid} /> : null}
       {reads ? (
         <CenterSheet
           session={chosen}

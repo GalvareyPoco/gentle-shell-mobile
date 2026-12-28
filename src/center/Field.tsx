@@ -8,12 +8,10 @@ import { Button } from '../ui/common';
 import { Ico } from '../ui/Lucide';
 import { Appear } from '../ui/motion';
 import type { CenterSession, CenterSessionState } from './rules';
-import type { Note, SessionRef, Talk, Told } from './talk';
-import { oneLine } from './text';
+import type { Note, SessionRef, Talk } from './talk';
 import { countWords } from './words';
 
 const SENT_MS = 8000;
-const LAST_LETTERS = 160;
 
 const sentence = (text: string): string => (/[.!?…]”?$/.test(text) ? text : `${text}.`);
 
@@ -120,17 +118,6 @@ export function TalkLine({ note, sending, counts = [], asking, onOpen, onUndo, o
   );
 }
 
-export function LastLine({ last }: { last: Told }) {
-  useTheme();
-  const t = useT();
-  return (
-    <Text testID="center-last" style={styles.last} numberOfLines={1}>
-      <Text style={styles.count}>{`${t('native.center.you')} → ${last.to}`}</Text>
-      {`  ${oneLine(last.text, LAST_LETTERS)}`}
-    </Text>
-  );
-}
-
 const styles = themed(() =>
   StyleSheet.create({
     box: { padding: space.gap, gap: space.gap, borderRadius: radius.card, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
@@ -143,7 +130,6 @@ const styles = themed(() =>
     note: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gutter, minHeight: 32 },
     noteText: { flexShrink: 1, color: colors.muted, fontSize: type.tab, lineHeight: type.tab * 1.45 },
     counts: { color: colors.muted, fontSize: type.body, lineHeight: type.body * 1.55, minHeight: 32, paddingVertical: 5 },
-    last: { color: colors.muted, fontSize: type.tab, lineHeight: type.tab * 1.9 },
     count: { color: colors.fg, fontWeight: '600' },
   }),
 );

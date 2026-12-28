@@ -525,12 +525,45 @@ panel is a sheet and the field is at the bottom.
   why it failed; a subagent 44, up to three and "N more". They grow with the
   text, and from 1.5 a title takes two lines. The room at the right of the
   cards is for the arrows between sessions. The Terminal tile is under it.
+- **What the sessions tell each other** (`src/center/live/`): the `messages` a
+  server adds once to a pushed list (`parseLetters` in `relay/protocol.ts`: 8 a
+  session, 64 a list, 160 letters each). `Fleet.subscribeLetters` hands them
+  on and `Letters` (`letters.ts`) keeps the last 64, in memory only. What the
+  first list after connecting has is only written. The server doesn't keep them,
+  so what was said while the app was away is not known. A message both ends
+  tell counts once, by its id; one between linked machines is whole when both
+  told it. What the person writes from here is told when the machine confirms
+  it, once, also when the server says it too.
+  - An arrow joins two sessions that wrote to each other, by lanes of their own
+    at the right of the cards, with its first words where no line goes through:
+    the last six pairs. Those two sessions have a card though they are quiet.
+    When the other one isn't on the map (another machine's that isn't listed,
+    under "N more", not found by the search) the card says "→ name: words". A
+    count that is pressed leaves an arrow lit when one of its ends is. Each is
+    drawn in pieces of 330 dp at most.
+  - A light goes with each message along its line, then who gets it flashes and
+    a note says who and what: from the field for what the person writes, down
+    the line of a subagent for its task and up for its result, to the line of
+    "N more" for one under it.
+  - The last message of any session is in the line over the field. That line or
+    an arrow opens "What they said" (`SaidSheet.tsx`): all of them, or what
+    those two said. Arrows, lights and notes are hidden from the screen reader,
+    which reads them in that sheet; none is announced.
+- **Its motion.** `Traffic` (`traffic.ts`: lights, turns, notes, arrows),
+  `ways.ts` (lanes, words, ways, dashes) and `planMoves` (`moves.ts`: from one
+  layout to the next) are pure and get the time; `stage.ts`, `Arrows.tsx` and
+  `Lights.tsx` draw them with Reanimated. React renders when a phase begins,
+  never per frame. Positions, lights and notes move by transform and opacity;
+  only a box, the run of an arrow and the end of the map change height. Nothing
+  moves out of sight, under a sheet, on another screen or in the background: it
+  is there at once, and nothing waits to be shown after. The wide layout has
+  neither arrows nor this motion yet.
 - **The field** (`WriteCard.tsx`) at the bottom, over the keyboard, with "To …"
   over it. The sheet of recipients changes who it writes to without opening
   anything, unless that session needs you: then its question opens. It never
   answers a question, as none is on screen. Over it, one line: what came of
-  the last action (with Undo or Open session) or else the last message sent
-  from here, kept in memory only.
+  the last action (with Undo or Open session) or else the last message any
+  session wrote or got.
 - **The sheet** (`CenterSheet.tsx`, the shared `BottomSheet`): a row or a card
   opens it over the map, which stays where it was. It has its own field, Open
   session and Later at its bottom. The next question comes in the same sheet,

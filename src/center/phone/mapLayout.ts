@@ -5,6 +5,7 @@ import type { CenterSession, MachineBox } from '../rules';
 const EDGE = 8;
 const INSET = 12;
 const GUTTER = 54;
+const RAIL_EDGE = 2;
 const HANG = 8;
 const HANGS_IN = 26;
 const LINE_IN = 13;
@@ -32,7 +33,7 @@ interface Standing extends Spot {
 }
 
 type Kind =
-  | { kind: 'card' | 'quiet'; session: CenterSession }
+  | { kind: 'card' | 'quiet'; session: CenterSession; told?: string }
   | { kind: 'agent'; session: CenterSession; subagent: SessionSubagent }
   | { kind: 'more'; session: CenterSession; count: number }
   | { kind: 'fold'; open: boolean }
@@ -58,19 +59,28 @@ export interface MapLayout {
   boxes: readonly BoxSpot[];
   items: readonly MapItem[];
   lines: readonly MapLine[];
+  width: number;
   height: number;
+  scale: number;
   titleLines: number;
+  head: number;
+  rail: { left: number; right: number };
 }
 
 export interface MapWanted {
   boxes: readonly MachineBox[];
   open: ReadonlySet<string>;
   most: ReadonlyMap<string, number>;
+  told?: ReadonlyMap<string, string>;
   width: number;
   scale: number;
 }
 
-const agentKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
+const cardList = (machineId: string): string => `${machineId}/cards`;
+
+export const cardsShown = ({ machineId, cards }: MachineBox, most: ReadonlyMap<string, number>): CenterSession[] => cards.slice(0, most.get(cardList(machineId)) ?? PART);
+
+export const agentKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
 
 function sizesAt(scale: number) {
   const titleLines = scale >= TWO_LINES_FROM ? 2 : 1;
@@ -88,7 +98,7 @@ function sizesAt(scale: number) {
   };
 }
 
-export function layoutMap({ boxes: wanted, open, most, width, scale }: MapWanted): MapLayout {
+export function layoutMap({ boxes: wanted, open, most, told, width, scale }: MapWanted): MapLayout {
   const sizes = sizesAt(scale);
   const boxes: BoxSpot[] = [];
   const items: MapItem[] = [];
@@ -135,15 +145,16 @@ export function layoutMap({ boxes: wanted, open, most, width, scale }: MapWanted
     const { machineId } = box;
     const top = y;
     y += sizes.head;
-    const list = `${machineId}/cards`;
-    const shown = most.get(list) ?? PART;
-    box.cards.slice(0, shown).forEach((session, i) => {
+    const shown = cardsShown(box, most);
+    shown.forEach((session, i) => {
       if (i) y += BETWEEN_CARDS;
-      const height = sizes.card + (session.todo ? sizes.tasks : 0) + (session.why ? sizes.says : 0);
-      hang(put({ kind: 'card', key: session.key, machineId, session, sessions: [session] }, cards, height), session);
+      const says = told?.get(session.key);
+      const height = sizes.card + (session.todo ? sizes.tasks : 0) + (session.why ? sizes.says : 0) + (says ? sizes.says : 0);
+      const what = { kind: 'card', key: session.key, machineId, session, sessions: [session], ...(says ? { told: says } : {}) } as const;
+      hang(put(what, cards, height), session);
     });
     if (box.cards.length) y += HANG;
-    rest(list, machineId, box.cards.slice(shown));
+    rest(cardList(machineId), machineId, box.cards.slice(shown.length));
     if (box.folded.length) {
       const opened = open.has(machineId);
       put({ kind: 'fold', key: `${machineId}/fold`, machineId, open: opened, sessions: box.folded }, whole, sizes.line);
@@ -158,5 +169,6 @@ export function layoutMap({ boxes: wanted, open, most, width, scale }: MapWanted
     boxes.push({ box, head: sizes.head, left: EDGE, top, width: across, height: y - top });
     y += BETWEEN_BOXES;
   }
-  return { boxes, items, lines, height: boxes.length ? y - BETWEEN_BOXES : 0, titleLines: sizes.titleLines };
+  const rail = { left: cards.left + cards.width, right: EDGE + across - RAIL_EDGE };
+  return { boxes, items, lines, width, height: boxes.length ? y - BETWEEN_BOXES : 0, scale, titleLines: sizes.titleLines, head: sizes.card, rail };
 }

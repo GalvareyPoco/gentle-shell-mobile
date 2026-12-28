@@ -3,18 +3,22 @@ import { createContext, useContext, useSyncExternalStore } from 'react';
 import { appChats } from '../conversation/ui/appChats';
 import { MemoryStorage, type KeyValueStorage } from '../machines/store';
 import { AttentionStore } from './attention';
+import { Letters } from './live/letters';
+import type { Scene } from './live/traffic';
 import type { Attention } from './rules';
 import { Talk, type TalkState } from './talk';
 
 export interface Center {
   attention: AttentionStore;
   talk: Talk;
+  letters: Letters;
 }
 
 export function createCenter(storage: KeyValueStorage): Center {
   const attention = new AttentionStore(storage);
   void attention.load();
-  return { attention, talk: new Talk({ chats: appChats() }) };
+  const letters = new Letters();
+  return { attention, letters, talk: new Talk({ chats: appChats(), onSent: (to, text, sent) => letters.wrote(to, text, sent) }) };
 }
 
 let app: Center | null = null;
@@ -50,6 +54,11 @@ export function useFinished(): readonly string[] {
 export function useFinishedIn(attention: AttentionStore): readonly string[] {
   const finished = () => attention.snapshot().finished;
   return useSyncExternalStore(attention.subscribe, finished, finished);
+}
+
+export function useLetters(): { letters: Letters; scene: Scene } {
+  const { letters } = useCenter();
+  return { letters, scene: useSyncExternalStore(letters.subscribe, letters.snapshot, letters.snapshot) };
 }
 
 export function useTalk(): { talk: Talk; state: TalkState } {

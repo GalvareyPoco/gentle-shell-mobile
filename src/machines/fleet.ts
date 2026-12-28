@@ -1,7 +1,7 @@
 import { NO_CAPABILITIES, type Capabilities } from '../relay/capabilities';
 import { RelayClient, type ConnectionState } from '../relay/client';
 import type { Clock } from '../relay/clock';
-import type { SessionEntry } from '../relay/protocol';
+import { parseLetters, type RelayMessage, type SessionEntry, type SessionLetters } from '../relay/protocol';
 import { describePairingFailure, pairingFailureKind, type PairingFailureKind } from '../relay/pairing';
 import type { RelayConnection, RelayTransport } from '../relay/transport';
 import { planImport, type Unreachable } from './importHost';
@@ -34,6 +34,12 @@ export interface FleetSnapshot {
   machines: MachineView[];
 }
 
+export interface FleetLetters {
+  machineId: string;
+  first: boolean;
+  sessions: readonly SessionLetters[];
+}
+
 export interface FleetOptions {
   store: MachineStore;
   transport: RelayTransport;
@@ -44,6 +50,7 @@ export interface FleetOptions {
 export class Fleet {
   private readonly clients = new Map<string, { client: RelayClient; stop: () => void; key: string }>();
   private readonly listeners = new Set<() => void>();
+  private readonly readers = new Set<(told: FleetLetters) => void>();
   private readonly unreachable = new Map<string, Unreachable[]>();
   private readonly listed = new WeakSet<RelayClient>();
   private current: FleetSnapshot = { machines: [] };
@@ -79,6 +86,11 @@ export class Fleet {
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  };
+
+  subscribeLetters = (reader: (told: FleetLetters) => void): (() => void) => {
+    this.readers.add(reader);
+    return () => void this.readers.delete(reader);
   };
 
   client(machineId: string): RelayClient | undefined {
@@ -156,8 +168,10 @@ export class Fleet {
       });
       const stopMessages = client.subscribe((message) => {
         if (message.type === 'sessions') {
+          const first = !this.listed.has(client);
           this.listed.add(client);
           this.changed();
+          this.handLetters(machine.id, first, message);
         }
         if (message.type === 'machines') this.hostList(machine.id, message.host === true, message.machines);
       });
@@ -172,6 +186,12 @@ export class Fleet {
       client.start();
     }
     this.changed();
+  }
+
+  private handLetters(machineId: string, first: boolean, message: RelayMessage): void {
+    if (!this.readers.size) return;
+    const sessions = parseLetters(message);
+    if (sessions.length) for (const reader of [...this.readers]) reader({ machineId, first, sessions });
   }
 
   private hostList(hostId: string, isHost: boolean, machines: unknown): void {

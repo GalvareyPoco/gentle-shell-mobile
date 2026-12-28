@@ -9,6 +9,9 @@ import { themed, useTheme } from '../../theme/store';
 import { FormScrollView } from '../../ui/FormScrollView';
 import { useKeyboardLift } from '../../ui/keyboard';
 import { useLanding } from '../landing';
+import type { Names } from '../live/names';
+import type { Message, Tie } from '../live/traffic';
+import { tiedKeys, toldInWords, type Sight } from '../live/ways';
 import { NothingFound, Search } from '../MachineMap';
 import { machineBoxes, type CenterSession } from '../rules';
 import { Asks, type Pressed } from './Asks';
@@ -19,6 +22,8 @@ import { PhoneMap } from './PhoneMap';
 
 export const COLUMN_MOST = 760;
 const SHORT = 560;
+const LOOKS_MS = 100;
+const ALL: Sight = { top: -Infinity, bottom: Infinity };
 const BODY = 14;
 
 export interface PhoneCenterProps {
@@ -36,12 +41,16 @@ export interface PhoneCenterProps {
   chosen: string | null;
   subagent: string | null;
   under: boolean;
+  still: boolean;
+  ties: readonly Tie[];
+  names: Names;
   dock: ReactNode;
   footer: ReactNode;
   onChoose(session: CenterSession, from: Pressed, subagent?: SessionSubagent): void;
+  onSaid(between: Message): void;
 }
 
-export function PhoneCenter({ machines, sessions, asking, several, now, width, reduced, query, onQuery, open, onFold, chosen, subagent, under, dock, footer, onChoose }: PhoneCenterProps) {
+export function PhoneCenter({ machines, sessions, asking, several, now, width, reduced, query, onQuery, open, onFold, chosen, subagent, under, still, ties, names, dock, footer, onChoose, onSaid }: PhoneCenterProps) {
   useTheme();
   const t = useT();
   const { fontScale, height } = useWindowDimensions();
@@ -55,10 +64,11 @@ export function PhoneCenter({ machines, sessions, asking, several, now, width, r
   const bare = sessions.length === 0;
   const counts = useMemo(() => countGroups(sessions), [sessions]);
   if (lit && counts[lit] === 0) setLit(null);
-  const boxes = useMemo(() => machineBoxes(machines, sessions, query, null), [machines, sessions, query]);
+  const boxes = useMemo(() => machineBoxes(machines, sessions, query, null, tiedKeys(ties, sessions)), [machines, sessions, query, ties]);
+  const told = useMemo(() => toldInWords(ties, boxes, most, names), [ties, boxes, most, names]);
   const scale = (fontScale * type.body) / BODY;
   const across = Math.min(width, COLUMN_MOST);
-  const layout = useMemo(() => layoutMap({ boxes, open, most, width: across, scale }), [boxes, open, most, across, scale]);
+  const layout = useMemo(() => layoutMap({ boxes, open, most, told, width: across, scale }), [boxes, open, most, told, across, scale]);
 
   const drawn = useRef({ layout, lit });
   useLayoutEffect(() => {
@@ -76,6 +86,20 @@ export function PhoneCenter({ machines, sessions, asking, several, now, width, r
     },
     [goTo, scrolled],
   );
+  const [seenAt, setSeenAt] = useState(ALL);
+  const look = useCallback((): Sight => {
+    if (!viewport.current) return ALL;
+    const top = scrolled.current - mapTop.current;
+    return { top, bottom: top + viewport.current };
+  }, [scrolled]);
+  const settle = () => {
+    const { top, bottom } = look();
+    setSeenAt((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
+  };
+  const rested: typeof rests = (event) => {
+    rests(event);
+    settle();
+  };
   const more = useCallback((list: string) => setMost((was) => new Map(was).set(list, (was.get(list) ?? PART) + PART)), []);
 
   return (
@@ -86,11 +110,14 @@ export function PhoneCenter({ machines, sessions, asking, several, now, width, r
         scrollViewRef={page}
         onLayout={(event) => {
           viewport.current = event.nativeEvent.layout.height;
+          settle();
         }}
         onContentSizeChange={resized}
+        onScroll={rests}
+        scrollEventThrottle={LOOKS_MS}
         onScrollBeginDrag={taken}
-        onScrollEndDrag={rests}
-        onMomentumScrollEnd={rests}
+        onScrollEndDrag={rested}
+        onMomentumScrollEnd={rested}
         style={styles.fill}
         contentContainerStyle={styles.column}
         keyboardShouldPersistTaps="handled"
@@ -111,9 +138,10 @@ export function PhoneCenter({ machines, sessions, asking, several, now, width, r
         <View
           onLayout={(event) => {
             mapTop.current = event.nativeEvent.layout.y;
+            settle();
           }}
         >
-          <PhoneMap layout={layout} asking={asking} chosen={chosen} subagent={subagent} lit={lit} now={now} onChoose={onChoose} onFold={onFold} onMore={more} />
+          <PhoneMap layout={layout} asking={asking} chosen={chosen} subagent={subagent} lit={lit} now={now} still={still} names={names} seenAt={seenAt} look={look} onChoose={onChoose} onFold={onFold} onMore={more} onSaid={onSaid} />
         </View>
         <View style={styles.inset}>{footer}</View>
       </FormScrollView>

@@ -151,15 +151,16 @@ export function finds(query: string, session: Pick<CenterSession, 'title' | 'fol
 }
 
 const QUIET: ReadonlySet<CenterSessionState> = new Set(['idle', 'asleep', 'away']);
+const NOBODY: ReadonlySet<string> = new Set();
 
-export function machineBoxes(machines: readonly MachineView[], sessions: readonly CenterSession[], query: string, chosen: string | null): MachineBox[] {
+export function machineBoxes(machines: readonly MachineView[], sessions: readonly CenterSession[], query: string, chosen: string | null, tied: ReadonlySet<string> = NOBODY): MachineBox[] {
   const searching = query.trim() !== '';
   const boxes = machines.map((view) => {
     const box: MachineBox = { machineId: view.machine.id, name: view.machine.name, connection: view.state, count: 0, cards: [], folded: [] };
     for (const session of sessions) {
       if (session.machineId !== box.machineId || (searching && !finds(query, session))) continue;
       box.count++;
-      if (!searching && session.key !== chosen && QUIET.has(session.state)) box.folded.push(session);
+      if (!searching && session.key !== chosen && !tied.has(session.key) && QUIET.has(session.state)) box.folded.push(session);
       else box.cards.push(session);
     }
     return box;

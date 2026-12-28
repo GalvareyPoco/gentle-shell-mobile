@@ -1,0 +1,170 @@
+import { Fleet } from '../../machines/fleet';
+import { MachineStore, MemoryStorage } from '../../machines/store';
+import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
+import type { RelayMessage, SessionEntry } from '../../relay/protocol';
+import { tabKey } from '../../state/tabs';
+import { FakeClock } from '../../testing/fakeClock';
+import { pump } from '../../testing/relayHarness';
+import { Letters } from '../live/letters';
+
+const entry = (id: string, title: string): SessionEntry => ({ id, title, cwd: '/home/me/shop', state: 'working', since: 1, sessionFile: `/s/2026_pi-${id}.jsonl` }) as SessionEntry;
+const letter = (over: RelayMessage = {}): RelayMessage => ({ id: 'm1', from: {}, to: { session: 'pi-b', name: 'Old name' }, said: 'message', text: 'Hi', ...over });
+
+let stop: (() => void) | null = null;
+afterEach(() => {
+  stop?.();
+  stop = null;
+});
+
+async function world() {
+  const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
+  const box = transport.addHost('box', 47471, new FakeHost({ sessions: [entry('a', 'Pay'), entry('b', 'Notes')] }));
+  const lap = transport.addHost('lap', 47471, new FakeHost({ sessions: [entry('c', 'Plan')] }));
+  const store = await MachineStore.load(new MemoryStorage());
+  const boxId = (await store.add({ name: 'Workstation', address: 'box' })).id;
+  const lapId = (await store.add({ name: 'Laptop', address: 'lap' })).id;
+  const clock = new FakeClock();
+  const fleet = new Fleet({ store, transport, clock });
+  const letters = new Letters(clock);
+  const off = letters.follow(fleet);
+  stop = () => {
+    off();
+    fleet.stop();
+  };
+  const conn = (host: string) => transport.connections.filter((one) => one.host === host).at(-1)!;
+  const push = (host: string, id: string, ...messages: RelayMessage[]) => {
+    const from = host === 'box' ? box : lap;
+    conn(host).deliver({ type: 'sessions', sessions: from.sessions.map((one) => (one.id === id ? { ...one, messages } : one)) });
+  };
+  const start = async () => {
+    fleet.start();
+    await pump();
+  };
+  return { box, lap, clock, fleet, letters, start, push, key: (host: string, id: string) => tabKey(host === 'box' ? boxId : lapId, id) };
+}
+
+describe('what the sessions tell, as their machines push it', () => {
+  it('goes from one to the other, each by its own session, also on another machine', async () => {
+    const { start, push, letters, key } = await world();
+    await start();
+    letters.watch(true);
+    letters.look(() => true);
+    push('box', 'a', letter());
+    expect(letters.snapshot().latest?.message).toMatchObject({ from: { at: 'session', key: key('box', 'a') }, to: { at: 'session', key: key('box', 'b') }, names: ['Pay', 'Notes'], kind: 'message', text: 'Hi' });
+    push('box', 'a', letter({ id: 'm2', to: { session: 'pi-c' } }));
+    expect(letters.snapshot().latest?.message.to).toEqual({ at: 'session', key: key('lap', 'c') });
+    push('box', 'a', letter({ id: 'm3', to: { session: 'gone', name: 'Api' } }));
+    expect(letters.snapshot().latest?.message).toMatchObject({ to: { at: 'away' }, names: ['Pay', 'Api'] });
+    expect(letters.snapshot().lights.length).toBeGreaterThan(0);
+  });
+
+  it('is told once when both ends tell it, and once per subagent of each session', async () => {
+    const { start, push, letters } = await world();
+    await start();
+    push('box', 'a', letter());
+    push('box', 'b', letter({ from: { session: 'pi-a' }, to: {} }));
+    expect(letters.snapshot().written).toHaveLength(1);
+    const result = { id: 't1', from: { subagent: 't1', name: 'Reader' }, to: {}, said: 'result', text: 'Done' };
+    push('box', 'a', result);
+    push('box', 'a', result);
+    push('lap', 'c', result);
+    expect(letters.snapshot().written).toHaveLength(3);
+  });
+
+  it('is whole between linked machines when both ends told it', async () => {
+    const { start, push, letters, key } = await world();
+    await start();
+    push('box', 'a', letter({ to: { linked: true, name: 'Plan · laptop' } }));
+    push('lap', 'c', letter({ from: { linked: true, name: 'Pay · box' }, to: {} }));
+    expect(letters.snapshot().written.map(({ message }) => [message.from, message.to])).toEqual([[{ at: 'session', key: key('box', 'a') }, { at: 'session', key: key('lap', 'c') }]]);
+  });
+
+  it('has nothing new in the first list, nor in the first after a reconnection', async () => {
+    const { box, clock, start, push, letters } = await world();
+    letters.watch(true);
+    letters.look(() => true);
+    box.sessions = box.sessions.map((one) => (one.id === 'a' ? ({ ...one, messages: [letter()] } as SessionEntry) : one));
+    await start();
+    expect(letters.snapshot()).toMatchObject({ lights: [], before: null });
+    expect(letters.snapshot().written).toHaveLength(1);
+    box.sessions = box.sessions.map((one) => (one.id === 'a' ? ({ ...one, messages: [letter({ id: 'm2' })] } as SessionEntry) : one));
+    box.dropAll();
+    clock.advance(5000);
+    await pump();
+    expect(letters.snapshot().lights).toEqual([]);
+    expect(letters.snapshot().written).toHaveLength(2);
+    push('box', 'a', letter({ id: 'm3' }));
+    expect(letters.snapshot().lights).toHaveLength(1);
+  });
+
+  it('has no control or direction characters and is one line', async () => {
+    const { start, push, letters } = await world();
+    await start();
+    push('box', 'a', letter({ text: 'De\u202elete\nit\u0007', to: { session: 'gone', name: 'A\u202epi' } }));
+    expect(letters.snapshot().latest?.message).toMatchObject({ text: 'Delete it', names: ['Pay', 'Api'] });
+  });
+
+  it('moves on by itself, asking for no time once nothing is left', async () => {
+    const { clock, start, push, letters } = await world();
+    await start();
+    letters.watch(true);
+    letters.look(() => true);
+    const before = clock.pending;
+    push('box', 'a', letter());
+    expect(clock.pending).toBe(before + 1);
+    clock.advance(2700);
+    expect(letters.snapshot().lights).toMatchObject([{ leaving: true }]);
+    clock.advance(220);
+    expect(letters.snapshot().lights).toEqual([]);
+    expect(clock.pending).toBe(before);
+  });
+
+  it('lights nothing while the map isn’t seen, nor after', async () => {
+    const { clock, start, push, letters } = await world();
+    await start();
+    letters.look(() => true);
+    const before = clock.pending;
+    push('box', 'a', letter());
+    letters.watch(true);
+    expect(letters.snapshot()).toMatchObject({ lights: [], gone: [], before: null });
+    push('box', 'a', letter({ id: 'm2' }));
+    expect(letters.snapshot().lights).toHaveLength(1);
+    letters.watch(false);
+    expect(letters.snapshot().lights).toEqual([]);
+    expect(clock.pending).toBe(before);
+  });
+});
+
+describe('what the person writes from here', () => {
+  it('is told once, whichever comes first: the machine’s word of it or ours', async () => {
+    const { start, push, letters, key } = await world();
+    await start();
+    const to = { key: key('box', 'a'), title: 'Pay' };
+    const echo = { from: { you: true }, to: {}, said: 'message', text: 'Go on' };
+    letters.wrote(to, 'Go on');
+    push('box', 'a', echo);
+    expect(letters.snapshot().written).toHaveLength(1);
+    push('box', 'a', echo);
+    letters.wrote(to, 'Go\non');
+    expect(letters.snapshot().written).toHaveLength(2);
+    expect(letters.snapshot().latest?.message).toMatchObject({ from: { at: 'you' }, to: { at: 'session', key: to.key }, text: 'Go on' });
+  });
+
+  it('is told again when it is written again, on a machine that says nothing of it', async () => {
+    const { clock, start, letters, key } = await world();
+    await start();
+    const to = { key: key('box', 'a'), title: 'Pay' };
+    letters.wrote(to, 'Yes');
+    clock.advance(1000);
+    letters.wrote(to, 'Yes');
+    expect(letters.snapshot().written).toHaveLength(2);
+  });
+
+  it('is what was written, though more than that went about a subagent', async () => {
+    const { start, push, letters, key } = await world();
+    await start();
+    letters.wrote({ key: key('box', 'a'), title: 'Pay' }, 'Stop', 'About Reader: Stop');
+    push('box', 'a', { from: { you: true }, to: {}, said: 'message', text: 'About Reader: Stop' });
+    expect(letters.snapshot().written.map(({ message }) => message.text)).toEqual(['Stop']);
+  });
+});

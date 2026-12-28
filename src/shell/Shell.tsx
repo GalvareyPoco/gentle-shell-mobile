@@ -151,6 +151,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     center.attention.follow(machines, inFront ? tabs.active : null);
     center.talk.follow(machines);
   }, [center, machines, tabs.active, inFront]);
+  useEffect(() => center.letters.follow(fleet), [center, fleet]);
 
   const lastActive = useRef(tabs.active);
   useEffect(
