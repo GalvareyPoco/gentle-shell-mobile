@@ -195,10 +195,12 @@ xcrun simctl launch booted com.gentlemobile.app
   `snapshot` and `detach` → `detached` by `session`, `error` by `id` or
   `session`), `subscribe` for what the host sends on its own, request
   timeouts, and reconnects as the desktop keeps a machine connected
-  (`features/remote/machines.rs` `RETRY`, `follow`, `serve`): every 5 s, for
-  as long as it runs; a failed dial shows `unreachable`, a connection that
+  (`features/remote/machines.rs` `RETRY`, `follow`, `serve`), for as long as
+  it runs, but waiting longer while it fails (5, 10, 20, 40, then 60 s; the
+  desktop always 5 s); a failed dial shows `unreachable`, a connection that
   ended shows `connecting` while it is tried again. Coming back to the app
-  tries at once (`reconnectNow`), and an attempt already under way for 3 s
+  tries at once (`reconnectNow`), as opening one of its chats or another
+  machine connecting do, and an attempt already under way for 3 s
   or more, as one a locked phone leaves hanging, gives way to a new one.
   Time comes from an injectable `Clock`.
 - `src/relay/protocol.ts`: the relay message shapes the app reads (from
@@ -1017,7 +1019,9 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   states of every connected machine are compared as the server's
   `push.rs` `changes()` does: → `waiting` is "Needs you", → `error` is
   "Stopped with an error", `working` → `idle` is "Finished"; a session
-  first seen, or on a machine not connected, says nothing. The
+  first seen says nothing, and what changed while its machine was out of
+  reach is said once when it is back. Each kind can be turned off on its own
+  (`kinds`); that doesn't govern push, ntfy or the live notification. The
   notification carries the session's title and "<state> · <machine>",
   nothing of the conversation, one per session (a newer replaces it). In
   the foreground the session on screen (the shown tab) is left out.
@@ -1533,6 +1537,8 @@ the relay:
   generated cards, helpers' answers and long answers always stay in view, and
   questions open above the composer. The activity line keeps the turn's
   clock and phase, and names the tool at work only when the title doesn't.
+  The clock goes on when the chat is left and opened again, and after a
+  reconnection: it runs since the session list says it works, or as it ran.
 - Usage & stats asks each connected machine through one attached session
   (a working one, else the first), and keeps it attached while the screen
   is open.

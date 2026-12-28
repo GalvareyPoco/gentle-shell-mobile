@@ -34,6 +34,7 @@ export interface RequestOptions {
 }
 
 export const RETRY_MS = 5000;
+export const RETRY_MAX_MS = 30_000;
 export const HUNG_DIAL_MS = 3000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
 export const EXEC_ANSWER_MARGIN_MS = 30000;
@@ -165,6 +166,7 @@ export class RelayClient implements ToolCore {
   private dialedAt = 0;
   private generation = 0;
   private retryTimer: TimerHandle | null = null;
+  private failedDials = 0;
   private stopped = true;
   private nextId = 1;
   private notifyQueue: Promise<unknown> = Promise.resolve();
@@ -220,6 +222,7 @@ export class RelayClient implements ToolCore {
 
   reconnectNow(): void {
     if (this.stopped || this.connected) return;
+    this.failedDials = 0;
     if (this.dialing && this.clock.now() - this.dialedAt < HUNG_DIAL_MS) return;
     this.dial();
   }
@@ -468,6 +471,7 @@ export class RelayClient implements ToolCore {
         if (generation !== this.generation) return;
         this.dialing = false;
         this.connected = true;
+        this.failedDials = 0;
         wasConnected = true;
         this._hello = hello;
         this._closeReason = null;
@@ -490,10 +494,12 @@ export class RelayClient implements ToolCore {
         if (this.stopped) return;
         if (refusal === null && this.fingerprint !== undefined && isPairingRefusal(reason)) refusal = reason;
         this.setState(refusal !== null ? 'refused' : wasConnected ? 'connecting' : 'unreachable');
+        const wait = Math.min(RETRY_MS * 2 ** this.failedDials, RETRY_MAX_MS);
+        if (!wasConnected) this.failedDials++;
         this.retryTimer = this.clock.setTimeout(() => {
           this.retryTimer = null;
           this.dial();
-        }, RETRY_MS);
+        }, wait);
       },
     };
     const conn =

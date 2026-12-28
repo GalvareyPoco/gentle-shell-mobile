@@ -6,7 +6,7 @@ import { FakeClock } from '../../testing/fakeClock';
 import { connectedRelay, fakeRelay, flush } from '../../testing/relayHarness';
 
 describe('the connection', () => {
-  it('tries again every 5 s for as long as it runs: unreachable while it fails, connecting after a drop', async () => {
+  it('tries again for as long as it runs, waiting longer each time it fails: 5 s, 10, 20, then 30; and after 5 s again once it connected', async () => {
     const clock = new FakeClock();
     const relay = fakeRelay({}, { clock });
     relay.host.reachable = false;
@@ -14,9 +14,9 @@ describe('the connection', () => {
     await flush();
     expect(relay.states).toEqual(['connecting', 'unreachable']);
 
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (const seconds of [5, 10, 20, 30, 30, 30]) {
       const before = dials();
-      clock.advance(4999);
+      clock.advance(seconds * 1000 - 1);
       await flush();
       expect(dials()).toBe(before);
       clock.advance(1);
@@ -27,7 +27,7 @@ describe('the connection', () => {
     expect(relay.states).toEqual(['connecting', 'unreachable']);
 
     relay.host.reachable = true;
-    clock.advance(5000);
+    clock.advance(60_000);
     await flush();
     expect(relay.client.state).toBe('connected');
 
@@ -42,6 +42,29 @@ describe('the connection', () => {
     await flush();
     expect(dials()).toBe(before + 1);
     expect(relay.client.state).toBe('unreachable');
+    clock.advance(4999);
+    await flush();
+    expect(dials()).toBe(before + 1);
+    clock.advance(1);
+    await flush();
+    expect(dials()).toBe(before + 2);
+  });
+
+  it('dials at once when asked, however long it was going to wait, and then waits from 5 s again', async () => {
+    const clock = new FakeClock();
+    const relay = fakeRelay({}, { clock });
+    relay.host.reachable = false;
+    const dials = () => relay.transport.connections.length;
+    await flush();
+    for (const seconds of [5, 10, 20]) {
+      clock.advance(seconds * 1000);
+      await flush();
+    }
+    clock.advance(4000);
+    const before = dials();
+    relay.client.reconnectNow();
+    await flush();
+    expect(dials()).toBe(before + 1);
     clock.advance(4999);
     await flush();
     expect(dials()).toBe(before + 1);

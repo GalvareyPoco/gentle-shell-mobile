@@ -743,3 +743,63 @@ describe('extension commands (rpc.rs run_extension_command 1963-1988)', () => {
     expect(conv.view.transcript.items).toEqual([]);
   });
 });
+
+describe('the turn’s clock', () => {
+  const HOUR = 3_600_000;
+  const listed = (relay: FakeRelay, since: unknown, state = 'working') => {
+    relay.sessions = [{ id: SESSION, title: 'T', state, since: since as number }];
+  };
+  const busy = snapshot({ state: { ...STATE, isStreaming: true } });
+  const at = (ms: number, since?: unknown, state?: string) => {
+    const env = setup();
+    env.clock.advance(ms);
+    if (since !== undefined) listed(env.relay, since, state);
+    env.conv.start();
+    env.relay.deliver(busy);
+    return env;
+  };
+  const clockOf = (conv: ConversationSession) => conv.view.transcript.agent.startedAt;
+
+  it('opened while it works, runs since the list says the session works', () => {
+    expect(clockOf(at(HOUR, HOUR - 90_000).conv)).toBe(HOUR - 90_000);
+  });
+
+  it.each([
+    ['says nothing', undefined, 'working'],
+    ['is ahead of the phone', HOUR + 1, 'working'],
+    ['isn’t a time', 'soon', 'working'],
+    ['is before any', -5, 'working'],
+    ['is of another state', 10, 'idle'],
+  ])('runs from now when the list %s', (_what, since, state) => {
+    expect(clockOf(at(HOUR, since, state).conv)).toBe(HOUR);
+  });
+
+  it('goes on after a reconnection, a pause in the background and a snapshot that arrives live', () => {
+    const { relay, clock, conv } = at(HOUR);
+    clock.advance(30_000);
+    relay.setState('connecting');
+    relay.setState('connected');
+    relay.deliver(busy);
+    expect(clockOf(conv)).toBe(HOUR);
+    clock.advance(30_000);
+    conv.suspend();
+    conv.resume();
+    relay.deliver(busy);
+    expect(clockOf(conv)).toBe(HOUR);
+    clock.advance(30_000);
+    listed(relay, HOUR + 60_000);
+    relay.deliver(busy);
+    expect(clockOf(conv)).toBe(HOUR);
+  });
+
+  it('a turn that began while it was away has its own', () => {
+    const { relay, clock, conv } = at(HOUR);
+    clock.advance(30_000);
+    relay.setState('connecting');
+    clock.advance(60_000);
+    listed(relay, HOUR + 50_000);
+    relay.setState('connected');
+    relay.deliver(busy);
+    expect(clockOf(conv)).toBe(HOUR + 50_000);
+  });
+});

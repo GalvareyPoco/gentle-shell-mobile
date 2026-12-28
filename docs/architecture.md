@@ -152,8 +152,10 @@ A remote tool is sent only when the connection's `hello` offers it;
 otherwise the call is refused locally and nothing is sent.
 
 Connection states: `connecting`, `connected`, `unreachable`, `refused`,
-`closed`. As the desktop does, a machine is tried again every 5 s for as long
-as the app runs.
+`closed`. A machine is tried again for as long as the app runs: 5 s after it
+is lost or fails, then 10, 20, 40 and 60 s while it keeps failing. It is
+tried at once when the app comes back to the front, one of its chats is
+opened, or another machine connects.
 
 ```mermaid
 sequenceDiagram

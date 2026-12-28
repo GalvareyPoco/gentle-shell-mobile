@@ -117,6 +117,7 @@ export class ConversationSession {
   private unsubscribe: (() => void)[] = [];
   private started = false;
   private suspended = false;
+  private awayAt: number | null = null;
   private reattached = false;
   private haveSnapshot = false;
   private snapshotted = false;
@@ -175,6 +176,7 @@ export class ConversationSession {
   suspend(): void {
     if (!this.started || this.suspended || this._view.status === 'ended') return;
     this.suspended = true;
+    this.awayAt ??= this.clock.now();
     const attached = this._view.status === 'live' || this._view.status === 'attaching';
     this.detachNow();
     if (attached && this.relay.state === 'connected') this.relay.detach(this.session).catch(() => undefined);
@@ -191,6 +193,7 @@ export class ConversationSession {
   stop(): void {
     if (!this.started) return;
     this.started = false;
+    this.awayAt ??= this.clock.now();
     const suspended = this.suspended;
     this.suspended = false;
     this.endRunDue();
@@ -703,6 +706,15 @@ export class ConversationSession {
     );
   }
 
+  private turnSince(): number | null {
+    const { working, startedAt } = this._view.transcript.agent;
+    const entry = this.relay.sessions?.find(({ id }) => id === this.session);
+    const since = entry?.state === 'working' ? Number(entry.since) : NaN;
+    const listed = since > 0 && since <= this.clock.now() ? since : null;
+    const sameTurn = working && startedAt !== null && (this.awayAt === null || listed === null || listed <= this.awayAt);
+    return sameTurn ? startedAt : listed;
+  }
+
   private detachNow(): void {
     this.attachment++;
     this.haveSnapshot = false;
@@ -738,6 +750,7 @@ export class ConversationSession {
     else {
       this.attachment++;
       this.haveSnapshot = false;
+      this.awayAt ??= this.clock.now();
       this.update({ status: 'reconnecting' });
     }
   }
@@ -751,7 +764,8 @@ export class ConversationSession {
         this.haveSnapshot = true;
         this.snapshotted = true;
         this.endRunDue();
-        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript });
+        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince() });
+        this.awayAt = null;
         if (this.dropped) {
           this.dropped = false;
           transcript = addNotice(transcript, 'warn', t('session.events.record_dropped'));

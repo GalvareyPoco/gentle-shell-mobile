@@ -1,7 +1,9 @@
-import type { FleetSnapshot, MachineView } from '../../machines/fleet';
-import { MemoryStorage } from '../../machines/store';
+import { Fleet, type FleetSnapshot, type MachineView } from '../../machines/fleet';
+import { MachineStore, MemoryStorage } from '../../machines/store';
 import { NO_CAPABILITIES } from '../../relay/capabilities';
+import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import type { SessionEntry } from '../../relay/protocol';
+import { FakeClock } from '../../testing/fakeClock';
 import { EMPTY_TABS, type TabsState } from '../../state/tabs';
 import type { LocalNotification, Notifier, Permission, TapTarget } from '../notifier';
 import { NOTIFICATIONS_KEY, PhoneNotifications } from '../service';
@@ -70,6 +72,10 @@ function setup(options: { stored?: string; foreground?: boolean; tabs?: TabsStat
     set,
     showTab: (next: TabsState) => (tabs = next),
     background: () => (foreground = false),
+    machines: (...machines: MachineView[]) => {
+      snapshot = { machines };
+      for (const l of [...listeners]) l();
+    },
     emitSame: () => {
       snapshot = { machines: snapshot.machines.map((m) => ({ ...m })) };
       for (const l of [...listeners]) l();
@@ -294,4 +300,145 @@ describe('tapping a notification', () => {
     expect(opened).toEqual([]);
     t.service.stop();
   });
+});
+
+describe('a machine that was out of reach', () => {
+  const list = (states: Record<string, string>) => Object.entries(states).map(([id, state]) => ({ id, title: id, state }));
+  const box = (states: Record<string, string>, over: Partial<MachineView> = {}) => ({ ...view('m1', 'mac', list(states)), ...over });
+  const AWAY: Partial<MachineView> = { state: 'unreachable', listed: false };
+  const said = (t: ReturnType<typeof setup>) => t.notifier.presented.map((n) => [n.sessionId, n.body]);
+  async function on() {
+    const t = setup();
+    await t.service.start();
+    await t.service.setEnabled(true);
+    return t;
+  }
+
+  it('back, says once what changed meanwhile: needs you, failed and finished', async () => {
+    const t = await on();
+    t.machines(box({ a: 'working', b: 'working', c: 'idle', d: 'working' }));
+    t.machines(box({ a: 'working', b: 'working', c: 'idle', d: 'working' }, AWAY));
+    t.machines(box({ a: 'working', b: 'working', c: 'idle', d: 'working' }, { state: 'connecting', listed: false }));
+    t.machines(box({ a: 'working', b: 'working', c: 'idle', d: 'working' }, { listed: false }));
+    expect(said(t)).toEqual([]);
+    const now = { a: 'waiting', b: 'error', c: 'idle', d: 'idle' };
+    t.machines(box(now));
+    t.machines(box(now));
+    t.machines(box(now, AWAY));
+    t.machines(box(now));
+    await flush();
+    expect(said(t)).toEqual([['a', 'Needs you · mac'], ['b', 'Stopped with an error · mac'], ['d', 'Finished · mac']]);
+    t.service.stop();
+  });
+
+  it('that no longer lists a session, or was removed, leaves nothing to say of it later', async () => {
+    const t = await on();
+    t.machines(box({ a: 'working' }, AWAY));
+    t.machines(box({}));
+    t.machines(box({ a: 'waiting' }));
+    t.machines(box({ b: 'working' }));
+    t.machines(box({ b: 'working' }, AWAY));
+    t.machines();
+    t.machines(box({ b: 'waiting' }));
+    await flush();
+    expect(said(t)).toEqual([]);
+    t.service.stop();
+  });
+
+  it('first heard of after the app starts, says nothing of what it lists', async () => {
+    const t = await on();
+    t.machines(view('m1', 'mac', []), { ...view('m2', 'lap', []), ...AWAY });
+    t.machines(view('m1', 'mac', []), view('m2', 'lap', list({ z: 'waiting' })));
+    await flush();
+    expect(said(t)).toEqual([]);
+    t.service.stop();
+  });
+
+  it('what a push already showed meanwhile is not shown again', async () => {
+    const t = await on();
+    const shown = new Set<string>();
+    t.service.setDedupe({ seen: (key) => shown.has(key), mark: (key) => void shown.add(key) });
+    t.machines(box({ a: 'working', b: 'working' }, AWAY));
+    shown.add('a|waiting');
+    t.machines(box({ a: 'waiting', b: 'waiting' }));
+    await flush();
+    expect(said(t)).toEqual([['b', 'Needs you · mac']]);
+    t.service.stop();
+  });
+});
+
+describe('which notices', () => {
+  const ON = { 'needs-you': true, failed: true, finished: true };
+  const start = async (stored?: string) => {
+    const t = setup({ stored });
+    t.notifier.granted = 'granted';
+    await t.service.start();
+    return t;
+  };
+
+  it('all of them by default, also for who had notifications on in 0.1.5', async () => {
+    const t = await start(JSON.stringify({ enabled: true }));
+    expect(t.service.state()).toMatchObject({ enabled: true, kinds: ON });
+    t.service.stop();
+  });
+
+  it.each([
+    ['needs-you', 'waiting', 'idle'],
+    ['failed', 'error', 'waiting'],
+    ['finished', 'idle', 'error'],
+  ] as const)('%s off: only that one is not shown, also after a restart, nor marked as shown for a push', async (kind, off, other) => {
+    const t = await start(JSON.stringify({ enabled: true }));
+    const marked: string[] = [];
+    t.service.setDedupe({ seen: () => false, mark: (key) => void marked.push(key) });
+    await t.service.setKind(kind, false);
+    t.set(off, other);
+    await flush();
+    expect(t.notifier.presented.map((n) => n.id)).toEqual(['m1/b']);
+    expect(marked).toEqual([`b|${other}`]);
+    t.service.stop();
+    const again = await start((await t.storage.getItem(NOTIFICATIONS_KEY))!);
+    expect(again.service.state()).toMatchObject({ enabled: true, kinds: { ...ON, [kind]: false } });
+    await again.service.setKind(kind, true);
+    expect(JSON.parse((await again.storage.getItem(NOTIFICATIONS_KEY))!)).toEqual({ enabled: true });
+    again.service.stop();
+  });
+
+  it('are remembered while notifications are off, and an unknown one stored is ignored', async () => {
+    const t = await start(JSON.stringify({ enabled: true, off: ['finished', 'from the future'] }));
+    await t.service.setEnabled(false);
+    await t.service.setEnabled(true);
+    expect(t.service.state().kinds).toEqual({ ...ON, finished: false });
+    expect(JSON.parse((await t.storage.getItem(NOTIFICATIONS_KEY))!)).toEqual({ enabled: true, off: ['finished'] });
+    t.service.stop();
+  });
+});
+
+it('through the real connection: what changed while a machine was away is said once when it is back, and nothing at the first list', async () => {
+  const clock = new FakeClock();
+  const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
+  const host = transport.addHost('box', 47471, new FakeHost({ sessions: ['a', 'b', 'c'].map((id) => ({ id, title: id, state: id === 'c' ? 'waiting' : 'working' })) }));
+  const store = await MachineStore.load(new MemoryStorage());
+  await store.add({ name: 'mac', address: 'box' });
+  const fleet = new Fleet({ store, transport, clock });
+  const storage = new MemoryStorage();
+  await storage.setItem(NOTIFICATIONS_KEY, JSON.stringify({ enabled: true }));
+  const notifier = new FakeNotifier();
+  notifier.granted = 'granted';
+  const service = new PhoneNotifications({ fleet, tabs: { snapshot: () => EMPTY_TABS }, storage, notifier, foreground: () => true });
+  await service.start();
+  fleet.start();
+  await flush();
+  expect(notifier.presented).toEqual([]);
+  host.reachable = false;
+  host.dropAll();
+  host.sessions = [{ id: 'a', title: 'a', state: 'waiting' }, { id: 'c', title: 'c', state: 'waiting' }];
+  clock.advance(5000);
+  await flush();
+  host.reachable = true;
+  clock.advance(60_000);
+  await flush();
+  await flush();
+  expect(notifier.presented.map((n) => [n.sessionId, n.body])).toEqual([['a', 'Needs you · mac']]);
+  service.stop();
+  fleet.stop();
 });

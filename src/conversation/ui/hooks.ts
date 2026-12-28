@@ -34,6 +34,7 @@ export function useConversation(relay: ConversationRelay, sessionId: string): { 
   const session = useMemo(() => sharedConversation(relay, sessionId), [relay, sessionId]);
   useEffect(() => {
     const release = retainConversation(relay, session);
+    relay.reconnectNow?.();
     const watch = AppState.addEventListener?.('change', (state) => {
       if (state === 'background') session.suspend();
       else if (state === 'active') {
