@@ -2,7 +2,7 @@ import { RelayRequestError } from '../relay/client';
 import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { ConversationSession } from './session';
-import { assistantMessage, event, SESSION, snapshot, STATE, toolCall, toolResult, userMessage } from './testFixtures';
+import { assistantMessage, confirmRequest, event, SESSION, snapshot, STATE, toolCall, toolResult, userMessage } from './testFixtures';
 
 const flush = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -269,6 +269,19 @@ describe('reading a conversation back past a compaction (relay.rs get_earlier_hi
       expect(left.clock.pending).toBe(0);
     });
 
+    it('a run is no longer waited for once a snapshot says how things are, nor after the chat was left', async () => {
+      const { relay, conv, clock } = live();
+      void conv.command({ type: 'prompt', message: 'hi' });
+      await respond(relay, 0, { disposition: 'started' });
+      expect(clock.pending).toBe(1);
+      relay.deliver(kept());
+      expect(clock.pending).toBe(0);
+      void conv.command({ type: 'prompt', message: 'hi' });
+      conv.stop();
+      await respond(relay, 1, { disposition: 'started' });
+      expect(clock.pending).toBe(0);
+    });
+
     it('a connection that comes back meanwhile asks for the place at once', async () => {
       const { relay, conv } = live(working());
       conv.loadOlder();
@@ -300,6 +313,32 @@ describe('reading a conversation back past a compaction (relay.rs get_earlier_hi
     await respond(env.relay, 0, { messages: [assistantMessage([toolCall('c1', 'bash', { command: 'ls' })])], historyBefore: null });
     const tools = env.conv.view.transcript.items.filter((item) => item.kind === 'tool');
     expect(tools).toMatchObject([{ callId: 'c1', args: { command: 'ls' }, status: 'done', output: 'ok' }]);
+  });
+
+  it('waits too for the answer to a question and for the desktop’s', async () => {
+    const answering = live(kept({ questions: [confirmRequest] }));
+    const answered = answering.conv.answer('q-confirm', { confirmed: true });
+    answering.conv.loadOlder();
+    expect(answering.relay.attaches).toHaveLength(1);
+    answering.relay.deliver({ type: 'resolved', session: SESSION, id: 'q-confirm' });
+    await answered;
+    expect(answering.relay.attaches).toHaveLength(2);
+    const asking = live();
+    const jobs = asking.conv.desktopRequest('list_jobs');
+    asking.conv.loadOlder();
+    expect(asking.relay.attaches).toHaveLength(1);
+    asking.relay.desktops[0].answer.reject(new RelayRequestError('no', 'host'));
+    await expect(jobs).rejects.toThrow('no');
+    expect(asking.relay.attaches).toHaveLength(2);
+  });
+
+  it('a page that shows nothing is followed by the one before it', async () => {
+    const env = await readBack(live(), { messages: [{ role: 'custom', customType: 'x', content: 'hidden', display: false }], historyBefore: 'e50' });
+    expect(env.relay.requests[1].command).toEqual({ type: 'get_earlier_history', before: 'e50' });
+    expect(env.conv.view.history).toEqual({ older: true, status: 'loading' });
+    await respond(env.relay, 1, { messages: says(49, 1), historyBefore: null });
+    expect(texts(env.conv)).toEqual(['m49', '[Context compacted from 200k]', 'm100', 'm101', 'm102']);
+    expect(env.conv.view.history).toEqual({ older: false, status: null });
   });
 
   it('live messages stay last while it reads back', async () => {

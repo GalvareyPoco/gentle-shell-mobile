@@ -176,6 +176,33 @@ describe('photos of queued messages', () => {
     expect(again.queue.state.putBack).toMatchObject({ text: 'one', images: [A], notes: [] });
   });
 
+  it.each([
+    ['was refused', (env: Env) => env.refuse(), false],
+    ['ran as a command', (env: Env) => env.ok({ disposition: 'handled' }), false],
+    ['has an answer that was lost', (env: Env) => env.lose(), true],
+  ])('of a message that %s: known later only if it may be queued', async (_what, ends, known) => {
+    const env = open();
+    const sent = env.session.send('one', [A]).catch(() => undefined);
+    await ends(env);
+    await sent;
+    env.queued('one');
+    void env.queue.edit(0);
+    env.queued();
+    await env.ok(cleared('one'));
+    expect(env.queue.state.putBack).toMatchObject({ text: 'one', images: known ? [A] : [], notes: known ? [] : [NO_PHOTOS] });
+  });
+
+  it('are forgotten once the conversation is read again with nothing running', async () => {
+    const env = await withQueue([['one', [A]]]);
+    env.relay.deliver(snapshot({ messages: [] }));
+    env.relay.deliver(snapshot({ messages: [], state: { ...STATE, isStreaming: true } }));
+    env.queued('one');
+    void env.queue.edit(0);
+    env.queued();
+    await env.ok(cleared('one'));
+    expect(env.queue.state.putBack).toMatchObject({ images: [], notes: [NO_PHOTOS] });
+  });
+
   it('a delivered photo is not given to a later message with the same text', async () => {
     const env = await withQueue([['again', [A]]]);
     env.queued();

@@ -6,9 +6,20 @@ the screen in `ui/` renders `ConversationSession.view`.
 - `types.ts`: the model (items, blocks, questions, agent state, queue, usage).
 - `transcript.ts`: pure functions from a `snapshot` and each `event` record
   to a new `TranscriptState`.
-- `session.ts`: `ConversationSession`, one session followed over the relay.
-- `history.ts`: history pages and chunks (`get_history_page`,
-  `get_history_chunk`).
+- `session.ts`: `ConversationSession`, one session followed over the relay:
+  attaching, the snapshot and the events, and what is sent. Its two internals,
+  used by nothing else, each tested at its own interface:
+  - `paging.ts` (`HistoryPaging`): the history read back, page by page and past
+    a compaction. The session asks it how to attach (`attaches`), gives it each
+    snapshot (`load`) and says when something ended (`settled`); the screen
+    asks for `older` or `retry`. What was on its way when a snapshot comes is
+    for nothing. `history.ts` reads the pages and chunks (`get_history_page`,
+    `get_history_chunk`, `get_earlier_history`).
+  - `requests.ts` (`SessionRequests`): what is asked of the machine and still
+    has no answer: commands, desktop requests, answers to questions, the writes
+    that wait until the session is live, and the run a message has just
+    started. `receive` takes the records that answer them, `close` ends them
+    all, `busy` says whether any is left.
 - `files.ts`: files attached to a message: safe names and paths, the
   `Attached files:` block, keeping each on the session's machine once
   (`AttachedFile`) and sending the message after (`sendWithFiles`).
@@ -26,7 +37,8 @@ the screen in `ui/` renders `ConversationSession.view`.
   answer it looks for the message in the queue and the transcript first.
   Once the screen is left, what comes back goes to the draft.
 - `queuedPhotos.ts`: the photos of the messages this app queued, per
-  session, kept while the screen is closed (`follow.ts`).
+  session, kept while the screen is closed (`queuedPhotosOf`), and when each is
+  forgotten.
 - `tools.ts`: how a tool step reads in one line (`summarize`, the info chip).
 - `relayPort.ts`: the relay interface the session needs.
 - `plan.ts`: the agent's plan, the latest `todo` call's tasks, counted as
@@ -291,7 +303,8 @@ reason with no text to go with it waits in an empty draft until its composer
 shows it (`hear`). An empty input removes it. Only the text
 and the names of attached files are saved (after a restart the draft says
 which files were not kept, and `maybeSent` that the app closed before the
-answer to it came, through any number of restarts until it was said): picked images stay in memory for the app run (they hold their
+answer to it came, through any number of restarts until it was said; both also
+in the chat that a closed session's message comes back to): picked images stay in memory for the app run (they hold their
 bytes) and a restart restores the text alone, since a picker's temporary
 file may be gone. At most 50 drafts are
 kept, the most recently edited; the one on screen always stays.

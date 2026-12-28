@@ -1,6 +1,8 @@
 import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { RelayRequestError } from '../relay/client';
+import { checkDesktopPayload, claimConfigWrite, DesktopMethodRefused, type DesktopMethod, type DesktopWriteMethod } from '../relay/desktop';
+import { WRITE_LIVE_LIMIT_MS, WriteCancel, WriteCancelledError } from './liveWait';
 import { ConversationSession } from './session';
 import { event, SESSION, snapshot } from './testFixtures';
 
@@ -118,6 +120,78 @@ describe('desktopRequest', () => {
     const before = conv.view.transcript;
     relay.deliver(okAnswer(payload(0).requestId as string, { jobs: [] }));
     expect(conv.view.transcript).toBe(before);
+  });
+});
+
+describe('what is refused or waits before anything is sent', () => {
+  const waiting = () => {
+    const relay = new PortRelay();
+    relay.state = 'unreachable';
+    const clock = new FakeClock();
+    const conv = new ConversationSession({ relay, session: SESSION, clock });
+    conv.start();
+    const live = () => {
+      relay.setState('connected');
+      relay.deliver(snapshot());
+    };
+    return { relay, clock, conv, live };
+  };
+
+  it('a method it does not know, a store write, or a read sent as a write', async () => {
+    const { relay, conv } = live();
+    await expect(conv.desktopRequest('erase' as DesktopMethod)).rejects.toBeInstanceOf(DesktopMethodRefused);
+    await expect(conv.desktopRequest('set_config' as DesktopMethod)).rejects.toBeInstanceOf(DesktopMethodRefused);
+    await expect(conv.desktopWrite('list_jobs' as DesktopWriteMethod)).rejects.toBeInstanceOf(DesktopMethodRefused);
+    await expect(conv.desktopConfigWrite({} as never, {})).rejects.toBeInstanceOf(DesktopMethodRefused);
+    expect(relay.desktops).toEqual([]);
+  });
+
+  it('a store write goes with its own id, and its payload can’t be sent again', async () => {
+    const { relay, conv, payload } = live();
+    const written = conv.desktopConfigWrite(claimConfigWrite(), { theme: 'x' });
+    void conv.desktopRequest('list_jobs');
+    expect(payload(0)).toMatchObject({ method: 'set_config', params: { theme: 'x' } });
+    expect(payload(0).requestId).not.toBe(payload(1).requestId);
+    expect(() => checkDesktopPayload(relay.desktops[0].payload)).toThrow(DesktopMethodRefused);
+    relay.deliver(okAnswer(payload(0).requestId as string, { saved: true }));
+    await expect(written).resolves.toEqual({ saved: true });
+  });
+
+  it('a write waits until the session is live, and then goes once', async () => {
+    const { relay, clock, conv, live } = waiting();
+    void conv.desktopWrite('cancel_job', { id: 'j1' });
+    const onSent = jest.fn();
+    void conv.commandWrite({ type: 'compact' }, { timeout: false, onSent });
+    await flush();
+    expect([relay.desktops, relay.requests, onSent.mock.calls]).toEqual([[], [], []]);
+    live();
+    expect(relay.desktops.map(({ payload }) => JSON.parse(payload))).toMatchObject([{ method: 'cancel_job', params: { id: 'j1' } }]);
+    expect(relay.requests).toMatchObject([{ command: { type: 'compact' }, timeout: false }]);
+    expect(onSent).toHaveBeenCalledTimes(1);
+    clock.advance(WRITE_LIVE_LIMIT_MS);
+    relay.deliver(snapshot());
+    expect([relay.desktops.length, relay.requests.length]).toEqual([1, 1]);
+  });
+
+  it('a write not live in time, cancelled, or whose session ended is never sent', async () => {
+    const { relay, clock, conv, live } = waiting();
+    const cancel = new WriteCancel();
+    const cancelled = conv.desktopWrite('cancel_job', {}, { cancel });
+    const late = conv.commandWrite({ type: 'compact' });
+    cancel.cancel();
+    await expect(cancelled).rejects.toBeInstanceOf(WriteCancelledError);
+    clock.advance(WRITE_LIVE_LIMIT_MS);
+    await expect(late).rejects.toMatchObject({ name: 'LinkNotLiveError' });
+    live();
+    relay.deliver({ type: 'error', session: SESSION, message: 'gone' });
+    await expect(conv.commandWrite({ type: 'compact' })).rejects.toThrow('gone');
+    expect([relay.desktops, relay.requests]).toEqual([[], []]);
+  });
+
+  it('a request while the machine is away fails at once and leaves no timer', async () => {
+    const { clock, conv } = waiting();
+    await expect(conv.desktopRequest('list_jobs')).rejects.toMatchObject({ kind: 'not-connected' });
+    expect(clock.pending).toBe(0);
   });
 });
 

@@ -1,24 +1,15 @@
 import { t } from '../i18n';
 import { ALREADY_ATTACHED, RelayRequestError } from '../relay/client';
-import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
+import { systemClock, type Clock } from '../relay/clock';
 import { notDone } from '../relay/errors';
-import {
-  checkDesktopMethod,
-  configWritePayload,
-  desktopAnswer,
-  desktopPayload,
-  DesktopRequestError,
-  forgetConfigWritePayload,
-  type ConfigWriteCapability,
-  type DesktopMethod,
-  type DesktopWriteMethod,
-} from '../relay/desktop';
+import type { ConfigWriteCapability, DesktopMethod, DesktopWriteMethod } from '../relay/desktop';
 import type { RelayMessage } from '../relay/protocol';
-import { LinkDownError, whenLive, WRITE_LIVE_LIMIT_MS, type WriteCancel } from './liveWait';
+import { LinkDownError, type WriteCancel } from './liveWait';
 import type { ConversationRelay } from './relayPort';
 import { QueuedPhotos } from './queuedPhotos';
+import { notShown, SessionRequests, type CommandWriteOptions } from './requests';
 import { serverPath } from './files';
-import { adjacentBefore, compactionAt, earlierOf, fetchCommand, fillChunk, initialChunk, olderFetch, parsePage, wholePage, withPageBefore, type Earlier, type Fetch, type Page } from './history';
+import { HistoryPaging, NO_HISTORY, type HistoryView } from './paging';
 import { surfaceOutcome, type SurfaceOutcome } from './surfaces';
 import {
   addCommandOutput,
@@ -27,25 +18,17 @@ import {
   emptyTranscript,
   finishShell,
   loadSnapshot,
-  recordAnswer,
   rejectShell,
-  resolveQuestion,
   keepShell,
-  setQuestionState,
   shellOutput,
   startShell,
   userOf,
-  windowOf,
-  type ToolOrigin,
 } from './transcript';
-import type { AnswerPayload, CommandOutputItem, Item, NoticeTone, OutgoingImage, QueuedMessage, ToolItem, TranscriptState } from './types';
+import type { AnswerPayload, CommandOutputItem, NoticeTone, OutgoingImage, QueuedMessage, TranscriptState } from './types';
 
 export type ConversationStatus = 'idle' | 'attaching' | 'live' | 'reconnecting' | 'ended';
 
-export interface HistoryView {
-  older: boolean;
-  status: 'loading' | 'retry' | null;
-}
+export type { HistoryView };
 
 export interface ConversationView {
   status: ConversationStatus;
@@ -71,10 +54,8 @@ export const DEFAULT_DESKTOP_TIMEOUT_MS = 30000;
 const RECORD_TOO_LARGE = 'session record exceeds the relay line limit';
 const IMAGE_GONE = 'that image is no longer here';
 export const OUTPUT_GRACE_MS = 1500;
-export const RUN_START_LIMIT_MS = 5000;
 export const SHELL_ATTACHMENTS = 'Shell commands cannot carry attachments. Remove them or drop the leading !.';
 const SHELL_FAILED: RelayMessage = Object.freeze({ type: 'response', command: 'bash', success: false });
-const NO_HISTORY: HistoryView = { older: false, status: null };
 const NO_LOG: readonly string[] = Object.freeze([]);
 const AGENT_STOPPED = "the session's agent stopped";
 const RESTART_CHANGED = 'folder or conversation changed';
@@ -88,32 +69,16 @@ interface Capture {
   replied: number | null;
 }
 
-interface PendingAnswer {
-  payload: AnswerPayload;
-  resolve(): void;
-  reject(error: Error): void;
-  timer: TimerHandle;
-}
-
-interface PendingDesktop {
-  resolve(data: unknown): void;
-  reject(error: Error): void;
-  timer: TimerHandle;
-}
-
 export class ConversationSession {
   readonly session: string;
   readonly photos: QueuedPhotos;
   private readonly relay: ConversationRelay;
   readonly clock: Clock;
-  private readonly answerTimeoutMs: number;
+  private readonly requests: SessionRequests;
+  private readonly paging: HistoryPaging;
   private _view: ConversationView = { status: 'idle', endedReason: null, endedLog: NO_LOG, transcript: emptyTranscript(), history: NO_HISTORY, restarting: false };
   private readonly listeners = new Set<(view: ConversationView) => void>();
   private readonly outcomeListeners = new Set<(outcome: SurfaceOutcome) => void>();
-  private readonly answers = new Map<string, PendingAnswer>();
-  private readonly desktopTimeoutMs: number;
-  private readonly desktops = new Map<string, PendingDesktop>();
-  private desktopSeq = 0;
   private unsubscribe: (() => void)[] = [];
   private started = false;
   private suspended = false;
@@ -126,18 +91,6 @@ export class ConversationSession {
   private capture: Capture | null = null;
   private captureSeq = 0;
   private activeShell: string | null = null;
-  private pages: Page[] = [];
-  private projected = 0;
-  private origins = new Map<string, ToolOrigin>();
-  private retryFetch: Fetch | null = null;
-  private historyEpoch = 0;
-  private earlier: Earlier | null = null;
-  private unpaged = false;
-  private lookingBack = false;
-  private runDue: TimerHandle | null = null;
-  private runsBegun = 0;
-  private startsAt: string | null = null;
-  private underWay = 0;
   private sessionFile: string | null = null;
   private restarted: { settled: boolean } | null = null;
   private endStop: (() => void) | null = null;
@@ -147,8 +100,23 @@ export class ConversationSession {
     this.session = options.session;
     this.photos = options.photos ?? new QueuedPhotos();
     this.clock = options.clock ?? systemClock;
-    this.answerTimeoutMs = options.answerTimeoutMs ?? DEFAULT_ANSWER_TIMEOUT_MS;
-    this.desktopTimeoutMs = options.desktopTimeoutMs ?? DEFAULT_DESKTOP_TIMEOUT_MS;
+    this.requests = new SessionRequests({
+      relay: this.relay,
+      session: this.session,
+      clock: this.clock,
+      answerTimeoutMs: options.answerTimeoutMs ?? DEFAULT_ANSWER_TIMEOUT_MS,
+      desktopTimeoutMs: options.desktopTimeoutMs ?? DEFAULT_DESKTOP_TIMEOUT_MS,
+      chat: this,
+      change: (edit) => this.setTranscript(edit(this._view.transcript)),
+      settled: () => this.paging.settled(),
+    });
+    this.paging = new HistoryPaging({
+      view: () => this._view,
+      busy: () => this.requests.busy || this._view.transcript.agent.working,
+      command: (command) => this.command(command),
+      change: (part) => this.update(part),
+      reload: () => this.reload(),
+    });
   }
 
   get view(): ConversationView {
@@ -196,12 +164,10 @@ export class ConversationSession {
     this.awayAt ??= this.clock.now();
     const suspended = this.suspended;
     this.suspended = false;
-    this.endRunDue();
     this.attachment++;
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
-    for (const [id, pending] of this.answers) this.settleAnswer(id, pending, new RelayRequestError(t('native.conversation.stopped_error'), 'closed'));
-    for (const id of [...this.desktops.keys()]) this.settleDesktop(id, new RelayRequestError(t('native.conversation.stopped_error'), 'closed'));
+    this.requests.close(t('native.conversation.stopped_error'));
     if (this.relay.state === 'connected' && !suspended && this._view.status !== 'ended') this.relay.detach(this.session).catch(() => undefined);
     this.restarted = null;
     this.update({ status: 'idle', restarting: false });
@@ -267,7 +233,7 @@ export class ConversationSession {
       capture = ++this.captureSeq;
       this.capture = { id: capture, command: text.trim(), notices: [], replied: null };
     }
-    const sent = steer ? this.queueing(command, text, images ?? []) : this.command(command);
+    const sent = steer ? this.photos.queueing(text, images ?? [], () => this.command(command)) : this.command(command);
     if (capture != null) {
       const id = capture;
       sent.then(
@@ -286,21 +252,7 @@ export class ConversationSession {
 
   requeue(message: QueuedMessage): Promise<RelayMessage> {
     const command = withImages({ type: message.kind === 'steering' ? 'steer' : 'follow_up', message: message.text }, message.images);
-    return message.images ? this.queueing(command, message.text, message.images) : this.command(command);
-  }
-
-  private queueing(command: Record<string, unknown>, text: string, images: readonly OutgoingImage[]): Promise<RelayMessage> {
-    const forget = this.photos.add(text, images);
-    const sent = this.command(command);
-    sent.then(
-      (record) => {
-        if ((record.data as { disposition?: unknown } | undefined)?.disposition === 'handled') forget();
-      },
-      (error: unknown) => {
-        if (notDone(error)) forget();
-      },
-    );
-    return sent;
+    return message.images ? this.photos.queueing(message.text, message.images, () => this.command(command)) : this.command(command);
   }
 
   abort(): Promise<RelayMessage> {
@@ -390,74 +342,15 @@ export class ConversationSession {
   }
 
   loadOlder(): void {
-    if (this._view.history.status != null || this._view.status !== 'live') return;
-    const oldest = this.pages[0];
-    const fetch = oldest ? olderFetch(oldest) : null;
-    if (fetch) return this.fetchHistory(fetch, false);
-    if (!this.hasOlder()) return;
-    if (this.earlier?.before != null) return this.fetchHistory({ kind: 'earlier', before: this.earlier.before }, false);
-    this.lookingBack = true;
-    this.setHistory({ older: true, status: 'loading' });
-    this.lookBack();
-  }
-
-  private lookBack(): void {
-    if (!this.lookingBack || this.unpaged || this._view.status !== 'live') return;
-    if (this.underWay || this.answers.size || this.desktops.size || this.runDue !== null || this._view.transcript.agent.working) return;
-    this.reload();
-  }
-
-  private hasOlder(): boolean {
-    const oldest = this.pages[0];
-    if (!oldest) return false;
-    if (oldest.bounds.before != null) return true;
-    if (this.earlier) return this.earlier.before !== null;
-    const compaction = compactionAt(oldest.messages);
-    return compaction !== null && compaction !== this.startsAt;
+    this.paging.older();
   }
 
   retryHistory(): void {
-    const fetch = this.retryFetch;
-    if (!fetch || this._view.status !== 'live') return;
-    this.fetchHistory(fetch, fetch.kind === 'chunk' && this.pages.length === 1 && fetch.page === this.pages[0]);
+    this.paging.retry();
   }
 
   answer(questionId: string, payload: AnswerPayload): Promise<void> {
-    if (this._view.restarting) return Promise.reject(notShown());
-    const known = this.answers.get(questionId);
-    if (known) this.settleAnswer(questionId, known, new RelayRequestError(t('native.conversation.answered_again'), 'closed'));
-    this.setTranscript(setQuestionState(this._view.transcript, questionId, { state: 'sending', error: '' }));
-    return new Promise<void>((resolve, reject) => {
-      const pending: PendingAnswer = {
-        payload,
-        resolve,
-        reject,
-        timer: this.clock.setTimeout(
-          () => this.settleAnswer(questionId, pending, new RelayRequestError(t('native.relay.timed_out'), 'timeout')),
-          this.answerTimeoutMs,
-        ),
-      };
-      this.answers.set(questionId, pending);
-      try {
-        this.relay.send({ type: 'answer', session: this.session, id: questionId, ...payload });
-      } catch (error) {
-        this.settleAnswer(questionId, pending, error instanceof Error ? error : new Error(String(error)));
-      }
-    });
-  }
-
-  private settleAnswer(id: string, pending: PendingAnswer, error: Error | null): void {
-    if (this.answers.get(id) !== pending) return;
-    this.answers.delete(id);
-    this.clock.clearTimeout(pending.timer);
-    if (error) {
-      this.setTranscript(setQuestionState(this._view.transcript, id, { state: 'open', error: error.message }));
-      pending.reject(error);
-    } else {
-      this.setTranscript(recordAnswer(this._view.transcript, id));
-      pending.resolve();
-    }
-    this.lookBack();
+    return this.requests.answer(questionId, payload);
   }
 
   private commandReplied(id: number, handled: boolean): void {
@@ -489,192 +382,24 @@ export class ConversationSession {
     if (tone === 'bad') this.setTranscript(addNotice(this._view.transcript, 'bad', message));
   }
 
-  private installHistory(snapshot: RelayMessage, transcript: TranscriptState): TranscriptState {
-    this.historyEpoch++;
-    this.retryFetch = null;
-    const kept = this.earlier;
-    this.earlier = null;
-    const page = wholePage(snapshot) ?? parsePage(snapshot);
-    if (!page || page.bounds.after != null) {
-      this.pages = [];
-      this.projected = 0;
-      this.origins = new Map();
-      this.unpaged = false;
-      return transcript;
-    }
-    this.pages = [page];
-    const window = windowOf(page.messages, true, page.bounds.start);
-    this.projected = window.items.length;
-    this.origins = window.origins;
-    if (!this.unpaged) return transcript;
-    const found = earlierOf(snapshot);
-    if (!found) {
-      this.startsAt = compactionAt(page.messages);
-      this.unpaged = false;
-      return transcript;
-    }
-    if (!kept || kept.file !== found.file || kept.start !== found.start) {
-      this.earlier = found;
-      return transcript;
-    }
-    this.earlier = kept;
-    return this.withPages(transcript);
-  }
-
-  private withPages(transcript: TranscriptState): TranscriptState {
-    const earlier = this.earlier?.messages ?? [];
-    const window = windowOf([...earlier, ...this.pages.flatMap((p) => p.messages)], true, this.pages[0].bounds.start - earlier.length);
-    const items = keepShown(transcript.items.slice(0, this.projected), this.origins, window.items, window.origins);
-    const next = { ...transcript, items: [...items, ...transcript.items.slice(this.projected)] };
-    this.projected = items.length;
-    this.origins = window.origins;
-    return next;
-  }
-
-  private fetchHistory(fetch: Fetch, initial: boolean): void {
-    const epoch = ++this.historyEpoch;
-    this.retryFetch = null;
-    this.setHistory({ older: this._view.history.older, status: 'loading' });
-    const failed = () => {
-      this.retryFetch = fetch;
-      this.setHistory({ older: this._view.history.older, status: 'retry' });
-    };
-    const doneEarlier = (earlier: Earlier | null) => {
-      if (epoch !== this.historyEpoch || this._view.status !== 'live') return;
-      if (!earlier) return failed();
-      this.earlier = earlier;
-      const shown = this.projected;
-      this.setTranscript(this.withPages(this._view.transcript));
-      if (this.projected === shown && earlier.before !== null) return this.fetchHistory({ kind: 'earlier', before: earlier.before }, false);
-      this.setHistory({ older: this.hasOlder(), status: null });
-    };
-    const done = (page: Page | null) => {
-      if (epoch !== this.historyEpoch || this._view.status !== 'live') return;
-      if (!page) return failed();
-      if (fetch.kind === 'page' && page.fragment) {
-        this.fetchHistory({ kind: 'chunk', page, offset: page.fragment.last ?? 0 }, false);
-        return;
-      }
-      this.pages = initial ? [page] : [page, ...this.pages];
-      this.setTranscript(this.withPages(this._view.transcript));
-      this.setHistory({ older: this.hasOlder(), status: null });
-    };
-    this.command(fetchCommand(fetch)).then(
-      (record) => {
-        if (fetch.kind === 'earlier') return doneEarlier(this.earlier && withPageBefore(this.earlier, record.data));
-        if (fetch.kind === 'chunk') return done(fillChunk(fetch.page, record.data, fetch.offset));
-        const page = parsePage(record.data);
-        const edge = this.pages[0];
-        done(page && edge && adjacentBefore(edge, page) ? page : null);
-      },
-      () => done(null),
-    );
-  }
-
-  private setHistory(history: HistoryView): void {
-    const now = this._view.history;
-    if (now.older !== history.older || now.status !== history.status) this.update({ history });
-  }
-
   desktopRequest(method: DesktopMethod, params: Record<string, unknown> = {}): Promise<unknown> {
-    try {
-      checkDesktopMethod(method);
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    const requestId = `gn-desktop-${++this.desktopSeq}`;
-    return this.sendDesktop(requestId, desktopPayload(requestId, method, params));
+    return this.requests.desktop(method, params);
   }
 
   desktopWrite(method: DesktopWriteMethod, params: Record<string, unknown> = {}, options: { cancel?: WriteCancel } = {}): Promise<unknown> {
-    try {
-      checkDesktopMethod(method, 'writes');
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    return whenLive(this, () => this.desktopRequest(method, params), { clock: this.clock, limitMs: WRITE_LIVE_LIMIT_MS, cancels: [options.cancel] });
+    return this.requests.desktopWrite(method, params, options.cancel);
   }
 
   desktopConfigWrite(capability: ConfigWriteCapability, params: Record<string, unknown>): Promise<unknown> {
-    const requestId = `gn-desktop-${++this.desktopSeq}`;
-    let payload: string;
-    try {
-      payload = configWritePayload(capability, requestId, params);
-    } catch (error) {
-      return Promise.reject(error);
-    }
-    const sent = this.sendDesktop(requestId, payload);
-    forgetConfigWritePayload(payload);
-    return sent;
+    return this.requests.configWrite(capability, params);
   }
 
-  commandWrite(command: Record<string, unknown>, options: { cancel?: WriteCancel; timeout?: boolean; onSent?: () => void } = {}): Promise<RelayMessage> {
-    const send = () => {
-      const sent = options.timeout === false ? this.command(command, { timeout: false }) : this.command(command);
-      options.onSent?.();
-      return sent;
-    };
-    return whenLive(this, send, { clock: this.clock, limitMs: WRITE_LIVE_LIMIT_MS, cancels: [options.cancel] });
+  commandWrite(command: Record<string, unknown>, options: CommandWriteOptions = {}): Promise<RelayMessage> {
+    return this.requests.commandWrite(command, options);
   }
 
-  private sendDesktop(requestId: string, payload: string): Promise<unknown> {
-    if (this._view.restarting) return Promise.reject(notShown());
-    return new Promise<unknown>((resolve, reject) => {
-      this.desktops.set(requestId, {
-        resolve,
-        reject,
-        timer: this.clock.setTimeout(
-          () => this.settleDesktop(requestId, new RelayRequestError(t('native.relay.timed_out'), 'timeout')),
-          this.desktopTimeoutMs,
-        ),
-      });
-      this.relay.desktop(this.session, payload).then(
-        (response) => {
-          const record = (response.record && typeof response.record === 'object' ? response.record : {}) as RelayMessage;
-          if (record.success === false) this.settleDesktop(requestId, new RelayRequestError(String(record.error ?? t('native.relay.host_refused')), 'host'));
-        },
-        (error: unknown) => this.settleDesktop(requestId, error instanceof Error ? error : new Error(String(error))),
-      );
-    });
-  }
-
-  private settleDesktop(requestId: string, error: Error | null, data?: unknown): void {
-    const pending = this.desktops.get(requestId);
-    if (!pending) return;
-    this.desktops.delete(requestId);
-    this.clock.clearTimeout(pending.timer);
-    if (error) pending.reject(error);
-    else pending.resolve(data);
-    this.lookBack();
-  }
-
-  private endRunDue(): void {
-    if (this.runDue !== null) this.clock.clearTimeout(this.runDue);
-    this.runDue = null;
-  }
-
-  private awaitRun(): void {
-    this.endRunDue();
-    this.runDue = this.clock.setTimeout(() => {
-      this.runDue = null;
-      this.lookBack();
-    }, RUN_START_LIMIT_MS);
-  }
-
-  async command(command: Record<string, unknown>, options?: { timeout?: boolean }): Promise<RelayMessage> {
-    if (this._view.restarting) throw notShown();
-    const { runsBegun } = this;
-    this.underWay++;
-    try {
-      const response = await (options ? this.relay.request(this.session, command, options) : this.relay.request(this.session, command));
-      const record = (response.record && typeof response.record === 'object' ? response.record : {}) as RelayMessage;
-      if (record.success === false) throw new RelayRequestError(String(record.error ?? 'the agent refused the command'), 'host');
-      if ((record.data as { disposition?: unknown } | undefined)?.disposition === 'started' && this.started && runsBegun === this.runsBegun) this.awaitRun();
-      return record;
-    } finally {
-      this.underWay--;
-      this.lookBack();
-    }
+  command(command: Record<string, unknown>, options?: { timeout?: boolean }): Promise<RelayMessage> {
+    return this.requests.command(command, options);
   }
 
   private attachFresh(): void {
@@ -685,10 +410,8 @@ export class ConversationSession {
   private attach(): void {
     const attachment = ++this.attachment;
     this.haveSnapshot = false;
-    this.historyEpoch++;
-    if (this.lookingBack) this.unpaged = true;
     this.update({ status: 'attaching' });
-    this.relay.attach(this.session, { historyPaging: !this.unpaged }).then(
+    this.relay.attach(this.session, this.paging.attaches()).then(
       () => {
         if (attachment === this.attachment) this.reattached = false;
       },
@@ -718,9 +441,7 @@ export class ConversationSession {
   private detachNow(): void {
     this.attachment++;
     this.haveSnapshot = false;
-    this.historyEpoch++;
-    for (const [id, pending] of this.answers) this.settleAnswer(id, pending, new RelayRequestError(t('native.conversation.detached'), 'closed'));
-    for (const id of [...this.desktops.keys()]) this.settleDesktop(id, new RelayRequestError(t('native.conversation.detached'), 'closed'));
+    this.requests.close(t('native.conversation.detached'));
   }
 
   private resync(): void {
@@ -739,7 +460,6 @@ export class ConversationSession {
   private end(reason: string, log: readonly string[] = NO_LOG): void {
     this.attachment++;
     this.haveSnapshot = false;
-    this.historyEpoch++;
     this.restarted = null;
     this.update({ status: 'ended', endedReason: reason, endedLog: log.length ? log : NO_LOG, restarting: false });
   }
@@ -757,13 +477,14 @@ export class ConversationSession {
 
   private receive(message: RelayMessage): void {
     if (!this.started || this.suspended || message.session !== this.session || this._view.status === 'ended') return;
+    if (this.requests.receive(message)) return;
     switch (message.type) {
       case 'snapshot': {
         if (this._view.status !== 'attaching' && this._view.status !== 'live') return;
         const running = this._view.status === 'live' ? this.activeShell : null;
         this.haveSnapshot = true;
         this.snapshotted = true;
-        this.endRunDue();
+        this.requests.forgetRun();
         let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince() });
         this.awayAt = null;
         if (this.dropped) {
@@ -773,24 +494,14 @@ export class ConversationSession {
         if (!transcript.agent.working) this.photos.clear();
         const file = (message.state as { sessionFile?: unknown } | undefined)?.sessionFile;
         this.sessionFile = typeof file === 'string' && file ? file : null;
-        const lookingBack = this.lookingBack && this.unpaged;
-        this.lookingBack = false;
-        transcript = this.installHistory(message, transcript);
-        if (running !== null) transcript = keepShell(this._view.transcript, transcript, running);
-        if (this.restarted?.settled) this.restarted = null;
-        this.update({ status: 'live', transcript, history: { older: this.hasOlder(), status: null }, restarting: this.restarted !== null });
-        const chunk = this.pages[0] ? initialChunk(this.pages[0]) : null;
-        if (chunk) this.fetchHistory(chunk, true);
-        else if (lookingBack) this.loadOlder();
+        this.paging.load(message, transcript, (read, history) => {
+          if (this.restarted?.settled) this.restarted = null;
+          const shown = running === null ? read : keepShell(this._view.transcript, read, running);
+          this.update({ status: 'live', transcript: shown, history, restarting: this.restarted !== null });
+        });
         return;
       }
       case 'event': {
-        const desktop = desktopAnswer(message.record);
-        if (desktop && this.desktops.has(desktop.requestId)) {
-          if (desktop.ok) this.settleDesktop(desktop.requestId, null, desktop.data);
-          else this.settleDesktop(desktop.requestId, new DesktopRequestError(desktop.message, desktop.code));
-          return;
-        }
         const outcome = surfaceOutcome(message.record);
         if (outcome) {
           for (const listener of [...this.outcomeListeners]) listener(outcome);
@@ -803,20 +514,10 @@ export class ConversationSession {
           if (this.activeShell && typeof record.delta === 'string') this.setTranscript(shellOutput(this._view.transcript, this.activeShell, record.delta));
         } else {
           this.trackPhotos(record);
-          if (record.type === 'agent_start') {
-            this.runsBegun++;
-            this.endRunDue();
-          }
+          if (record.type === 'agent_start') this.requests.runBegan();
           this.setTranscript(applyRecord(this._view.transcript, record, this.clock.now()));
-          this.lookBack();
+          this.paging.settled();
         }
-        return;
-      }
-      case 'resolved': {
-        const id = String(message.id ?? '');
-        const pending = this.answers.get(id);
-        if (pending) this.settleAnswer(id, pending, null);
-        this.setTranscript(resolveQuestion(this._view.transcript, id));
         return;
       }
       case 'detached':
@@ -827,15 +528,8 @@ export class ConversationSession {
         return;
       case 'error': {
         const text = String(message.message ?? 'refused');
-        const id = typeof message.id === 'string' ? message.id : null;
-        if (id != null) {
-          const pending = this.answers.get(id);
-          if (pending) this.settleAnswer(id, pending, new RelayRequestError(text, 'host'));
-        } else if (text === RECORD_TOO_LARGE) {
-          this.resync();
-        } else {
-          this.end(refusal(text), stopDetails(message).stderr);
-        }
+        if (text === RECORD_TOO_LARGE) this.resync();
+        else this.end(refusal(text), stopDetails(message).stderr);
         return;
       }
       default:
@@ -873,32 +567,6 @@ export class ConversationSession {
     this._view = next;
     for (const listener of [...this.listeners]) listener(next);
   }
-}
-
-function keepShown(shown: readonly Item[], shownOrigins: ReadonlyMap<string, ToolOrigin>, built: readonly Item[], builtOrigins: ReadonlyMap<string, ToolOrigin>): Item[] {
-  const byCall = new Map<string, ToolItem>();
-  const byResult = new Map<number, ToolItem>();
-  for (const item of shown) {
-    if (item.kind !== 'tool') continue;
-    const origin = shownOrigins.get(item.key);
-    if (!origin || origin.callId !== item.callId) continue;
-    if (origin.call !== null) byCall.set(origin.call, item);
-    else if (origin.result !== null) byResult.set(origin.result, item);
-  }
-  return built.map((item) => {
-    if (item.kind !== 'tool') return item;
-    const origin = builtOrigins.get(item.key);
-    if (!origin) return item;
-    const same = origin.call !== null ? byCall.get(origin.call) : undefined;
-    if (same && same.callId === item.callId) return { ...same, key: item.key };
-    const alone = origin.result !== null ? byResult.get(origin.result) : undefined;
-    if (alone && alone.callId === item.callId) return { ...alone, key: item.key, name: item.name || alone.name, args: item.args };
-    return item;
-  });
-}
-
-function notShown(): RelayRequestError {
-  return new RelayRequestError(t('phone.ui.switching'), 'not-connected');
 }
 
 function notReloaded(error: string): RelayRequestError {

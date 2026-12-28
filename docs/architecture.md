@@ -233,6 +233,7 @@ All paths are under `src`.
 | How much of a view the soft keyboard covers (`useKeyboardLift`) | `ui/keyboard.ts` |
 | Screens: session, new session, Settings, machines, usage | `screens/` |
 | Conversation: transcript model, composer, questions, queued prompts (`PromptQueue`) | `conversation/` (`queue.ts`) |
+| One session followed over the relay | `conversation/session.ts`; inside it, the history read back (`paging.ts`) and what waits for the machine's answer (`requests.ts`) |
 | A chat's work under way: its key, its draft, what is on its way, what comes back, the hand-over when it is left | `conversation/chatWork.ts` ([rules](../src/conversation/README.md#a-chats-work-under-way)) |
 | Dictation (a downloaded voice model, on the phone) | `voice/` (`models/`, `local/`) |
 | Markdown | `markdown/` |

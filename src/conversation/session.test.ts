@@ -383,6 +383,43 @@ describe('answers', () => {
     expect(conv.view.transcript.questions[0].state).toBe('open');
   });
 
+  it('a second answer to the same question takes the place of the first', async () => {
+    const { relay, clock, conv } = live({ questions: [selectRequest] });
+    const first = conv.answer('q-select', { value: 'Allow' });
+    const second = conv.answer('q-select', { value: 'Block' });
+    await expect(first).rejects.toMatchObject({ kind: 'closed' });
+    expect(conv.view.transcript.questions[0]).toMatchObject({ state: 'sending', error: '' });
+    relay.deliver({ type: 'resolved', session: SESSION, id: 'q-select' });
+    await expect(second).resolves.toBeUndefined();
+    expect(clock.pending).toBe(0);
+  });
+
+  it.each([
+    ['left', (conv: ConversationSession) => conv.stop()],
+    ['put in the background', (conv: ConversationSession) => conv.suspend()],
+  ])('one still waiting when the conversation is %s fails and opens its question again', async (_how, leave) => {
+    const { clock, conv } = live({ questions: [confirmRequest] });
+    const done = conv.answer('q-confirm', { confirmed: true });
+    const asked = conv.desktopRequest('list_jobs');
+    leave(conv);
+    const why = await done.catch((error: Error) => error.message);
+    await expect(done).rejects.toMatchObject({ kind: 'closed' });
+    await expect(asked).rejects.toMatchObject({ kind: 'closed', message: why });
+    expect(conv.view.transcript.questions[0]).toMatchObject({ state: 'open', error: why });
+    expect(clock.pending).toBe(0);
+  });
+
+  it('a refusal of something nobody waits for any more does not end the session', async () => {
+    const { relay, clock, conv } = live({ questions: [confirmRequest] });
+    const done = conv.answer('q-confirm', { confirmed: true });
+    clock.advance(5000);
+    await expect(done).rejects.toMatchObject({ kind: 'timeout' });
+    relay.deliver({ type: 'error', session: SESSION, id: 'q-confirm', message: 'already answered' });
+    expect(conv.view).toMatchObject({ status: 'live', transcript: { questions: [{ state: 'open', error: 'the machine took too long to answer' }] } });
+    relay.deliver({ type: 'resolved', session: SESSION, id: 'q-confirm' });
+    expect(conv.view.transcript.questions).toEqual([]);
+  });
+
   it('an answer while disconnected fails at once', async () => {
     const { relay, conv } = live({ questions: [confirmRequest] });
     relay.setState('unreachable');
@@ -650,6 +687,110 @@ describe('history pages (history.rs)', () => {
     respond(relay, 0, { command: 'get_history_chunk', success: true, data: { text: 'the end', start: 196608, previous: 131072, next: null } });
     await flush();
     expect(texts(conv)).toEqual(['the end']);
+  });
+});
+
+describe('what was on its way when the conversation is read again', () => {
+  const huge = { role: 'user', content: '…', historyRef: 'r1', historyBytes: 7, historyLast: 0 };
+  const chunk = { command: 'get_history_chunk', success: true, data: { text: 'the end', start: 0, previous: null, next: null } };
+  const loading = () => {
+    const env = live(page(60, 50, 110));
+    env.conv.loadOlder();
+    return env;
+  };
+  const again = snapshot(page(62, 50, 112, 'h'));
+
+  it.each([
+    ['a reconnection', ({ relay }: ReturnType<typeof live>) => (relay.setState('unreachable'), relay.setState('connected'))],
+    ['the background', ({ conv }: ReturnType<typeof live>) => (conv.suspend(), conv.resume())],
+    ['a detach', ({ relay }: ReturnType<typeof live>) => relay.deliver({ type: 'detached', session: SESSION, reason: 'restarted' })],
+    ['a reload', ({ conv }: ReturnType<typeof live>) => conv.reload()],
+  ])('a page asked for before %s is taken for nothing, before the new snapshot and after it', async (_what, away) => {
+    for (const late of [false, true]) {
+      const env = loading();
+      const answer = () => respond(env.relay, 0, { command: 'get_history_page', success: true, data: page(10, 50, 110) });
+      away(env);
+      if (!late) answer();
+      await flush();
+      env.conv.loadOlder();
+      env.conv.retryHistory();
+      expect(env.relay.requests).toHaveLength(1);
+      env.relay.deliver(again);
+      if (late) answer();
+      await flush();
+      expect([texts(env.conv).length, texts(env.conv)[0], env.conv.view.history]).toEqual([50, 'm62', { older: true, status: null }]);
+    }
+  });
+
+  it('a page lost with the connection asks for nothing and offers no Retry until it is back', async () => {
+    const { relay, conv } = loading();
+    relay.setState('unreachable');
+    relay.requests[0].answer.reject(new RelayRequestError('connection closed', 'closed'));
+    await flush();
+    expect(conv.view.history).toEqual({ older: true, status: 'loading' });
+    relay.setState('connected');
+    relay.deliver(again);
+    expect(conv.view.history).toEqual({ older: true, status: null });
+  });
+
+  it('nothing is asked for while the machine is away', async () => {
+    const failed = loading();
+    respond(failed.relay, 0, { command: 'get_history_page', success: false, error: 'expired' });
+    await flush();
+    failed.relay.setState('unreachable');
+    failed.conv.retryHistory();
+    const idle = live(page(60, 50, 110));
+    idle.relay.setState('unreachable');
+    idle.conv.loadOlder();
+    expect([failed.relay.requests.length, idle.relay.requests.length]).toEqual([1, 0]);
+  });
+
+  it('a failed page is not asked for again once a new snapshot came', async () => {
+    const { relay, conv } = loading();
+    respond(relay, 0, { command: 'get_history_page', success: false, error: 'expired' });
+    await flush();
+    relay.deliver(again);
+    conv.retryHistory();
+    expect([relay.requests.length, conv.view.history.status]).toEqual([1, null]);
+  });
+
+  it('a snapshot is one change: live, with its messages and whether there are older ones', () => {
+    const { relay, conv, views } = setup();
+    conv.start();
+    const before = views.length;
+    relay.deliver(snapshot(page(60, 50, 110)));
+    expect(views.slice(before)).toMatchObject([{ status: 'live', history: { older: true, status: null } }]);
+    expect(views.at(-1)?.transcript.items).toHaveLength(50);
+  });
+
+  it('a huge message that fails to come offers Retry, and then shows once', async () => {
+    const { relay, conv } = live({ messages: [huge], historyPage: { generation: 'g', total: 2, start: 1, before: 'g:1', after: null } });
+    respond(relay, 0, { command: 'get_history_chunk', success: false, error: 'gone' });
+    await flush();
+    expect(conv.view.history).toEqual({ older: true, status: 'retry' });
+    conv.retryHistory();
+    expect(relay.requests[1].command).toEqual(relay.requests[0].command);
+    respond(relay, 1, chunk);
+    await flush();
+    expect([texts(conv), conv.view.history]).toEqual([['the end'], { older: true, status: null }]);
+    conv.loadOlder();
+    respond(relay, 2, { command: 'get_history_page', success: true, data: page(0, 1, 2) });
+    await flush();
+    expect(texts(conv)).toEqual(['m0', 'the end']);
+  });
+
+  it('an older huge message is read from its chunk, retried too, and goes before what is shown', async () => {
+    const { relay, conv } = live(page(1, 1, 2));
+    conv.loadOlder();
+    respond(relay, 0, { command: 'get_history_page', success: true, data: { messages: [huge], historyPage: { generation: 'g', total: 2, start: 0, before: null, after: 'g:after' } } });
+    await flush();
+    expect([relay.requests[1].command, conv.view.history.status]).toEqual([{ type: 'get_history_chunk', ref: 'r1', offset: 0 }, 'loading']);
+    relay.requests[1].answer.reject(new RelayRequestError('late', 'timeout'));
+    await flush();
+    conv.retryHistory();
+    respond(relay, 2, chunk);
+    await flush();
+    expect([texts(conv), conv.view.history]).toEqual([['the end', 'm1'], { older: false, status: null }]);
   });
 });
 
