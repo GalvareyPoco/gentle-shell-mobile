@@ -167,4 +167,53 @@ describe('what the person writes from here', () => {
     push('box', 'a', { from: { you: true }, to: {}, said: 'message', text: 'About Reader: Stop' });
     expect(letters.snapshot().written.map(({ message }) => message.text)).toEqual(['Stop']);
   });
+
+  describe('while a sheet covers the map', () => {
+    const covered = async () => {
+      const env = await world();
+      await env.start();
+      env.letters.look(() => true);
+      env.letters.watch(false, true);
+      return { ...env, to: { key: env.key('box', 'b'), title: 'Notes' } };
+    };
+    const lit = (letters: Letters) => letters.snapshot().lights.map(({ message }) => message.text);
+
+    it('is lit as the sheet closes, once, and what the sessions said meanwhile isn’t', async () => {
+      const { letters, push, clock, to } = await covered();
+      push('box', 'a', letter({ text: 'Theirs' }));
+      letters.wrote(to, 'Mine');
+      expect(lit(letters)).toEqual([]);
+      expect(letters.snapshot().latest?.message.text).toBe('Mine');
+      clock.advance(60_000);
+      letters.watch(true);
+      expect(lit(letters)).toEqual(['Mine']);
+      expect(letters.snapshot().written).toHaveLength(2);
+      letters.watch(false, true);
+      letters.watch(true);
+      expect(lit(letters)).toEqual([]);
+    });
+
+    it('is lit also when the machine’s word of it came first, but not what was written elsewhere', async () => {
+      const { letters, push, to } = await covered();
+      const echo = (text: string) => ({ from: { you: true }, to: {}, said: 'message', text });
+      push('box', 'b', echo('Go on'), echo('From the desktop'));
+      letters.wrote(to, 'Go on');
+      letters.watch(true);
+      expect(lit(letters)).toEqual(['Go on']);
+      expect(letters.snapshot().written).toHaveLength(2);
+    });
+
+    it('is lit for each one who got something, and never once the Command center was left', async () => {
+      const { letters, key, to } = await covered();
+      letters.wrote(to, 'One');
+      letters.wrote({ key: key('box', 'a'), title: 'Pay' }, 'Two');
+      letters.watch(true);
+      expect(lit(letters)).toEqual(['One', 'Two']);
+      letters.watch(false, true);
+      letters.wrote(to, 'Three');
+      letters.watch(false);
+      letters.watch(true);
+      expect(lit(letters)).toEqual([]);
+    });
+  });
 });

@@ -116,7 +116,7 @@ keeps a second draft or decides alone what happens on leaving.
 | --- | --- |
 | Composer and conversation screen (`conversation/ui`) | Showing and changing the draft, sending it, entering and leaving. |
 | Queued messages (`conversation/queue.ts`, `usePromptQueue`) | Giving back what an edit or a stop takes out of the queue. |
-| Command center (`center/talk.ts`) | The same draft without its chat open; what it sends is kept aside until it is known. |
+| Command center (`center/talk.ts`) | The same draft, its images and files included, without its chat open; what it sends is kept aside until it is known. |
 | Dictation (`voice/dictations.ts`) | Writing the words of a dictation whose chat was left. |
 | Camera (`conversation/ui/images.ts`) | A photo recovered after Android closed the app. |
 | Shell (`shell/`, `screens/NewSessionScreen.tsx`) | The first message of a new session, why a `/reload` failed. |

@@ -8,6 +8,7 @@ import type { SessionSubagent } from '../../relay/protocol';
 import { CONNECTION_WORDS } from '../../shell/sidebar';
 import { colors, radius, space, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
+import { Ico } from '../../ui/Lucide';
 import { useLetters } from '../context';
 import { moreWords } from '../CrewCards';
 import { tracks } from '../live/moves';
@@ -15,6 +16,7 @@ import type { Names } from '../live/names';
 import { useStage } from '../live/stage';
 import type { Message } from '../live/traffic';
 import { arrowsOn, wayOf, type Sight } from '../live/ways';
+import { useReconnect } from '../reconnect';
 import { totals, type CenterSession } from '../rules';
 import { countWords, joined } from '../words';
 import { Arrows, ArrowTaps } from './Arrows';
@@ -79,6 +81,8 @@ export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, na
         return <Line {...place} words={moreWords(t, item.count)} lines={lines} onPress={(from) => onChoose(item.session, from)} />;
       case 'rest':
         return <Line {...place} words={t('command_center.news.more', item.sessions.length)} lines={lines} onPress={() => onMore(item.list)} />;
+      case 'retry':
+        return <Retry width={width} height={height} machineId={item.machineId} name={item.name} />;
       case 'fold':
         return <Line {...place} words={joined(...totals(item.sessions).map(([state, count]) => countWords(t, state, count)))} lines={lines} open={item.open} onPress={() => onFold(item.machineId)} />;
     }
@@ -155,6 +159,27 @@ function Box({ spot: { box, head, left, width }, lines, y, high }: { spot: BoxSp
 function Tie({ line: { points }, item, dim }: { line: MapLine; item: MapItem; dim: boolean }) {
   const [[x, from], [, to], [end]] = points;
   return <View pointerEvents="none" style={[styles.tie, { left: x - item.left, top: from - item.top, width: end - x, height: to - from }, dim && styles.dim]} />;
+}
+
+function Retry({ width, height, machineId, name }: { width: number; height: number; machineId: string; name: string }) {
+  useTheme();
+  const t = useT();
+  const { trying, reconnect } = useReconnect(machineId);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('native.center.reconnect', { machine: name })}
+      accessibilityState={{ disabled: trying, busy: trying }}
+      disabled={trying}
+      onPress={reconnect}
+      style={({ pressed }) => [styles.line, pressed && styles.pressed, { width, height }]}
+    >
+      <Ico name="refresh-cw" color={trying ? colors.muted : colors.fg} size={14} />
+      <Text style={trying ? styles.quiet : styles.does} numberOfLines={1}>
+        {trying ? CONNECTION_WORDS.connecting : t('session.view.try_again')}
+      </Text>
+    </Pressable>
+  );
 }
 
 interface LineProps {

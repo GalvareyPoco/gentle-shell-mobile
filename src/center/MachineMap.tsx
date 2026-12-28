@@ -13,8 +13,9 @@ import { Button } from '../ui/common';
 import { Ico } from '../ui/Lucide';
 import { CardCrew } from './CrewCards';
 import { Fold } from './motion';
+import { useReconnect } from './reconnect';
 import { NumberBadge, Some, TodoLine } from './parts';
-import { CARD_GAP, columns, machineBoxes, totals, type CenterSession, type MachineBox } from './rules';
+import { CARD_GAP, columns, machineBoxes, outOfReach, totals, type CenterSession, type MachineBox } from './rules';
 import { countWords, fillEach, joined, stateColor, stateWord } from './words';
 
 export interface MachineMapProps {
@@ -70,6 +71,7 @@ export function MachineMap({ machines, sessions, asking, chosen, now, width, que
       {boxes.map((box) => (
         <View key={box.machineId} testID="center-machine" accessibilityLabel={box.name} style={styles.box}>
           <Head box={box} />
+          {outOfReach(box.connection) ? <Retry box={box} /> : null}
           {box.cards.length ? (
             <View style={styles.cards}>
               <Some items={box.cards}>{(session) => draw(session, false)}</Some>
@@ -130,6 +132,25 @@ function Head({ box }: { box: MachineBox }) {
         <Text style={[styles.quiet, !near && { color: colors.warning }]}>{CONNECTION_WORDS[box.connection]}</Text>
       </View>
     </View>
+  );
+}
+
+function Retry({ box }: { box: MachineBox }) {
+  useTheme();
+  const t = useT();
+  const { trying, reconnect } = useReconnect(box.machineId);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('native.center.reconnect', { machine: box.name })}
+      accessibilityState={{ disabled: trying, busy: trying }}
+      disabled={trying}
+      onPress={reconnect}
+      style={({ pressed }) => [styles.fold, pressed && styles.pressed]}
+    >
+      <Ico name="refresh-cw" color={trying ? colors.muted : colors.fg} size={14} />
+      <Text style={trying ? styles.quiet : styles.show}>{trying ? CONNECTION_WORDS.connecting : t('session.view.try_again')}</Text>
+    </Pressable>
   );
 }
 

@@ -1,4 +1,5 @@
-import { chatKey, NEW_CHAT, type ChatWorks, type Held } from '../conversation/chatWork';
+import { chatKey, NEW_CHAT, type ChatWork, type ChatWorks, type Held } from '../conversation/chatWork';
+import { messageLine, withFiles, type AttachedFile } from '../conversation/files';
 import type { AnswerPayload } from '../conversation/types';
 import type { PickedImage } from '../conversation/ui/images';
 import { t } from '../i18n';
@@ -16,6 +17,8 @@ import { oneLine } from './text';
 import { fillEach } from './words';
 
 const SAID_LETTERS = 120;
+const NO_IMAGES: readonly PickedImage[] = [];
+const NO_FILES: readonly AttachedFile[] = [];
 
 const OWN_SCREEN: ReadonlySet<string> = new Set(['/reload', '/exit', '/quit']);
 
@@ -74,7 +77,7 @@ function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
 
 export class Talk {
   private state: TalkState = { chosen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
-  private readonly out = new Map<string, Held>();
+  private readonly out = new Map<string, Held<PickedImage>>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
   private readonly done = new Set<string>();
   private readonly listeners = new Set<() => void>();
@@ -99,6 +102,14 @@ export class Talk {
   };
 
   text = (draft: string): string => this.out.get(draft)?.text ?? this.chats.chat(draft).draft?.text ?? '';
+
+  images = (draft: string): readonly PickedImage[] => (this.out.get(draft) ?? this.chats.chat(draft).draft)?.images ?? NO_IMAGES;
+
+  files = (draft: string): readonly AttachedFile[] => (this.out.get(draft) ?? this.chats.chat(draft).draft)?.files ?? NO_FILES;
+
+  holds = (draft: string): boolean => this.text(draft).trim() !== '' || this.images(draft).length + this.files(draft).length > 0;
+
+  chat = (draft: string): ChatWork<PickedImage> => this.chats.chat(draft);
 
   why = (draft: string): string => this.chats.chat(draft).why || (this.said?.draft === draft ? this.said.text : '');
 
@@ -138,7 +149,7 @@ export class Talk {
     const session = sessions.find((other) => other.key === chosen.key);
     if (!session || session.state === 'away') return;
     const asks = this.toRead(chosen.key, session.question);
-    const writing = this.text(chosen.draft).trim() !== '';
+    const writing = this.holds(chosen.draft) || this.chats.chat(chosen.draft).attaching;
     if (!answered) {
       if (!reading && asks && !writing) this.set({ reading: asks });
       return;
@@ -169,7 +180,7 @@ export class Talk {
 
   private whyNotYet(draft: string): string | null {
     const work = this.chats.chat(draft);
-    if (work.attached) return t('native.center.attached_refused');
+    if (work.attaching) return t('native.composer.attaching');
     if (!work.filesLost) return null;
     const { why } = work;
     work.told();
@@ -181,7 +192,7 @@ export class Talk {
     this.chats.chat(draft).told();
   };
 
-  private hold(draft: string): Held | null {
+  private hold(draft: string): Held<PickedImage> | null {
     const held = this.chats.chat(draft).hold();
     if (held) this.out.set(draft, held);
     return held;
@@ -194,7 +205,7 @@ export class Talk {
     const subagent = isNew ? undefined : to.subagent;
     const from = isNew ? NEW_CHAT : chatKey(client, to.sessionId, subagent?.id);
     const text = this.text(from).trim();
-    if (!text || this.out.has(from)) return;
+    if (this.out.has(from) || !(this.holds(from) || this.chats.chat(from).attaching)) return;
     if (!subagent && OWN_SCREEN.has(text)) return this.set({ note: { kind: 'refused', text: t('native.center.command_refused', { command: text }), open: isNew ? undefined : refOf(to) } });
     if (!subagent && text.startsWith('!')) return this.set({ note: { kind: 'refused', text: t('native.center.shell_refused'), open: isNew ? undefined : refOf(to) } });
     const notYet = this.whyNotYet(from);
@@ -206,12 +217,14 @@ export class Talk {
     const session = isNew ? await this.start(to, client) : refOf(to);
     if (!session) return;
     held.goesTo(chatKey(client, session.sessionId, subagent?.id));
-    const goes = subagent ? aboutSubagent(subagent, text) : text;
-    const done = await deliver(client, session.sessionId, goes, this.clock);
+    const { images, files } = held;
+    const goes = { text: subagent ? aboutSubagent(subagent, text) : text, images, files };
+    const machine = isNew ? to.machineName : (this.machines?.find((view) => view.machine.id === to.machineId)?.machine.name ?? '');
+    const done = await deliver(client, session.sessionId, goes, machine, this.clock);
     if (done.kind === 'sent') {
       const sent = subagent ? fillEach(t('command_center.sent_about'), session.title, subagent.name) : t('command_center.sent', session.title);
       const words = isNew ? t('command_center.sent_new', to.name) : sent;
-      this.onSent({ key: tabKey(session.machineId, session.sessionId), title: isNew ? t('command_center.new_session_in', to.name) : session.title }, text, goes);
+      this.onSent({ key: tabKey(session.machineId, session.sessionId), title: isNew ? t('command_center.new_session_in', to.name) : session.title }, inWords(held), done.message);
       return this.over(from, { kind: 'sent', text: words, open: session });
     }
     const why = done.kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent';
@@ -243,8 +256,9 @@ export class Talk {
     const { to, client, ask } = at;
     const from = to.draft;
     const text = this.text(from).trim();
-    if (!text || this.out.has(from)) return;
-    const notYet = this.whyNotYet(from);
+    const { attached } = this.chats.chat(from);
+    if ((!text && !attached) || this.out.has(from)) return;
+    const notYet = attached ? t('native.center.attached_refused') : this.whyNotYet(from);
     if (notYet) return this.set({ note: { kind: 'refused', text: notYet, open: refOf(to) } });
     const behind = behindOf(asking, to.key);
     if (!this.hold(from)) return;
@@ -334,10 +348,11 @@ export class Talk {
     const gone = !!session && !!this.machines && isGone(this.machines, session.machineId, session.sessionId);
     this.out.delete(from);
     const back = held.comesBack(why, gone ? NEW_CHAT : undefined);
+    const says = gone ? this.why(back) || why : why;
     const nobody = this.state.chosen === null;
-    const chosen = nobody && session && !gone && from === NEW_CHAT && !this.text(NEW_CHAT) ? this.recipient(session, client) : this.state.chosen;
+    const chosen = nobody && session && !gone && from === NEW_CHAT && !this.holds(NEW_CHAT) ? this.recipient(session, client) : this.state.chosen;
     const inField = (chosen?.draft ?? NEW_CHAT) === back;
-    this.set({ chosen, note: { kind: 'refused', text: inField || !session ? why : `${session.title}: ${why}`, open: gone ? undefined : session } });
+    this.set({ chosen, note: { kind: 'refused', text: inField || !session ? says : `${session.title}: ${says}`, open: gone ? undefined : session } });
   }
 
   private arrived(from: string): void {
@@ -368,6 +383,11 @@ export class Talk {
     }
     for (const listener of [...this.listeners]) listener();
   }
+}
+
+function inWords({ text, images, files }: Held<PickedImage>): string {
+  const said = messageLine(files.length ? withFiles(text, files.map((file) => file.name)) : text);
+  return said || (images.length ? t('native.conversation.images') : '');
 }
 
 function refOf({ machineId, sessionId, title, cwd }: SessionRef): SessionRef {

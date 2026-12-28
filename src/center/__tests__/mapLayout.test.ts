@@ -47,6 +47,15 @@ describe('where everything of the map goes', () => {
     expect(open.boxes[1].top).toBeGreaterThan(shut.boxes[1].top);
   });
 
+  it('has a line to try again first in the box of a machine out of reach, and in no other', () => {
+    const near = [box('m1', [session('a')])];
+    const line = (connection: MachineBox['connection']) => of(lay([{ ...near[0], connection }]).items, 'retry');
+    for (const connection of ['unreachable', 'refused', 'closed'] as const) expect(line(connection)).toMatchObject([{ machineId: 'm1', top: lay(near).items[0].top, height: 44 }]);
+    for (const connection of ['connected', 'connecting'] as const) expect(line(connection)).toEqual([]);
+    const { items } = lay([{ ...near[0], connection: 'unreachable' }]);
+    expect(items.map(({ kind }) => kind)).toEqual(['retry', 'card']);
+  });
+
   it('shows a long list a part at a time', () => {
     const cards = Array.from({ length: 35 }, (_, i) => session(`${i}`));
     const quiet = Array.from({ length: 70 }, (_, i) => session(`i${i}`, 'idle'));

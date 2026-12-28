@@ -1,6 +1,6 @@
 import type { SessionSubagent } from '../../relay/protocol';
 import { onCard } from '../crew';
-import type { CenterSession, MachineBox } from '../rules';
+import { outOfReach, type CenterSession, type MachineBox } from '../rules';
 
 const EDGE = 8;
 const INSET = 12;
@@ -36,6 +36,7 @@ type Kind =
   | { kind: 'card' | 'quiet'; session: CenterSession; told?: string }
   | { kind: 'agent'; session: CenterSession; subagent: SessionSubagent }
   | { kind: 'more'; session: CenterSession; count: number }
+  | { kind: 'retry'; name: string }
   | { kind: 'fold'; open: boolean }
   | { kind: 'rest'; list: string };
 
@@ -145,6 +146,7 @@ export function layoutMap({ boxes: wanted, open, most, told, width, scale }: Map
     const { machineId } = box;
     const top = y;
     y += sizes.head;
+    if (outOfReach(box.connection)) put({ kind: 'retry', key: `${machineId}/retry`, machineId, name: box.name, sessions: [] }, whole, sizes.line);
     const shown = cardsShown(box, most);
     shown.forEach((session, i) => {
       if (i) y += BETWEEN_CARDS;

@@ -4,9 +4,10 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { NEW_CHAT } from '../conversation/chatWork';
-import { useNow } from '../conversation/ui/hooks';
+import { useNow, useScreenFocused } from '../conversation/ui/hooks';
 import { useT } from '../i18n';
 import { surface } from '../screens/sessionSurface';
+import { OpenVoiceModelsContext } from '../shell/VoiceModelsContext';
 import { useWorkspaceNamesHere } from '../shell/workspaceNames';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import type { SessionSubagent } from '../relay/protocol';
@@ -124,6 +125,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const known = useMemo(() => places(machines, names, remembered), [machines, names, remembered]);
   const near = machines.some((view) => view.machine.id === told?.machineId && view.state === 'connected' && view.listed !== false);
   const seen = useOnScreen(covered);
+  const shownHere = useScreenFocused() && !covered;
+  const openVoiceModels = useContext(OpenVoiceModelsContext);
   const session = useMemo(() => sessions.find((other) => other.key === state.chosen?.key) ?? null, [sessions, state.chosen]);
   const client = state.chosen ? fleet.client(state.chosen.machineId) : undefined;
   const reach = { client, near, shown: seen };
@@ -187,10 +190,9 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const whoNames = useNames(view.sessions);
   const lastLine = useRef<Pressed>(null);
   const watched = phone && seen && !(sheet && chosen) && !asksWho && !saying;
-  useEffect(() => {
-    letters.watch(watched);
-    return () => letters.watch(false);
-  }, [letters, watched]);
+  const underSheet = phone && seen && !watched;
+  useEffect(() => letters.watch(watched, underSheet), [letters, watched, underSheet]);
+  useEffect(() => () => letters.watch(false), [letters]);
   const saidOf = useCallback((between: Message) => {
     Keyboard.dismiss();
     setSaying({ between });
@@ -289,6 +291,10 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     if (to.state === 'needs') return openSheet(to, null);
     talk.choose(to, fleet);
   };
+  const onNoModel = () => {
+    if (phone && sheet) closeSheet();
+    openVoiceModels?.();
+  };
   const putOff = (session: CenterSession) => {
     leave();
     attention.putOff(session);
@@ -331,7 +337,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     if (saysWhy) talk.whySaid(draft);
   }, [talk, saysWhy, draft]);
   const going = sending.includes(draft);
-  const written = useSyncExternalStore(talk.subscribe, () => talk.text(draft).trim() !== '');
+  const written = useSyncExternalStore(talk.subscribe, () => talk.holds(draft));
   const readOn = () => {
     if (pressed.take() !== 'again') talk.readOn(sessions);
   };
@@ -392,7 +398,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           {t('command_center.question')}
         </Text>
       ) : null}
-      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} onTarget={askWho} onSend={send} />
+      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} onTarget={askWho} onSend={send} shown={shownHere} inSight={shownHere && !asksWho} dictates onNoModel={onNoModel} />
       <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );
@@ -441,7 +447,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && standing !== 'passing'} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
   const spoken = !!note || !!why || going;
   const reads = phone && sheet && chosen !== null;
-  const writing = { talk, sending: going, onSend: send };
+  const writing = { talk, sending: going, onSend: send, onNoModel };
   const dockRecipient = reads ? dockTo : recipient;
   const dockSession = view.sessions.find((other) => other.key === dockRecipient?.key) ?? null;
   const dockTitle = dockRecipient ? (dockSession?.title ?? dockRecipient.title) : null;
@@ -469,7 +475,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           dock={
             <>
               {!reads && spoken ? talkLine : <LastLine scene={scene} names={whoNames} still={reduced || !watched} fresh={letters.fresh} pressed={lastLine} onPress={saidAll} />}
-              <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} />
+              <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} shown={shownHere && !reads} inSight={shownHere && !reads && !asksWho && !saying} dictates={!reads} />
             </>
           }
           footer={footer}
@@ -494,7 +500,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           field={
             <>
               {spoken ? talkLine : null}
-              <WriteCard {...writing} draft={draft} title={title} to={null} answers={answers} aboutSubagent={!!subagent} />
+              <WriteCard {...writing} draft={draft} title={title} to={null} answers={answers} aboutSubagent={!!subagent} shown={shownHere} inSight={shownHere && !asksWho} dictates />
             </>
           }
           scrollViewRef={side}

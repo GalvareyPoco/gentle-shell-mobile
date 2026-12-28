@@ -58,6 +58,8 @@ type Names = Readonly<Record<string, string>>;
 
 export const NO_ATTENTION: Attention = { working: [], finished: [], later: [] };
 
+export const outOfReach = (connection: ConnectionState): boolean => connection !== 'connected' && connection !== 'connecting';
+
 export function needsYou(machines: readonly MachineView[]): number {
   return machines.reduce((count, view) => count + openSessions(view).filter((entry) => stateOf(view.state, entry, false) === 'needs').length, 0);
 }

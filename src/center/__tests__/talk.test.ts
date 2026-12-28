@@ -1,5 +1,6 @@
 import { chatKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
 import { AttachedFile } from '../../conversation/files';
+import { t } from '../../i18n';
 import type { PickedImage } from '../../conversation/ui/images';
 import type { MachineView } from '../../machines/fleet';
 import { MemoryStorage } from '../../machines/store';
@@ -137,35 +138,102 @@ describe('a message to a session that isn’t open', () => {
     expect(env.talk.snapshot().note?.kind).toBe('refused');
   });
 
-  describe('with something attached in its own composer', () => {
-    const photo = { key: 'p1' } as unknown as PickedImage;
-    const file = () => new AttachedFile({ name: 'report.pdf', size: 3, read: async () => 'QUJD', release: () => undefined });
-    const REFUSED = { kind: 'refused', text: 'This message has images or files attached. Open its session and send it there.', open: { machineId: 'm1', sessionId: 'a', title: 'Fix the form', cwd: '/home/me/shop' } };
+  describe('with something attached', () => {
+    const photo = { type: 'image', mimeType: 'image/png', data: 'UE5H', uri: 'file:///p.png' } as PickedImage;
+    const file = (release: () => void = () => undefined) => new AttachedFile({ name: 'report.pdf', size: 3, read: async () => 'QUJD', release });
+    const PNG = { type: 'image', mimeType: 'image/png', data: 'UE5H' };
+    const LISTED = 'Look\n\nAttached files:\n- /srv/uploads/a/1/report.pdf';
+    const kept = (env: Awaited<ReturnType<typeof setup>>, key = A) => [env.drafts.chat(key).draft?.images ?? [], env.drafts.chat(key).draft?.files ?? []];
 
     it.each([
-      ['a file', [], [file()]],
-      ['an image', [photo], []],
-    ])('%s: nothing goes, all of it stays, and it says where to send it', async (_what, images, files) => {
+      ['an image', 'Look', [photo], () => [], { type: 'prompt', message: 'Look', images: [PNG] }],
+      ['an image and no text', '', [photo], () => [], { type: 'prompt', message: '', images: [PNG] }],
+      ['a file', 'Look', [], () => [file()], { type: 'prompt', message: LISTED }],
+      ['both', 'Look', [photo], () => [file()], { type: 'prompt', message: LISTED, images: [PNG] }],
+    ])('%s: it goes with them, once, and nothing stays', async (_what, text, images, files, prompt) => {
       const env = await setup();
-      await put(env.drafts.chat(A), 'Look', images, files);
-      env.write('a', 'Look at this');
-      await env.talk.send(env.session('a'), env.hosts);
-      expect([env.prompts(), env.relay.sent('attach')]).toEqual([[], []]);
-      expect(env.talk.snapshot()).toMatchObject({ sending: [], note: REFUSED });
-      expect(env.drafts.chat(A).draft).toMatchObject({ text: 'Look at this', images });
-      expect(env.drafts.chat(A).draft?.files ?? []).toEqual(files);
+      await put(env.drafts.chat(A), text, images, files());
+      env.talk.choose(env.session('a'), env.hosts);
+      await Promise.all([env.talk.send(env.session('a'), env.hosts), env.talk.send(env.session('a'), env.hosts)]);
+      expect(env.relay.commands().filter((c) => c.type === 'prompt')).toEqual([prompt]);
+      expect(env.talk.snapshot()).toMatchObject({ sending: [], note: { kind: 'sent', text: 'Sent to “Fix the form”' } });
+      expect([env.talk.text(A), ...kept(env)]).toEqual(['', [], []]);
     });
 
-    it('nor while what was picked there is still being read', async () => {
+    it('shows them as going until the machine confirms', async () => {
+      const env = await setup();
+      const report = file();
+      await put(env.drafts.chat(A), 'Look', [photo], [report]);
+      env.talk.choose(env.session('a'), env.hosts);
+      const wire = env.hold('request');
+      void env.talk.send(env.session('a'), env.hosts);
+      await flush();
+      expect([env.talk.text(A), env.talk.images(A), env.talk.files(A)]).toEqual(['Look', [photo], [report]]);
+      await wire.release();
+      await flush();
+      expect([env.talk.text(A), env.talk.images(A), env.talk.files(A)]).toEqual(['', [], []]);
+    });
+
+    it('a machine that refuses the message gives all of it back, with why', async () => {
+      const env = await setup({ refuseCommands: ['prompt'] });
+      const report = file();
+      await put(env.drafts.chat(A), 'Look', [photo], [report]);
+      env.talk.choose(env.session('a'), env.hosts);
+      await env.talk.send(env.session('a'), env.hosts);
+      expect([env.talk.text(A), ...kept(env)]).toEqual(['Look', [photo], [report]]);
+      expect(env.talk.snapshot().note).toMatchObject({ kind: 'refused', text: 'Not sent: Unknown command: prompt' });
+    });
+
+    it('a server that takes no files says so, sends nothing and loses nothing', async () => {
+      const env = await setup({ refuseCommands: ['save_file'] });
+      const report = file();
+      await put(env.drafts.chat(A), 'Look', [photo], [report]);
+      env.talk.choose(env.session('a'), env.hosts);
+      await env.talk.send(env.session('a'), env.hosts);
+      expect([env.prompts(), env.talk.text(A), ...kept(env)]).toEqual([[], 'Look', [photo], [report]]);
+      expect(env.talk.snapshot().note?.text).toBe(`Not sent: ${t('phone.ui.files_unsupported', { machine: 'Workstation' })}`);
+    });
+
+    it('nothing goes while what was picked is still being read, and it says so', async () => {
       const env = await setup();
       env.write('a', 'Look at this');
       let finish!: () => void;
       const reading = env.drafts.chat(A).attach(() => new Promise((resolve) => (finish = () => resolve({ images: [photo], files: [], errors: [] }))));
       await env.talk.send(env.session('a'), env.hosts);
-      expect([env.prompts(), env.talk.snapshot().note]).toEqual([[], REFUSED]);
+      expect([env.prompts(), env.talk.snapshot().note]).toEqual([[], { kind: 'refused', text: 'Preparing what you attached…', open: { machineId: 'm1', sessionId: 'a', title: 'Fix the form', cwd: '/home/me/shop' } }]);
       finish();
       await reading;
       expect(env.drafts.chat(A).draft).toMatchObject({ text: 'Look at this', images: [photo] });
+    });
+
+    it('starts a session with them', async () => {
+      const env = await setup();
+      await put(env.drafts.chat(NEW_CHAT), 'Look', [photo], [file()]);
+      await env.talk.send(SHOP, env.hosts);
+      expect(env.relay.commands().filter((c) => c.type === 'prompt')).toEqual([{ type: 'prompt', message: 'Look\n\nAttached files:\n- /srv/uploads/fake-1/1/report.pdf', images: [PNG] }]);
+      expect(kept(env, NEW_CHAT)).toEqual([[], []]);
+    });
+
+    it('a session that started on a server that takes no files has them all in its field', async () => {
+      const env = await setup({ refuseCommands: ['save_file'] });
+      const report = file();
+      await put(env.drafts.chat(NEW_CHAT), 'Look', [photo], [report]);
+      await env.talk.send(SHOP, env.hosts);
+      const started = chatKey('box:47471', 'fake-1');
+      expect(env.prompts()).toEqual([]);
+      expect(env.talk.snapshot()).toMatchObject({ chosen: { sessionId: 'fake-1' }, note: { kind: 'refused' } });
+      expect(env.talk.snapshot().note?.text).toContain(t('phone.ui.files_unsupported', { machine: 'Workstation' }));
+      expect([env.talk.text(started), ...kept(env, started)]).toEqual(['Look', [photo], [report]]);
+      expect(kept(env, NEW_CHAT)).toEqual([[], []]);
+    });
+
+    it('a session that can’t start leaves them where they were', async () => {
+      const env = await setup();
+      const report = file();
+      await put(env.drafts.chat(NEW_CHAT), 'Look', [photo], [report]);
+      await env.talk.send({ ...SHOP, root: '/nowhere' }, { client: () => ({ state: 'connected', open: async () => Promise.reject(new Error('no such folder')) }) as never });
+      expect([env.talk.text(NEW_CHAT), ...kept(env, NEW_CHAT)]).toEqual(['Look', [photo], [report]]);
+      expect(env.talk.snapshot().note?.kind).toBe('refused');
     });
 
     it('when that session closes, says that only the text was kept', async () => {

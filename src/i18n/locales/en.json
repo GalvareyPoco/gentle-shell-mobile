@@ -606,6 +606,7 @@
   "native.center.letter.reply": "Reply",
   "native.center.letter.result": "Result",
   "native.center.letter.task": "Task",
+  "native.center.reconnect": "Try to connect to {machine} again",
   "native.center.said_before": "The last it said before asking",
   "native.center.sending": "Sending…",
   "native.center.shell_refused": "A command that starts with ! runs in the session's own screen. Open it and write it there.",

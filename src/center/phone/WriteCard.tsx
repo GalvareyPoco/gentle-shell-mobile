@@ -1,10 +1,11 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { Ico } from '../../ui/Lucide';
+import { useExtras } from '../extras';
 import type { FieldProps } from '../Field';
 import { oneLine } from '../text';
 
@@ -13,14 +14,16 @@ const TITLE_LETTERS = 48;
 
 export type WriteCardProps = Omit<FieldProps, 'target' | 'onTarget'> & { to: { name: string; onPress(): void } | null };
 
-export function WriteCard({ talk, draft, title, to, answers, aboutSubagent, sending, onSend }: WriteCardProps) {
+export function WriteCard({ talk, draft, title, to, answers, aboutSubagent, sending, onSend, ...showing }: WriteCardProps) {
   useTheme();
   const t = useT();
   const [focused, setFocused] = useState(false);
   const text = useSyncExternalStore(talk.subscribe, () => talk.text(draft));
   useEffect(() => talk.receives(draft), [talk, draft]);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const { above, attach, mic, holds, waits, onSelect } = useExtras({ talk, draft, sending, input, ...showing });
   const hintFor = (name: string) => t(aboutSubagent ? 'command_center.hint.subagent' : answers ? 'command_center.hint.answer' : 'command_center.hint.write', name);
-  const off = sending || !text.trim();
+  const off = sending || waits || !(text.trim() || holds);
   return (
     <View style={[styles.card, focused && styles.focused]}>
       {to ? (
@@ -32,11 +35,15 @@ export function WriteCard({ talk, draft, title, to, answers, aboutSubagent, send
           <Ico name="chevron-down" color={colors.muted} size={12} />
         </Pressable>
       ) : null}
+      {above}
       <View style={styles.write}>
+        <View style={styles.clip}>{attach}</View>
         <TextInput
+          ref={input}
           testID="center-field"
           value={text}
           onChangeText={(next) => talk.write(draft, next)}
+          onSelectionChange={(event) => onSelect(event.nativeEvent.selection)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           editable={!sending}
@@ -47,6 +54,7 @@ export function WriteCard({ talk, draft, title, to, answers, aboutSubagent, send
           selectionColor={colors.accent}
           style={[styles.input, sending && styles.going]}
         />
+        {mic}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t(answers ? 'command_center.answer' : 'command_center.send')}
@@ -86,6 +94,7 @@ const styles = themed(() =>
     toName: { flexShrink: 1, color: colors.fg, fontSize: type.tab, fontWeight: '500' },
     pressed: { backgroundColor: colors.surfaceHover },
     write: { flexDirection: 'row', alignItems: 'flex-end' },
+    clip: { marginLeft: -space.inset },
     input: { flex: 1, minWidth: 0, minHeight: touch, maxHeight: 132, paddingHorizontal: 0, paddingVertical: 11, color: colors.fg, fontSize: type.body, lineHeight: type.body * 1.5, textAlignVertical: 'top' },
     going: { color: colors.muted },
     reach: { width: touch, height: touch, alignItems: 'center', justifyContent: 'center' },

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatSize } from '../../../files/view';
 import { useT, type TextKey } from '../../../i18n';
 import { colors, radius, space, touch, type } from '../../../theme';
 import { Glyph } from '../../../theme/Glyph';
+import { Ico } from '../../../ui/Lucide';
 import { themed, useTheme } from '../../../theme/store';
 import { Button } from '../../../ui/common';
 import { Appear } from '../../../ui/motion';
 import type { AttachedFile, FileState } from '../../files';
+import type { PickedImage } from '../images';
 
 const STATES: Record<FileState, TextKey> = {
   ready: 'native.composer.file_ready',
@@ -47,6 +49,60 @@ function FileTile({ file, onRemove }: { file: AttachedFile; onRemove(): void }) 
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={t('phone.ui.file_remove', { name: file.name })} onPress={onRemove} style={({ pressed }) => [styles.remove, pressed && styles.pressed]}>
         <Glyph name="x" color={colors.muted} size={12} />
+      </Pressable>
+    </View>
+  );
+}
+
+const CORNER = { top: 8, right: 8, bottom: 18, left: 18 };
+
+export function ImageTiles({ images, onRemove }: { images: readonly PickedImage[]; onRemove(image: PickedImage): void }) {
+  useTheme();
+  const t = useT();
+  if (!images.length) return null;
+  return (
+    <View style={styles.thumbs} accessibilityLabel={t('native.composer.images_to_send')}>
+      {images.map((img, i) => (
+        <View key={i} style={styles.thumbBox}>
+          <Image source={{ uri: img.uri }} accessibilityLabel={t('native.conversation.image_n', { n: i + 1 })} style={styles.thumb} />
+          <Text style={styles.badge}>{`#${i + 1}`}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('session.composer.remove_image', i + 1)} onPress={() => onRemove(img)} hitSlop={CORNER} style={styles.removeImage}>
+            <Glyph name="x" color={colors.fg} size={10} />
+          </Pressable>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function AttachButton({ choices, open, disabled, plus = false, onPress }: { choices: boolean; open: boolean; disabled: boolean; plus?: boolean; onPress(): void }) {
+  useTheme();
+  const t = useT();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t(choices ? 'session.submit.attach_prompt' : 'native.composer.attach_images')}
+      accessibilityState={choices ? { disabled, expanded: open } : { disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={10}
+      style={({ pressed }) => [styles.attach, pressed && styles.pressed, disabled && styles.off]}
+    >
+      {plus ? <Ico name="plus" color={colors.muted} size={14} /> : <Glyph name="paperclip" color={colors.muted} size={14} />}
+    </Pressable>
+  );
+}
+
+export function PreparingLine({ onCancel }: { onCancel(): void }) {
+  useTheme();
+  const t = useT();
+  return (
+    <View style={styles.preparing}>
+      <Text accessibilityLiveRegion="polite" style={styles.preparingText}>
+        {t('native.composer.attaching')}
+      </Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={t('native.composer.attaching_cancel')} onPress={onCancel} hitSlop={14}>
+        <Text style={styles.preparingCancel}>{t('session.dialogs.cancel')}</Text>
       </Pressable>
     </View>
   );
@@ -138,6 +194,16 @@ const styles = themed(() =>
     notice: { gap: 6, paddingHorizontal: 4, alignItems: 'flex-start' },
     noticeText: { color: colors.warning, fontSize: 12, lineHeight: 17 },
     sending: { color: colors.muted, fontSize: 12, paddingHorizontal: 4 },
+    thumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    thumbBox: { width: 64, height: 64 },
+    thumb: { width: 64, height: 64, borderRadius: 8, backgroundColor: colors.well, borderWidth: 1, borderColor: colors.borderStrong },
+    badge: { position: 'absolute', left: 3, bottom: 3, paddingHorizontal: 4, borderRadius: 4, overflow: 'hidden', fontFamily: type.monoFamily, fontSize: 10, color: colors.info, backgroundColor: colors.well },
+    removeImage: { position: 'absolute', top: -6, right: -6, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.popover, borderWidth: 1, borderColor: colors.borderStrong },
+    attach: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
+    off: { opacity: 0.45 },
+    preparing: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
+    preparingText: { flexShrink: 1, color: colors.muted, fontSize: 12 },
+    preparingCancel: { color: colors.accent, fontSize: 12, fontWeight: '600' },
     menu: { padding: 4, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     row: { minHeight: touch, justifyContent: 'center', paddingHorizontal: space.gap, borderRadius: radius.row },
   }),

@@ -396,9 +396,20 @@ counts as finished unseen until it is shown.
   happened: it couldn't start, it started without the message (which is then
   that session's, so sending it again starts no other), or its machine was lost
   before it said. Lines that start with `!` are left to the
-  session's own screen, and so is a text with images or files attached there,
-  or still being read: the Center doesn't show them, so nothing is sent, all of
-  it stays, and it says so with Open session. If that session closes, the text
+  session's own screen.
+- The field dictates and attaches with the composer's own pieces
+  (`extras.tsx`, over `useAttaching`, `useComposerDraft` and `useDictation`).
+  What is attached or dictated is for who the field names when it is asked for
+  and stays in that chat's draft, whoever is chosen meanwhile. It goes with the
+  message (`sendWithFiles`, as in a chat), also with no text and as the first
+  one of a new session. While something is still being read, nothing goes and it
+  says so. When a machine refuses it, or its server takes no files, all of it
+  comes back with the reason: to the new session's draft if that one had
+  started. The form that "Choose a folder" opens takes it along too. An answer
+  to a question takes words only: with something attached nothing is sent, all
+  of it stays, and it says so with Open session. The field doesn't say when the
+  session's model takes no images; its conversation does. A photo taken when
+  Android had closed the app waits in the field it was for. If that session closes, the text
   comes back to the field and it says that the rest wasn't kept, what was
   still being read included. A text whose files a restart of the app left
   behind says so, as in its chat, before it can go.
@@ -494,7 +505,9 @@ counts as finished unseen until it is shown.
   opened since. Finished and Later live on this phone
   (`gentle-shell-mobile/attention/v1`), in `attention.ts`, the one source for
   any other mark; the shell feeds it while any screen shows.
-- A box says its machine's name, sessions and connection. Idle and asleep
+- A box says its machine's name, sessions and connection. Out of reach, it has
+  "Try again" (`reconnect.ts`), which dials at once instead of waiting for the
+  next attempt. Idle and asleep
   sessions fold in one line; the others and the chosen one have a card. The
   search (title, folder or machine, whatever the case and accents) shows
   folded ones too. A closed session leaves every list at once and, if it was
@@ -533,7 +546,9 @@ panel is a sheet and the field is at the bottom.
   so what was said while the app was away is not known. A message both ends
   tell counts once, by its id; one between linked machines is whole when both
   told it. What the person writes from here is told when the machine confirms
-  it, once, also when the server says it too.
+  it, once, also when the server says it too. Sent or answered with a sheet
+  open, its light goes when the sheet closes (`Letters.watch`); what others said
+  meanwhile is only written.
   - An arrow joins two sessions that wrote to each other, by lanes of their own
     at the right of the cards, with its first words where no line goes through:
     the last six pairs. Those two sessions have a card though they are quiet.
@@ -556,10 +571,13 @@ panel is a sheet and the field is at the bottom.
   never per frame. Positions, lights and notes move by transform and opacity;
   only a box, the run of an arrow and the end of the map change height. Nothing
   moves out of sight, under a sheet, on another screen or in the background: it
-  is there at once, and nothing waits to be shown after. The wide layout has
+  is there at once, and nothing but what the person sent from a sheet waits to
+  be shown after. The wide layout has
   neither arrows nor this motion yet.
 - **The field** (`WriteCard.tsx`) at the bottom, over the keyboard, with "To …"
-  over it. The sheet of recipients changes who it writes to without opening
+  over it, the clip at its left and the microphone beside Send, also in a
+  sheet. With a sheet open only the sheet's field dictates. The sheet of
+  recipients changes who it writes to without opening
   anything, unless that session needs you: then its question opens. It never
   answers a question, as none is on screen. Over it, one line: what came of
   the last action (with Undo or Open session) or else the last message any
@@ -1096,7 +1114,8 @@ palette or notices closes first (`BottomSheet` handles its own Back,
 screen is popped (react-navigation's own Back; the shell passes while it
 isn't on top); else, when the shown tab is not the first, the tab shown
 before it comes back (the shell remembers the last 20 shown, skipping
-closed ones; the first tab when none is left). When the app started on the
+closed ones, and whether it started on the Command center; the first tab when
+none is left). When the app started on the
 Command center, that is where Back ends, from the first tab too. Only from
 there, or from the first tab, or the new tab with no tab open, with nothing
 open, does Back leave the app.
@@ -1634,7 +1653,8 @@ the relay:
   which refuses it: the app asks to update that machine. After the app
   restarts the draft names the files it did not keep, and a message whose
   answer had not come says that it may have been sent, also where the message
-  of a session closed meanwhile comes back. While Send waits for a
+  of a session closed meanwhile comes back, and that its images were not kept.
+  A reason nobody has read yet is stored with the draft. While Send waits for a
   file for more than 3 s, a line names it and says how long it can take.
 - `/reload`, alone in the composer or picked in the palette, restarts the
   session's agent with its conversation and folder (`restart` with

@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../i18n';
-import { NEW_CHAT } from '../conversation/chatWork';
+import { chatKey, NEW_CHAT } from '../conversation/chatWork';
 import { appChats } from '../conversation/ui/appChats';
 import { FolderPicker } from '../conversation/ui/FolderPicker';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
@@ -116,6 +116,7 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
                 machineName={chosen.machine.name}
                 start={chosen.machine.id === machineId ? cwd : undefined}
                 onOpened={(sessionId, cwd) => {
+                  work.passAttached(chatKey(client, sessionId));
                   work.clear();
                   onOpened(chosen.machine.id, sessionId, cwd, text.trim());
                 }}

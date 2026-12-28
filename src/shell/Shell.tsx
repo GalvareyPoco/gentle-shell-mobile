@@ -537,14 +537,16 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       onOpened={sessions.started}
     />
   ) : (
-    <Home
-      onOpen={(s) => openSession(s.machineId, s.sessionId, s.title, s.cwd)}
-      onForm={() => newSession()}
-      onTerminal={(machineId) => onScreen({ name: 'Terminal', machineId, cwd: '~' })}
-      onAddMachine={() => setOverlay({ kind: 'addMachine' })}
-      sidebar={!docked ? 'drawer' : layout.compact ? 'rail' : 'open'}
-      covered={contentCovered}
-    />
+    <OpenVoiceModelsContext.Provider value={openVoiceModels}>
+      <Home
+        onOpen={(s) => openSession(s.machineId, s.sessionId, s.title, s.cwd)}
+        onForm={() => newSession()}
+        onTerminal={(machineId) => onScreen({ name: 'Terminal', machineId, cwd: '~' })}
+        onAddMachine={() => setOverlay({ kind: 'addMachine' })}
+        sidebar={!docked ? 'drawer' : layout.compact ? 'rail' : 'open'}
+        covered={contentCovered || pageCovers}
+      />
+    </OpenVoiceModelsContext.Provider>
   );
   const stripShown = docked || strip.length > 0;
   const chrome = BAR + (stripShown ? STRIP : 0);

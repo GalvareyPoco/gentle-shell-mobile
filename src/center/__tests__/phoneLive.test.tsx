@@ -197,6 +197,33 @@ describe('a message as it goes', () => {
     expect(last()!.props.accessibilityLabel).toBe('Pay form to Release notes: One');
   });
 
+  it('sent from a sheet, goes to its card as the sheet closes, without what others said meanwhile', async () => {
+    const { push, prompts } = await phone();
+    await press(card('Pay form'));
+    const sheet = () => screen.getByTestId('center-panel');
+    await fireEvent.changeText(within(sheet()).getByTestId('center-field'), 'Go on');
+    await press(within(sheet()).getByRole('button', { name: 'Send' }));
+    expect(prompts()).toEqual(['Go on']);
+    await push('bad', to('notes', 'One'));
+    expect(all('center-told')).toEqual([]);
+    await press(within(sheet()).getByRole('button', { name: 'Close' }));
+    expect(all('center-light')).toHaveLength(1);
+    expect(within(all('center-told')[0]).getByText('From you', HIDDEN)).toBeTruthy();
+    expect(within(all('center-told')[0]).getByText('Go on', HIDDEN)).toBeTruthy();
+  });
+
+  it('answered in a sheet, goes to its card as the sheet closes by itself', async () => {
+    const env = await phone([of('ask', 'Asks'), ...SESSIONS()]);
+    await act(async () => env.host.conversation('ask').ask({ id: 'q1', method: 'select', title: 'Publish?', options: ['Yes', 'No'] }));
+    await pump();
+    await press(card('Asks'));
+    await passes(600);
+    await press(within(screen.getByTestId('center-panel')).getAllByTestId('center-option')[0]);
+    expect(screen.queryByTestId('center-panel')).toBeNull();
+    expect(within(all('center-told')[0]).getByText('From you', HIDDEN)).toBeTruthy();
+    expect(within(all('center-told')[0]).getByText('Yes', HIDDEN)).toBeTruthy();
+  });
+
   it('is there at once with reduced motion: the line, who gets it and the note', async () => {
     reducedMotion.mockReturnValue(true);
     const { push } = await phone();

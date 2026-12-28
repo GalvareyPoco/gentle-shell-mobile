@@ -20,7 +20,7 @@ import { useKeyboardLift } from '../../ui/keyboard';
 import { Spinner } from '../../ui/motion';
 import { activityOf } from '../activity';
 import { chatKey, type ChatWorks, type Visit } from '../chatWork';
-import { sendWithFiles, type AttachedFile, type SaveFile } from '../files';
+import { saveIn, sendWithFiles, type AttachedFile } from '../files';
 import { retainConversation } from '../follow';
 import { systemClock } from '../../relay/clock';
 import type { ConversationRelay } from '../relayPort';
@@ -179,14 +179,6 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const pendingFor = useMemo(() => (machineId ? { machineId, sessionId } : undefined), [machineId, sessionId]);
   const queue = usePromptQueue(session, work, draftsLoaded);
 
-  const save: SaveFile = async (name, data) => {
-    try {
-      return await session.saveFile(name, data);
-    } catch (error) {
-      if (error instanceof Error && /^unknown command\b/i.test(error.message)) throw new Error(t('phone.ui.files_unsupported', { machine: machineName }));
-      throw error;
-    }
-  };
   const post = async (message: string, images: readonly PickedImage[]): Promise<Taken> => {
     const release = retainConversation(relay, session);
     try {
@@ -206,7 +198,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const send = async (text: string, images: readonly PickedImage[], files: readonly AttachedFile[] = []): Promise<Taken | void> => {
     if (!files.length) return post(text, images);
     if (text.startsWith('!')) throw new Error(t('session.submit.shell_attachments'));
-    await sendWithFiles(text, files, { save, send: (message) => post(message, images), left, clock: systemClock, more: images.length > 0 });
+    await sendWithFiles(text, files, { save: saveIn(session, machineName), send: (message) => post(message, images), left, clock: systemClock, more: images.length > 0 });
   };
   const reload = async () => {
     const release = retainConversation(relay, session);

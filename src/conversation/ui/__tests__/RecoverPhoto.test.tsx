@@ -5,7 +5,8 @@ import { Alert, Platform } from 'react-native';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { appChats } from '../appChats';
 import { ConversationView } from '../ConversationView';
-import { photoChat, recoverPhoto } from '../images';
+import { photoChat, recoverPhoto, systemCamera } from '../images';
+import { chatKey, NEW_CHAT } from '../../chatWork';
 
 const mockFiles = new Map<string, number>();
 const mockStored = new Map<string, string>();
@@ -137,6 +138,22 @@ describe('the chat a photo comes back to', () => {
     await expect(photoChat(known)).resolves.toEqual(chat);
     await recover();
     await expect(photoChat(known)).resolves.toBeNull();
+  });
+
+  it('is no conversation for one taken in the Command center, for a new session or about a subagent: the photo waits in that draft', async () => {
+    for (const key of [NEW_CHAT, chatKey('box:47471', 's-1', 'helper')]) {
+      launch.mockImplementationOnce(() => {
+        mockFiles.set(SHOT, 100);
+        return new Promise(() => undefined);
+      });
+      void systemCamera(key)!();
+      await pump();
+      await expect(photoChat(known)).resolves.toBeNull();
+      await recover();
+      expect(alerted).not.toHaveBeenCalled();
+      expect(appChats().chat(key).draft?.images).toHaveLength(1);
+      appChats().chat(key).clear();
+    }
   });
 
   it('is none without a photo, on a machine that is gone, on iOS, or with nothing taken', async () => {

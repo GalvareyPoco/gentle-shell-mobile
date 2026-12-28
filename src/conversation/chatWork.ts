@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { dictated, type Selection } from './caret';
-import { DraftStore, type Draft, type DraftStoreOptions, type Returned } from './drafts';
+import { DraftStore, photosLost, type Aside, type Draft, type DraftStoreOptions, type Returned } from './drafts';
 import { fitting, type AttachedFile } from './files';
 import { Picks, type Picked, type ReadPicked } from './picks';
 
@@ -21,6 +21,11 @@ export function placeOf(key: string): string {
 
 export const NEW_CHAT = chatKey('center', 'new');
 
+export function conversationOf(key: string): { machine: string; sessionId: string } | null {
+  const [machine, sessionId] = JSON.parse(key) as [string, unknown];
+  return key === NEW_CHAT || machine.startsWith('["') || typeof sessionId !== 'string' ? null : { machine, sessionId };
+}
+
 interface Message<I> {
   readonly text: string;
   readonly images: readonly I[];
@@ -34,8 +39,7 @@ export interface Visit {
 
 type Say = (why: string, after: boolean) => void;
 
-export interface Held {
-  readonly text: string;
+export interface Held<I> extends Message<I> {
   goesTo(chat: string): void;
   arrived(): void;
   comesBack(why: string, to?: string): string;
@@ -173,22 +177,40 @@ export class ChatWork<I = unknown> {
     return done;
   }
 
-  hold(): Held | null {
-    const text = this.draft?.text.trim() ?? '';
-    if (!text || this.onItsWay) return null;
-    const aside = { text, draft: this.key };
+  passAttached(to: string): void {
+    const { text = '', images = [], files = [] } = this.draft ?? {};
+    if (!images.length && !files.length) return;
+    this.chat(to).giveBack({ text: '', images, files, notes: [] });
+    this.store.set(this.key, text, [], []);
+  }
+
+  hold(): Held<I> | null {
+    const { text: written = '', images = [], files = [] } = this.draft ?? {};
+    const text = written.trim();
+    if ((!text && !images.length && !files.length) || this.onItsWay) return null;
+    const aside: Aside = { text, draft: this.key, ...(files.length ? { files: files.map((file) => file.name) } : {}), ...(images.length ? { notes: photosLost(images) } : {}) };
     const order = this.store.nextReturn();
     this.store.hold(this.key);
     void this.store.keepAside(aside);
     return {
       text,
+      images,
+      files,
       goesTo: (chat) => {
         aside.draft = chat;
         void this.store.keepAside(aside);
       },
-      arrived: () => void this.store.dropAside(aside),
+      arrived: () => {
+        for (const file of files) file.release();
+        void this.store.dropAside(aside);
+      },
       comesBack: (why, to = aside.draft) => {
-        this.chat(to).giveBack({ text, images: [], notes: [why], order });
+        if (to === aside.draft) this.chat(to).giveBack({ text, images, files, notes: [why], order });
+        else {
+          for (const file of files) file.remove();
+          const lost = images.length + files.length > 0;
+          this.chat(to).giveBack({ text, images: [], notes: [lost ? `${why} ${t('native.center.attached_lost')}` : why], order });
+        }
         void this.store.dropAside(aside);
         return to;
       },

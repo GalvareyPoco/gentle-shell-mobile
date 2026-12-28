@@ -7,7 +7,7 @@ import { Alert, Platform } from 'react-native';
 import { t } from '../../i18n';
 import type { ReadPicked } from '../picks';
 import type { OutgoingImage } from '../types';
-import { placeOf } from '../chatWork';
+import { conversationOf, NEW_CHAT, placeOf } from '../chatWork';
 import { appChats, appStorage } from './appChats';
 
 export const IMAGE_SIDE = 1600;
@@ -162,7 +162,7 @@ async function recover(isKnown: (machine: string) => boolean): Promise<void> {
   const [photo] = files.filter((file) => file.size > 0).sort((a, b) => b.size - a.size);
   try {
     if (!photo && !taken.tried) return;
-    if (!isKnown(taken.machine)) return Alert.alert(t('native.composer.photo_lost'));
+    if (taken.chat !== NEW_CHAT && !isKnown(taken.machine)) return Alert.alert(t('native.composer.photo_lost'));
     const chats = appChats();
     await chats.load();
     const safe = !taken.tried && (await store(JSON.stringify({ ...taken, tried: true })));
@@ -184,10 +184,10 @@ export interface PhotoChat {
 export async function photoChat(isKnown: (machine: string) => boolean): Promise<PhotoChat | null> {
   if (Platform.OS !== 'android') return null;
   const taken = readTakenFor(await appStorage().getItem(CAMERA_KEY));
-  if (!taken || !isKnown(taken.machine)) return null;
+  const chat = taken && conversationOf(taken.chat);
+  if (!chat || !isKnown(chat.machine)) return null;
   if (!taken.tried && !takenSince(taken).some((file) => file.size > 0)) return null;
-  const [, sessionId] = JSON.parse(taken.chat) as [string, unknown];
-  return typeof sessionId === 'string' ? { machine: taken.machine, sessionId } : null;
+  return chat;
 }
 
 export function recoverPhoto(isKnown: (machine: string) => boolean): Promise<void> {

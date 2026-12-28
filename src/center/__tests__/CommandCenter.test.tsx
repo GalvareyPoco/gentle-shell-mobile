@@ -259,6 +259,23 @@ describe('the box of each machine', () => {
     expect(names('center-folded')).toHaveLength(2);
   });
 
+  it('tries the connection of one out of reach again at once, and only there', async () => {
+    const env = await center({ lap: null });
+    const again = () => within(home()).queryByRole('button', { name: 'Try to connect to Laptop again' });
+    const dials = () => env.transport.connections.filter((conn) => conn.host === 'lap').length;
+    expect(within(home()).queryByRole('button', { name: /Workstation again/ })).toBeNull();
+    const before = dials();
+    await press(again()!);
+    expect(dials()).toBe(before + 1);
+    expect(again()!.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+    env.laptop.reachable = true;
+    await act(async () => void (await new Promise((done) => setTimeout(done, 1600))));
+    expect(again()!.props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+    await press(again()!);
+    expect(again()).toBeNull();
+    expect(within(box('Laptop')).getByText('Connected')).toBeTruthy();
+  });
+
   it('draws a long list a part at a time', async () => {
     await center({ box: Array.from({ length: 70 }, (_, i) => s(`i${i}`, `Idle ${i}`, 'idle', i + 1)) });
     await press(within(box('Workstation')).getByRole('button', { name: '70 idle' }));

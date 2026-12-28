@@ -175,6 +175,17 @@ export function fitting(held: readonly AttachedFile[], came: readonly AttachedFi
   return { files, errors };
 }
 
+export function saveIn(session: { saveFile: SaveFile }, machine: string): SaveFile {
+  return async (name, data) => {
+    try {
+      return await session.saveFile(name, data);
+    } catch (error) {
+      if (error instanceof Error && /^unknown command\b/i.test(error.message)) throw new Error(t('phone.ui.files_unsupported', { machine }));
+      throw error;
+    }
+  };
+}
+
 export interface FilesPort {
   save: SaveFile;
   send(message: string): Promise<unknown>;

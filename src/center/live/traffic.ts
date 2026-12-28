@@ -102,6 +102,10 @@ export class Traffic {
     this.forget(now, seen);
   }
 
+  light(message: Message, now: number): void {
+    this.queue({ id: ++this.count, message }, now);
+  }
+
   tellEnd(message: Message, { id, seen }: Telling, now: number): void {
     if (id === undefined) return this.tell(message, { seen, lit: false }, now);
     if (this.known.includes(id)) return;

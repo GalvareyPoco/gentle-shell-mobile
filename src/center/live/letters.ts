@@ -30,6 +30,8 @@ export class Letters {
   private readonly listeners = new Set<() => void>();
   private found: (message: Message) => boolean = () => false;
   private seen = false;
+  private under = false;
+  private owed: Message[] = [];
   private timer: TimerHandle | null = null;
   private ours: Word[] = [];
   private theirs: Word[] = [];
@@ -48,17 +50,23 @@ export class Letters {
   }
 
   wrote(to: { key: string; title: string }, text: string, sent = text): void {
-    if (this.toldAlready('theirs', 'ours', to.key, sent)) return;
-    this.change(() => this.fromYou(to.key, to.title, text));
+    const told = this.toldAlready('theirs', 'ours', to.key, sent);
+    const message = this.yours(to.key, to.title, text);
+    if (this.under) this.owed.push(message);
+    if (!told) this.change(() => this.traffic.tell(message, { seen: this.seen }, message.when));
   }
 
   fresh = (since: number): boolean => !settled(since, this.clock.now());
 
-  watch(seen: boolean): void {
+  watch(seen: boolean, under = false): void {
+    this.under = !seen && under;
+    const owed = this.under ? [] : this.owed.splice(0);
     if (seen === this.seen) return;
     this.seen = seen;
     this.change(() => {
-      if (!seen) this.traffic.unseen(this.clock.now());
+      const now = this.clock.now();
+      if (!seen) return this.traffic.unseen(now);
+      for (const message of owed) this.traffic.light(message, now);
     });
   }
 
@@ -77,7 +85,7 @@ export class Letters {
     const [from, writes] = this.end(letter.from, here, machines);
     const [to, gets] = this.end(letter.to, here, machines);
     if (from.at === 'you' && to.at === 'session') {
-      if (!this.toldAlready('ours', 'theirs', to.key, letter.text)) this.fromYou(to.key, gets, letter.text, seen);
+      if (!this.toldAlready('ours', 'theirs', to.key, letter.text)) this.traffic.tell(this.yours(to.key, gets, letter.text), { seen }, now);
       return;
     }
     const message: Message = { from, to, names: [writes, gets], kind: letter.kind, text: line(letter.text), when: now };
@@ -113,9 +121,8 @@ export class Letters {
     }
   }
 
-  private fromYou(key: string, title: string, text: string, seen = this.seen): void {
-    const now = this.clock.now();
-    this.traffic.tell({ from: { at: 'you' }, to: { at: 'session', key }, names: ['', title], kind: 'message', text: line(text), when: now }, { seen }, now);
+  private yours(key: string, title: string, text: string): Message {
+    return { from: { at: 'you' }, to: { at: 'session', key }, names: ['', title], kind: 'message', text: line(text), when: this.clock.now() };
   }
 
   private toldAlready(by: 'ours' | 'theirs', other: 'ours' | 'theirs', key: string, text: string): boolean {

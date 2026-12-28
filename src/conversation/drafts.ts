@@ -25,7 +25,7 @@ export interface Draft<I> {
   returned?: readonly Back<I>[];
 }
 
-export type Returned<I> = Pick<Draft<I>, 'text' | 'images'> & { notes: readonly string[]; order?: number };
+export type Returned<I> = Pick<Draft<I>, 'text' | 'images' | 'files'> & { notes: readonly string[]; order?: number };
 
 interface Outgoing {
   readonly text: string;
@@ -34,13 +34,16 @@ interface Outgoing {
   arrived: boolean;
 }
 
-interface Aside {
+export interface Aside {
   text: string;
   draft: string;
   files?: string[];
+  notes?: string[];
 }
 
-const namesIn = (files: unknown): string[] => (Array.isArray(files) ? files.filter((name) => typeof name === 'string' && name !== '') : []);
+const textsIn = (texts: unknown): string[] => (Array.isArray(texts) ? texts.filter((text) => typeof text === 'string' && text !== '') : []);
+
+export const photosLost = (images: readonly unknown[]): string[] => (images.length ? [t('native.center.attached_lost')] : []);
 
 function readAside(raw: string | undefined): Aside[] {
   try {
@@ -75,6 +78,7 @@ interface Saved {
   editedAt: number;
   files?: string[];
   maybeSent?: boolean;
+  notes?: string[];
 }
 
 const fileNames = (draft: Pick<Draft<unknown>, 'files' | 'lost'> | undefined): string[] => [...(draft?.lost ?? []), ...(draft?.files ?? []).map((file) => file.name)];
@@ -86,11 +90,12 @@ function readSaved(raw: string | null): Saved[] {
     if (!Array.isArray(value)) return [];
     return value
       .filter((d): d is Saved => !!d && typeof d.key === 'string' && typeof d.text === 'string' && typeof d.editedAt === 'number')
-      .map(({ key, text, editedAt, files, maybeSent }) => {
-        const names = namesIn(files);
-        return { key, text, editedAt, ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}) };
+      .map(({ key, text, editedAt, files, maybeSent, notes }) => {
+        const names = textsIn(files);
+        const why = textsIn(notes);
+        return { key, text, editedAt, ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}), ...(why.length ? { notes: why } : {}) };
       })
-      .filter((d) => d.text !== '' || 'files' in d);
+      .filter((d) => d.text !== '' || 'files' in d || 'notes' in d);
   } catch {
     return [];
   }
@@ -137,7 +142,7 @@ export class DraftStore<I = unknown> {
           if (d.key === ASIDE_KEY || this.touched.has(d.key)) continue;
           const came = this.drafts.get(d.key);
           const text = came ? joinTexts(came.text, d.text) : d.text;
-          this.drafts.set(d.key, { images: [], ...came, text, editedAt: d.editedAt, ...(d.files ? { lost: d.files } : {}), ...(d.maybeSent ? { maybeSent: true } : {}) });
+          this.drafts.set(d.key, { images: [], ...came, text, editedAt: d.editedAt, ...(d.files ? { lost: d.files } : {}), ...(d.maybeSent ? { maybeSent: true } : {}), notes: [...new Set([...(d.notes ?? []), ...(came?.notes ?? [])])] });
         }
         this.touched.clear();
         this.prune();
@@ -169,9 +174,9 @@ export class DraftStore<I = unknown> {
   }
 
   private recover(asides: readonly Aside[]): void {
-    for (const { draft, text, files } of asides) {
-      this.giveBack(draft, { text, images: [], notes: [] });
-      this.change(draft, { maybeSent: true, lost: [...(this.drafts.get(draft)?.lost ?? []), ...namesIn(files)] });
+    for (const { draft, text, files, notes } of asides) {
+      this.giveBack(draft, { text, images: [], notes: textsIn(notes) });
+      this.change(draft, { maybeSent: true, lost: [...(this.drafts.get(draft)?.lost ?? []), ...textsIn(files)] });
     }
     this.schedule();
   }
@@ -230,7 +235,7 @@ export class DraftStore<I = unknown> {
     if (known && next && !written && FACTS.every((fact) => known[fact] === next[fact])) return;
     this.put(key, next && { ...next, editedAt: written || !known ? this.now() : known.editedAt });
     this.prune();
-    if ((known?.text ?? '') !== (next?.text ?? '') || !sameItems(fileNames(known), fileNames(next ?? undefined)) || known?.maybeSent !== next?.maybeSent) this.schedule();
+    if ((known?.text ?? '') !== (next?.text ?? '') || !sameItems(fileNames(known), fileNames(next ?? undefined)) || known?.maybeSent !== next?.maybeSent || !sameItems(known?.notes ?? [], next?.notes ?? [])) this.schedule();
   }
 
   clear(key: string): void {
@@ -277,8 +282,7 @@ export class DraftStore<I = unknown> {
 
   hold(key: string): void {
     this.told(key);
-    const known = this.drafts.get(key);
-    this.set(key, '', known?.images, known?.files);
+    this.clear(key);
   }
 
   private takeOut(key: string, text: string, images: readonly I[], files: readonly AttachedFile[], going: Outgoing): void {
@@ -301,7 +305,7 @@ export class DraftStore<I = unknown> {
     return ++this.returns;
   }
 
-  giveBack(key: string, { text, images, notes, order = this.nextReturn() }: Returned<I>): void {
+  giveBack(key: string, { text, images, files = [], notes, order = this.nextReturn() }: Returned<I>): void {
     const known = this.drafts.get(key);
     const before = returnedIn(known);
     const comes = text.trim() || images.length ? [{ text, images, order }] : [];
@@ -309,6 +313,7 @@ export class DraftStore<I = unknown> {
     this.change(key, {
       text: joinTexts(...returned.map((back) => back.text), before.rest),
       images: [...returned.flatMap((back) => back.images), ...before.images],
+      ...(files.length ? { files: [...files, ...(known?.files ?? [])] } : {}),
       ...(comes.length ? { returned } : {}),
       notes: [...new Set([...(known?.notes ?? []), ...notes])],
     });
@@ -382,12 +387,14 @@ export class DraftStore<I = unknown> {
     for (const [key, d] of this.drafts) {
       const files = fileNames(d);
       const heir = this.heirs.get(key);
+      const { notes = [] } = d;
       if (heir !== undefined) {
-        if (d.text || files.length) asides.push({ text: d.text, draft: heir, ...(files.length ? { files } : {}) });
+        const why = [...notes, ...photosLost(d.images)];
+        if (d.text || files.length || why.length) asides.push({ text: d.text, draft: heir, ...(files.length ? { files } : {}), ...(why.length ? { notes: why } : {}) });
         continue;
       }
       const maybeSent = d.maybeSent || this.inFlight(key);
-      if (d.text || files.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}) });
+      if (d.text || files.length || notes.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}), ...(notes.length ? { notes: [...notes] } : {}) });
     }
     if (asides.length) out.push({ key: ASIDE_KEY, text: JSON.stringify(asides), editedAt: this.now() });
     return out;

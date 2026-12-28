@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { NEW_CHAT } from '../../conversation/chatWork';
+import { chatKey, NEW_CHAT } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import { FleetProvider } from '../../state/FleetContext';
+import { put } from '../../testing/chatWork';
 import { pump } from '../../testing/relayHarness';
 import { NewSessionScreen } from '../NewSessionScreen';
 
@@ -88,6 +89,18 @@ describe('the New session form', () => {
     await pump();
     expect(opened).toEqual([[expect.any(String), 'fake-1', '/home/me/shop', 'Plan it all']]);
     expect(appChats().chat(NEW_CHAT).draft).toBeNull();
+  });
+
+  it('takes along what was attached in the Command center to the session it starts', async () => {
+    const photo = { type: 'image', mimeType: 'image/png', data: 'QUJD', uri: 'file:///p.png' } as const;
+    await put(appChats().chat(NEW_CHAT), 'Plan it', [photo]);
+    await form('/home/me/shop');
+    await fireEvent.press(screen.getByLabelText('Open a session in shop'));
+    await pump();
+    expect(appChats().chat(NEW_CHAT).draft).toBeNull();
+    const started = appChats().chat(chatKey('box:47471', 'fake-1'));
+    expect(started.draft?.images).toEqual([photo]);
+    started.clear();
   });
 
   it('puts a text that comes back ahead of what is written, and keeps both', async () => {

@@ -454,6 +454,59 @@ describe('a message taken out of the draft until it is known', () => {
   });
 });
 
+describe('photos and files taken out of the draft with their message', () => {
+  const out = async (options: Partial<DraftStoreOptions> = {}, text = 'look') => {
+    const chats = await ready(options);
+    const attached = file();
+    await put(chats.chat(A), text, ['photo'], [attached.file]);
+    return { chats, attached, held: chats.chat(A).hold()! };
+  };
+
+  it('taken: nothing stays and the files’ copies are let go, also with no text', async () => {
+    const { chats, attached, held } = await out({}, '');
+    expect([held.text, held.images, held.files, chats.chat(A).draft, chats.chat(A).attached]).toEqual(['', ['photo'], [attached.file], null, false]);
+    expect(attached.release).not.toHaveBeenCalled();
+    held.arrived();
+    expect([attached.release.mock.calls.length, chats.chat(A).draft]).toEqual([1, null]);
+  });
+
+  it('refused: they are back before what was attached since, in its chat or the one it went to', async () => {
+    const { chats, attached, held } = await out();
+    const since = file('b.log');
+    await put(chats.chat(B), 'since', ['later'], [since.file]);
+    held.goesTo(B);
+    expect(held.comesBack('busy')).toBe(B);
+    expect(chats.chat(B).draft).toMatchObject({ text: 'look\n\nsince', images: ['photo', 'later'], files: [attached.file, since.file], notes: ['busy'] });
+    expect(attached.file.removed).toBe(false);
+  });
+
+  it('refused once its session closed: only its text goes to the other chat, and that is said', async () => {
+    const { chats, attached, held } = await out();
+    held.comesBack('busy', NEW_CHAT);
+    expect(chats.chat(NEW_CHAT).draft).toMatchObject({ text: 'look', images: [] });
+    expect([chats.chat(NEW_CHAT).why, attached.file.removed]).toEqual(['busy Its images and files weren’t kept.', true]);
+  });
+
+  it('the app closed meanwhile: it says which files were not kept', async () => {
+    const storage = new MemoryStorage();
+    await out({ storage });
+    await flush();
+    const work = (await ready({ storage })).chat(A);
+    expect(textOf(work)).toBe('look');
+    expect(work.why).toMatch(MAYBE_SENT);
+    expect(work.why).toContain('a.log');
+    expect(work.why).toContain('Its images and files weren’t kept.');
+  });
+
+  it('go to the chat of the session that was started for them', async () => {
+    const { chats, attached, held } = await out();
+    held.comesBack('busy');
+    chats.chat(A).passAttached(B);
+    expect([chats.chat(A).attached, textOf(chats.chat(A))]).toEqual([false, 'look']);
+    expect(chats.chat(B).draft).toMatchObject({ text: '', images: ['photo'], files: [attached.file] });
+  });
+});
+
 describe('what comes back', () => {
   it('to a chat left: ahead of its text, its photos first, and why is said on return', async () => {
     const work = (await ready()).chat(A);
@@ -795,6 +848,36 @@ describe('a session that closes with its message on its way', () => {
     const chats = await ready({ storage });
     expect([textOf(chats.chat(NEW_CHAT)), chats.chat(A).draft]).toEqual(['ship it\n\nhere', null]);
     expect(opened(chats.chat(NEW_CHAT)).said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+  });
+
+  it('refused, and the app closed before the other chat opened: the text comes with why, said once through two restarts', async () => {
+    const storage = new MemoryStorage();
+    const { out } = await closing(storage);
+    await out.refused();
+    await settle();
+    await ready({ storage });
+    await settle();
+    const work = (await ready({ storage })).chat(NEW_CHAT);
+    expect(textOf(work)).toBe('ship it\n\nhere');
+    expect(opened(work).said).toEqual([['busy Its images and files weren’t kept.', false]]);
+    await settle();
+    expect(opened((await ready({ storage })).chat(NEW_CHAT)).said).toEqual([]);
+  });
+
+  it.each([
+    ['alone', '', ''],
+    ['with a text', 'look', 'look'],
+  ])('with a photo %s, the app closed before the answer: it says that it may have been sent and that the photo was not kept', async (_what, text, left) => {
+    const storage = new MemoryStorage();
+    const chats = await ready({ storage });
+    await put(chats.chat(A), text, ['photo']);
+    sending(chats.chat(A));
+    chats.chat(A).close(NEW_CHAT);
+    await settle();
+    const work = (await ready({ storage })).chat(NEW_CHAT);
+    expect(textOf(work)).toBe(left);
+    expect(work.why).toMatch(MAYBE_SENT);
+    expect(work.why).toContain('Its images and files weren’t kept.');
   });
 
   describe('and files, the app closed before the answer', () => {
