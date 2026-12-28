@@ -25,7 +25,7 @@ jest.mock('expo-status-bar', () => ({
   },
 }));
 jest.mock('../../state/boot', () => ({ boot: () => new Promise(() => undefined) }));
-jest.mock('../../relay/index', () => ({ getTransport: () => ({}) }));
+jest.mock('../../relay/index', () => ({ isDemoTransport: () => false, getTransport: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
   SafeAreaProvider: ({ children }: { children: unknown }) => children,
