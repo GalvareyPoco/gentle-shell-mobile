@@ -14,7 +14,7 @@ import type { CenterSession } from './rules';
 
 const FIRST = 5;
 
-const STATES = {
+export const STATES = {
   running: 'command_center.subagent.running',
   waiting: 'command_center.subagent.waiting',
   finished: 'command_center.subagent.finished',
@@ -22,7 +22,7 @@ const STATES = {
   stopped: 'command_center.subagent.stopped',
 } as const satisfies Record<SubagentState, TextKey>;
 
-function crewColor(state: SubagentState): string {
+export function crewColor(state: SubagentState): string {
   switch (state) {
     case 'running':
       return colors.petal;
@@ -42,7 +42,7 @@ export function SubagentWord({ state }: { state: SubagentState }) {
   return <Text style={[styles.state, { color: crewColor(state) }]}>{t(STATES[state])}</Text>;
 }
 
-function moreWords(t: ReturnType<typeof useT>, more: number): string {
+export function moreWords(t: ReturnType<typeof useT>, more: number): string {
   return more === 1 ? t('command_center.map.more_one') : t('command_center.map.more', more);
 }
 

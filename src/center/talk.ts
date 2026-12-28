@@ -58,6 +58,12 @@ export interface TalkState {
   place: Place | null;
   sending: readonly string[];
   note: Note | null;
+  last: Told | null;
+}
+
+export interface Told {
+  to: string;
+  text: string;
 }
 
 export interface TalkOptions {
@@ -72,7 +78,7 @@ function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
 }
 
 export class Talk {
-  private state: TalkState = { chosen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
+  private state: TalkState = { chosen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null, last: null };
   private readonly out = new Map<string, Held>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
   private readonly done = new Set<string>();
@@ -207,6 +213,8 @@ export class Talk {
     if (done.kind === 'sent') {
       const sent = subagent ? fillEach(t('command_center.sent_about'), session.title, subagent.name) : t('command_center.sent', session.title);
       const words = isNew ? t('command_center.sent_new', to.name) : sent;
+      const who = isNew ? t('command_center.new_session_in', to.name) : (subagent?.name ?? session.title);
+      this.set({ last: { to: who, text } });
       return this.over(from, { kind: 'sent', text: words, open: session });
     }
     const why = done.kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent';
@@ -300,6 +308,7 @@ export class Talk {
     const note: Note | null = answered.marked ? null : { kind: 'sent', text: fillEach(t('command_center.sent_answer'), to.title, oneLine(said, SAID_LETTERS)) };
     const { chosen, reading } = this.state;
     const here = chosen?.key === to.key && reading?.id === question.id;
+    if (note) this.set({ last: { to: to.title, text: said } });
     this.set(here ? { answered, note } : { note });
   }
 

@@ -47,6 +47,11 @@ export interface SessionPanelProps {
   onSubagent(session: CenterSession, subagent: SessionSubagent): void;
 }
 
+export function saidLast(heard: Heard | null, listening: boolean, { card }: PanelDetails): string | null {
+  const waits = !heard && listening;
+  return heard?.said ?? (waits || !card?.said ? null : clean(card.said));
+}
+
 export function SessionPanel(props: SessionPanelProps) {
   useTheme();
   const t = useT();
@@ -112,15 +117,22 @@ export function SessionPanel(props: SessionPanelProps) {
   );
 }
 
-function GoingOn({ session, heard, listening, details, way, onOpen, onSubagent }: SessionPanelProps) {
+export interface GoingOnProps extends Pick<SessionPanelProps, 'session' | 'heard' | 'listening' | 'details' | 'way' | 'onOpen' | 'onSubagent'> {
+  toldAbove?: { asked: boolean; answer: boolean };
+  on?: string;
+}
+
+const NOTHING_ABOVE = { asked: false, answer: false };
+
+export function GoingOn({ session, heard, listening, details, way, toldAbove = NOTHING_ABOVE, on, onOpen, onSubagent }: GoingOnProps) {
   const t = useT();
   const { todo, subagents, asleep } = session;
   const { card } = details;
   const now = asleep ? null : heard?.now;
-  const steps = card?.steps.filter(({ state }) => !now || state !== 'running') ?? [];
+  const steps = toldAbove.answer ? [] : (card?.steps ?? []).filter(({ state }) => !now || state !== 'running');
   const did = (
     <>
-      {card?.asked ? (
+      {card?.asked && !toldAbove.asked ? (
         <Enter way={way} order={5} fixed style={styles.part}>
           <Heading>{t('phone.ui.center_asked')}</Heading>
           <Asked text={card.asked} />
@@ -141,29 +153,30 @@ function GoingOn({ session, heard, listening, details, way, onOpen, onSubagent }
           <Text style={styles.hint}>{t('native.center.asleep')}</Text>
         </Enter>
         {did}
-        {card?.said ? (
+        {card?.said && !toldAbove.answer ? (
           <Enter way={way} order={5} fixed style={styles.part}>
             <Heading>{t('command_center.last_said')}</Heading>
-            <Said text={clean(card.said)} onOpen={() => onOpen(session)} />
+            <Said text={clean(card.said)} on={on} onOpen={() => onOpen(session)} />
           </Enter>
         ) : null}
       </>
     );
   }
-  const waits = !heard && listening;
-  const said = heard?.said ?? (waits || !card?.said ? null : clean(card.said));
+  const doing = toldAbove.answer ? null : heard?.now;
+  const waits = !heard && listening && !toldAbove.answer;
+  const said = toldAbove.answer ? null : saidLast(heard, listening, details);
   return (
     <>
       {did}
-      {said || heard?.now || waits ? (
+      {said || doing || waits ? (
         <Enter way={way} order={5} fixed style={styles.part}>
           <Heading>{t('command_center.last_said')}</Heading>
-          {heard?.now ? (
+          {doing ? (
             <Text testID="center-now" style={styles.now}>
-              {heard.now}
+              {doing}
             </Text>
           ) : null}
-          {said ? <Said text={said} onOpen={() => onOpen(session)} /> : null}
+          {said ? <Said text={said} on={on} onOpen={() => onOpen(session)} /> : null}
           {waits ? <Text style={styles.hint}>{t('files.tree.loading')}</Text> : null}
         </Enter>
       ) : null}
@@ -177,7 +190,7 @@ function GoingOn({ session, heard, listening, details, way, onOpen, onSubagent }
           <PanelCrew session={session} all={details.subagents} onSubagent={onSubagent} />
         </Enter>
       ) : null}
-      {heard?.nothing && !card && !todo && !subagents ? <Text style={styles.hint}>{t('command_center.nothing_yet')}</Text> : null}
+      {heard?.nothing && !toldAbove.asked && !card && !todo && !subagents ? <Text style={styles.hint}>{t('command_center.nothing_yet')}</Text> : null}
     </>
   );
 }

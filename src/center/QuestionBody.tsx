@@ -25,13 +25,27 @@ export interface QuestionActions {
   onInstead: (() => void) | null;
 }
 
-const ABOUT = {
+export const ABOUT = {
   happening: 'command_center.about.happening',
   done: 'command_center.about.done',
   risk: 'command_center.about.risk',
   recommendation: 'command_center.about.recommendation',
   ifUnanswered: 'command_center.about.if_unanswered',
 } as const satisfies Record<QuestionContext, TextKey>;
+
+export type FieldPlace = 'above' | 'below';
+
+const BELOW: Partial<Record<TextKey, TextKey>> = {
+  'command_center.write_above': 'native.center.below.write',
+  'command_center.or_write': 'native.center.below.or_write',
+  'command_center.takes_options': 'native.center.below.takes_options',
+  'command_center.unopened': 'native.center.below.unopened',
+  'command_center.subagent.goes': 'native.center.below.subagent_goes',
+  'native.center.takes_several': 'native.center.below.takes_several',
+  'native.center.takes_several_or_words': 'native.center.below.takes_several_or_words',
+};
+
+export const pointsTo = (place: FieldPlace, key: TextKey): TextKey => (place === 'below' && BELOW[key]) || key;
 
 function hintOf(question: SessionQuestion): TextKey {
   switch (answeredBy(question)) {
@@ -68,9 +82,10 @@ export interface QuestionBodyProps extends QuestionActions {
   loading: boolean;
   away: boolean;
   way: Way | null;
+  field?: FieldPlace;
 }
 
-export function QuestionBody({ question, standing, details, loading, away, way, onOption, onConfirm, onKeepWords, onReadOn, onInstead }: QuestionBodyProps) {
+export function QuestionBody({ field = 'above', question, standing, details, loading, away, way, onOption, onConfirm, onKeepWords, onReadOn, onInstead }: QuestionBodyProps) {
   useTheme();
   const t = useT();
   const message = clean(question.message).trim();
@@ -116,7 +131,7 @@ export function QuestionBody({ question, standing, details, loading, away, way, 
             <Button label={t('session.dialogs.no')} disabled={!live} onPress={() => onConfirm(false)} />
           </View>
         ) : null}
-        {live || by === 'session' ? <Text style={styles.hint}>{t(loading ? 'files.tree.loading' : hintOf(question))}</Text> : null}
+        {live || by === 'session' ? <Text style={styles.hint}>{t(loading ? 'files.tree.loading' : pointsTo(field, hintOf(question)))}</Text> : null}
         {standing === 'going' && !away ? (
           <Text accessibilityLiveRegion="polite" style={styles.hint}>
             {t('native.center.sending')}

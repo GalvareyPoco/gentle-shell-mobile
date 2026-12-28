@@ -25,6 +25,7 @@ export interface TopBarProps {
   onNotices(): void;
   onPalette(): void;
   onMenu(): void;
+  onNew?: (() => void) | null;
   docked?: boolean;
   host?: { tip: string } | null;
   onHost?(): void;
@@ -61,6 +62,7 @@ export function TopBar({
   onNotices,
   onPalette,
   onMenu,
+  onNew,
   docked = false,
   host,
   onHost,
@@ -137,6 +139,7 @@ export function TopBar({
       {docked ? null : filesButton}
       {docked ? musicButton : pagesButton}
       {docked ? pagesButton : musicButton}
+      {onNew ? <TitleButton icon="plus" label={t('workspace.tabs.new')} onPress={onNew} thin={docked} /> : null}
       <Pressable
         testID="notices-bell"
         accessibilityRole="button"

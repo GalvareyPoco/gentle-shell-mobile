@@ -5,8 +5,31 @@ import { MachineStore, MemoryStorage } from '../machines/store';
 import { FakeHost, FakeTransport } from '../relay/fakeTransport';
 import type { RelayMessage, SessionEntry } from '../relay/protocol';
 import { mountShell } from '../shell/testShell';
+import { setWindow } from '../shell/testWindow';
 import { FakeClock } from '../testing/fakeClock';
 import { pump } from '../testing/relayHarness';
+
+const WIDE_WINDOW = 1300;
+
+export const WIDE = (globalThis as { centerWide?: boolean }).centerWide === true;
+
+export const wideIt = (name: string, run: () => Promise<void>) => {
+  if (WIDE) it(name, run);
+};
+
+export const phoneIt = (name: string, run: () => Promise<void>) => {
+  if (!WIDE) it(name, run);
+};
+
+export const inThisLayout = () =>
+  beforeEach(async () => {
+    if (WIDE) await setWindow(WIDE_WINDOW);
+  });
+
+export const leave = async () => {
+  const sheet = WIDE ? null : screen.queryByTestId('center-panel');
+  if (sheet) await press(within(sheet).getByRole('button', { name: /^(Close|Cerrar)$/ }));
+};
 
 export const s = (id: string, title: string, state = 'idle', over: Partial<SessionEntry> = {}): SessionEntry => ({ id, title, cwd: '/home/me/shop', state, since: Date.now() - 61_000, ...over });
 
@@ -27,7 +50,7 @@ export async function bench(sessions: SessionEntry[], { extras = true, cards = f
   const fleet = new Fleet({ store, transport, clock });
   fleet.start();
   await pump();
-  const mount = () => mountShell(fleet);
+  const mount = (options?: { hosted?: boolean }) => mountShell(fleet, undefined, undefined, undefined, options);
   const change = async (id: string, over: Partial<SessionEntry> | null) => {
     await act(async () => host.setSessions(host.sessions.flatMap((e) => (e.id !== id ? [e] : over ? [{ ...e, ...over }] : []))));
     await pump();

@@ -8,6 +8,7 @@ import { MachineStore, MemoryStorage } from '../machines/store';
 import { FakeHost, FakeTransport } from '../relay/fakeTransport';
 import type { SessionEntry } from '../relay/protocol';
 import { FleetProvider } from '../state/FleetContext';
+import { SheetHost } from '../ui/SheetHost';
 import type { BrowserStore } from '../browser/store';
 import { LayoutStore } from '../state/layout';
 import { TabStore } from '../state/tabs';
@@ -39,17 +40,16 @@ export async function marksFleet() {
   return { transport, host, fleet, machineId: ws.id, deskId: desk.id, sent, stop: () => fleet.stop() };
 }
 
-export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutStore, browser?: BrowserStore) {
+export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutStore, browser?: BrowserStore, { hosted = false }: { hosted?: boolean } = {}) {
   const store = tabs ?? (await TabStore.load(new MemoryStorage()));
   const sidebars = layout ?? (await LayoutStore.load(new MemoryStorage()));
   const screens: ScreenRoute[] = [];
   appChats().chat(NEW_CHAT).clear();
   const center = createCenter(new MemoryStorage());
+  const shell = <Shell onScreen={(route) => screens.push(route)} layout={sidebars} browser={browser} center={center} />;
   await render(
     <FleetProvider fleet={fleet}>
-      <TabsProvider store={store}>
-        <Shell onScreen={(route) => screens.push(route)} layout={sidebars} browser={browser} center={center} />
-      </TabsProvider>
+      <TabsProvider store={store}>{hosted ? <SheetHost>{shell}</SheetHost> : shell}</TabsProvider>
     </FleetProvider>,
   );
   await pump();

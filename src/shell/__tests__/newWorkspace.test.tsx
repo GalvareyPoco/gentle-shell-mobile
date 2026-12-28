@@ -138,9 +138,9 @@ const ENTRIES: { entry: string; setup: Omit<Setup, 'sessions'>; go(): Promise<vo
     },
   },
   {
-    entry: 'the tab strip’s +',
+    entry: 'the title bar’s +, with no tabs',
     setup: { width: FOLDED },
-    go: () => press(within(screen.getByTestId('tab-strip')).getByLabelText(t('workspace.tabs.new'))),
+    go: () => press(screen.getByLabelText(t('workspace.tabs.new'))),
   },
 ];
 
@@ -251,10 +251,10 @@ describe('with no machine at all', () => {
     expect(screen.getByText(t('native.discovery.scan_qr'))).toBeTruthy();
   });
 
-  it('the home and the tab strip’s form offer it', async () => {
+  it('the home and the title bar’s form offer it', async () => {
     const { screens } = await shell({ width: FOLDED, machines: [] });
     expect(within(screen.getByTestId('home')).getByRole('button', { name: 'Add a machine' })).toBeTruthy();
-    await press(within(screen.getByTestId('tab-strip')).getByLabelText(t('workspace.tabs.new')));
+    await press(screen.getByLabelText(t('workspace.tabs.new')));
     await press(screen.getByRole('button', { name: 'Add a machine' }));
     expect(screens).toEqual([{ name: 'SettingsPage', page: 'remote-access' }]);
   });

@@ -75,7 +75,8 @@ import { OpenVoiceModelsContext } from './VoiceModelsContext';
 import { railSelected, railTools, type RailTool } from './rail';
 import { themed, useTheme } from '../theme/store';
 
-const CHROME = 44 + 44;
+const BAR = 44;
+const STRIP = 44;
 const THIN_CHROME = 36;
 const FULL_SCREENS: ReadonlySet<Overlay['kind']> = new Set<Overlay['kind']>(['palette', 'config', 'usage', 'providers', 'sessions']);
 
@@ -544,6 +545,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       covered={contentCovered}
     />
   );
+  const stripShown = docked || strip.length > 0;
+  const chrome = BAR + (stripShown ? STRIP : 0);
   const tabStrip = (
     <TabStrip
       tabs={strip}
@@ -601,6 +604,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         onNotices={() => setOverlay({ kind: 'notices' })}
         onPalette={() => setOverlay({ kind: 'palette' })}
         onMenu={() => setOverlay({ kind: 'menu' })}
+        onNew={stripShown ? null : newHere}
         host={docked && shownLive && shownView?.capabilities.host ? { tip: t('workspace.remote.host_tip', formatAddress(shownView.machine)) } : null}
         onHost={() => openConfig({ kind: 'page', page: 'remote-access' })}
         onLayout={docked && shown ? () => setOverlay({ kind: 'layout' }) : null}
@@ -689,7 +693,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         </View>
       ) : (
         <>
-          {tabStrip}
+          {stripShown ? tabStrip : null}
           {shellNotices}
           <View style={styles.body}>
             <View testID="shell-content" style={styles.content}>
@@ -699,7 +703,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         </>
       )}
       {card && placement.kind === 'sheet' ? (
-        <View testID="browser-sheet" style={[styles.sheet, { top: top + CHROME + 6, bottom: bottom + 6 }]}>
+        <View testID="browser-sheet" style={[styles.sheet, { top: top + chrome + 6, bottom: bottom + 6 }]}>
           {card}
         </View>
       ) : null}
@@ -716,7 +720,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           onOpen={() => panels.openDrawer('left')}
           onClose={closeAll}
           label={t('native.shell.sidebar')}
-          top={top + CHROME}
+          top={top + chrome}
         >
           {sidebarPanel(top)}
         </Drawer>
@@ -728,7 +732,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           onOpen={() => panels.openDrawer('right')}
           onClose={closeDrawer}
           label={t('native.shell.files_sidebar')}
-          top={top + (docked ? THIN_CHROME : CHROME)}
+          top={top + (docked ? THIN_CHROME : chrome)}
           enabled={shownLive}
         >
           {rightContent(top)}

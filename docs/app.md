@@ -358,10 +358,10 @@ xcrun simctl launch booted com.gentlemobile.app
 ## Command center
 
 The desktop's first screen (`crates/app/src/features/command_center/`,
-`crates/core/src/command_center.rs`), shown with no tab open. One scrolling
-column: the field, a line, the panel, the search and a box per machine. From
-880 dp of its own width the field stays on top and the panel (400 dp) goes
-beside the boxes.
+`crates/core/src/command_center.rs`), shown with no tab open. From 880 dp of
+its own width it has the desktop's regions: the field on top, the boxes and
+the panel (400 dp) beside them. Narrower than that it is one screen of the
+phone's own, over the same logic ("On a phone" below).
 
 It is also the first screen each time the app's process starts, whatever tab
 was shown before; the tabs stay open. The start forgets which one was shown
@@ -505,6 +505,45 @@ counts as finished unseen until it is shown.
   failure, and a session at work with a last answer, five tasks (one blocked)
   and four subagents (working, waiting, finished and failed) with details.
 
+### On a phone
+
+`src/center/phone/`, under 880 dp of the Center's own width. What the rest of
+this section says of what is known, sent and answered holds here too; the
+panel is a sheet and the field is at the bottom.
+
+- **Counts** (`Counts.tsx`, `groups.ts`), fixed at the top: for you, failed,
+  working, review and paused (idle or asleep), always five. A tap dims the
+  other cards and goes to the first one; another tap undoes it. One at zero
+  does nothing. What is on a machine out of reach is in none: its box says it.
+- **Who needs you** (`Asks.tsx`): a row each with the question in two lines
+  (whole for a screen reader), its session, place and wait, in the order of the
+  line; more than three behind "N more". Nothing when nobody does.
+- **The map** (`PhoneMap.tsx`, `MapCard.tsx`), always there, under the search.
+  `layoutMap` in `mapLayout.ts` says where every box, card, subagent, fold and
+  line goes for a width and a text size, in one space of coordinates; nothing
+  else places anything. A card is 52 dp, 32 more with tasks and 22 more with
+  why it failed; a subagent 44, up to three and "N more". They grow with the
+  text, and from 1.5 a title takes two lines. The room at the right of the
+  cards is for the arrows between sessions. The Terminal tile is under it.
+- **The field** (`WriteCard.tsx`) at the bottom, over the keyboard, with "To …"
+  over it. The sheet of recipients changes who it writes to without opening
+  anything, unless that session needs you: then its question opens. It never
+  answers a question, as none is on screen. Over it, one line: what came of
+  the last action (with Undo or Open session) or else the last message sent
+  from here, kept in memory only.
+- **The sheet** (`CenterSheet.tsx`, the shared `BottomSheet`): a row or a card
+  opens it over the map, which stays where it was. It has its own field, Open
+  session and Later at its bottom. The next question comes in the same sheet,
+  and it closes when none is left. Closing it gives the field at the bottom
+  back to who it wrote to. While it is open the screen reader goes to it and
+  not to what is under it, and it comes back to the card after. Back closes it.
+- **What a question is about** (`About.tsx`) comes before it: what you asked,
+  then what the agent says of it; when it says nothing, the last it said and
+  did before asking. Only what is known: with nothing, there is no such part.
+
+The tests of the panel, the questions and the subagents run in both layouts:
+`src/center/__tests__/wide/` runs the same files in a wide window.
+
 ## Structure: the desktop's window on a phone
 
 The frame was rebuilt after the desktop app (`crates/app/src/features/
@@ -528,6 +567,8 @@ bottom tab bar.
     A long press offers "Leave running in background", "Close other tabs"
     and "End it on <machine>" (sends the relay's `close` after a
     confirmation). Closing a tab never ends its agent.
+    On a phone the strip goes when there are no tabs, and its "+" waits in
+    the title bar.
   - The shown tab: the session's conversation (`src/screens/
     SessionScreen.tsx`), or the new tab (`src/screens/NewSessionScreen.tsx`:
     the title on one line, the machine, a first message that waits in the

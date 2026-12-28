@@ -145,8 +145,10 @@ On the phone:
 - **Command center** = the screen with no tab: the field, the panel and a
   `panel` box per machine with `surface` cards (warning border when a session
   needs you, `raised` with a petal border when chosen); its subagents hang under
-  it as smaller cards on a line. One column; from
-  880 dp the 400 dp panel goes beside the boxes. Not drawn: the line that
+  it as smaller cards on a line. From
+  880 dp the 400 dp panel goes beside the boxes. Narrower, the phone's own
+  screen: five counts, who needs you, the boxes with one column of cards, the
+  field at the bottom and the panel as a sheet. Not drawn: the line that
   joins the field and the boxes, the dotted grid, and lights and arrows.
 - **Palette** = a full-screen search sheet reached from the top bar: sessions,
   machines, folders, slash commands, screens.

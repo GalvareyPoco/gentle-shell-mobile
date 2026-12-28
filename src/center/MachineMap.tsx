@@ -65,26 +65,8 @@ export function MachineMap({ machines, sessions, asking, chosen, now, width, que
     );
   return (
     <View accessibilityLabel={t('command_center.map')} style={styles.map}>
-      <View style={styles.search}>
-        <Ico name="search" color={colors.faint} size={14} />
-        <TextInput
-          value={query}
-          onChangeText={onQuery}
-          placeholder={t('command_center.find')}
-          accessibilityLabel={t('command_center.find')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholderTextColor={colors.faint}
-          selectionColor={colors.accent}
-          style={styles.searchInput}
-        />
-      </View>
-      {boxes.length === 0 ? (
-        <View style={styles.none}>
-          <Text style={styles.quiet}>{t('command_center.find.none', query.trim())}</Text>
-          <Button small label={t('command_center.find.clear')} onPress={() => onQuery('')} />
-        </View>
-      ) : null}
+      <Search query={query} onQuery={onQuery} />
+      {boxes.length === 0 ? <NothingFound query={query} onQuery={onQuery} /> : null}
       {boxes.map((box) => (
         <View key={box.machineId} testID="center-machine" accessibilityLabel={box.name} style={styles.box}>
           <Head box={box} />
@@ -96,6 +78,40 @@ export function MachineMap({ machines, sessions, asking, chosen, now, width, que
           {box.folded.length ? <Folded box={box} open={open.has(box.machineId)} onFold={onFold} draw={draw} /> : null}
         </View>
       ))}
+    </View>
+  );
+}
+
+type SearchProps = Pick<MachineMapProps, 'query' | 'onQuery'>;
+
+export function Search({ query, onQuery }: SearchProps) {
+  useTheme();
+  const t = useT();
+  return (
+    <View style={styles.search}>
+      <Ico name="search" color={colors.faint} size={14} />
+      <TextInput
+        value={query}
+        onChangeText={onQuery}
+        placeholder={t('command_center.find')}
+        accessibilityLabel={t('command_center.find')}
+        autoCapitalize="none"
+        autoCorrect={false}
+        placeholderTextColor={colors.faint}
+        selectionColor={colors.accent}
+        style={styles.searchInput}
+      />
+    </View>
+  );
+}
+
+export function NothingFound({ query, onQuery }: SearchProps) {
+  useTheme();
+  const t = useT();
+  return (
+    <View style={styles.none}>
+      <Text style={styles.quiet}>{t('command_center.find.none', query.trim())}</Text>
+      <Button small label={t('command_center.find.clear')} onPress={() => onQuery('')} />
     </View>
   );
 }
@@ -142,7 +158,7 @@ function Folded({ box, open, onFold, draw }: { box: MachineBox; open: boolean; o
   );
 }
 
-interface SessionCardProps {
+export interface SessionCardProps {
   session: CenterSession;
   since: string;
   number: number;
@@ -157,7 +173,7 @@ function sameFields<T extends object>(a: T, b: T): boolean {
   return fields.length === Object.keys(b).length && fields.every((name) => a[name] === b[name]);
 }
 
-function sameCard({ session, ...rest }: SessionCardProps, { session: next, ...others }: SessionCardProps): boolean {
+export function sameCard<T extends { session: CenterSession }>({ session, ...rest }: T, { session: next, ...others }: T): boolean {
   return (session === next || sameSession(session, next)) && sameFields(rest, others);
 }
 

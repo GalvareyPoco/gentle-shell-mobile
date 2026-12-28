@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { Keyboard, StyleSheet, Text, View, type ScrollView } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
+import { AccessibilityInfo, Keyboard, StyleSheet, Text, View, type GestureResponderEvent, type ScrollView } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { NEW_CHAT } from '../conversation/chatWork';
 import { useNow } from '../conversation/ui/hooks';
@@ -13,15 +14,19 @@ import { useRememberedHere } from '../state/workspaces';
 import { colors, space, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { FormScrollView } from '../ui/FormScrollView';
+import { useKeyboardLift } from '../ui/keyboard';
 import { useAttention, useCenter, useTalk } from './context';
-import { useLanding } from './landing';
-import { useSessionDetails, useSubagentDetails } from './details';
-import { Field, TalkLine } from './Field';
-import { useHeard } from './heard';
+import { useSessionDetails, useSubagentDetails, type PanelDetails } from './details';
+import { Field, LastLine, TalkLine } from './Field';
+import { useHeard, type Heard } from './heard';
 import { MachineMap } from './MachineMap';
 import type { Way } from './motion';
 import { useOnScreen } from './onScreen';
 import { Panel } from './Panel';
+import type { Pressed } from './phone/Asks';
+import { CenterSheet } from './phone/CenterSheet';
+import { COLUMN_MOST, PhoneCenter } from './phone/PhoneCenter';
+import { WriteCard } from './phone/WriteCard';
 import { usePress } from './press';
 import type { Standing } from './QuestionBody';
 import { saidBy, screenOf, takesWords } from './question';
@@ -34,7 +39,6 @@ import { joined, newSessionIn, placeOf } from './words';
 
 const TICK_MS = 30_000;
 const HELD_MS = 3000;
-const COLUMN_MOST = 760;
 
 export interface CommandCenterProps {
   onOpen(session: SessionRef): void;
@@ -44,15 +48,15 @@ export interface CommandCenterProps {
   covered?: boolean;
 }
 
-function useHeld<T>(live: T): { value: T; touches: { onTouchStart(): void; onTouchEnd(): void; onTouchCancel(): void } } {
+function useHeld<T>(live: T): { value: T; lift(): void; touches: { onTouchStart(): void; onTouchEnd(): void; onTouchCancel(): void } } {
   const [held, setHeld] = useState<{ value: T } | null>(null);
   useEffect(() => {
     if (!held) return;
     const timer = setTimeout(() => setHeld(null), HELD_MS);
     return () => clearTimeout(timer);
   }, [held]);
-  const lift = () => setHeld(null);
-  return { value: held ? held.value : live, touches: { onTouchStart: () => setHeld((now) => now ?? { value: live }), onTouchEnd: lift, onTouchCancel: lift } };
+  const lift = useCallback(() => setHeld(null), []);
+  return { value: held ? held.value : live, lift, touches: { onTouchStart: () => setHeld((now) => now ?? { value: live }), onTouchEnd: lift, onTouchCancel: lift } };
 }
 
 function standingOf({ chosen: to, reading, answered, replying, passing }: TalkState, session: CenterSession | null): Standing | null {
@@ -64,6 +68,18 @@ function standingOf({ chosen: to, reading, answered, replying, passing }: TalkSt
   if (session.question?.id === reading.id) return 'current';
   return session.question ? 'changed' : 'gone';
 }
+
+type Touches = Record<'onTouchStart' | 'onTouchEnd' | 'onTouchCancel', () => void>;
+
+const only = (touches: Touches) => {
+  const alone = (run: () => void) => (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    run();
+  };
+  return { onTouchStart: alone(touches.onTouchStart), onTouchEnd: alone(touches.onTouchEnd), onTouchCancel: alone(touches.onTouchCancel) };
+};
+
+const aboutSizes = ({ card, question }: PanelDetails, heard: Heard | null) => [card?.asked, card?.said, card?.steps.length, question?.context.length, heard?.said].map((part) => (typeof part === 'string' ? part.length : part));
 
 const at = (to: Recipient | null): string => (to ? JSON.stringify([to.key, to.subagent?.id]) : '');
 
@@ -81,25 +97,40 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const { talk, state } = useTalk();
   const now = useNow(TICK_MS);
   const reduced = useReducedMotion();
+  const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const { style: overKeyboard, ref: frame, onLayout: onFrame } = useKeyboardLift({ animate: { padding: bottom } });
+  const [measured, setMeasured] = useState<number | null>(null);
+  const width = measured ?? guess;
+  const phone = !mapBeside(width);
+  const [sheet, setSheet] = useState(false);
+  const [dockTo, setDockTo] = useState<Recipient | null>(null);
+  const [wasPhone, setWasPhone] = useState(phone);
+  if (wasPhone !== phone) {
+    setWasPhone(phone);
+    setSheet(phone && state.chosen !== null);
+    setDockTo(null);
+  }
+  const read = !phone || sheet;
+  const told = read ? state.chosen : null;
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => centerSessions(machines, finished, names), [machines, finished, names, t]);
   const known = useMemo(() => places(machines, names, remembered), [machines, names, remembered]);
-  const near = machines.some((view) => view.machine.id === state.chosen?.machineId && view.state === 'connected' && view.listed !== false);
+  const near = machines.some((view) => view.machine.id === told?.machineId && view.state === 'connected' && view.listed !== false);
   const seen = useOnScreen(covered);
   const session = useMemo(() => sessions.find((other) => other.key === state.chosen?.key) ?? null, [sessions, state.chosen]);
   const client = state.chosen ? fleet.client(state.chosen.machineId) : undefined;
   const reach = { client, near, shown: seen };
-  const details = useSessionDetails(reach, state.chosen, session, state.reading);
-  const subagentReading = useSubagentDetails(reach, state.chosen, session);
-  const listening = near && seen && !!session && session.state !== 'away' && !session.asleep && !state.chosen?.subagent;
-  const heard = useHeard(client, state.chosen?.sessionId, state.chosen?.key ?? null, listening);
+  const details = useSessionDetails(reach, told, told && session, state.reading);
+  const subagentReading = useSubagentDetails(reach, told, told && session);
+  const listening = !!told && near && seen && !!session && session.state !== 'away' && !session.asleep && !state.chosen?.subagent;
+  const heard = useHeard(client, told?.sessionId, told?.key ?? null, listening);
   useEffect(() => talk.advance(sessions, forYou(sessions, later), fleet), [talk, fleet, sessions, later, state]);
   const live = useMemo(
     () => ({ machines, sessions, later, known, state, details, subagentReading, heard, listening }),
     [machines, sessions, later, known, state, details, subagentReading, heard, listening],
   );
-  const { value: view, touches } = useHeld(live);
+  const { value: view, lift, touches } = useHeld(live);
   const several = view.machines.length > 1;
   const asking = useMemo(() => forYou(view.sessions, view.later), [view.sessions, view.later]);
   const counts = useMemo(() => totals(view.sessions), [view.sessions]);
@@ -113,13 +144,13 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const reading = listed && (view.details.whole ?? listed);
   const stands = standingOf(view.state, chosen);
   const standing = stands === 'current' && reading?.id !== listed?.id ? 'next' : stands;
-  const answers = !!reading && takesWords(reading) && standing !== 'answered' && standing !== 'next' && standing !== 'passing';
+  const answers = read && !!reading && takesWords(reading) && standing !== 'answered' && standing !== 'next' && standing !== 'passing';
   const screen = listed && screenOf(listed);
   const asked = recipient && screen !== null ? askKey(recipient.key, screen) : null;
   const question = view.details.question;
   const asks = view.heard?.asks;
   const about = useMemo(() => question && (reading && asks ? withWholeTexts(question, reading, asks) : question), [question, reading, asks]);
-  const shown = JSON.stringify([draft, asked, reading?.id, reading?.cut, !!question, about !== question]);
+  const shown = JSON.stringify([draft, asked, reading?.id, reading?.cut, !!question, about !== question, ...(phone && reading ? aboutSizes(view.details, view.heard) : [])]);
   const pressed = usePress(shown);
 
   const [offered, setOffered] = useState<Place | null>(null);
@@ -141,34 +172,59 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     setTurn({ to: recipient, asked, way: recipient === null ? 'falls' : turn.to === null ? 'rises' : aside });
   }
 
-  const [measured, setMeasured] = useState<number | null>(null);
-  const width = measured ?? guess;
   const bare = view.sessions.length === 0;
-  const beside = mapBeside(width) && !bare;
+  const beside = !phone && !bare;
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [asksWho, setAsksWho] = useState(false);
 
-  const { page, scrolled, goTo, resized, taken, rests } = useLanding(reduced);
   const side = useRef<ComponentRef<typeof ScrollView>>(null);
-  const before = useRef(0);
 
-  const last = useRef(asked);
+  const onTop = phone ? `${at(recipient)}${asked}` : asked;
+  const last = useRef(onTop);
   useEffect(() => {
-    if (last.current === asked) return;
-    last.current = asked;
+    if (last.current === onTop) return;
+    last.current = onTop;
     side.current?.scrollTo?.({ y: 0, animated: false });
-    if (asked) goTo(0);
-  }, [asked, goTo]);
+  }, [onTop]);
 
   const goOn = useCallback(
     (to: CenterSession, subagent?: SessionSubagent) => {
-      if (!talk.snapshot().chosen) before.current = scrolled.current;
       talk.choose(to, fleet, subagent);
-      goTo(0);
     },
-    [talk, fleet, goTo, scrolled],
+    [talk, fleet],
   );
+  const from = useRef<Pressed>(null);
+  const openSheet = useCallback(
+    (to: CenterSession, pressedOn: Pressed, subagent?: SessionSubagent) => {
+      Keyboard.dismiss();
+      from.current = pressedOn;
+      setDockTo(talk.snapshot().chosen);
+      setSheet(true);
+      goOn(to, subagent);
+      lift();
+    },
+    [talk, goOn, lift],
+  );
+  const closeSheet = () => {
+    const { note: said } = talk.snapshot();
+    talk.choose(dockTo, fleet, dockTo?.subagent);
+    if (said?.kind === 'sent') talk.say(said);
+    setSheet(false);
+    setDockTo(null);
+  };
+  if (phone && sheet && !recipient && !state.chosen) setSheet(false);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const closes = wasOpen.current && !sheet;
+    wasOpen.current = sheet;
+    if (!closes || !phone) return;
+    if (from.current) AccessibilityInfo.sendAccessibilityEvent(from.current, 'focus');
+    const { chosen: to, note: said } = talk.snapshot();
+    if (to || !dockTo) return;
+    talk.choose(dockTo, fleet, dockTo.subagent);
+    talk.say(said);
+  }, [sheet, phone, talk, fleet, dockTo]);
   const choose = useCallback(
     (to: CenterSession) => {
       const was = talk.snapshot().chosen;
@@ -188,14 +244,24 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const showSession = useCallback(
     (to: CenterSession) => {
       const was = talk.snapshot().chosen;
-      if (was?.key === to.key && !was.subagent) return goTo(0);
+      if (was?.key === to.key && !was.subagent) return;
       goOn(to);
     },
-    [talk, goOn, goTo],
+    [talk, goOn],
   );
   const leave = () => {
+    if (phone) return closeSheet();
     talk.choose(null, fleet);
-    goTo(before.current);
+  };
+  const openSession = (to: SessionRef) => {
+    if (phone && sheet) closeSheet();
+    onOpen(to);
+  };
+  const pick = (to: CenterSession) => {
+    if (!phone) return choose(to);
+    if (chosenKey === to.key) return talk.choose(null, fleet);
+    if (to.state === 'needs') return openSheet(to, null);
+    talk.choose(to, fleet);
   };
   const putOff = (session: CenterSession) => {
     leave();
@@ -269,8 +335,14 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
               : null,
         }
       : null;
+  const newQuestion = !reading && chosen?.question && !talk.isAnswered(chosen.key, chosen.question.id) ? readOn : null;
   const subagent = recipient?.subagent;
-  const target = subagent ? joined(subagent.name, title) : recipient ? joined(title, chosen && placeOf(chosen, several)) : place ? newSessionIn(t, place, several) : t('command_center.new_session');
+  const nameOf = (to: Recipient | null, session: CenterSession | null) => {
+    if (!to) return place ? newSessionIn(t, place, several) : t('command_center.new_session');
+    const named = session?.title ?? to.title;
+    return to.subagent ? joined(to.subagent.name, named) : joined(named, session && placeOf(session, several));
+  };
+  const target = nameOf(recipient, chosen);
 
   const onTouches = {
     onTouchStart: () => {
@@ -303,7 +375,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   ) : (
     <Panel
       reading={panelReading}
-      onNewQuestion={!reading && chosen?.question && !talk.isAnswered(chosen.key, chosen.question.id) ? readOn : null}
+      onNewQuestion={newQuestion}
       heard={view.heard}
       listening={view.listening}
       details={view.details}
@@ -340,10 +412,87 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       onSession={showSession}
     />
   );
+  const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && standing !== 'passing'} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
+  const spoken = !!note || !!why || going;
+  const reads = phone && sheet && chosen !== null;
+  const writing = { talk, sending: going, onSend: send };
+  const dockRecipient = sheet ? dockTo : recipient;
+  const dockSession = view.sessions.find((other) => other.key === dockRecipient?.key) ?? null;
+  const dockTitle = dockRecipient ? (dockSession?.title ?? dockRecipient.title) : null;
+  const phonePart = (
+    <>
+      <Animated.View testID="center-frame" style={[styles.fill, sheet ? { paddingBottom: bottom } : overKeyboard]}>
+        <PhoneCenter
+          machines={view.machines}
+          sessions={view.sessions}
+          asking={asking}
+          several={several}
+          now={now}
+          width={width}
+          reduced={reduced}
+          query={query}
+          onQuery={setQuery}
+          open={open}
+          onFold={fold}
+          chosen={chosenKey}
+          subagent={subagent?.id ?? null}
+          under={reads}
+          dock={
+            <>
+              {!reads && spoken ? talkLine : view.state.last ? <LastLine last={view.state.last} /> : null}
+              <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} />
+            </>
+          }
+          footer={footer}
+          onChoose={openSheet}
+        />
+      </Animated.View>
+      {reads ? (
+        <CenterSheet
+          session={chosen}
+          subagent={subagent ? { chosen: subagent, reading: view.subagentReading } : null}
+          reading={panelReading}
+          onNewQuestion={newQuestion}
+          heard={view.heard}
+          listening={view.listening}
+          details={view.details}
+          asking={asking}
+          several={several}
+          now={now}
+          way={turn.way}
+          field={
+            <>
+              {spoken ? talkLine : null}
+              <WriteCard {...writing} draft={draft} title={title} to={null} answers={answers} aboutSubagent={!!subagent} />
+            </>
+          }
+          scrollViewRef={side}
+          touches={only(onTouches)}
+          onSession={showSession}
+          onSubagent={chooseSubagent}
+          onOpen={openSession}
+          onLater={putOff}
+          onClose={closeSheet}
+        />
+      ) : null}
+    </>
+  );
 
   return (
-    <View testID="home" accessibilityLabel={t('command_center.name')} style={surface.session} onLayout={(event) => setMeasured(event.nativeEvent.layout.width)} {...onTouches}>
-      {beside ? (
+    <View
+      ref={frame}
+      testID="home"
+      accessibilityLabel={t('command_center.name')}
+      style={surface.session}
+      onLayout={(event) => {
+        setMeasured(event.nativeEvent.layout.width);
+        onFrame();
+      }}
+      {...onTouches}
+    >
+      {phone ? (
+        phonePart
+      ) : beside ? (
         <>
           <View style={styles.top}>{talkPart}</View>
           <View style={styles.beside}>
@@ -359,7 +508,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           </View>
         </>
       ) : (
-        <FormScrollView scrollViewRef={page} onContentSizeChange={resized} onScrollBeginDrag={taken} onScrollEndDrag={rests} onMomentumScrollEnd={rests} contentContainerStyle={styles.column} keyboardShouldPersistTaps="handled">
+        <FormScrollView contentContainerStyle={styles.column} keyboardShouldPersistTaps="handled">
           {talkPart}
           {panelPart}
           {mapPart(Math.min(width, COLUMN_MOST) - 2 * space.section)}
@@ -375,7 +524,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           place={place}
           onSession={(session) => {
             setAsksWho(false);
-            choose(session);
+            pick(session);
           }}
           onPlace={(at) => {
             setAsksWho(false);

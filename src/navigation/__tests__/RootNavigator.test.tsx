@@ -14,7 +14,7 @@ jest.mock('react-native-webview', () => jest.requireActual('../../testing/webvie
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 describe('RootNavigator', () => {
-  it('draws the desktop’s title bar and tab strip, and no bottom tab bar', async () => {
+  it('draws the desktop’s title bar, with the “+” of the strip that has no tabs yet, and no bottom tab bar', async () => {
     const env = await marksFleet();
     const tabs = await TabStore.load(new MemoryStorage());
     await render(
@@ -26,7 +26,8 @@ describe('RootNavigator', () => {
     );
     await pump();
     expect(screen.getByTestId('workspace-chip')).toBeTruthy();
-    expect(screen.getByLabelText('Open tabs')).toBeTruthy();
+    expect(screen.queryByLabelText('Open tabs')).toBeNull();
+    expect(screen.getByLabelText('New tab')).toBeTruthy();
     expect(screen.queryAllByRole('tab')).toEqual([]);
     for (const old of ['Inbox', 'Machines', 'Stats']) expect(screen.queryByRole('button', { name: old })).toBeNull();
     expect(screen.queryByText('Inbox')).toBeNull();
