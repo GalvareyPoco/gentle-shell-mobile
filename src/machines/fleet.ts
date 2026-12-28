@@ -150,7 +150,7 @@ export class Fleet {
         if (state === 'connected') {
           client.list().catch(() => undefined);
           if (client.capabilities.host) client.machines().catch(() => undefined);
-          for (const other of this.clients.values()) other.client.reconnectNow();
+          for (const other of this.clients.values()) other.client.wake();
         }
         this.changed();
       });

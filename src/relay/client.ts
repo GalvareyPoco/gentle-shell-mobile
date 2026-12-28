@@ -227,6 +227,10 @@ export class RelayClient implements ToolCore {
     this.dial();
   }
 
+  wake(): void {
+    if (this.retryTimer !== null) this.reconnectNow();
+  }
+
   onState(listener: (state: ConnectionState) => void): () => void {
     this.stateListeners.add(listener);
     return () => this.stateListeners.delete(listener);

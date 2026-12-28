@@ -199,7 +199,7 @@ xcrun simctl launch booted com.gentlemobile.app
   `session`), `subscribe` for what the host sends on its own, request
   timeouts, and reconnects as the desktop keeps a machine connected
   (`features/remote/machines.rs` `RETRY`, `follow`, `serve`), for as long as
-  it runs, but waiting longer while it fails (5, 10, 20, 40, then 60 s; the
+  it runs, but waiting longer while it fails (5, 10, 20, then 30 s; the
   desktop always 5 s); a failed dial shows `unreachable`, a connection that
   ended shows `connecting` while it is tried again. Coming back to the app
   tries at once (`reconnectNow`), as opening one of its chats or another

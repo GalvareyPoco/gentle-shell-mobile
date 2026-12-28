@@ -41,4 +41,23 @@ describe('machines that wait longer to be tried again', () => {
     expect(states()).toEqual(['connected', 'connected']);
     fleet.stop();
   });
+
+  it('one that connects leaves alone another whose slow dial is still under way', async () => {
+    const clock = new FakeClock();
+    const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn), unknownHosts: 'pending' });
+    transport.addHost('box', 47471, new FakeHost({ sessions: [] })).reachable = false;
+    const store = await MachineStore.load(new MemoryStorage());
+    for (const address of ['box', 'lap']) await store.add({ name: address, address });
+    const fleet = new Fleet({ store, transport, clock });
+    fleet.start();
+    await flush();
+    const slow = () => transport.connections.filter((c) => c.host === 'lap');
+    transport.host('box', 47471)!.reachable = true;
+    clock.advance(5000);
+    await flush();
+    expect(fleet.snapshot().machines.map((m) => m.state)).toEqual(['connected', 'connecting']);
+    expect(slow()).toHaveLength(1);
+    expect(slow()[0]!.isClosed).toBe(false);
+    fleet.stop();
+  });
 });
