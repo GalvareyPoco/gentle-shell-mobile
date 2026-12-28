@@ -442,7 +442,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const spoken = !!note || !!why || going;
   const reads = phone && sheet && chosen !== null;
   const writing = { talk, sending: going, onSend: send };
-  const dockRecipient = sheet ? dockTo : recipient;
+  const dockRecipient = reads ? dockTo : recipient;
   const dockSession = view.sessions.find((other) => other.key === dockRecipient?.key) ?? null;
   const dockTitle = dockRecipient ? (dockSession?.title ?? dockRecipient.title) : null;
   const phonePart = (

@@ -370,6 +370,35 @@ describe('the field at the bottom', () => {
     expect(target().props.accessibilityLabel).toBe('Write the notes · shop');
   });
 
+  it('names who it writes to while the machine of the open sheet has no list yet', async () => {
+    const env = await phone();
+    await press(target());
+    await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Write the notes/ }));
+    await press(card('Broke the build'));
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'Try again');
+    later(1000);
+    Object.defineProperty(env.fleet.client(env.boxId)!, 'sessions', { configurable: true, get: () => null });
+    await act(async () => env.host.dropAll());
+    await pump();
+    expect(sheet()).toBeNull();
+    expect(target().props.accessibilityLabel).toMatch(/^Broke the build/);
+    expect(within(home()).getByTestId('center-field').props.value).toBe('Try again');
+  });
+
+  it('goes back to who it wrote to when the session of the open sheet is closed', async () => {
+    const env = await phone();
+    await press(target());
+    await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Write the notes/ }));
+    await press(card('Broke the build'));
+    later(1000);
+    await env.change('bad', null);
+    expect(sheet()).toBeNull();
+    expect(target().props.accessibilityLabel).toBe('Write the notes · shop');
+    await fireEvent.changeText(within(home()).getByTestId('center-field'), 'Skip the lint');
+    await press(within(home()).getByRole('button', { name: 'Send' }));
+    expect(env.prompts()).toEqual(['Skip the lint']);
+  });
+
   it('choosing there one that asks opens its question', async () => {
     await phone(EVERY(), { asks: { ask: [COLOR] } });
     await press(target());
