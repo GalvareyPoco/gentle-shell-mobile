@@ -107,6 +107,18 @@ describe('the counts at the top', () => {
     expect(opacity('Write the notes')).toBe(1);
   });
 
+  it('have their dot in the same row as their number, with as much room on the other side', async () => {
+    await phone();
+    for (const name of ['For you', 'Failed', 'Working', 'Review', 'Paused']) {
+      const row = within(count(name)).getByTestId('center-count-number');
+      expect(styleOf(row).flexDirection).toBe('row');
+      const [mark, number, room] = (row.children as { props: { style?: unknown } }[]).map(styleOf);
+      expect([mark.position, number.position]).toEqual([undefined, undefined]);
+      expect(mark.width).toBeGreaterThan(0);
+      expect(room.width).toBe(mark.width);
+    }
+  });
+
   it('look the same at zero and with more digits, and are 44 dp to the finger', async () => {
     await phone(Array.from({ length: 12 }, (_, i) => s(`w${i}`, `Work ${i}`, 'working')));
     const number = (name: string, text: string) => styleOf(within(count(name)).getByText(text));
