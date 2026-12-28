@@ -13,8 +13,6 @@ class WidgetModelTest {
     assertEquals(0, v.more)
   }
 
-  // Grouped by project, the projects that need you first, each named once over its first row.
-
   @Test fun groupsByProjectWithWhatNeedsYouFirst() {
     val v =
       WidgetModel.view(

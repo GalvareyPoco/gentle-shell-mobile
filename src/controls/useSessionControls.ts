@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { ConversationView } from '../conversation/session';
 import { SessionControls, type ControlsPort, type ControlsState } from './controls';
 
-/** The session's controls, read when its snapshot comes and again when a run settles. */
 export function useSessionControls(port: ControlsPort, view: ConversationView): { controls: SessionControls; state: ControlsState } {
   const controls = useMemo(() => new SessionControls(port), [port]);
   const state = useSyncExternalStore(controls.subscribe, controls.snapshot, controls.snapshot);
@@ -14,6 +13,7 @@ export function useSessionControls(port: ControlsPort, view: ConversationView): 
     const before = was.current;
     was.current = { live, working };
     if (!live) return;
+    if (!before.live) controls.reconnected();
     if (!before.live || (before.working && !working)) void controls.refreshAll();
   }, [controls, live, working]);
   return { controls, state };

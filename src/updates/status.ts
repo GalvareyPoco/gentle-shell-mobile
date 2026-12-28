@@ -88,7 +88,6 @@ export function stableParts(version: unknown): [string, string, string] | null {
   return parts.every(valid) ? [parts[0], parts[1], parts[2]] : null;
 }
 
-/** By length, then digits, so a long part never rounds. */
 export function isNewer(latest: string, current: string): boolean {
   const l = stableParts(latest);
   const c = stableParts(current);

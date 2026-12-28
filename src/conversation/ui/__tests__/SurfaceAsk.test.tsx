@@ -26,10 +26,8 @@ const uiResult = (callId: string, details: unknown) => ({
 
 async function open() {
   const relay = new PortRelay();
-  // Each test its own drafts: the app's store would carry the last test's text.
   const drafts = new DraftStore<PickedImage>({ storage: new MemoryStorage() });
   await render(<ConversationView relay={relay} sessionId={SESSION} title="Tidy" machineName="Workstation" drafts={drafts} onBack={() => undefined} />);
-  // The view asks to attach to the session before the history comes.
   await waitFor(() => expect(relay.attaches.map((a) => a.session)).toEqual([SESSION]));
   await act(async () => relay.deliver(snapshot({ messages: [uiCall('ui-1', { action: 'show', id: 'options' }), uiResult('ui-1', tableDetails)], state: { isStreaming: false } })));
   await screen.findByLabelText('Ask about row Alpha');

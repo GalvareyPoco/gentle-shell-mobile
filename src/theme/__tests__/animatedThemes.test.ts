@@ -16,7 +16,6 @@ declare const __dirname: string;
 
 afterEach(() => applyAppearance(DEFAULT_APPEARANCE));
 
-/** The `rgba` alpha of a role, 1 for a hex color. */
 function alphaOf(color: string): number {
   const m = /^rgba\(\d+,\d+,\d+,([0-9.]+)\)$/.exec(color);
   return m ? Number(m[1]) : /^#[0-9A-Fa-f]{6}$/.test(color) ? 1 : NaN;
@@ -94,7 +93,6 @@ describe('a theme’s background (model.rs parse)', () => {
     expect(parseBackdrop(theme({ scene: 'moonlit', speed: 99, cell: 2, veil: 5 }))).toEqual({ scene: 'moonlit', sky: [], speed: 16, cell: 10, veil: 1 });
     expect(parseBackdrop(theme({ scene: 'moonlit', speed: -1, cell: 99, veil: -1 }))).toEqual({ scene: 'moonlit', sky: [], speed: 0, cell: 40, veil: 0 });
     expect(parseBackdrop(theme({ scene: 'moonlit', speed: 'fast' }))).toEqual({ scene: 'moonlit', sky: [], speed: 1, cell: 22, veil: 0.5 });
-    // speed and cell may sit beside `background` (claude-desktop-themes' shape).
     expect(parseBackdrop(theme({ scene: 'moonlit' }, { speed: 2, cell: 30 }))).toMatchObject({ speed: 2, cell: 30 });
   });
 
@@ -103,7 +101,6 @@ describe('a theme’s background (model.rs parse)', () => {
     expect(parseBackdrop(theme({ scene: 'mine.js', sky: ['#000000'] }))).toEqual({ scene: null, sky: ['#000000'], speed: 1, cell: 22, veil: 0.5 });
     expect(parseBackdrop(theme({ scene: '__proto__' }))).toBeNull();
     expect(parseBackdrop(theme({ sceneCode: "SCENES.x = { draw() {} };" }))).toBeNull();
-    // claude-desktop-themes' `wallpaper`.
     expect(parseBackdrop({ name: 'Koi', wallpaper: 'koi-pond' } as unknown as PiTheme)?.scene).toBe('koi-pond');
   });
 
@@ -140,12 +137,10 @@ describe('glass (ui.rs Palette::new)', () => {
       expect(alphaOf(p.surfaceHover)).toBeCloseTo(lift(fade(0.96, 0.55, t), o), 3);
       expect(alphaOf(p.raised)).toBeCloseTo(lift(fade(0.96, 0.7, t), o), 3);
       expect(alphaOf(p.well)).toBeCloseTo(lift(fade(0.92, 0.45, t), o), 3);
-      // Menus, sheets and screens float over the content: solid.
       expect(alphaOf(p.popover)).toBe(1);
       expect(alphaOf(p.screen)).toBe(1);
       expect(alphaOf(p.ground)).toBe(1);
     }
-    // A light theme's window starts at 0.92.
     const light = derivePalette(parseTheme(themeNamed('Cloud Drift')!), { transparency: 0.6, opacity: 0 });
     expect(alphaOf(light.window)).toBeCloseTo(fade(0.92, 0.3, 0.6), 3);
   });
@@ -186,7 +181,6 @@ describe('glass (ui.rs Palette::new)', () => {
   });
 });
 
-/** `under` with `top` over it at `coverage`, as hex. */
 function mixHex(under: string, top: string, coverage: number): string {
   const ch = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   const a = ch(under);
@@ -217,11 +211,9 @@ describe('the glass settings (themes.rs Glass)', () => {
     expect(alphaOf(palette.surface)).toBeCloseTo(0.94 - 0.54 * 0.6, 3);
     expect(alphaOf(colors.popover)).toBe(1);
     expect(alphaOf(colors.ground)).toBe(1);
-    // Opacity firms the text areas.
     applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Aurora', opacity: 1 });
     expect(alphaOf(colors.panel)).toBe(1);
     expect(alphaOf(colors.window)).toBeCloseTo(0.54, 3);
-    // Decorations hidden: nothing shows through, the panels are opaque.
     applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Aurora', decorations: 'hidden' });
     expect(current.glass).toBe(false);
     expect(alphaOf(colors.panel)).toBe(1);
@@ -238,8 +230,8 @@ describe('the glass settings (themes.rs Glass)', () => {
       /* eslint-enable @typescript-eslint/no-require-imports */
       expect(common.screen.backgroundColor).toBe(made.colors.ground);
       expect(alphaOf(String(common.screen.backgroundColor))).toBe(1);
-      expect(shellScreens.sessionSurface.backgroundColor).toBe(made.colors.panel);
-      expect(alphaOf(String(shellScreens.sessionSurface.backgroundColor))).toBeLessThan(1);
+      expect(shellScreens.surface.session.backgroundColor).toBe(made.colors.panel);
+      expect(alphaOf(String(shellScreens.surface.session.backgroundColor))).toBeLessThan(1);
     });
   });
 

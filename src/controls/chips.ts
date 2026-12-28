@@ -19,7 +19,6 @@ export function composerBar(state: ControlsState, agent: { model: ModelInfo | nu
   const stats = state.stats.status === 'ok' ? state.stats.data : null;
   const name = model ? model.name || model.id : '';
   return {
-    // A refused model or level list hides neither chip: the desktop keeps both.
     model: model ? { name, provider: model.provider, label: t('native.controls.model_label', { name }) } : null,
     effort: thinking ? { level: thinking, glyph: effortGlyph(thinking), label: t('native.controls.effort_label', { level: thinking }) } : null,
     context: stats

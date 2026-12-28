@@ -14,7 +14,6 @@ export interface RailTool {
   target: RailTarget;
 }
 
-/** The tools the shown tab's machine offers, in the desktop's order, named in the active language. */
 export function railTools(capabilities: Capabilities): RailTool[] {
   const tools: (RailTool | false)[] = [
     capabilities.files && { id: 'files', label: t('settings.appearance.layout.tool.files'), icon: 'files', target: { kind: 'panel', panel: 'files' } },
@@ -31,7 +30,6 @@ export function railTools(capabilities: Capabilities): RailTool[] {
   return tools.filter((tool): tool is RailTool => !!tool);
 }
 
-/** Which rail tool a drawer panel lights (Branches belongs to Git, Memory is Engram's). */
 export function railSelected(panel: RailPanel | 'branches'): string {
   if (panel === 'agents') return 'agents';
   if (panel === 'memory') return 'engram';

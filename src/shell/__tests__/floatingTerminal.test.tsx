@@ -43,13 +43,11 @@ async function shellAt(width: number) {
 const titleButton = () => within(screen.getByTestId('title-bar')).getByRole('button', { name: 'Floating terminal' });
 const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).props.style);
 
-/** The page measured itself: the shell opens (the terminal screen's own rule). */
 async function pageReady() {
   await act(async () => pageMessage({ type: 'ready', rows: 20, cols: 80 }));
   await pump();
 }
 
-/** The host answers `terminal_open` only when released (a slow host): the shell has no id meanwhile. */
 function holdOpens(env: Awaited<ReturnType<typeof toolsFleet>>) {
   const conn = env.transport.connections[0];
   const answer = conn.onSend!;
@@ -73,17 +71,25 @@ describe('the floating terminal card', () => {
     const card = screen.getByTestId('floating-terminal');
     expect(within(screen.getByTestId('conversation-card')).getByTestId('floating-terminal')).toBe(card);
     expect(style('floating-terminal')).toMatchObject({ borderRadius: 12, borderWidth: 1, borderColor: colors.panelEdge, backgroundColor: colors.popover, overflow: 'hidden', maxWidth: 704, height: '45%' });
-    // The header: the title, minimise and close.
     const header = within(card).getByTestId('floating-terminal-header');
     expect(within(header).getByText('Terminal in shop')).toBeTruthy();
     expect(within(header).getByRole('button', { name: 'Hide terminal' })).toBeTruthy();
     expect(within(header).getByRole('button', { name: 'End this terminal' })).toBeTruthy();
-    // The terminal screen inside it, which opens the shell in the shown folder.
     expect(within(card).getByTestId('terminal-screen')).toBeTruthy();
     await pageReady();
     expect(env.sent('terminal_open')).toEqual([expect.objectContaining({ type: 'terminal_open', cwd: '/home/me/shop' })]);
-    // Not a pushed screen.
     expect(screens).toEqual([]);
+  });
+
+  it('opens a file tapped in it on the shell’s stack, the card kept', async () => {
+    const { env, screens } = await shellAt(1200);
+    await fireEvent.press(titleButton());
+    await pageReady();
+    await act(async () => pageMessage({ type: 'path', path: 'src/main.ts', line: 2 }));
+    await pump();
+    await fireEvent.press(screen.getByLabelText('Open'));
+    expect(screens).toEqual([{ name: 'File', machineId: env.machineId, path: '/home/me/shop/src/main.ts', line: 2 }]);
+    expect(screen.getByTestId('floating-terminal')).toBeTruthy();
   });
 
   it('minimises to a thumbnail at the bottom of the conversation’s card; shown again it attaches to the same shell', async () => {
@@ -96,15 +102,12 @@ describe('the floating terminal card', () => {
     expect(screen.queryByTestId('floating-terminal')).toBeNull();
     const thumbs = within(screen.getByTestId('conversation-card')).getByTestId('terminal-thumbnails');
     const thumb = within(thumbs).getByRole('button', { name: 'Show terminal: Terminal in shop' });
-    // Still open: the title bar's button stays lit.
     expect(titleButton().props.accessibilityState).toMatchObject({ selected: true });
-    // The shell was not ended.
     expect(env.sent('terminal_close')).toEqual([]);
     await fireEvent.press(thumb);
     expect(screen.getByTestId('floating-terminal')).toBeTruthy();
     expect(screen.queryByTestId('terminal-thumbnails')).toBeNull();
     await pageReady();
-    // The same shell, followed: no second open.
     expect(env.sent('terminal_open')).toHaveLength(1);
     expect(lastWebView().injected.join('')).toContain('me@box:~/shop$ ');
   });
@@ -122,7 +125,6 @@ describe('the floating terminal card', () => {
     await pageReady();
     expect(env.sent('terminal_open')).toHaveLength(1);
     expect(lastWebView().injected.join('')).toContain('me@box:~/shop$ ');
-    // One shell on the host, controlled from here: typing reaches it.
     expect(env.host.tools.shell.list()).toHaveLength(1);
   });
 
@@ -138,7 +140,6 @@ describe('the floating terminal card', () => {
     expect(env.sent('terminal_open')).toHaveLength(1);
     expect(lastWebView().injected.join('')).toContain('me@box:~/shop$ ');
     expect(env.host.tools.shell.list()).toHaveLength(1);
-    // Its id was learnt: minimised and shown again, it is followed, not opened.
     await fireEvent.press(screen.getByRole('button', { name: 'Hide terminal' }));
     await fireEvent.press(thumbnail());
     await pageReady();
@@ -166,13 +167,11 @@ describe('the floating terminal card', () => {
     await pageReady();
     await fireEvent.press(screen.getByRole('button', { name: 'Hide terminal' }));
     const [{ terminal }] = env.host.tools.shell.list();
-    // What the Terminals list's End does.
     await act(async () => {
       await closeTerminal(env.fleet.client(env.machineId)!, terminal);
       await pump();
     });
     expect(screen.queryByTestId('terminal-thumbnails')).toBeNull();
-    // Shown again, the title bar's button opens a new one.
     await fireEvent.press(titleButton());
     await pageReady();
     expect(env.sent('terminal_open')).toHaveLength(2);
@@ -184,7 +183,6 @@ describe('the floating terminal card', () => {
     await pageReady();
     await setWindow(412);
     expect(screen.queryByTestId('floating-terminal')).toBeNull();
-    // Nothing is open on the phone's first tab: Back leaves.
     await act(async () => expect(back.press()).toBe(false));
     await setWindow(1200);
     expect(screen.queryByTestId('floating-terminal')).toBeNull();
@@ -212,7 +210,6 @@ describe('the floating terminal card', () => {
     await fireEvent.press(titleButton());
     await pageReady();
     await fireEvent.press(within(screen.getByTestId('floating-terminal-header')).getByRole('button', { name: 'End this terminal' }));
-    // There is no undo: the strip's End asks the same.
     expect(env.sent('terminal_close')).toEqual([]);
     await fireEvent.press(within(screen.getByTestId('floating-terminal')).getByRole('button', { name: 'End terminal' }));
     await pump();

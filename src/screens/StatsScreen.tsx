@@ -68,7 +68,6 @@ export function StatsOverlay({ top, bottom, onClose }: { top: number; bottom: nu
 
 function MachineUsage({ client, session, tab: framed }: { client: RelayClient; session: string; tab?: UsageTab }) {
   useTheme();
-  // The session asked first stays the one asked while this machine is shown.
   const link = useDesktopLink(client, session);
   const reader = useStatsReader(link);
   const entry = useSyncExternalStore(reader.subscribe, reader.snapshot);

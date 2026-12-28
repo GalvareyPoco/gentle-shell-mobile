@@ -1,30 +1,23 @@
-// The new tab: what the desktop's fresh agent tab shows (the welcome's
-// layout, crates/app/src/features/welcome/view.rs: a mark, a heading, a
-// line, then the work), without its banner or wordmark and kept compact:
-// the icon beside the title, then the machine (option rows, ui.rs
-// `option_row`), the first message in a composer card
-// ("What are we cooking?", composer.rs) and the folder (the
-// conversation's folder picker). "Open here" starts the session there and
-// shows it as a tab, the first message waiting in its composer. Opened from
-// the home (home/Home.tsx), its Home button goes back there.
-
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { NEW_DRAFT } from '../center/talk';
 import { useT } from '../i18n';
+import { joinTexts } from '../conversation/queue';
+import { appDrafts } from '../conversation/ui/appDrafts';
 import { FolderPicker } from '../conversation/ui/FolderPicker';
+import { useDraftsLoaded } from '../conversation/ui/hooks';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { colors, radius, space, touch, type } from '../theme';
 import { Button, EmptyState, SectionLabel } from '../ui/common';
 import { FormScrollView } from '../ui/FormScrollView';
-import { sessionSurface } from './sessionSurface';
+import { surface } from './sessionSurface';
 import { Ico } from '../ui/Lucide';
 import { CONNECTION_WORDS } from '../shell/sidebar';
 import { themed, useTheme } from '../theme/store';
 
 export interface NewSessionScreenProps {
   machineId?: string;
-  /** The folder it starts in on `machineId`; `~` when none, and on any other machine. */
   cwd?: string;
   onOpened(machineId: string, sessionId: string, cwd: string, text: string): void;
   onAddMachine?: () => void;
@@ -37,18 +30,34 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
   const fleet = useFleet();
   const { machines } = useFleetSnapshot();
   const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const [text, setText] = useState('');
+  const [drafts] = useState(appDrafts);
+  useDraftsLoaded(drafts);
+  const [typed, setTyped] = useState<string | null>(null);
+  const text = typed ?? drafts.get(NEW_DRAFT)?.text ?? '';
+  const write = (next: string) => {
+    setTyped(next);
+    drafts.set(NEW_DRAFT, next);
+  };
+  useEffect(
+    () =>
+      drafts.onReturned(NEW_DRAFT, (back) => {
+        const both = joinTexts(back.text, drafts.get(NEW_DRAFT)?.text ?? '');
+        drafts.set(NEW_DRAFT, both);
+        setTyped(both);
+      }),
+    [drafts],
+  );
   const chosen =
     machines.find((m) => m.machine.id === picked && m.state === 'connected') ?? (picked ? undefined : machines.find((m) => m.state === 'connected'));
   const client = chosen ? fleet.client(chosen.machine.id) : undefined;
 
   return (
-    <View style={sessionSurface}>
+    <View style={surface.session}>
       <FormScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
         {onHome ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={t('native.home.title')} onPress={onHome} hitSlop={8} style={({ pressed }) => [styles.home, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('command_center.name')} onPress={onHome} hitSlop={8} style={({ pressed }) => [styles.home, pressed && styles.pressed]}>
             <Ico name="arrow-left" color={colors.muted} size={14} />
-            <Text style={styles.homeText}>{t('native.home.title')}</Text>
+            <Text style={styles.homeText}>{t('command_center.name')}</Text>
           </Pressable>
         ) : null}
         <View style={styles.head}>
@@ -107,7 +116,7 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
             <View style={styles.composer}>
               <TextInput
                 value={text}
-                onChangeText={setText}
+                onChangeText={write}
                 placeholder={t('session.tab.placeholder')}
                 accessibilityLabel={t('native.new_session.first_message')}
                 multiline
@@ -123,7 +132,10 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
                 relay={client}
                 machineName={chosen.machine.name}
                 start={chosen.machine.id === machineId ? cwd : undefined}
-                onOpened={(sessionId, cwd) => onOpened(chosen.machine.id, sessionId, cwd, text.trim())}
+                onOpened={(sessionId, cwd) => {
+                  drafts.clear(NEW_DRAFT);
+                  onOpened(chosen.machine.id, sessionId, cwd, text.trim());
+                }}
               />
             </View>
           </>

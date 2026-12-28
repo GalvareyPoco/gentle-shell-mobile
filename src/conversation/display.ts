@@ -1,10 +1,6 @@
 export const USER_LINES = 8;
 export const USER_SLACK = 2;
 
-/**
- * A message you sent folds to its first `USER_LINES` lines when that hides more than `USER_SLACK`;
- * trailing blank lines are not lines to hide.
- */
 export function foldMessage(text: string): { head: string; hidden: number } | null {
   const lines = text.replace(/\r\n?/g, '\n').replace(/\s+$/, '').split('\n');
   if (lines.length <= USER_LINES + USER_SLACK) return null;
@@ -34,12 +30,7 @@ export function costText(cost: number | null): string | null {
   return cost != null && cost > 0 ? `$${cost.toFixed(2)}` : null;
 }
 
-/**
- * A provider's stable dot color, the index into [petal, info, success, champagne, warning] by a
- * 31-hash of its name's bytes.
- */
 export function providerTone(provider: string): number {
-  // usize on a 64-bit desktop: wrapping arithmetic modulo 2^64.
   const mask = (BigInt(1) << BigInt(64)) - BigInt(1);
   let hash = BigInt(0);
   for (const byte of utf8(provider)) hash = (hash * BigInt(31) + BigInt(byte)) & mask;

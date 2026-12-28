@@ -63,7 +63,6 @@ describe('the effort card’s thinking row (effort.rs `thinking_switch`)', () =>
     await pump();
     expect(liveStyle().hideThinking).toBe(true);
     expect(screen.getByRole('tab', { name: 'Hide', selected: true })).toBeTruthy();
-    // Appearance (or anything else) sets it back: the row follows.
     await act(async () => setStyle(new MemoryStorage(), { hideThinking: false }));
     expect(screen.getByRole('tab', { name: 'Show', selected: true })).toBeTruthy();
   });
@@ -95,7 +94,6 @@ describe('dragging across the slider (effort.rs `effort_slider` zones)', () => {
     const track = screen.getByTestId('effort-track');
     const { stops } = effortGeometry(LEVELS, 'medium', 286);
     await act(async () => void track.props.onStartShouldSetResponderCapture(at(stops[3])));
-    // A small move is not a drag yet.
     expect(track.props.onMoveShouldSetResponderCapture(at(stops[3] + 3))).toBe(false);
     expect(track.props.onMoveShouldSetResponderCapture(at(stops[3] + 20, 12))).toBe(true);
     await act(async () => void track.props.onResponderGrant(at(stops[3] + 20, 12)));
@@ -108,7 +106,6 @@ describe('dragging across the slider (effort.rs `effort_slider` zones)', () => {
     await pump();
     expect(asked).toEqual(['high', 'max']);
     expect(screen.getByTestId('effort-level').props.children).toBe('max');
-    // Once it drags it keeps the touch: the sheet's scroll can't take it mid-drag.
     expect(track.props.onResponderTerminationRequest()).toBe(false);
   });
 
@@ -117,7 +114,6 @@ describe('dragging across the slider (effort.rs `effort_slider` zones)', () => {
     const track = screen.getByTestId('effort-track');
     await act(async () => void track.props.onStartShouldSetResponderCapture(at(100, 10)));
     expect(track.props.onMoveShouldSetResponderCapture(at(108, 60))).toBe(false);
-    // A touch never claims the track on its own: a tap goes to the stop under it.
     expect(track.props.onStartShouldSetResponderCapture(at(100, 10))).toBe(false);
     expect(asked).toEqual([]);
   });
@@ -126,10 +122,8 @@ describe('dragging across the slider (effort.rs `effort_slider` zones)', () => {
     const { asked } = await openSheet();
     const track = screen.getByTestId('effort-track');
     await act(async () => void track.props.onStartShouldSetResponderCapture(at(100, 10)));
-    // |dx| 12 > the 8 px slop, but |dy| 30 > |dx|: not a drag.
     expect(track.props.onMoveShouldSetResponderCapture(at(112, 40))).toBe(false);
     expect(track.props.onMoveShouldSetResponderCapture(at(88, -20))).toBe(false);
-    // As far up or down as sideways is not a drag either; more sideways is.
     expect(track.props.onMoveShouldSetResponderCapture(at(112, 22))).toBe(false);
     expect(track.props.onMoveShouldSetResponderCapture(at(112, 21))).toBe(true);
     expect(asked).toEqual([]);
@@ -138,7 +132,6 @@ describe('dragging across the slider (effort.rs `effort_slider` zones)', () => {
   it('maps the finger through the track’s place on screen, not the screen’s left edge', async () => {
     const proto = (View as unknown as { prototype: { measure: unknown } }).prototype;
     const measure = proto.measure;
-    // The track 286 wide, 100 px in from the screen's left edge.
     proto.measure = (cb: (...a: number[]) => void) => cb(0, 0, 286, 40, 100, 50);
     try {
       const { asked } = await openSheet();
@@ -174,7 +167,6 @@ describe('dragging across the slider (effort.rs `effort_slider` zones)', () => {
   });
 });
 
-/** Controls whose `setLevel` answers only when the test says, in any order. */
 function heldControls() {
   const asked: string[] = [];
   const pending = new Map<string, { resolve(): void; reject(e: Error): void }>();
@@ -266,15 +258,10 @@ describe('the knob’s glide and the surge', () => {
     expect(surgeNow()?.level).toEqual(surgeLevel('xhigh'));
     await fireEvent.press(screen.getByTestId('effort-stop-off'));
     await pump();
-    // Off has no surge; the one playing goes on.
     expect(surgeNow()?.level).toEqual(surgeLevel('xhigh'));
   });
 });
 
-// The desktop's fill and knob glide together on one spring (the fill's width is
-// `effort_fill_w(glide(t))`, the knob's left `EFFORT_INSET + EFFORT_SPAN * glide(t)`), so the fill
-// always ends 3 px past the knob; the card opens at the current level without a glide; the track
-// does not clip the knob's glow.
 describe('the slider’s fill follows the knob (effort.rs `effort_slider`)', () => {
   const INSET = 3;
   const KNOB = 34;
@@ -282,19 +269,16 @@ describe('the slider’s fill follows the knob (effort.rs `effort_slider`)', () 
   const hosts = (n: unknown): Host[] => (n && typeof n === 'object' ? [n as Host, ...((n as Host).children ?? []).flatMap(hosts)] : []);
   const animated = (el: { props: Record<string, unknown> }, key: 'jestAnimatedStyle' | 'jestAnimatedProps') =>
     ((el.props[key] as { value?: Record<string, number> } | undefined)?.value ?? {}) as Record<string, number>;
-  /** Where the slider's parts are now: the fill's width and the knob's left. */
   function parts() {
     const fill = animated(screen.getByTestId('effort-fill'), 'jestAnimatedStyle').width;
     const knob = animated(screen.getByTestId('effort-knob'), 'jestAnimatedStyle').left;
     return { fill, knob };
   }
-  /** The gradient's painted rect (react-native-svg's host Rect filled with `url(#effort)`). */
   function paint() {
     const paints = hosts((screen as unknown as { root: unknown }).root).filter((n) => (n.props.fill as { brushRef?: string } | undefined)?.brushRef === 'effort');
     expect(paints).toHaveLength(1);
     return paints[0].props;
   }
-  /** The gradient rect's width as its animated props set it now (what react-native-svg paints). */
   function paintWidth(): number {
     paint();
     const host = hosts((screen as unknown as { root: unknown }).root).find((n) => (n.props.fill as { brushRef?: string } | undefined)?.brushRef === 'effort') as unknown as {
@@ -306,7 +290,6 @@ describe('the slider’s fill follows the knob (effort.rs `effort_slider`)', () 
     }
     throw new Error('the gradient rect has no animated props');
   }
-  /** Exactly equal up to floating point (1e-6), with both values in the message when not. */
   function expectSame(what: string, actual: number, expected: number) {
     expect({ what, actual, close: Math.abs(actual - expected) <= 1e-6 }).toEqual({ what, actual, close: true });
   }
@@ -333,13 +316,11 @@ describe('the slider’s fill follows the knob (effort.rs `effort_slider`)', () 
     expect(rect.rx).toBe(20);
   });
 
-  // Reanimated's UI-thread frames run on Jest's timers.
   describe('frame by frame', () => {
     fakeTimeHere();
 
     it('opens at the current level: the fill ends just past the knob, with no glide from the lowest stop', async () => {
       await openSheet();
-      // One frame for the UI thread's mapper: a glide from the lowest stop would have barely moved.
       await act(async () => void jest.advanceTimersByTime(32));
       const at = effortGeometry(LEVELS, 'medium', 286);
       const now = parts();
@@ -357,11 +338,9 @@ describe('the slider’s fill follows the knob (effort.rs `effort_slider`)', () 
         const now = parts();
         knobs.push(now.knob);
         expect(now.fill).toBeCloseTo(now.knob + KNOB + INSET, 6);
-        // The gradient's painted rect is exactly as wide as the fill, frame by frame (not the target's width).
         expectSame(`paint at ${ms} ms`, paintWidth(), now.fill);
         await act(async () => void jest.advanceTimersByTime(16));
       }
-      // It moved through the glide (not a jump), and came to rest at max.
       expect(new Set(knobs.map((k) => Math.round(k))).size).toBeGreaterThan(5);
       const at = effortGeometry(LEVELS, 'max', 286);
       const end = parts();
@@ -380,7 +359,6 @@ describe('the slider’s fill follows the knob (effort.rs `effort_slider`)', () 
       const now = parts();
       expect(now.knob).toBeCloseTo(at.knobLeft, 6);
       expect(now.fill).toBeCloseTo(at.fill, 6);
-      // The gradient's canvas spans the new track, so the fill's end is painted all the way to the top stop.
       const canvas = hosts((screen as unknown as { root: unknown }).root).find(
         (n) => n.type === 'RNSVGSvgView' && hosts(n).some((c) => (c.props.fill as { brushRef?: string } | undefined)?.brushRef === 'effort'),
       )!;

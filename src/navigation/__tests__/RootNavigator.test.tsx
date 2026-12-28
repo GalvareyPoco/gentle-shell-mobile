@@ -27,7 +27,6 @@ describe('RootNavigator', () => {
     await pump();
     expect(screen.getByTestId('workspace-chip')).toBeTruthy();
     expect(screen.getByLabelText('Open tabs')).toBeTruthy();
-    // No session is open: no tab at all, so no bottom tab bar's tabs either.
     expect(screen.queryAllByRole('tab')).toEqual([]);
     for (const old of ['Inbox', 'Machines', 'Stats']) expect(screen.queryByRole('button', { name: old })).toBeNull();
     expect(screen.queryByText('Inbox')).toBeNull();
@@ -61,6 +60,40 @@ describe('RootNavigator', () => {
     expect(screen.getByLabelText('docs · Workstation')).toBeTruthy();
     expect(env.sent('terminal_attach').map((m) => m.terminal)).toEqual(['t-1']);
     expect(env.sent('terminal_open')).toEqual([]);
+    await act(async () => env.stop());
+  });
+
+  it('opens a file tapped in the full-screen terminal at its line, and a folder in Files', async () => {
+    const env = await toolsFleet();
+    env.host.tools.shell.spawn('/home/me/shop');
+    const tabs = await TabStore.load(new MemoryStorage());
+    await render(
+      <FleetProvider fleet={env.fleet}>
+        <TabsProvider store={tabs}>
+          <RootNavigator demo={false} />
+        </TabsProvider>
+      </FleetProvider>,
+    );
+    await pump();
+    const press = async (label: string | RegExp) => {
+      await fireEvent.press(screen.getByLabelText(label));
+      await pump();
+    };
+    await fireEvent.press(screen.getByTestId('workspace-chip'));
+    await press(/^Workstation, Connected/);
+    await press('Terminal on Workstation');
+    await press('Terminal in /home/me/shop');
+    const post = async (message: object) => {
+      await act(async () => pageMessage(message));
+      await pump();
+    };
+    await post({ type: 'ready', rows: 24, cols: 80 });
+    await post({ type: 'path', path: 'src/' });
+    await press('Open');
+    expect(screen.getByLabelText('main.ts, file')).toBeTruthy();
+    await post({ type: 'path', path: 'src/main.ts', line: 2 });
+    await press('Open');
+    expect(screen.getByTestId('marked-line')).toBeTruthy();
     await act(async () => env.stop());
   });
 });

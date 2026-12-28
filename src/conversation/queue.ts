@@ -1,6 +1,10 @@
+import { t } from '../i18n';
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
+import { notDone } from '../relay/errors';
 import type { RelayMessage } from '../relay/protocol';
-import type { AgentState, QueuedMessage } from './types';
+import { joinTexts } from './files';
+import { deliveredAs, type QueuedPhotos } from './queuedPhotos';
+import type { AgentState, Item, OutgoingImage, QueuedMessage, UserItem } from './types';
 
 export function parseQueue(value: unknown): QueuedMessage[] {
   const v = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
@@ -8,20 +12,12 @@ export function parseQueue(value: unknown): QueuedMessage[] {
   return [...list(v.steering).map((text) => ({ kind: 'steering' as const, text })), ...list(v.followUp).map((text) => ({ kind: 'followUp' as const, text }))];
 }
 
-/**
- * The queue after an event record: a `queue_update` lists it; a settled turn leaves nothing queued;
- * anything else keeps it.
- */
 export function queueOn(queue: QueuedMessage[], record: Readonly<Record<string, unknown>>): QueuedMessage[] {
   if (record.type === 'queue_update') return parseQueue(record);
   if (record.type === 'agent_settled') return [];
   return queue;
 }
 
-/**
- * The queue a `snapshot` (a reattach) keeps: the snapshot does not list it, the next `queue_update`
- * does; a turn that settled meanwhile took it in.
- */
 export function queueOnSnapshot(queue: QueuedMessage[], streaming: boolean): QueuedMessage[] {
   return streaming ? queue : [];
 }
@@ -45,7 +41,7 @@ export function editTargetAt(queue: readonly QueuedMessage[], position: number):
 }
 
 export interface QueueEdit {
-  composer: string[];
+  composer: QueuedMessage[];
   requeue: QueuedMessage[];
   found: boolean;
 }
@@ -62,30 +58,38 @@ export function splitForEdit(returned: readonly QueuedMessage[], target: EditTar
   }
   const at = target.index - delivered;
   const position = at >= 0 && at < sameKind.length ? sameKind[at] : null;
-  const edited = position == null ? [] : [returned[position].text];
+  const edited = position == null ? [] : [returned[position]];
   const others = returned.filter((_, i) => i !== position);
   if (running) return { composer: edited, requeue: others, found: position != null };
-  return { composer: [...edited, ...others.map((m) => m.text)], requeue: [], found: position != null };
+  return { composer: [...edited, ...others], requeue: [], found: position != null };
 }
 
 export const GONE_MS = 5000;
 
 export interface QueueSession {
-  readonly view: { readonly status: string; readonly transcript: { readonly agent: AgentState } };
+  readonly view: { readonly status: string; readonly transcript: { readonly agent: AgentState; readonly items: readonly Item[] } };
+  readonly photos: QueuedPhotos;
   subscribe(listener: () => void): () => void;
   command(command: Record<string, unknown>): Promise<RelayMessage>;
   abort(): Promise<unknown>;
-  prompt(text: string): Promise<unknown>;
+  prompt(text: string, images?: readonly OutgoingImage[]): Promise<unknown>;
   requeue(message: QueuedMessage): Promise<unknown>;
 }
 
+export interface PutBack {
+  text: string;
+  images: readonly OutgoingImage[];
+  notes: readonly string[];
+}
+
+export { joinTexts };
+
 export interface QueueState {
   rows: readonly string[];
-  /** An edit waits for `clear_queue`: the composer holds Send and the rows are disabled. */
   editing: boolean;
   stopping: boolean;
   gone: boolean;
-  putBack: { id: number; text: string } | null;
+  putBack: ({ id: number } & PutBack) | null;
 }
 
 export interface PromptQueueOptions {
@@ -93,7 +97,9 @@ export interface PromptQueueOptions {
   clock?: Clock;
 }
 
-const queuedOf = (response: RelayMessage | null) => (response ? parseQueue((response as { data?: unknown }).data) : null);
+const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+const failureNote = (error: unknown): string => t(notDone(error) ? 'native.conversation.queue_not_sent' : 'native.conversation.queue_unsure', { reason: reason(error) });
+const photoNotes = (messages: readonly QueuedMessage[]): string[] => (messages.some((m) => !m.images) ? [t('native.conversation.queue_photos_unknown')] : []);
 
 export class PromptQueue {
   private readonly listeners = new Set<() => void>();
@@ -102,7 +108,9 @@ export class PromptQueue {
   private stopFor: number | null = null;
   private gone = false;
   private goneTimer: TimerHandle | null = null;
-  private putBackNow: { id: number; text: string } | null = null;
+  private putBackNow: QueueState['putBack'] = null;
+  private putBacks = 0;
+  private keep: ((back: PutBack) => void) | null = null;
   private cached: { agent: AgentState; status: string; state: QueueState } | null = null;
 
   constructor(
@@ -139,10 +147,6 @@ export class PromptQueue {
 
   getState = (): QueueState => this.state;
 
-  /**
-   * Edit the row at `position`: `clear_queue` takes them all; the picked one goes ahead of the
-   * draft and the others are queued again in their order and queue (`splitForEdit`).
-   */
   edit = async (position: number): Promise<boolean> => {
     const target = editTargetAt(this.session.view.transcript.agent.queue, position);
     if (!target || this.editingNow) return false;
@@ -150,19 +154,16 @@ export class PromptQueue {
     this.editingNow = true;
     this.setGone(false);
     this.changed();
-    const returned = queuedOf(await this.session.command({ type: 'clear_queue' }).catch(() => null));
+    const returned = await this.takeOut();
     if (returned) {
-      // A stop on its way ends the turn: re-sent messages would outlive it.
       const now = this.session.view.transcript.agent;
       const running = now.working && !(this.stopFor != null && this.stopFor === now.startedAt);
       const edit = splitForEdit(returned, target, running);
-      // Sent in their order before Send is free again, so nothing lands ahead of them.
-      for (const message of edit.requeue) this.session.requeue(message).catch(() => this.putBack(message.text));
+      const arrived = this.watch();
+      for (const message of edit.requeue) void this.sendOnce(message, () => this.session.requeue(message), arrived);
       if (!edit.found) this.setGone(true);
-      if (edit.composer.length) {
-        this.putBack(edit.composer.join('\n\n'));
-        putBack = true;
-      }
+      this.putBack(edit.composer, photoNotes(returned));
+      putBack = edit.composer.length > 0;
     }
     this.editingNow = false;
     this.changed();
@@ -182,26 +183,117 @@ export class PromptQueue {
     this.setGone(false);
   }
 
-  /** Pi's Esc: take the queued messages out first so abort does not resume them, then `abort`. */
+  take = (): PutBack | null => {
+    const back = this.putBackNow;
+    if (!back) return null;
+    this.putBackNow = null;
+    this.changed();
+    return back;
+  };
+
+  giveBack = (back: PutBack): void => {
+    if (!back.text.trim() && !back.images.length && !back.notes.length) return;
+    if (this.keep) return this.keep(back);
+    const now = this.putBackNow;
+    this.putBackNow = {
+      id: ++this.putBacks,
+      text: joinTexts(now?.text ?? '', back.text),
+      images: [...(now?.images ?? []), ...back.images],
+      notes: [...new Set([...(now?.notes ?? []), ...back.notes])],
+    };
+    this.changed();
+  };
+
+  enter(): void {
+    this.keep = null;
+  }
+
+  leave(keep: (back: PutBack) => void): void {
+    this.keep = keep;
+    const back = this.take();
+    if (back) keep(back);
+  }
+
   private async stopThen(sendQueued: boolean): Promise<void> {
     this.stopFor = this.session.view.transcript.agent.startedAt;
     this.changed();
-    const queued = (queuedOf(await this.session.command({ type: 'clear_queue' }).catch(() => null)) ?? []).map((q) => q.text).join('\n\n');
+    const queued = (await this.takeOut()) ?? [];
+    const notes = photoNotes(queued);
     let stopped = true;
     try {
       await this.session.abort();
-    } catch {
+    } catch (error) {
       stopped = false;
+      const refused = notDone(error);
+      if (refused) this.stopFor = null;
+      notes.push(t(refused ? 'native.composer.stop_failed' : 'native.composer.stop_unsure', { error: reason(error) }));
+      this.changed();
     }
-    if (!queued) return;
-    if (stopped && sendQueued) await this.session.prompt(queued).catch(() => this.putBack(queued));
-    else this.putBack(queued);
+    if (!queued.length) return stopped ? undefined : this.putBack([], notes);
+    const text = joinTexts(...queued.map((m) => m.text));
+    const images = queued.flatMap((m) => m.images ?? []);
+    if (!stopped || !sendQueued || (!text && !images.length)) return this.putBack(queued, notes);
+    await this.sendOnce({ kind: 'steering', text, images }, () => this.session.prompt(text, images), this.watch());
+    this.putBack([], notes);
   }
 
-  private putBack(text: string): void {
-    if (!text.trim()) return;
-    this.putBackNow = { id: (this.putBackNow?.id ?? 0) + 1, text };
-    this.changed();
+  private async takeOut(): Promise<QueuedMessage[] | null> {
+    const { photos } = this.session;
+    const before = this.session.view.transcript.agent.queue;
+    const delivered = this.usersSince();
+    try {
+      const response = await this.session.command({ type: 'clear_queue' });
+      return photos.claim(parseQueue((response as { data?: unknown }).data));
+    } catch (error) {
+      if (notDone(error)) return null;
+      const { status, transcript } = this.session.view;
+      const shown = [...delivered(), ...(status === 'live' ? transcript.agent.queue : [])].map((m) => m.text);
+      const missing = photos.claim(
+        before.filter(({ text }) => {
+          const at = shown.indexOf(text);
+          if (at >= 0) shown.splice(at, 1);
+          return at < 0;
+        }),
+      );
+      if (missing.length) this.putBack(missing, [...photoNotes(missing), failureNote(error)]);
+      return null;
+    }
+  }
+
+  private async sendOnce(message: QueuedMessage, send: () => Promise<unknown>, arrived: (message: QueuedMessage) => boolean): Promise<void> {
+    try {
+      await send();
+      arrived(message);
+    } catch (error) {
+      if (!notDone(error) && arrived(message)) return;
+      this.putBack([message], [failureNote(error)]);
+    }
+  }
+
+  private watch(): (message: QueuedMessage) => boolean {
+    const delivered = this.usersSince();
+    const counted = new Map<string, number>();
+    return (message) => {
+      const { queue } = this.session.view.transcript.agent;
+      const shown = queue.filter((m) => m.text === message.text).length + delivered().filter((item) => deliveredAs(item, message)).length;
+      const before = counted.get(message.text) ?? 0;
+      counted.set(message.text, before + 1);
+      return shown > before;
+    };
+  }
+
+  private usersSince(): () => UserItem[] {
+    const last = this.session.view.transcript.items.at(-1)?.key;
+    return () => {
+      const { items } = this.session.view.transcript;
+      const from = last === undefined ? 0 : items.findIndex((item) => item.key === last) + 1;
+      if (last !== undefined && from === 0) return [];
+      return items.slice(from).filter((item): item is UserItem => item.kind === 'user');
+    };
+  }
+
+  private putBack(messages: readonly QueuedMessage[], notes: readonly string[]): void {
+    this.giveBack({ text: joinTexts(...messages.map((m) => m.text)), images: messages.flatMap((m) => m.images ?? []), notes });
   }
 
   private setGone(gone: boolean): void {

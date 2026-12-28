@@ -18,7 +18,6 @@ describe('the state machine, drawn as the desktop draws it', () => {
     expect(screen.getByTestId('genui-state-open').props.accessibilityLabel).toBe('Open');
     expect(flatStyle(screen.getByTestId('genui-state-closed')).borderWidth).toBe(2);
     expect(within(screen.getByTestId('genui-transition-open->closed')).getByText('pull [free] / lock')).toBeTruthy();
-    // Initial and final states are small shapes, not cards.
     expect(flatStyle(screen.getByTestId('genui-state-start'))).toMatchObject({ width: 22, height: 22 });
   });
 

@@ -20,7 +20,6 @@ export class StatsReader {
   private provider: string | null | undefined;
   private statsAsk = 0;
 
-  /** `link`: a screen's own link to the session (it stops it); else the reader makes and stops one. */
   constructor(relay: ConversationRelay, readonly session: string, link?: DesktopLink) {
     this.ownLink = !link;
     this.link = link ?? new DesktopLink(relay, session);

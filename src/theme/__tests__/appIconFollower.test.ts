@@ -39,7 +39,6 @@ class Fake {
     this.theme = name;
     for (const l of [...this.themeListeners]) l();
   }
-  /** A redraw that is not a theme change (a size, a font). */
   redraw() {
     for (const l of [...this.themeListeners]) l();
   }

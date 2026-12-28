@@ -4,13 +4,11 @@ import { RelayRequestError, type RelayClient } from '../client';
 import { TOOLS_HELLO } from '../fakeToolsSample';
 import type { AssignmentRun } from '../tools';
 
-/** Fresh ids `rand-1`, `rand-2`, … for each client. */
 const counting = () => {
   let n = 0;
   return { randomId: () => `rand-${++n}` };
 };
 
-/** A client whose host offers every tool (less `off`) and answers nothing: the test answers. */
 const connected = (off: Record<string, false> = {}) => silentRelay({ hello: { ...TOOLS_HELLO, ...off } }, counting());
 
 const answers = <T>(call: (c: RelayClient) => Promise<T>, sent: Record<string, unknown>, answer: (id: string) => Record<string, unknown>, expected: T) =>

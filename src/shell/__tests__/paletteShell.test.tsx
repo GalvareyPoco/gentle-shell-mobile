@@ -28,7 +28,6 @@ afterEach(async () => {
   await restoreWindow();
 });
 
-/** Two tabs open in shop (the second shown), one in api; the palette open on `category`. */
 async function paletteOn(width: number, category?: string) {
   await setWindow(width);
   const env = await marksFleet();
@@ -86,13 +85,11 @@ describe('palette', () => {
     expect(screen.getByRole('header', { name: 'Branches' })).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('feature/checkout'));
     await pump();
-    // A branch opens the drawer's Branches (the desktop switches to it; the phone doesn't write).
     expect(within(screen.getByLabelText('Files sidebar')).getByRole('tab', { name: 'Branches', selected: true })).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Search'));
     await fireEvent.changeText(screen.getByLabelText('Search commands, workspaces, files…'), 'appearance');
     await fireEvent.press(screen.getByLabelText('Appearance'));
     await pump();
-    // A Settings page opens in the Settings overlay, not as a pushed screen.
     expect(screen.getByLabelText('Appearance screen')).toBeTruthy();
     expect(screens.slice(1)).toEqual([]);
   });
@@ -119,7 +116,6 @@ describe('palette', () => {
     await fireEvent.changeText(screen.getByLabelText('Search commands, workspaces, files…'), 'usage');
     await fireEvent.press(screen.getByLabelText('Usage & stats'));
     expect(await screen.findByLabelText('Usage screen')).toBeTruthy();
-    // The machine it reads, as the screen picked it.
     expect(screen.getByRole('tab', { name: 'Workstation', selected: true })).toBeTruthy();
     expect(screens).toEqual([]);
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
@@ -150,7 +146,6 @@ describe('workspace rows', () => {
     expect(rowNamed('api').props.accessibilityHint).toBe('1 tab');
     expect(within(shop).getByRole('button', { name: 'Rename' })).toBeTruthy();
     expect(within(shop).getByRole('button', { name: 'Close workspace' })).toBeTruthy();
-    // docs has no open tab: nothing to close there.
     expect(within(rowNamed('docs')).getByRole('button', { name: 'Rename' })).toBeTruthy();
     expect(within(rowNamed('docs')).queryByRole('button', { name: 'Close workspace' })).toBeNull();
   });
@@ -165,10 +160,8 @@ describe('workspace rows', () => {
     expect(screen.queryByLabelText('Workspace name')).toBeNull();
     expect(rowNamed('Shop front')).toBeTruthy();
     expect(layout.workspaceNames()).toEqual({ [`${env.machineId}:/home/me/shop`]: 'Shop front' });
-    // The title bar's chip names it too.
     await act(async () => expect(back.press()).toBe(true));
     expect(screen.getByTestId('workspace-chip')).toHaveTextContent('Shop front');
-    // esc cancels a rename.
     await fireEvent.press(screen.getByLabelText('Search'));
     await fireEvent.press(within(screen.getByLabelText('Palette')).getByRole('tab', { name: 'Workspaces' }));
     await fireEvent.press(within(rowNamed('api')).getByRole('button', { name: 'Rename' }));
@@ -207,7 +200,6 @@ describe('the footer’s key hints and the keys', () => {
     expect(chosen()).toBe('Busy one');
     await key(field(), 'ArrowUp');
     await key(field(), 'ArrowUp');
-    // Wraps, as the desktop's `move_selection`.
     expect(chosen()).toBe('Asks a question');
     await key(field(), 'ArrowRight');
     expect(within(sheet()).getByRole('tab', { name: 'Files', selected: true })).toBeTruthy();

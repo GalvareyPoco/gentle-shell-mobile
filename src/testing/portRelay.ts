@@ -1,16 +1,18 @@
 import type { ConversationRelay } from '../conversation/relayPort';
 import type { ConnectionState } from '../relay/client';
 import { RelayRequestError } from '../relay/client';
-import type { RelayMessage } from '../relay/protocol';
+import type { RelayMessage, SessionEntry } from '../relay/protocol';
 
 export interface Deferred {
   resolve(message: RelayMessage): void;
   reject(error: Error): void;
 }
 
-/** A relay as the port describes it: what is sent is recorded; the test answers. */
 export class PortRelay implements ConversationRelay {
   state: ConnectionState = 'connected';
+  capabilities = { restartIfIdle: true };
+  sessions: SessionEntry[] = [];
+  readonly restarts: { session: string; cwd: string; resume: string; answer: { resolve(): void; reject(error: Error): void } }[] = [];
   readonly sent: RelayMessage[] = [];
   readonly attaches: { session: string; historyPaging: boolean; answer: Deferred }[] = [];
   readonly detaches: string[] = [];
@@ -45,12 +47,14 @@ export class PortRelay implements ConversationRelay {
   request(session: string, command: Record<string, unknown>, options: { timeout?: boolean } = {}): Promise<RelayMessage> {
     return new Promise((resolve, reject) => this.requests.push({ session, command, timeout: options.timeout !== false, answer: { resolve, reject } }));
   }
+  restart(session: string, cwd: string, resume: string): Promise<void> {
+    return new Promise((resolve, reject) => this.restarts.push({ session, cwd, resume, answer: { resolve, reject } }));
+  }
   desktop(session: string, payload: string): Promise<RelayMessage> {
     if (this.state !== 'connected') return Promise.reject(new RelayRequestError('not connected', 'not-connected'));
     return new Promise((resolve, reject) => this.desktops.push({ session, payload, answer: { resolve, reject } }));
   }
 
-  /** The host sent `message` (a snapshot also answers the pending attach, as `RelayClient` does). */
   deliver(message: RelayMessage): void {
     if (message.type === 'snapshot') {
       const pending = this.attaches.find((a) => a.session === message.session);

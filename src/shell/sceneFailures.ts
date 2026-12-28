@@ -2,11 +2,8 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 export interface SceneFailures {
   has(scene: string): boolean;
-  /** A scene failed: listeners hear it once. */
   add(scene: string): void;
-  /** A new app session (tests): every scene may run again. Silent: no shell is meant to show then. */
   clear(): void;
-  /** Changes with every new failure. */
   version(): number;
   subscribe(listener: () => void): () => void;
 }
@@ -38,7 +35,6 @@ export function appSceneFailures(): SceneFailures {
   return (app ??= createSceneFailures());
 }
 
-/** Whether a scene failed, and its failure noted (a render follows). */
 export function useSceneFailures(store: SceneFailures = appSceneFailures()): { failed(scene: string): boolean; fail(scene: string): void } {
   useSyncExternalStore(store.subscribe, store.version);
   const fail = useCallback((scene: string) => store.add(scene), [store]);

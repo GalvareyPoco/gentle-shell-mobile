@@ -7,6 +7,10 @@ import { BrowserCard } from '../browser/BrowserCard';
 import { BrowserTray } from '../browser/BrowserTray';
 import { fetchProbe, type Probe } from '../browser/reach';
 import type { BrowserStore } from '../browser/store';
+import { appCenter, CenterContext, useFinishedIn, type Center } from '../center/context';
+import { sessionDraftKey } from '../conversation/drafts';
+import { sharedConversation } from '../conversation/follow';
+import { appDrafts } from '../conversation/ui/appDrafts';
 import { useT, type TextKey } from '../i18n';
 import { Home } from '../home/Home';
 import { NewSessionScreen } from '../screens/NewSessionScreen';
@@ -49,7 +53,7 @@ import { LayoutMenu } from './LayoutMenu';
 import { FloatingTerminalCard, TerminalThumbnails } from './FloatingTerminal';
 import { useFloatingTerminals } from './floatingTerminals';
 import { useBrowserCard } from './browserCard';
-import { configPage, useOverlays } from './overlays';
+import { configPage, useOverlays, type Overlay } from './overlays';
 import { useSceneFailures } from './sceneFailures';
 import { useSessionOpening } from './sessionOpening';
 import { KeyRouter, noteHardwareKey, useNativeKeys, type Shortcut } from './keys';
@@ -70,6 +74,7 @@ import { themed, useTheme } from '../theme/store';
 
 const CHROME = 44 + 44;
 const THIN_CHROME = 36;
+const FULL_SCREENS: ReadonlySet<Overlay['kind']> = new Set<Overlay['kind']>(['palette', 'config', 'usage', 'providers', 'sessions']);
 
 export interface ShellProps {
   onScreen: OpenScreen;
@@ -79,9 +84,10 @@ export interface ShellProps {
   probe?: Probe;
   hydration?: HydrationClock;
   workspaces?: WorkspaceStore;
+  center?: Center;
 }
 
-export function Shell({ onScreen, isFocused, layout: layoutStore, browser: browserStore, probe = fetchProbe, hydration, workspaces: workspaceStore }: ShellProps) {
+export function Shell({ onScreen, isFocused, layout: layoutStore, browser: browserStore, probe = fetchProbe, hydration, workspaces: workspaceStore, center: centerStores }: ShellProps) {
   useTheme();
   const t = useT();
   const insets = useContext(SafeAreaInsetsContext);
@@ -96,6 +102,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const names = useWorkspaceNames(sidebars);
   const [folders] = useState(() => workspaceStore ?? appWorkspaces());
   const remembered = useRemembered(folders);
+  const [center] = useState(() => centerStores ?? appCenter());
+  const finished = useFinishedIn(center.attention);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const overlays = useOverlays();
   const { overlay, open: setOverlay, close, openConfig, pageBack, replace: showOverlay, leave, switchTab, registerGuard } = overlays;
@@ -113,6 +121,9 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   useEffect(() => store.prune(ids ? ids.split(',') : []), [store, ids]);
   useEffect(() => folders.prune(ids ? ids.split(',') : []), [folders, ids]);
   useEffect(() => {
+    if (ids) sidebars.pruneFolds(ids.split(','));
+  }, [sidebars, ids]);
+  useEffect(() => {
     for (const view of machines) {
       const seen = view.sessions.map((s) => s.cwd ?? '');
       for (const tab of tabs.tabs) if (tab.machineId === view.machine.id) seen.push(view.sessions.find((s) => s.id === tab.sessionId)?.cwd ?? tab.cwd ?? '');
@@ -126,21 +137,35 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     }
   }, [machines, tabs, store]);
 
+  useEffect(() => {
+    center.attention.follow(machines, tabs.active);
+    center.talk.follow(machines);
+  }, [center, machines, tabs.active]);
+
+  const lastActive = useRef(tabs.active);
+  useEffect(
+    () =>
+      store.subscribe(() => {
+        const { active } = store.snapshot();
+        if (active === null && lastActive.current !== null) Keyboard.dismiss();
+        lastActive.current = active;
+      }),
+    [store],
+  );
+
   const strip: StripTab[] = useMemo(
     () =>
       tabs.tabs.map((tab) => {
         const view = machines.find((m) => m.machine.id === tab.machineId);
         const entry = view?.sessions.find((s) => s.id === tab.sessionId);
-        return { key: keyOf(tab), title: sessionTitle({ title: entry?.title.trim() || tab.title, cwd: entry?.cwd ?? tab.cwd }), mark: sessionMark(view?.state, entry) };
+        return { key: keyOf(tab), title: sessionTitle({ title: entry?.title.trim() || tab.title, cwd: entry?.cwd ?? tab.cwd }), mark: sessionMark(view?.state, entry, finished.includes(keyOf(tab))) };
       }),
-    // The untitled ones carry their words in the active language: a new language makes them again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tabs, machines, t],
+    [tabs, machines, finished, t],
   );
   const shown = activeTab(tabs);
   const shownView = shown ? machines.find((m) => m.machine.id === shown.machineId) : undefined;
   const shownCwd = shown ? (shownView?.sessions.find((s) => s.id === shown.sessionId)?.cwd ?? shown.cwd) : undefined;
-  // The notices carry their words in the active language: a new language makes them again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const notices = useMemo(() => sessionNotices(machines), [machines, t]);
   const elsewhere = useMemo(() => {
@@ -217,18 +242,14 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const onChip = () => (layout.left !== null ? setOverlay({ kind: 'workspaces' }) : panels.openDrawer('left'));
   const [deleting, setDeleting] = useState<string | null>(null);
   const deletingWorkspace = deleting ? sidebarWorkspaces(machines, tabs, names, remembered).workspaces.find((w) => w.key === deleting) : undefined;
-  // One gone meanwhile (its machine removed, forgotten) asks no more, nor when it comes back (adjusted while rendering).
   if (deleting && !deletingWorkspace) setDeleting(null);
-  /**
-   * Its open tabs close (their sessions, gone from the machine's list, aren't ended) and the folder
-   * is no longer remembered.
-   */
   const deleteWorkspace = (w: WorkspaceData) => {
     setDeleting(null);
     if (!deletable(w, machines)) return;
     switchTab(() => {
       for (const r of w.rows) if (r.tab) store.close(r.key);
       folders.forget(w.machineId, w.root);
+      sidebars.foldWorkspace(w.key, false);
     });
   };
 
@@ -260,11 +281,21 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     openConfig({ kind: 'page', page: 'voice-models' });
   };
 
+  const reloadSession = (machineId: string, sessionId: string) => {
+    const client = fleet.client(machineId);
+    if (!client) return;
+    sharedConversation(client, sessionId)
+      .restart()
+      .catch((error: unknown) => appDrafts().giveBack(sessionDraftKey(client, sessionId), { text: '', images: [], notes: [error instanceof Error ? error.message : String(error)] }));
+  };
+
   const paletteHost: PaletteHost = {
     openSession,
+    reloadSession,
     newSession,
     startIn: (machineId, cwd) => void startIn(machineId, cwd),
     openPage,
+    openCenter: sessions.center,
     openRoute,
     openConfig,
     setOverlay,
@@ -284,8 +315,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     else onScreen({ name: 'Memory', machineId });
   };
 
-  // Asked from the tab's menu, an overlay of its own: no Profiles editor is open then, so it
-  // changes the overlay directly.
   const dismiss = () => showOverlay(null);
 
   const tabFor = (key: string) => {
@@ -297,8 +326,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
 
   const machineOf = (id: string) => machines.find((m) => m.machine.id === id);
 
-  // A sideways swipe on the title bar opens a drawer: away from the screen's edges, where Android's
-  // back gesture wins.
   const barPan = useMemo(
     () =>
       PanResponder.create({
@@ -333,7 +360,9 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     shownLive && shown && shownView?.capabilities.botDefinitions
       ? shown.machineId
       : (machines.find((m) => m.state === 'connected' && m.capabilities.botDefinitions)?.machine.id ?? null);
+  const contentCovered = !!overlay && FULL_SCREENS.has(overlay.kind);
   const covered = overlay !== null || drawer !== null || (docked && floating.showing);
+  const pageCovers = !!shownPage && placement.kind === 'sheet';
   const openTerminal = terminalMachine
     ? () => {
         closeDrawer();
@@ -378,9 +407,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   };
   useNativeKeys(onKeyDown);
 
+  const centerEntry = { shown: !shown && !sessions.form, onShow: sessions.center };
   const sidebarPanel = (inset: number, card = false) => (
     <Sidebar
       top={inset}
+      layout={sidebars}
       docked={
         card
           ? {
@@ -394,6 +425,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           : undefined
       }
       focusMachine={panels.focused}
+      center={centerEntry}
       onOpenSession={(row: SessionRowData) => openSession(row.machineId, row.session.id, row.session.title, row.session.cwd)}
       onCloseTab={(key) => store.close(key)}
       onNewSession={newSession}
@@ -479,7 +511,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const shownScreen = shown ? (
     <EditProfilesContext.Provider value={() => openConfig({ kind: 'profiles', machineId: shown.machineId, sessionId: shown.sessionId })}>
       <OpenVoiceModelsContext.Provider value={openVoiceModels}>
-        <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} />
+        <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} onCloseTab={() => switchTab(() => store.close(keyOf(shown)))} covered={contentCovered || pageCovers} obscured={covered || floatingCard !== null} />
       </OpenVoiceModelsContext.Provider>
     </EditProfilesContext.Provider>
   ) : sessions.form ? (
@@ -494,10 +526,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   ) : (
     <Home
       onOpen={(s) => openSession(s.machineId, s.sessionId, s.title, s.cwd)}
-      onAgent={() => newSession()}
+      onForm={() => newSession()}
       onTerminal={(machineId) => onScreen({ name: 'Terminal', machineId, cwd: '~' })}
       onAddMachine={() => setOverlay({ kind: 'addMachine' })}
       sidebar={!docked ? 'drawer' : layout.compact ? 'rail' : 'open'}
+      covered={contentCovered}
     />
   );
   const tabStrip = (
@@ -520,6 +553,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   return (
     <WorkspaceNamesContext.Provider value={names}>
     <RememberedContext.Provider value={remembered}>
+    <CenterContext.Provider value={center}>
     <Animated.View testID="shell" style={[styles.root, backdrop && { backgroundColor: colors.bg }, shake]} onTouchStart={touched} onKeyDown={onKeyDown}>
       {backdrop?.scene && !scenes.failed(backdrop.scene) ? (
         <BackdropGuard key={backdrop.scene} onFail={() => scenes.fail(backdrop.scene!)}>
@@ -566,6 +600,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           {layout.left !== null && layout.compact ? (
             <Docked side="left" width={layout.left} label={t('native.shell.sidebar')}>
               <CompactSidebar
+                center={centerEntry}
                 onExpand={() => sidebars.setCompact(false)}
                 onSwitch={sessions.switchTo}
                 onOpen={(row) => switchTab(() => openSession(row.machineId, row.session.id, row.session.title, row.session.cwd))}
@@ -602,6 +637,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
                 onHide={floating.hide}
                 onTerminal={(terminal) => floating.attach(floating.card!.id, terminal)}
                 onEnded={() => floating.end(floating.card!.id)}
+                onOpen={onScreen}
               />
             ) : null}
           </View>
@@ -616,7 +652,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
             </Docked>
           ) : null}
           {railShown ? <ActivityBar tools={rail} selected={railSelected(railPanel)} panelShown={rightShown} onTogglePanel={toggleRight} onPick={pickBar} /> : null}
-          {/* The handles last, over the cards beside them and under everything drawn after the row. */}
           {layout.left && !layout.compact ? (
             <ResizeHandle
               side="left"
@@ -725,6 +760,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           botsMachine={botsMachine}
           tabs={prefs.tabs}
           compact={!prefs.left}
+          center={centerEntry}
           onWorkspace={sessions.switchTo}
           onDelete={(w) => setDeleting(w.key)}
           onSearch={() => setOverlay({ kind: 'palette', category: 'workspaces' })}
@@ -826,12 +862,12 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       <SurgeLayer surge={surge} />
       <WaterReminderLayer clock={water} />
     </Animated.View>
+    </CenterContext.Provider>
     </RememberedContext.Provider>
     </WorkspaceNamesContext.Provider>
   );
 }
 
-/** Whatever the backdrop throws (its WebView module missing, a render error) ends it, never the shell. */
 class BackdropGuard extends Component<{ onFail(): void; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -852,7 +888,6 @@ function LazyBackdrop(props: SceneBackdropProps) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  // Under a backdrop the root is the theme's own background, opaque (a phone has no desktop behind its window).
   root: { flex: 1, backgroundColor: colors.panel },
   body: { flex: 1, flexDirection: 'row' },
   content: { flex: 1 },

@@ -160,7 +160,6 @@ describe('BrowserCard with an agent’s loopback page', () => {
     await flush();
     expect(probe).toHaveBeenCalledWith('http://100.101.102.103:5173/');
     expect(lastView().props.source).toEqual({ uri: 'http://100.101.102.103:5173/' });
-    // The header keeps the address the agent printed, and says where it is reached.
     expect(screen.getByText('localhost:5173/ · through 100.101.102.103')).toBeTruthy();
     await act(async () => lastView().props.onNavigationStateChange({ url: 'http://100.101.102.103:5173/login', canGoBack: true, canGoForward: false, loading: false }));
     expect(screen.getByText('localhost:5173/login · through 100.101.102.103')).toBeTruthy();

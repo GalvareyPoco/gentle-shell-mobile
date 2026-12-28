@@ -154,7 +154,6 @@ export function KanbanView({ surface, onEvent, onAsk, full }: KindProps<'kanban'
   const scrollX = useRef(0);
   const viewport = useRef(0);
   const auto = useRef<{ timer: ReturnType<typeof setInterval> | null; step: number }>({ timer: null, step: 0 });
-  /** One edit into the working board; one that starts a card goes to the agent at once. */
   const commit = (change: BoardChange | null) => {
     if (!change) return;
     glide();
@@ -192,7 +191,6 @@ export function KanbanView({ surface, onEvent, onAsk, full }: KindProps<'kanban'
     auto.current = { timer: null, step: 0 };
   };
 
-  /** Near the board's edge the held card scrolls it, so a far column is reachable on a phone. */
   const autoScroll = (d: Drag) => {
     const width = viewport.current;
     if (width <= 0) return;
@@ -387,7 +385,6 @@ export function KanbanView({ surface, onEvent, onAsk, full }: KindProps<'kanban'
       ) : null}
     </View>
   );
-  // Full screen is its own window: its sheets are drawn in it.
   return full ? <SheetHost>{content}</SheetHost> : content;
 }
 
@@ -410,7 +407,6 @@ interface BoardCardProps {
 function BoardCard({ card, left, top, lifted, selected, editable, moves, onOpen, onMove, onDragStart, onDragMove, onDragEnd, onDragCancel }: BoardCardProps) {
   useTheme();
   const t = useT();
-  // A tap opens it; a long press lifts it (they race: a drag is never a tap).
   const { gesture } = useTapDrag({
     testID: `kanban-card-${card.id}`,
     draggable: editable,

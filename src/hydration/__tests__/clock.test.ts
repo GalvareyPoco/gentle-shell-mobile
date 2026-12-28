@@ -35,7 +35,6 @@ class FakeNotifier implements ReminderNotifier {
 }
 
 let clocks: HydrationClock[] = [];
-/** The timers' clock, and the wall clock: it starts on 2026-12-19 10:00 and may jump ahead with no timer running (held in the background). */
 let time: FakeClock;
 let jumped = 0;
 const START = Date.parse('2026-12-19T10:00:00Z');
@@ -162,7 +161,6 @@ describe('the show while the app is in front', () => {
 
   it('times the next one again when the app comes back to the front', async () => {
     const { clock, foreground } = await setup();
-    // A timer held while in the background: coming back re-reads the clock.
     jumped += 59 * MIN;
     foreground.listener?.(true);
     await pass(MIN);
@@ -176,7 +174,6 @@ describe('the show while the app is in front', () => {
     await pass(DURATION / 2);
     clock.show();
     expect(clock.playing()?.run).toBe(2);
-    // The first run's end doesn't cut the second short.
     await pass(DURATION / 2);
     expect(clock.playing()?.run).toBe(2);
     await pass(DURATION / 2);

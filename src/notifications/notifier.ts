@@ -8,7 +8,6 @@ import { notificationColor } from './look';
 
 export type Permission = 'granted' | 'denied' | 'undetermined';
 
-/** One notification: its title and state line, and the session it opens. Nothing of the conversation. */
 export interface LocalNotification {
   id: string;
   title: string;
@@ -60,10 +59,6 @@ function isReminder(notification: unknown): boolean {
   return data?.reminder === REMINDER_DATA.reminder;
 }
 
-/**
- * While the app is open: a session's notification shows; the water reminder doesn't, as the app
- * plays its own show then (one reminder, not two).
- */
 function installHandler(N: typeof ExpoNotifications): void {
   N.setNotificationHandler({
     handleNotification: async (notification) =>
@@ -141,7 +136,6 @@ export function expoNotifier(): Notifier & ReminderNotifier {
     onTap(listener) {
       const N = load();
       const first = targetOf(N.getLastNotificationResponse(), N);
-      // Taken once: a later start (the app reloaded) doesn't open it again.
       N.clearLastNotificationResponse();
       if (first) listener(first);
       const sub = N.addNotificationResponseReceivedListener((response) => {

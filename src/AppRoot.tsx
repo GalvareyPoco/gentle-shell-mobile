@@ -1,9 +1,10 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { recoverPhoto } from './conversation/ui/images';
 import { DeepLinkAdd } from './discovery/DeepLinkAdd';
 import { HtmlRendererProvider } from './genui';
 import { appStorage } from './machines/asyncStorage';
@@ -17,6 +18,7 @@ import { colors } from './theme';
 import { statusBarStyle } from './theme/appearance';
 import { appHtmlRenderer } from './ui/SandboxedHtml';
 import { useTheme } from './theme/store';
+import { cleanLeftRecordings } from './voice/local/app';
 
 export function AppRoot() {
   useTheme();
@@ -24,13 +26,19 @@ export function AppRoot() {
   useEffect(() => {
     let live = true;
     let started: Fleet | null = null;
+    void cleanLeftRecordings();
+    const back = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void started?.refresh();
+    });
     boot({ transport: getTransport(), storage: appStorage }).then((r) => {
       started = r.fleet;
-      if (live) setReady(r);
-      else r.fleet.stop();
+      if (!live) return r.fleet.stop();
+      void recoverPhoto((machine) => r.fleet.store.machines.some(({ host, port }) => `${host}:${port}` === machine));
+      setReady(r);
     });
     return () => {
       live = false;
+      back.remove();
       started?.stop();
     };
   }, []);
@@ -44,7 +52,6 @@ export function AppRoot() {
             <HtmlRendererProvider value={appHtmlRenderer}>
               <View style={{ flex: 1 }}>
                 <RootNavigator demo={ready.demo} />
-                {/* gentlemobile://add?address=…: always asks first. */}
                 <DeepLinkAdd />
               </View>
             </HtmlRendererProvider>

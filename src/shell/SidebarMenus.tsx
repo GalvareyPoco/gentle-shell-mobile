@@ -7,7 +7,6 @@ import { BottomSheet } from '../ui/BottomSheet';
 import { Ico, type IcoName } from '../ui/Lucide';
 import type { MachineTool } from './sidebar';
 
-/** Each machine tool's icon, in its row and its "+" menu. */
 export const TOOL_ICON: Record<MachineTool, IcoName> = {
   terminal: 'square-terminal',
   files: 'files',
@@ -45,7 +44,6 @@ function MenuItem({ icon, label, detail, onPress }: Item) {
   );
 }
 
-/** A new agent or terminal in the workspace's folder, or its last session again. */
 export function WorkspaceAddMenu({
   name,
   onAgent,
@@ -69,11 +67,6 @@ export function WorkspaceAddMenu({
   );
 }
 
-/**
- * Launcher: a shell in the machine's home folder, or an agent in a folder chosen there (the
- * desktop's two), then the machine's tools its server offers (Files, Git…), which the desktop
- * reaches from its own sidebar panes.
- */
 export function MachineAddMenu({
   name,
   onTerminal,
@@ -105,7 +98,6 @@ export function MachineAddMenu({
 }
 
 const styles = themed(() => StyleSheet.create({
-  // ui/OptionRow.tsx's row: the desktop's two-line menu row at touch height.
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: touch, paddingHorizontal: space.inset, paddingVertical: 6, borderRadius: 8 },
   pressed: { backgroundColor: colors.surfaceHover },
   off: { opacity: 0.45 },

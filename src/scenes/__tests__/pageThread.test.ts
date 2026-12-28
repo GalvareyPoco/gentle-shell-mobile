@@ -1,9 +1,7 @@
 import { readSceneMessage } from '../messages';
 import { runPage } from '../testing/sceneHarness';
 
-// Every other frame draws one more rect: no frame follows the one before it, so each is painted as computed.
 const ALTERNATING = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(0, 0, 10, 10, '#ffffff'); if (k % 2) g.rect(0, 0, 1, 1, '#ffffff'); } };";
-// The same shape every frame: at Fluid and Smooth the page moves between frames (tween.test.ts).
 const STABLE = "SCENES.x = { draw(g, t) { g.rect(0, 0, 10, 10, '#ffffff'); } };";
 const SECONDS = 20;
 const COMPUTE = 2;
@@ -11,7 +9,6 @@ const PAINT = 40;
 
 type Motion = 'fluid' | 'smooth' | 'calm';
 
-/** The page thread's busy share over SECONDS: every frame's compute and every painting. */
 function busy(code: string, motion: Motion) {
   const page = runPage(code, { motion, cost: () => COMPUTE, paintCost: PAINT });
   page.load();
@@ -22,10 +19,8 @@ function busy(code: string, motion: Motion) {
 }
 
 describe('the page thread’s share (2 ms of scene work, 40 ms of painting)', () => {
-  // The pace (each frame painted as computed) and the tween (the page moving between frames).
   const cases: [string, Motion, number, string][] = [
     ['each frame painted', 'fluid', 0.5, ALTERNATING],
-    // Smooth: the phone's 25 % (phonePace.test.ts), for the scene and its tween.
     ['each frame painted', 'smooth', 0.25, ALTERNATING],
     ['each frame painted', 'calm', 0.04, ALTERNATING],
     ['moving between frames', 'fluid', 0.08, STABLE],
@@ -51,7 +46,6 @@ describe('the page thread’s share (2 ms of scene work, 40 ms of painting)', ()
 });
 
 describe('a slow first painting (it sizes the canvas)', () => {
-  /** The gaps between the starts of the first frames, at Calm, each frame painted as computed. */
   function gaps(paintCost: number | ((n: number) => number)) {
     const page = runPage(ALTERNATING, { motion: 'calm', cost: () => COMPUTE, paintCost });
     page.load();
@@ -63,10 +57,8 @@ describe('a slow first painting (it sizes the canvas)', () => {
   it('a 300 ms first painting, then 40 ms ones: the normal pace again within two frames, not the slowest one', () => {
     const steady = gaps(PAINT).gaps;
     const slow = gaps((n) => (n === 0 ? 300 : PAINT));
-    // The normal pace at Calm: (2 + 40) ÷ 0.04 = 1050 ms, less the slack.
     expect(steady[2]).toBeGreaterThan(1000);
     expect(steady[2]).toBeLessThanOrEqual(1050);
-    // From the second frame on, the same gaps as a page whose paintings all took 40 ms.
     for (let i = 1; i < 8; i++) expect(slow.gaps[i]).toBeCloseTo(steady[i], 0);
     expect(Math.max(...slow.gaps.slice(1, 8))).toBeLessThan(1100);
   });
@@ -95,7 +87,6 @@ describe('the stats: the scene’s frame and the total with painting', () => {
     const frames = page.times.length, paints = page.fake.calls.filter((c) => c.call === 'clearRect').length;
     const last = page.posted.filter((m) => m.type === 'stats').pop() as Record<string, number>;
     expect(last).toMatchObject({ average: 2, worst: 2 });
-    // About paints ÷ frames paintings of 1 ms to each frame of 2 ms.
     expect(last.totalAverage).toBeCloseTo(2 + paints / frames, 0);
     expect(last.totalWorst).toBeGreaterThanOrEqual(last.totalAverage);
   });

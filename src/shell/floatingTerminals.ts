@@ -4,7 +4,6 @@ import type { FloatingShell } from './FloatingTerminal';
 import type { MessageSource } from './hosts';
 import { normalizeFolder } from './sidebar';
 
-/** Where a new floating terminal opens: the shown machine, in the shown folder, under its title. */
 export interface ShellPlace {
   machineId: string;
   cwd?: string;
@@ -13,9 +12,7 @@ export interface ShellPlace {
 
 export interface FloatingState {
   shells: readonly FloatingShell[];
-  /** The shell whose card shows, or null (all minimised). */
   shown: number | null;
-  /** The last id given: never a gone card's id again (a shell still opening is held under its card's id: TerminalScreen `slot`). */
   last: number;
 }
 
@@ -26,7 +23,6 @@ export type FloatingAction =
   | { type: 'toggle'; at: ShellPlace | null }
   | { type: 'attach'; id: number; terminal: string }
   | { type: 'end'; id: number }
-  /** The host's word that a shell ended (`terminal_exit`, `terminal_closed`) on a machine. */
   | { type: 'exited'; machineId: string; terminal: unknown };
 
 export const NO_FLOATING: FloatingState = { shells: [], shown: null, last: 0 };
@@ -72,40 +68,29 @@ function endAll(state: FloatingState, gone: (s: FloatingShell) => boolean): Floa
 }
 
 export interface FloatingTerminalsInput {
-  /** The window docks its sidebars (a wide window): only then does a card show. */
   docked: boolean;
-  /** Where a new one opens; null when the shown tab has no live machine offering shells. */
   at: ShellPlace | null;
   source: MessageSource;
-  /** The connected machines' ids, joined: the ended-shell listeners are made again as it changes (a reconnected client). */
   connected: string;
 }
 
 export interface FloatingTerminals {
-  /** Every kept shell, the shown one included. */
   shells: readonly FloatingShell[];
-  /** A card is meant to show (Back's terminal step; the docked handles are covered). */
   showing: boolean;
-  /** The shown card's shell, on a wide window. */
   card: FloatingShell | null;
-  /** The thumbnails, on a wide window. */
   minimised: readonly FloatingShell[];
-  /** A new one where `at` says, shown; null without `at`. */
   open: (() => void) | null;
   show(id: number): void;
   hide(): void;
   toggle(): void;
-  /** The card's shell got its id. */
   attach(id: number, terminal: string): void;
   end(id: number): void;
 }
 
 export function useFloatingTerminals({ docked, at, source, connected }: FloatingTerminalsInput): FloatingTerminals {
   const [state, dispatch] = useReducer(floatingTerminals, NO_FLOATING);
-  // Narrowed to a phone's window: the shown card goes, its shell kept. Adjusted while rendering (React renders again at once).
   if (!docked && state.shown !== null) dispatch({ type: 'hide' });
 
-  // The machines with a shell that has its id: their hosts say when one ends.
   const kept = state.shells
     .filter((s) => s.terminal)
     .map((s) => s.machineId)

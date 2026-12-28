@@ -5,17 +5,14 @@ import { fakeAppState, fakeKeyboard } from '../../ui/testKeyboard';
 import { IslandSheet } from '../IslandSheet';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
-// Reanimated's frame on a device: 300 px up, and still 300 after the return (stale).
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
   return { __esModule: true, ...actual, useAnimatedKeyboard: () => ({ height: { value: 300 }, state: { value: 2 } }) };
 });
 
-// The island rides on Reanimated's frames: Jest's timers run them.
 fakeTimeHere();
 
 const H = Dimensions.get('window').height;
-/** The island's place now: its animated style's current values (Jest keeps them in `jestAnimatedStyle`, set once the frame ran). */
 const place = async () => {
   await act(async () => {
     jest.advanceTimersByTime(50);

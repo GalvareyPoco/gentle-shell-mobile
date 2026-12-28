@@ -1,10 +1,11 @@
+import { t } from '../i18n';
+
 export interface SlashCommand {
   name: string;
   description: string;
   source: string;
 }
 
-/** Commands that are channels, not something to type: never offered. */
 const HIDDEN = new Set(['gentle:desktop', 'gentle-ui:event']);
 
 export function parseCommands(record: unknown): SlashCommand[] {
@@ -20,7 +21,6 @@ export function parseCommands(record: unknown): SlashCommand[] {
     }));
 }
 
-/** A command name that is safe to send as `/name`: no arguments, lines, shell marks or invisible characters. */
 const PLAIN_NAME = /^[A-Za-z0-9][A-Za-z0-9:_.-]*$/;
 export const NAME_LIMIT = 64;
 
@@ -38,7 +38,26 @@ export function slashQuery(text: string): string | null {
 export function slashMatches(text: string, commands: readonly SlashCommand[]): SlashCommand[] {
   const query = slashQuery(text);
   if (query === null) return [];
-  return commands.filter((c) => c.name.includes(query));
+  if (!query) return [...commands];
+  const rank = (name: string) => (name === query ? 0 : name.startsWith(query) ? 1 : 2);
+  return commands.filter((c) => c.name.includes(query)).sort((a, b) => rank(a.name) - rank(b.name));
+}
+
+const CLOSES_TAB = ['exit', 'quit'];
+
+export const closesTab = (text: string): boolean => CLOSES_TAB.some((name) => text.trim() === `/${name}`);
+
+const RELOAD = 'reload';
+
+export const reloads = (text: string): boolean => text.trim() === `/${RELOAD}`;
+
+export function menuCommands(commands: readonly SlashCommand[], canClose: boolean, canReload = false): SlashCommand[] {
+  const own = [...CLOSES_TAB, RELOAD];
+  return [
+    ...commands.filter((c) => !own.includes(c.name)),
+    ...(canReload ? [{ name: RELOAD, description: t('session.builtins.reload'), source: 'app' }] : []),
+    ...(canClose ? CLOSES_TAB.map((name) => ({ name, description: t('native.layout.close_why'), source: 'app' })) : []),
+  ];
 }
 
 export const insertion = (name: string): string => `/${name} `;

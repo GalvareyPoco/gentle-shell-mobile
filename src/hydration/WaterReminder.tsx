@@ -15,7 +15,6 @@ import { labelKey } from './reminder';
 const AG = Animated.createAnimatedComponent(G);
 const APath = Animated.createAnimatedComponent(Path);
 
-/** A path that draws nothing (Android's SVG wants some path data). */
 const NOTHING = 'M0 0';
 
 type Water = ReturnType<typeof waterColors>;

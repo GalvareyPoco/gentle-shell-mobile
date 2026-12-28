@@ -63,7 +63,6 @@ function setup(first: SessionEntry[] = [{ id: 'a', title: 'Fix login', state: 'i
       return () => listeners.delete(l);
     },
   };
-  // The live module's open questions (`notifications/live/asks.ts`), as the question dialog sets them.
   let asks = new Map<string, OpenAsk>();
   const askListeners = new Set<() => void>();
   const foregroundListeners = new Set<() => void>();
@@ -207,7 +206,6 @@ describe('LiveActivities', () => {
     expect(s.native.ops()).toEqual(['list', 'endStale []', 'start m1/a working']);
   });
 
-  // The iOS card reads the live module's question kinds, as Android's actions do (approve/deny, reply, answer).
   it('a shown question makes a working session need you, an approval for a confirm and an answer otherwise', async () => {
     const s = setup(working());
     await s.driver.start();
@@ -255,7 +253,6 @@ describe('LiveActivities', () => {
     await s.driver.settled();
     expect(s.native.ops().at(-1)).toBe('end act-1 failed 900');
     const end = s.native.calls.at(-1) as Extract<Call, { op: 'end' }>;
-    // Nothing of the conversation (the error's text) on the Lock Screen.
     expect(end.content?.detail).toBe('The agent stopped with an error');
   });
 
@@ -410,7 +407,6 @@ describe('LiveActivities', () => {
   });
 });
 
-// Several sessions at work are one combined card, as on Android.
 describe('the combined card', () => {
   const two = (a: string, b: string): SessionEntry[] => [
     { id: 'a', title: 'Fix login', state: a },
@@ -478,7 +474,6 @@ describe('the combined card', () => {
     s.set(two('working', 'idle'));
     await s.driver.settled();
     expect(s.native.ops().slice(-3)).toEqual(['start summary working', 'end act-1 - 0', 'start m1/a working']);
-    // One card at a time: nothing left of the combined one.
     s.set(two('working', 'idle'));
     await s.driver.settled();
     expect(s.native.ops().filter((op) => op.startsWith('start'))).toHaveLength(2);
@@ -501,7 +496,6 @@ describe('the combined card', () => {
     expect(s.native.ops().slice(2)).toEqual(['start summary working', 'end act-1 - 0', 'start m1/a working', 'end act-2 - 0', 'start summary working']);
   });
 
-  // Each row names its project (the workspace, as the Android summary groups them), rows project by project.
   it('each row names its project, the rows grouped project by project, at most five, the rest counted', async () => {
     const at = (id: string, cwd: string, state = 'working'): SessionEntry => ({ id, title: `T-${id}`, state, cwd });
     const s = setup([at('a', '/home/me/shop'), at('b', '/home/me/blog'), at('c', '/home/me/shop', 'waiting'), at('d', '/home/me/blog'), at('e', '/home/me/shop'), at('f', '/home/me/blog'), { id: 'g', title: 'T-g', state: 'working' }]);
@@ -514,7 +508,6 @@ describe('the combined card', () => {
       ['T-a', 'shop', 'mac', 'working'],
       ['T-b', 'blog', 'mac', 'working'],
       ['T-d', 'blog', 'mac', 'working'],
-      // No folder known: its machine is its project.
       ['T-g', 'mac', 'mac', 'working'],
     ]);
     expect(start.content.more).toBe(2);

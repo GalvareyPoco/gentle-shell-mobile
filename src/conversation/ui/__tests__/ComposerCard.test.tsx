@@ -15,14 +15,13 @@ const opacityOf = (node: Element): number => {
   return style?.opacity ?? 1;
 };
 
-/** The opacities from `node` up to the composer's outermost view. */
 function opacitiesUp(node: Element): number[] {
   const out: number[] = [];
   for (let n: Element | null = node; n; n = n.parent) out.push(opacityOf(n));
   return out;
 }
 
-const props = { working: false, waits: false, onSend: async () => undefined, onStop: async () => undefined };
+const props = { working: false, onSend: async () => undefined, onStop: async () => undefined };
 
 describe('the composer card while disabled', () => {
   it('keeps the card opaque (nothing above its surface is translucent) and dims only its content', async () => {
@@ -30,7 +29,6 @@ describe('the composer card while disabled', () => {
     const shell = screen.getByTestId('composer-shell');
     expect(opacitiesUp(shell).filter((o) => o < 1)).toEqual([]);
     expect(StyleSheet.flatten(shell.props.style as never)).toMatchObject({ backgroundColor: colors.surface });
-    // The content still reads as off.
     const input = screen.getByLabelText('Message to the agent');
     expect(opacitiesUp(input).some((o) => o < 1)).toBe(true);
   });

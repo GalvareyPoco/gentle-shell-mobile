@@ -5,9 +5,10 @@ import { useT } from '../../i18n';
 import { Markdown } from '../../markdown/Markdown';
 import { card, colors, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
+import { AnswerText } from '../../ui/Copyable';
 import { Appear } from '../../ui/motion';
 import type { AssistantItem, CommandOutputItem, CustomItem, Item, NoticeTone, ShellItem, ToolItem } from '../types';
-import { ThinkingContext, TurnContext } from './hooks';
+import { liveBlock, ThinkingContext, thoughtId, TurnContext } from './hooks';
 import type { DisplayRow } from './layout';
 import { RunLine } from './RunLine';
 import { CustomRow, StepRow } from './StepRow';
@@ -19,7 +20,7 @@ import { themed, useTheme } from '../../theme/store';
 
 export const Row = memo(function Row({ row, animate }: { row: DisplayRow; animate: boolean }) {
   useTheme();
-  const body = row.kind === 'run' ? <RunLine items={row.items} open={row.open} /> : itemBody(row.item);
+  const body = row.kind === 'run' ? <RunLine items={row.items} open={row.open} title={row.title} /> : itemBody(row.item, row.underLive);
   if (!body) return null;
   return (
     <Appear enabled={animate} style={[styles.row, { paddingTop: row.pad }]}>
@@ -28,12 +29,12 @@ export const Row = memo(function Row({ row, animate }: { row: DisplayRow; animat
   );
 });
 
-function itemBody(item: Item) {
+function itemBody(item: Item, underLive: boolean) {
   switch (item.kind) {
     case 'user':
       return <UserBubble item={item} />;
     case 'assistant':
-      return <AssistantColumn item={item} />;
+      return <AssistantColumn item={item} underLive={underLive} />;
     case 'tool':
     case 'shell':
     case 'custom':
@@ -55,37 +56,39 @@ function StepOrSurface({ item }: { item: ToolItem | ShellItem | CustomItem }) {
   return item.kind === 'custom' ? <CustomRow item={item} /> : <StepRow item={item} />;
 }
 
-function AssistantColumn({ item }: { item: AssistantItem }) {
+function AssistantColumn({ item, underLive }: { item: AssistantItem; underLive: boolean }) {
   useTheme();
   const t = useT();
   const { startedAt } = useContext(TurnContext);
   const showThinking = useContext(ThinkingContext);
-  let live = -1;
-  if (item.streaming) for (let i = item.blocks.length - 1; i >= 0 && live < 0; i--) if (item.blocks[i].type !== 'pending') live = i;
+  const live = liveBlock(item);
   let thinkingLive = false;
   let afterThought = false;
   const parts: ReactNode[] = [];
+  const whole = item.blocks.flatMap((block) => (block.type === 'text' && block.text.trim() ? [block.text] : [])).join('\n\n');
   item.blocks.forEach((block, i) => {
     if (block.type === 'text') {
       if (item.streaming || !block.text.trim()) return;
       parts.push(
         <View key={i} style={afterThought ? styles.afterThought : null}>
-          <Markdown text={block.text} />
+          <AnswerText value={whole}>
+            <Markdown text={block.text} />
+          </AnswerText>
         </View>,
       );
       afterThought = false;
     } else if (block.type === 'thinking' && showThinking && block.text.trim()) {
-      const isLive = item.streaming && i === live;
+      const isLive = i === live;
       thinkingLive ||= isLive;
       afterThought = true;
-      parts.push(<ThoughtRow key={i} id={`${item.key}/thinking-${i}`} text={block.text} live={isLive} />);
+      parts.push(<ThoughtRow key={i} id={thoughtId(item, i)} text={block.text} live={isLive} />);
     }
   });
   return (
     <View style={styles.column}>
       {item.streaming ? <View style={styles.petal} /> : null}
       {parts}
-      {item.streaming && !thinkingLive ? <WorkingIndicator label={t('session.view.working')} since={startedAt} /> : null}
+      {item.streaming && !thinkingLive && !underLive ? <WorkingIndicator label={t('session.view.working')} since={startedAt} /> : null}
       {item.error ? <NoticeCard tone="bad" text={item.error} /> : null}
     </View>
   );

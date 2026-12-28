@@ -9,8 +9,33 @@ const DEFAULTS: SidebarPrefs = { left: true, right: true, rightWidth: SIDEBAR_DE
 
 const same = (a: SidebarPrefs, b: SidebarPrefs) => a.left === b.left && a.right === b.right && a.rightWidth === b.rightWidth && a.leftWidth === b.leftWidth && a.tabs === b.tabs;
 
-/** The longest workspace name kept (characters). */
 const NAME_MAX = 200;
+
+export interface Folds {
+  workspaces: readonly string[];
+  machines: readonly string[];
+}
+
+const NO_FOLDS: Folds = Object.freeze({ workspaces: [], machines: [] });
+
+function parseFolds(raw: string | null): Folds {
+  if (!raw) return NO_FOLDS;
+  try {
+    const v = JSON.parse(raw) as { version?: unknown; folds?: { workspaces?: unknown; machines?: unknown } } | null;
+    if (v?.version !== 1 || !v.folds) return NO_FOLDS;
+    const keys = (list: unknown) => (Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []);
+    return folded(keys(v.folds.workspaces), keys(v.folds.machines));
+  } catch {
+    return NO_FOLDS;
+  }
+}
+
+const folded = (workspaces: readonly string[], machines: readonly string[]): Folds => (workspaces.length || machines.length ? { workspaces, machines } : NO_FOLDS);
+
+function withKeys(list: readonly string[], keys: readonly string[], present: boolean): readonly string[] {
+  const next = present ? [...list, ...keys.filter((key) => !list.includes(key))] : list.filter((key) => !keys.includes(key));
+  return next.length === list.length ? list : next;
+}
 
 const NO_NAMES: Readonly<Record<string, string>> = Object.freeze({});
 
@@ -47,6 +72,7 @@ function parse(raw: string | null): SidebarPrefs {
 export class LayoutStore {
   private prefs: SidebarPrefs = DEFAULTS;
   private names: Readonly<Record<string, string>> = NO_NAMES;
+  private folding: Folds = NO_FOLDS;
   private changed = false;
   private readonly listeners = new Set<() => void>();
 
@@ -58,7 +84,6 @@ export class LayoutStore {
     return store;
   }
 
-  /** Reads the saved choices; a change made meanwhile wins. */
   async load(): Promise<void> {
     let raw: string | null = null;
     try {
@@ -69,18 +94,18 @@ export class LayoutStore {
     if (this.changed) return;
     const prefs = parse(raw);
     const names = parseNames(raw);
-    if (same(prefs, this.prefs) && names === NO_NAMES && this.names === NO_NAMES) return;
+    const folds = parseFolds(raw);
+    if (same(prefs, this.prefs) && names === NO_NAMES && this.names === NO_NAMES && folds === NO_FOLDS && this.folding === NO_FOLDS) return;
     this.prefs = prefs;
     this.names = names;
+    this.folding = folds;
     this.emit();
   }
 
   snapshot = (): SidebarPrefs => this.prefs;
 
-  /** The workspaces' names given in the palette, by workspace key. */
   workspaceNames = (): Readonly<Record<string, string>> => this.names;
 
-  /** A workspace's name (trimmed); empty, the folder's name comes back. */
   renameWorkspace(key: string, name: string): void {
     const trimmed = name.trim().slice(0, NAME_MAX);
     if ((this.names[key] ?? '') === trimmed) return;
@@ -93,23 +118,45 @@ export class LayoutStore {
     this.save();
   }
 
+  folds = (): Folds => this.folding;
+
+  foldWorkspace(key: string, fold: boolean): void {
+    this.setFolds(withKeys(this.folding.workspaces, [key], fold), this.folding.machines);
+  }
+
+  openMachines(ids: readonly string[], open: boolean): void {
+    this.setFolds(this.folding.workspaces, withKeys(this.folding.machines, ids, open));
+  }
+
+  pruneFolds(machineIds: readonly string[]): void {
+    const { workspaces, machines } = this.folding;
+    const goneSpaces = workspaces.filter((key) => !machineIds.some((id) => key.startsWith(`${id}:`)));
+    const goneMachines = machines.filter((id) => !machineIds.includes(id));
+    this.setFolds(withKeys(workspaces, goneSpaces, false), withKeys(machines, goneMachines, false));
+  }
+
+  private setFolds(workspaces: readonly string[], machines: readonly string[]): void {
+    if (workspaces === this.folding.workspaces && machines === this.folding.machines) return;
+    this.folding = folded(workspaces, machines);
+    this.changed = true;
+    this.emit();
+    this.save();
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
 
-  /** The left sidebar expanded (true) or its compact rail (false), as stored. */
   setLeft(left: boolean): void {
     this.set({ ...this.prefs, left });
   }
 
-  /** The compact rail, only with vertical tabs. */
   setCompact(compact: boolean): void {
     if (this.prefs.tabs !== 'vertical') return;
     this.setLeft(!compact);
   }
 
-  /** Back to vertical tabs from horizontal ones, the sidebar shows expanded. */
   setTabs(tabs: TabLayout): void {
     if (tabs === this.prefs.tabs) return;
     this.set({ ...this.prefs, tabs, left: tabs === 'vertical' ? true : this.prefs.left });
@@ -137,9 +184,9 @@ export class LayoutStore {
 
   private save(): void {
     const names = this.names === NO_NAMES ? {} : { names: this.names };
-    // A storage that rejects, or throws at once, leaves the choice on memory.
+    const folds = this.folding === NO_FOLDS ? {} : { folds: this.folding };
     try {
-      Promise.resolve(this.storage.setItem(LAYOUT_KEY, JSON.stringify({ version: 1, ...this.prefs, ...names }))).catch(() => undefined);
+      Promise.resolve(this.storage.setItem(LAYOUT_KEY, JSON.stringify({ version: 1, ...this.prefs, ...names, ...folds }))).catch(() => undefined);
     } catch {
     }
   }
@@ -157,9 +204,12 @@ export function useWorkspaceNames(store: LayoutStore): Readonly<Record<string, s
   return useSyncExternalStore(store.subscribe, store.workspaceNames);
 }
 
+export function useFolds(store: LayoutStore): Folds {
+  return useSyncExternalStore(store.subscribe, store.folds);
+}
+
 let app: LayoutStore | null = null;
 
-/** The app's one layout store, on AsyncStorage (loaded when first used; memory without its native module). */
 export function appLayout(): LayoutStore {
   if (app) return app;
   let storage: KeyValueStorage;

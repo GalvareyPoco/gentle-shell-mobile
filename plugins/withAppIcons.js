@@ -1,5 +1,3 @@
-// Adds the theme icon variants from assets/icons/variants.json to the native projects.
-
 const fs = require('fs');
 const path = require('path');
 const { IOSConfig, withAndroidManifest, withAndroidStyles, withDangerousMod, withInfoPlist, withXcodeProject } = require('expo/config-plugins');
@@ -15,7 +13,6 @@ const aliasName = (id) => `.Icon_${id}`;
 const hasName = (entries, name) => (entries ?? []).some((e) => e.$?.['android:name'] === name);
 const isLauncher = (filter) => hasName(filter.action, LAUNCHER.action) && hasName(filter.category, LAUNCHER.category);
 
-/** `manifest` with MainActivity's launcher filter moved onto one alias per variant, the default's enabled. */
 function addIconAliases(manifest, variants, defaultId) {
   const application = (manifest.manifest.application ??= [{}])[0];
   const main = (application.activity ?? []).find((a) => a.$?.['android:name'] === '.MainActivity');
@@ -89,7 +86,6 @@ function iconColors(variants, defaultId, splashBackground = null) {
   ].join('\n');
 }
 
-/** Before Android 12: the launch window's background, the default theme's color with the rose. */
 const SPLASH_DRAWABLE = [
   '<?xml version="1.0" encoding="utf-8"?>',
   '<!-- Written by plugins/withAppIcons.js. -->',
@@ -112,7 +108,6 @@ function adaptiveIcon(id) {
   ].join('\n');
 }
 
-/** The variants' resources are looked up by name (the aliases, `getIdentifier`): kept in a shrunk build. */
 function keepResources() {
   return [
     '<?xml version="1.0" encoding="utf-8"?>',

@@ -1,14 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import type { ComposerDraft } from '../conversation/ui/composer/draft';
-import { getLanguage } from '../i18n/store';
 import type { DictationNotice, DictationState } from './dictation';
-import { dictationLanguage } from './language';
+import type { DictationField, DictationHome, DictationView } from './dictations';
 import { VoiceLevels, type LevelSource } from './levels';
 import { appLocalVoice } from './local/app';
-import { LocalDictation } from './local/localDictation';
-import { appVoiceSettings } from './settings';
 import { onDictationToggle } from './shortcut';
 
 export interface DictationControl {
@@ -20,64 +15,47 @@ export interface DictationControl {
   cancel(): void;
 }
 
-export interface UseDictationOptions {
+export interface UseDictationOptions extends DictationField {
+  home?: DictationHome;
+  shown: boolean;
+  inSight: boolean;
   shortcut: boolean;
-  onNoModel(): void;
 }
 
-export function useDictation(draft: ComposerDraft, { shortcut, onNoModel }: UseDictationOptions): DictationControl {
-  const [state, setState] = useState<DictationState>('idle');
-  const [notice, setNotice] = useState<DictationNotice | null>(null);
-  const noModel = useRef(onNoModel);
-  useEffect(() => {
-    noModel.current = onNoModel;
+const NONE: DictationView = { state: 'idle', notice: null };
+const NO_LEVELS = new VoiceLevels();
+const nothing = () => undefined;
+const never = () => nothing;
+const none = () => NONE;
+
+export function useDictation({ home, shown, inSight, shortcut, write, onNoModel }: UseDictationOptions): DictationControl {
+  const latest = useRef({ home, write, onNoModel });
+  useLayoutEffect(() => {
+    latest.current = { home, write, onNoModel };
   });
-  const [levels] = useState(() => new VoiceLevels());
-  const [dictation] = useState(() => {
-    const voice = appLocalVoice();
-    if (!voice) return null;
-    return new LocalDictation({
-      recorder: voice.recorder,
-      transcriber: voice.transcriber,
-      models: voice.store,
-      language: async () => {
-        const settings = appVoiceSettings();
-        await settings.load();
-        return dictationLanguage(settings.get().language, getLanguage());
-      },
-      sink: {
-        state: (next) => {
-          if (next === 'starting') levels.reset();
-          setState(next);
-        },
-        notice: setNotice,
-        done: (text) => draft.dictate(text),
-      },
-      onLevel: (level) => levels.push(level),
-      onNoModel: () => noModel.current(),
-    });
-  });
-  useEffect(() => {
-    if (!dictation) return;
-    const sub = AppState.addEventListener('change', (next) => {
-      if (next === 'background') dictation.leave();
-      else dictation.enter();
-    });
-    return () => {
-      sub?.remove();
-      dictation.cancel();
-    };
+  const [dictation] = useState(() => appLocalVoice()?.dictations.of(home?.key) ?? null);
+  const { state, notice } = useSyncExternalStore(dictation?.subscribe ?? never, dictation?.snapshot ?? none);
+  useLayoutEffect(() => {
+    const { home: kept } = latest.current;
+    return dictation?.attach(
+      { write: (words) => latest.current.write(words), onNoModel: () => latest.current.onNoModel() },
+      kept ? { key: kept.key, keep: (words) => latest.current.home?.keep(words) } : null,
+    );
   }, [dictation]);
+  useLayoutEffect(() => {
+    if (!shown) dictation?.hide();
+  }, [dictation, shown]);
+  useLayoutEffect(() => dictation?.look(inSight), [dictation, inSight]);
   useEffect(() => {
     if (!dictation || !shortcut) return;
-    return onDictationToggle(() => dictation.toggle());
+    return onDictationToggle(dictation.toggle);
   }, [dictation, shortcut]);
   return {
     supported: !!dictation,
     state,
     notice,
-    levels,
-    toggle: () => dictation?.toggle(),
-    cancel: () => dictation?.cancel(),
+    levels: dictation?.levels ?? NO_LEVELS,
+    toggle: dictation?.toggle ?? nothing,
+    cancel: dictation?.cancel ?? nothing,
   };
 }

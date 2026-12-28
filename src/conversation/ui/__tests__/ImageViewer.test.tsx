@@ -62,7 +62,6 @@ describe('the image viewer', () => {
     });
     expect(handled).toBe(true);
     expect(viewer()).toBeNull();
-    // Nothing left listening: the next Back is the shell's.
     expect(back.count()).toBe(0);
   });
 

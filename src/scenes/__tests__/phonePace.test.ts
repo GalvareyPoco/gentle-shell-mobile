@@ -1,11 +1,8 @@
 import { runPage } from '../testing/sceneHarness';
 
-// Every other frame draws one more rect: each frame painted as computed.
 const ALTERNATING = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(0, 0, 10, 10, '#ffffff'); if (k % 2) g.rect(0, 0, 1, 1, '#ffffff'); } };";
-// The same shape every frame: at Smooth the page moves between frames.
 const STABLE = "SCENES.x = { draw(g, t) { g.rect(t * 10, 0, 10, 10, '#ffffff'); } };";
 const SECONDS = 20;
-// koi-pond on the user's phone: the scene's frame, and its painting (10.8 ms in all).
 const KOI_FRAME = 1.45;
 const KOI_PAINT = 10.8 - KOI_FRAME;
 const PHONE_SMOOTH = 0.25;
@@ -71,7 +68,6 @@ describe('a tweened Smooth scene is never drawn less often than an untweened one
     const tweened = run(STABLE, paint);
     const untweened = run(ALTERNATING, paint);
     expect(tweened.errors).toEqual([]);
-    // The untweened loop's frames start up to 5 ms early (the slack): compare with its pace.
     expect(tweened.paints).toBeGreaterThanOrEqual(Math.floor((SECONDS * 1000) / untweened.interval) - 1);
     expect(tweened.busy).toBeLessThanOrEqual(PHONE_SMOOTH * 1.1);
     expect(untweened.busy).toBeLessThanOrEqual(PHONE_SMOOTH * 1.1);

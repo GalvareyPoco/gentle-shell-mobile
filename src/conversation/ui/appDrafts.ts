@@ -6,7 +6,7 @@ import type { PickedImage } from './images';
 
 let store: DraftStore<PickedImage> | null = null;
 
-function appStorage(): KeyValueStorage {
+export function appStorage(): KeyValueStorage {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const AsyncStorage = (require('@react-native-async-storage/async-storage') as typeof import('@react-native-async-storage/async-storage')).default;

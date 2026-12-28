@@ -9,7 +9,9 @@ import { tabKey } from '../../state/tabs';
 import { colors, radius, type, withAlpha } from '../../theme';
 import { Glyph, type GlyphName } from '../../theme/Glyph';
 import { PopIn } from '../../theme/live';
+import { checkboxOption } from '../checkboxOption';
 import type { AnswerPayload, Question, QuestionKind } from '../types';
+import { Checkbox } from './Checkbox';
 import { themed, useTheme } from '../../theme/store';
 
 const WORDS = {
@@ -25,18 +27,6 @@ const WORDS = {
 const ICON: Record<QuestionKind, GlyphName> = { select: 'list-todo', confirm: 'shield-check', input: 'square-terminal', editor: 'file-pen' };
 
 const optionLabel = (option: Question['options'][number]): string => (typeof option === 'string' ? option : String(option?.label ?? option));
-
-export function checkboxOption(option: string): [boolean, string] | null {
-  for (const [prefix, checked] of [
-    ['[x] ', true],
-    ['[X] ', true],
-    ['[ ] ', false],
-    ['☑ ', true],
-    ['☐ ', false],
-  ] as const)
-    if (option.startsWith(prefix)) return [checked, option.slice(prefix.length)];
-  return null;
-}
 
 export function splitCurrent(title: string): [string, string | null] {
   const start = title.lastIndexOf('(current: ');
@@ -60,7 +50,7 @@ export function QuestionDialog({ questions, onAnswer, pendingFor }: QuestionDial
   useReportAsk(front, pendingFor);
   if (!front) return null;
   return (
-    <PopIn key={front.id}>
+    <PopIn key={front.id} style={styles.shrinks}>
       <Dialog question={front} more={waiting.length - 1} pendingFor={pendingFor} onAnswer={(payload) => onAnswer(front.id, payload)} />
     </PopIn>
   );
@@ -76,11 +66,6 @@ function useReportAsk(front: Question | undefined, pendingFor: QuestionDialogPro
   useEffect(() => (key ? () => setOpenAsk(key, null) : undefined), [key]);
 }
 
-/**
- * The notification's answer for question `q` of that session, taken once when its dialog first
- * draws (the dialog is keyed by the question, so this runs once per question shown; React keeps the
- * first call's result even when Strict Mode calls the initializer twice).
- */
 function usePendingAnswer(q: Question, pendingFor: QuestionDialogProps['pendingFor']): TapAnswer | null {
   const [answer] = useState<TapAnswer | null>(() => {
     const fits = q.kind === 'confirm' || q.kind === 'input' || q.kind === 'editor';
@@ -205,13 +190,6 @@ function Dialog({ question: q, more, pendingFor, onAnswer }: { question: Questio
   );
 }
 
-function Checkbox({ checked }: { checked: boolean }) {
-  useTheme();
-  return (
-    <View style={[styles.box, checked && styles.boxOn]}>{checked ? <Glyph name="check" color={colors.well} size={11} strokeWidth={2.5} /> : null}</View>
-  );
-}
-
 function Button({
   label,
   accessibilityLabel,
@@ -262,6 +240,7 @@ const styles = themed(() => StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
   },
+  shrinks: { flexShrink: 1, minHeight: 0 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   gap12: { gap: 12 },
   gap8: { gap: 8 },
@@ -275,8 +254,6 @@ const styles = themed(() => StyleSheet.create({
   optionText: { flex: 1, minWidth: 0, color: colors.fg, fontSize: 13 },
   pressed: { backgroundColor: colors.surfaceHover },
   off: { opacity: 0.5 },
-  box: { width: 16, height: 16, borderRadius: 6, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.well, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   buttons: { flexDirection: 'row', gap: 8 },
   end: { justifyContent: 'flex-end' },
   button: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 14, borderRadius: 8 },

@@ -1,20 +1,17 @@
-// An inverted FlatList, so the transcript's end is offset 0; following the end is a state the
-// reader's scrolls set, not a measured distance.
-
 import { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { type FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { FlatList as GestureFlatList, GestureHandlerRootView } from 'react-native-gesture-handler';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useT } from '../../i18n';
 import { colors, motion, space, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
+import { GradientFill } from '../../ui/GradientFill';
 import { Appear } from '../../ui/motion';
 import { useDragging } from '../../genui/ui/drag';
 import type { HistoryView } from '../session';
 import type { Item } from '../types';
 import { useStyle } from '../../theme/appearance';
-import { bornClock, ThinkingContext, TurnContext, useExpandedStore } from './hooks';
+import { bornClock, ThinkingContext, TurnContext, useExpandedStore, useThoughtTimes } from './hooks';
 import { layoutRows, RowKeeper, ROW_GAP, type DisplayRow } from './layout';
 import { Row } from './Rows';
 import { WorkingIndicator } from './WorkingIndicator';
@@ -22,12 +19,10 @@ import { themed, useTheme } from '../../theme/store';
 
 export const STICK_PX = 48;
 
-/** The jump-down button: the desktop's 32 px round arrow, 12 px above the transcript's end (rail.rs render_jump_down). */
 const JUMP_SIZE = 32;
 const JUMP_BOTTOM = 12;
 const END_ROOM = JUMP_BOTTOM + JUMP_SIZE;
 
-/** Scrolled away: keep the reader's place as rows arrive at the end, never scrolling on its own. */
 const KEEP_PLACE = { minIndexForVisible: 0 } as const;
 
 function idleTail(items: readonly Item[]): boolean {
@@ -42,15 +37,7 @@ function idleTail(items: readonly Item[]): boolean {
 function EndFade() {
   return (
     <View testID="transcript-fade" pointerEvents="none" style={styles.fade}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id="transcript-fade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.panel} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.panel} stopOpacity={1} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#transcript-fade)" />
-      </Svg>
+      <GradientFill from={{ color: colors.panel, opacity: 0 }} to={{ color: colors.panel }} />
     </View>
   );
 }
@@ -84,10 +71,11 @@ export function TranscriptList({
   const { startedAt } = useContext(TurnContext);
   const thinking = !useStyle().hideThinking;
   const [keeper] = useState(() => new RowKeeper());
+  useThoughtTimes(items);
   const data = useMemo(
-    () => keeper.keep(layoutRows(items, expanded.has, thinking)).reverse(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the fold store is the same object; its version says a fold flipped
-    [keeper, items, expanded, expanded.version, thinking],
+    () => keeper.keep(layoutRows(items, expanded.has, thinking, working)).reverse(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the fold store is the same object; its version says a fold flipped, and `t` that the live title's language changed
+    [keeper, items, expanded, expanded.version, thinking, working, t],
   );
 
   const follow = useCallback((y: number) => {
@@ -120,7 +108,6 @@ export function TranscriptList({
     },
     [follow],
   );
-  // Any layout while following: back to the end at once, unless it is there already.
   const stick = useCallback(() => {
     if (!following.current || dragging.current || coasting.current || offset.current <= 0) return;
     list.current?.scrollToOffset({ offset: 0, animated: false });
@@ -135,7 +122,8 @@ export function TranscriptList({
   }, []);
 
   const renderItem = useCallback(({ item }: { item: DisplayRow }) => <Row row={item} animate={born(item.key)} />, [born]);
-  const tail = working && idleTail(items) ? (
+  const live = data.some((row) => row.kind === 'run' && row.title !== null);
+  const tail = working && !live && idleTail(items) ? (
     <View style={styles.tail}>
       <WorkingIndicator label={t('session.view.working')} since={startedAt} />
     </View>
@@ -173,10 +161,7 @@ export function TranscriptList({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
         maintainVisibleContentPosition={away ? KEEP_PLACE : undefined}
-        // Inverted: the container's bottom padding is the screen's top.
         contentContainerStyle={styles.content}
-        // A screen and a half at first; then rows are added a few per frame, in a window of 7
-        // screens (3 above, 3 below), not 11.
         initialNumToRender={10}
         maxToRenderPerBatch={4}
         updateCellsBatchingPeriod={40}
@@ -218,7 +203,6 @@ const styles = themed(() => StyleSheet.create({
   history: { color: colors.faint, fontSize: 12, textAlign: 'center', paddingVertical: space.gap },
   empty: { color: colors.muted, fontSize: type.tab, textAlign: 'center', padding: space.section },
   jumpWrap: { position: 'absolute', bottom: JUMP_BOTTOM, left: 0, right: 0, alignItems: 'center' },
-  // Round, popover ground, border, a muted arrow that brightens when pressed.
   jump: {
     width: JUMP_SIZE,
     height: JUMP_SIZE,

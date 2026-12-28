@@ -43,10 +43,6 @@ export function clampVolume(value: number): number | null {
 const BREAKS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 const BIDI = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g;
 
-/**
- * A mood as one plain line: control characters out, white space folded to single spaces, no leading
- * dash (the player would read it as an option), at most `MOOD_MAX` characters.
- */
 export function sanitizeMood(text: string): string | null {
   if (typeof text !== 'string') return null;
   let mood = text.replace(BIDI, '').replace(BREAKS, ' ').replace(/\s+/g, ' ');
@@ -73,7 +69,6 @@ export function ctlArgv(program: string, command: unknown): string[] | null {
   return null;
 }
 
-/** The last check before `exec`: `argv` is exactly one `ctlArgv` makes, for a player the desktop looks for in `home`. */
 export function isMusicArgv(argv: readonly string[], home: string): boolean {
   if (!Array.isArray(argv) || !argv.every((arg) => typeof arg === 'string')) return false;
   const [program, ...rest] = argv;
@@ -154,7 +149,6 @@ export class MusicCtl {
     }
   }
 
-  /** Every exec goes through here, and only an argv `isMusicArgv` lets through. */
   private exec(argv: string[], timeoutMs: number): Promise<ExecResult> {
     if (this.home === null || !isMusicArgv(argv, this.home)) return Promise.reject(new Error(t('native.music.refused')));
     return this.host.exec({ cwd: this.home, argv: [...argv], timeoutMs });

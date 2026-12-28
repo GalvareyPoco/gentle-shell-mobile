@@ -24,6 +24,7 @@ const stats = (percent: number | null, cost: number | null): SessionStats => ({
 const base: ControlsState = {
   model: null,
   thinking: null,
+  models: null,
   modelRefused: false,
   effortRefused: false,
   autoCompaction: null,
@@ -48,7 +49,6 @@ describe('the composer card’s row (composer.rs 776-812)', () => {
     expect(bar.model).toMatchObject({ name: 'Claude Sonnet 4.5', provider: 'anthropic' });
     expect(bar.effort).toMatchObject({ level: 'medium', glyph: 'lightbulb' });
     expect(composerBar({ ...base, thinking: 'high' }, agent).effort?.glyph).toBe('atom');
-    // A refused list hides nothing: the desktop keeps the chips.
     expect(composerBar({ ...base, modelRefused: true, effortRefused: true }, agent)).toMatchObject({ model: { name: 'Claude Sonnet 4.5' }, effort: { level: 'medium' } });
   });
 
@@ -88,7 +88,6 @@ describe('the status row (activity.rs 233-367)', () => {
       ['changes', '1', 'warning'],
       ['jobs', '0', 'muted'],
     ]);
-    // A clean tree has no changes button.
     expect(statusIcons({ ...offered, changes: { status: 'ok', data: { roots: [], files: [], truncated: false } } }).map((i) => i.kind)).toEqual(['jobs']);
   });
 });
@@ -110,14 +109,12 @@ describe('the review and permission icons (activity.rs 358-364)', () => {
     const tones = (['normal', 'auto', 'yolo', 'super-yolo'] as const).map(
       (mode) => statusIcons({ ...base, permission: { status: 'ok', data: { mode, defaultMode: mode } } })[0],
     );
-    // Normal quiet (faint), Auto info, YOLO warning, Super YOLO danger.
     expect(tones.map((i) => [i.glyph, i.tone])).toEqual([
       ['shield', 'faint'],
       ['sparkles', 'info'],
       ['zap', 'warning'],
       ['flame', 'danger'],
     ]);
-    // A live mode that differs from the default says when it switches.
     expect(statusIcons({ ...base, permission: { status: 'ok', data: { mode: 'normal', defaultMode: 'yolo' } } })[0].label).toBe(
       'Normal → YOLO · switches to YOLO when the current turn ends',
     );

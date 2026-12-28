@@ -53,11 +53,9 @@ describe('SessionsSheet', () => {
   it('closing the screen while New session waits for the session sends nothing, then or later', async () => {
     const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }] });
     await pump();
-    // The link outlives the screen: only the screen's own cancel stops the write.
     const link = new DesktopLink(relay.client, 's1');
     const view = await render(<SessionsSheet link={link} cwd="/home/me/shop" machine="Workstation" top={0} bottom={0} onClose={() => undefined} />);
     await pump();
-    // The session is reconnecting: the write waits.
     const status = (s: string) => (link.conversation as unknown as { update(patch: object): void }).update({ status: s });
     await act(async () => status('reconnecting'));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'New session' })));

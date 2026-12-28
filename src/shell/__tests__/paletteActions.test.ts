@@ -2,7 +2,6 @@ import type { Shortcut } from '../keys';
 import type { PaletteAction } from '../palette';
 import { runPaletteAction, runShortcut, type ShellActions, type ShortcutState } from '../paletteActions';
 
-/** A shell that records the intents asked of it; `switchTab` runs what it is given, as the guard lets it. */
 function fakeShell() {
   const calls: unknown[][] = [];
   const record =
@@ -12,9 +11,11 @@ function fakeShell() {
     };
   const host: ShellActions = {
     openSession: record('openSession'),
+    reloadSession: record('reloadSession'),
     newSession: record('newSession'),
     startIn: record('startIn'),
     openPage: record('openPage'),
+    openCenter: record('openCenter'),
     openRoute: record('openRoute'),
     openConfig: record('openConfig'),
     setOverlay: record('setOverlay'),
@@ -43,12 +44,20 @@ const palette = (action: PaletteAction) => {
 };
 
 describe('runPaletteAction', () => {
+  it('shows the session /reload is for, then restarts it', () => {
+    expect(palette({ kind: 'reload', machineId: 'box', sessionId: 's1', title: 'Fix', cwd: '/repo' })).toEqual([
+      ['openSession', 'box', 's1', 'Fix', '/repo'],
+      ['reloadSession', 'box', 's1'],
+    ]);
+  });
+
   it('opens a session, a new one, one in a folder, a page and a route', () => {
     expect(palette({ kind: 'session', machineId: 'box', sessionId: 's1', title: 'Fix', cwd: '/repo' })).toEqual([['openSession', 'box', 's1', 'Fix', '/repo']]);
     expect(palette({ kind: 'newSession', machineId: 'box' })).toEqual([['newSession', 'box', undefined]]);
     expect(palette({ kind: 'newSession', machineId: 'box', cwd: '/repo' })).toEqual([['newSession', 'box', '/repo']]);
     expect(palette({ kind: 'newSessionIn', machineId: 'box', cwd: '/repo' })).toEqual([['startIn', 'box', '/repo']]);
     expect(palette({ kind: 'newPage' })).toEqual([['openPage']]);
+    expect(palette({ kind: 'center' })).toEqual([['openCenter']]);
     expect(palette({ kind: 'open', route: { name: 'Files', machineId: 'box' } })).toEqual([['openRoute', { name: 'Files', machineId: 'box' }]]);
   });
 

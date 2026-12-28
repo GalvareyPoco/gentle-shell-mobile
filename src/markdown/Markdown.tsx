@@ -4,19 +4,20 @@ import { Linking, ScrollView, StyleSheet, Text, View, type TextStyle } from 'rea
 import { useT } from '../i18n';
 import { colors, space, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
+import { Copyable, HeldText, useHeld } from '../ui/Copyable';
 import { CodeBlock } from './CodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { incrementalParser, type Align, type Inline, type ListItem, type MdBlock } from './parse';
 import { themed, useTheme } from '../theme/store';
 
-/** The text color a block's text takes; none set: the theme's `fg` (read when drawn). */
 const Tone = createContext<string | null>(null);
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   useTheme();
   const [parse] = useState(incrementalParser);
   const parsed = useMemo(() => parse(text), [parse, text]);
-  return <Blocks blocks={parsed.blocks} />;
+  const blocks = <Blocks blocks={parsed.blocks} />;
+  return useHeld() ? blocks : <Copyable text={text} markdown>{blocks}</Copyable>;
 });
 
 const PARAGRAPH_GAP = 16;
@@ -39,15 +40,15 @@ const Block = memo(function Block({ block }: { block: MdBlock }) {
   switch (block.type) {
     case 'heading':
       return (
-        <Text accessibilityRole="header" style={[styles.heading, HEADING[Math.min(block.level, 3) - 1]]}>
+        <HeldText accessibilityRole="header" style={[styles.heading, HEADING[Math.min(block.level, 3) - 1]]}>
           <Inlines nodes={block.children} />
-        </Text>
+        </HeldText>
       );
     case 'paragraph':
       return (
-        <Text selectable style={[styles.text, { color: tone }]}>
+        <HeldText style={[styles.text, { color: tone }]}>
           <Inlines nodes={block.children} />
-        </Text>
+        </HeldText>
       );
     case 'rule':
       return <View style={styles.rule} />;
@@ -113,9 +114,9 @@ function Table({ head, rows, align }: { head: Inline[][]; rows: Inline[][][]; al
   const widths = columnWidths(head, rows);
   const cell = (nodes: Inline[], i: number, bold: boolean) => (
     <View key={i} style={[styles.cell, { width: widths[i] }]}>
-      <Text style={[styles.cellText, bold && styles.bold, bold && styles.headText, { textAlign: align[i] ?? 'left' }]}>
+      <HeldText style={[styles.cellText, bold && styles.bold, bold && styles.headText, { textAlign: align[i] ?? 'left' }]}>
         <Inlines nodes={nodes} />
-      </Text>
+      </HeldText>
     </View>
   );
   return (
@@ -145,6 +146,7 @@ function Inlines({ nodes }: { nodes: Inline[] }) {
 
 function InlineNode({ node }: { node: Inline }) {
   useTheme();
+  const held = useHeld();
   switch (node.type) {
     case 'text':
       return <>{node.text}</>;
@@ -174,7 +176,7 @@ function InlineNode({ node }: { node: Inline }) {
       const url = node.url;
       if (!url) return <Inlines nodes={node.children} />;
       return (
-        <Text accessibilityRole="link" style={styles.link} onPress={() => void Linking.openURL(url).catch(() => undefined)}>
+        <Text accessibilityRole="link" style={styles.link} onPress={() => void Linking.openURL(url).catch(() => undefined)} onLongPress={held?.hold}>
           <Inlines nodes={node.children} />
         </Text>
       );

@@ -9,7 +9,6 @@ const BASE_TYPE = {
   monoFamily: 'monospace',
   terminal: 13,
   terminalFamily: 'monospace',
-  /** Times the interface size: code text of `px` at the defaults is `px × codeScale`. */
   codeScale: 1,
 };
 
@@ -19,10 +18,6 @@ const SIZES = ['group', 'meta', 'tab', 'body', 'title'] as const;
 
 export const DEFAULT_CODE_SIZE = 13;
 
-/**
- * The text sizes at `percent` of the design, code text at the code font size `code` and the
- * terminal at `terminal` (px at 100 %).
- */
 export function scaleType(percent: number, code = DEFAULT_CODE_SIZE, terminal = DEFAULT_CODE_SIZE): void {
   for (const key of SIZES) type[key] = Math.round(BASE_TYPE[key] * percent) / 100;
   type.mono = Math.round(code * percent) / 100;
@@ -30,7 +25,6 @@ export function scaleType(percent: number, code = DEFAULT_CODE_SIZE, terminal = 
   type.codeScale = (code / DEFAULT_CODE_SIZE) * (percent / 100);
 }
 
-/** Code text drawn at `px` with the default code size and 100 %, at the chosen ones. */
 export function codeSize(px: number): number {
   return Math.round(px * type.codeScale * 100) / 100;
 }

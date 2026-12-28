@@ -6,8 +6,6 @@ import { freshId } from './kanban';
 
 export type Checklist = Pick<SurfaceOf<'checklist'>, 'id' | 'version' | 'kind' | 'spec'>;
 
-export const STATUS_MARK: Record<ItemStatus, string> = { done: '✓', running: '◐', failed: '✕', skipped: '–', pending: '' };
-
 const STATUSES = new Set(['pending', 'running', 'done', 'failed', 'skipped']);
 
 const MAX_ITEM_LABEL = 200;
@@ -210,7 +208,6 @@ function applyOrder(before: ChecklistSpec, parent: string | null, items: readonl
     }
     return null;
   };
-  // Listed sub-items first, so a listed parent taken out doesn't carry one of them away.
   const subsFirst = [...items].sort((a, b) => Number(placeOf(before, b)?.parent != null) - Number(placeOf(before, a)?.parent != null));
   const found = new Map<string, ChecklistItem>();
   for (const id of subsFirst) {
@@ -383,10 +380,4 @@ export const toggleEvent = (surface: Checklist, id: string, done: boolean): GenU
 export const skipEvent = (surface: Checklist, id: string, skip: boolean): GenUiEvent => one(surface, skipChange(id, skip))!;
 export const runEvent = (surface: Checklist, mode: 'all' | 'step'): GenUiEvent => one(surface, runChange(normalList(surface.spec), mode))!;
 export const stopEvent = (surface: Checklist): GenUiEvent => one(surface, { op: 'stop' })!;
-export const runModeEvent = (surface: Checklist, on: boolean): GenUiEvent => one(surface, { op: 'run_mode', on })!;
-export const renameEvent = (surface: Checklist, id: string, label: string) => one(surface, renameChange(normalList(surface.spec), id, label));
-export const addEvent = (surface: Checklist, label: string, parent: string | null) => one(surface, addChange(normalList(surface.spec), label, parent));
-export const removeEvent = (surface: Checklist, id: string) => one(surface, { op: 'remove', item: id });
 export const orderEvent = (surface: Checklist, parent: string | null, items: readonly string[]): GenUiEvent => one(surface, { op: 'order', parent, items: [...items] })!;
-export const indentEvent = (surface: Checklist, id: string) => one(surface, indentChange(normalList(surface.spec), id));
-export const outdentEvent = (surface: Checklist, id: string) => one(surface, outdentChange(normalList(surface.spec), id));

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Keyboard, PanResponder, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { colors, motion, springCurve } from '../theme';
@@ -10,10 +10,6 @@ export type Side = 'left' | 'right';
 
 const SWIPE = 40;
 
-/**
- * What a horizontal drag means: `open` for a closed drawer dragged in from its edge, `close` for an
- * open one dragged back toward it, nothing for a short or mostly vertical drag.
- */
 export function swipeDecision(side: Side, open: boolean, dx: number, dy: number): 'open' | 'close' | null {
   if (Math.abs(dx) < SWIPE || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
   const inward = side === 'left' ? dx > 0 : dx < 0;
@@ -42,6 +38,9 @@ export interface DrawerProps {
 export function Drawer({ side, open, onOpen, onClose, label, top, enabled = true, children }: DrawerProps) {
   useTheme();
   const { width } = useWindowDimensions();
+  useEffect(() => {
+    if (open) Keyboard.dismiss();
+  }, [open]);
   const panel = Math.min(Math.round(width * 0.86), 360);
   const edge = useMemo(
     () =>
@@ -107,7 +106,6 @@ const styles = themed(() => StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    // Opaque over the conversation at any glass: the desktop's sidebars sit beside content, not over it.
     backgroundColor: colors.ground,
     borderColor: colors.panelEdge,
   },

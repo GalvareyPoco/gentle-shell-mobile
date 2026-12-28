@@ -8,10 +8,7 @@ export interface AsyncState<T> {
   set(data: T): void;
 }
 
-/** Run `load` now and whenever `deps` change; an answer to an older ask is dropped. */
 export function useAsync<T>(load: () => Promise<T>, deps: unknown[]): AsyncState<T> {
-  // A new ask when a dep changes (state adjusted during render, as React recommends for props) or
-  // on reload.
   const [request, setRequest] = useState(() => ({ deps }));
   if (request.deps.length !== deps.length || request.deps.some((dep, i) => !Object.is(dep, deps[i]))) setRequest({ deps });
   const [result, setResult] = useState<{ request: object | null; data: T | null; error: string }>({ request: null, data: null, error: '' });

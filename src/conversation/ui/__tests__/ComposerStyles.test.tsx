@@ -17,7 +17,7 @@ const controls = { model: <Text>model-chip</Text>, effort: <Text>effort-chip</Te
 function composer(over: Partial<Parameters<typeof Composer>[0]> = {}) {
   const sent: string[] = [];
   const stopped: number[] = [];
-  const props = { disabled: false, working: false, waits: false, onSend: async (text: string) => void sent.push(text), onStop: async () => void stopped.push(1), controls, ...over };
+  const props = { disabled: false, working: false, onSend: async (text: string) => void sent.push(text), onStop: async () => void stopped.push(1), controls, ...over };
   return { props, sent, stopped };
 }
 
@@ -124,7 +124,6 @@ describe('typing kisses (composer.rs blow_kiss)', () => {
     const input = screen.getByLabelText('Message to the agent');
     await fireEvent.changeText(input, 'h');
     expect(screen.getAllByTestId('kiss', { includeHiddenElements: true })).toHaveLength(1);
-    // Decoration only: the screen reader never meets it.
     expect(screen.queryAllByTestId('kiss')).toHaveLength(0);
     await view.unmount();
     applyAppearance({ ...DEFAULT_APPEARANCE, typingKisses: 'off' });

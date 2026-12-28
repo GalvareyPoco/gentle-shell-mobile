@@ -27,7 +27,6 @@ async function setup() {
   return { relay, clock, session, controls, methods, commands, goLive };
 }
 
-/** Each session-control write, with what it would send. */
 const WRITES: [string, (c: SessionControls, cancel?: WriteCancel) => Promise<unknown>, { desktop?: string; command?: string }][] = [
   ['set_permission_mode (persist)', (c, k) => c.setPermission('auto', k), { desktop: 'set_permission_mode' }],
   ['set_review_mode', (c, k) => c.setReview(true, 'clone', undefined, k), { desktop: 'set_review_mode' }],

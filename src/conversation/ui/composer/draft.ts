@@ -50,10 +50,6 @@ function put(before: string, words: string, after: string): DraftChange {
   return { state: { text: before + words + after, selection: { start: caret, end: caret } }, caret };
 }
 
-/**
- * The composer's draft as one handle, the same object for the composer's life (a dictation started
- * earlier writes into it as it is now).
- */
 export interface ComposerDraft {
   readonly text: string;
   edit(next: string | ((now: string) => string)): void;

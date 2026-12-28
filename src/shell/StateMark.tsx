@@ -12,11 +12,24 @@ const WORDS = {
   working: 'bots.status.working',
   needs: 'bots.status.waiting',
   failed: 'session.view.failed',
+  finished: 'command_center.state.done',
   detached: 'terminal.relay.detached',
   idle: 'workspace.pane_kind.agent',
 } as const satisfies Record<SessionMark, string>;
 
-/** The state's word in the active language. */
+const FOLDED_WORDS = {
+  working: 'workspace.sidebar.entry.working',
+  needs: 'workspace.sidebar.entry.needs_you',
+  failed: 'workspace.sidebar.entry.failed',
+  finished: 'workspace.sidebar.entry.done',
+  detached: 'workspace.sidebar.entry.asleep',
+} as const satisfies Record<Exclude<SessionMark, 'idle'>, string>;
+
+export function markValue(mark: SessionMark, folded = false, translate = t): { text: string } | undefined {
+  if (mark === 'idle') return undefined;
+  return { text: folded ? translate(FOLDED_WORDS[mark]) : markWord(mark, translate) };
+}
+
 export function markWord(mark: SessionMark, translate = t): string {
   return translate(WORDS[mark]);
 }
@@ -24,6 +37,20 @@ export function markWord(mark: SessionMark, translate = t): string {
 function Dot({ color }: { color: string }) {
   useTheme();
   return <View style={[styles.dot, { backgroundColor: color }]} />;
+}
+
+function Still({ mark }: { mark: Exclude<SessionMark, 'working' | 'idle'> }) {
+  useTheme();
+  switch (mark) {
+    case 'needs':
+      return <Dot color={colors.warning} />;
+    case 'failed':
+      return <Ico name="circle-x" color={colors.danger} size={12} />;
+    case 'finished':
+      return <Ico name="check" color={colors.success} size={12} strokeWidth={3} />;
+    default:
+      return <Ico name="moon" color={colors.faint} size={12} />;
+  }
 }
 
 export function TabMark({ mark, shown, testID }: { mark: SessionMark; shown: boolean; testID?: string }) {
@@ -34,21 +61,15 @@ export function TabMark({ mark, shown, testID }: { mark: SessionMark; shown: boo
     case 'working':
       inner = <PulseDot color={colors.accent} size={7} />;
       break;
-    case 'needs':
-      inner = <Dot color={colors.warning} />;
-      break;
-    case 'failed':
-      inner = <Dot color={colors.danger} />;
-      break;
-    case 'detached':
-      inner = <Ico name="moon" color={colors.faint} size={12} />;
+    case 'idle':
+      inner = <Text style={[styles.flower, { color: shown ? colors.petal : colors.faint }]}>❀</Text>;
       break;
     default:
-      inner = <Text style={[styles.flower, { color: shown ? colors.petal : colors.faint }]}>❀</Text>;
+      inner = <Still mark={mark} />;
   }
   return (
     <View testID={testID} accessible accessibilityLabel={markWord(mark, t)} style={styles.tabSlot}>
-      {inner}
+      <View testID={`mark-${mark}`}>{inner}</View>
     </View>
   );
 }
@@ -62,33 +83,17 @@ export function TabOrbit() {
   );
 }
 
-/** The sidebar row's trailing slot; nothing for an idle session. */
-export function RowMark({ mark }: { mark: SessionMark }) {
+export function RowMark({ mark, folded = false }: { mark: SessionMark; folded?: boolean }) {
   useTheme();
   const t = useT();
   if (mark === 'idle') return null;
-  let inner;
-  switch (mark) {
-    case 'working':
-      inner = <Spinner color={colors.accent} size={11} />;
-      break;
-    case 'needs':
-      inner = <Dot color={colors.warning} />;
-      break;
-    case 'failed':
-      inner = <Dot color={colors.danger} />;
-      break;
-    default:
-      inner = <Ico name="moon" color={colors.faint} size={12} />;
-  }
   return (
-    <View accessible accessibilityLabel={markWord(mark, t)} style={styles.rowSlot}>
-      {inner}
+    <View testID={`mark-${mark}`} accessible accessibilityLabel={markValue(mark, folded, t)?.text} style={styles.rowSlot}>
+      {mark === 'working' ? <Spinner color={colors.accent} size={11} /> : <Still mark={mark} />}
     </View>
   );
 }
 
-// Themed: the flower is text and takes the interface font, which may change.
 const styles = themed(() => StyleSheet.create({
   tabSlot: { width: 14, height: 14, alignItems: 'center', justifyContent: 'center' },
   rowSlot: { width: 12, height: 12, alignItems: 'center', justifyContent: 'center' },

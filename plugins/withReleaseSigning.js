@@ -1,5 +1,3 @@
-// Signs release APKs with a keystore kept outside the repository (~/.config/gentle-shell-mobile).
-
 const { withAppBuildGradle } = require('expo/config-plugins');
 
 const MARK = '// gentle-shell-mobile release signing (plugins/withReleaseSigning.js)';
@@ -29,7 +27,6 @@ const RELEASE_CONFIG = `        if (gsmReleaseSigning) {
 const DEBUG_CONFIG = /(\n[ \t]*signingConfigs \{\n[ \t]*debug \{[^}]*\}\n)/;
 const RELEASE_TYPE = /(\n[ \t]*buildTypes \{[\s\S]*?\n[ \t]*release \{[^}]*?)signingConfig signingConfigs\.debug/;
 
-/** The app's build.gradle (Expo's template) with the release signing check; unchanged when it is already there. */
 function addReleaseSigning(gradle) {
   if (gradle.includes(MARK)) return gradle;
   const android = gradle.search(/^android \{/m);

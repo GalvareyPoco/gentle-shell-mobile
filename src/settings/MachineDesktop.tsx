@@ -43,7 +43,6 @@ export function MachineDesktop({ machineId, sessionId, children, fill, beforeSwi
   const [notice, setNotice] = useState<string | null>(null);
   const [prev, setPrev] = useState<Shown | null>(null);
   const prevGone = !!prev && !readable.some((m) => m.machine.id === prev.view.machine.id);
-  // A dropped machine whose page has unsaved work stays shown, not connected.
   const held = prev && prevGone && holding?.() ? prev : null;
   const live = held ? undefined : (readable.find((m) => m.machine.id === chosen) ?? readable[0]);
   const liveSession = live ? (live.machine.id === machineId && sessionId && live.sessions.some((s) => s.id === sessionId) ? sessionId : pickSession(live.sessions)!.id) : null;

@@ -7,7 +7,6 @@ type Rec = Record<string, unknown>;
 
 export const PROFILE_EXPORT_KIND = 'gentle-pi.agent_model_profile';
 export const PROFILE_EXPORT_FILE = 'profiles.export.json';
-/** The largest text Import takes, in UTF-8 bytes (what a request carries, not JavaScript's UTF-16 units). */
 export const IMPORT_MAX_BYTES = MAX_DESKTOP_REQUEST_BYTES;
 
 export function utf8Length(text: string): number {
@@ -46,7 +45,6 @@ export function parseProfileExport(text: string): ProfileImport {
   const root = scanJson(text);
   const value = JSON.parse(text) as unknown;
   if (!isObject(value) || root.kind !== 'object') throw notExport();
-  // serde_json's `value["version"] != 1`: only the integer 1 (1.0 and 1e0 are floats there).
   const version = root.entries.find(([key]) => key === 'version')?.[1];
   if (value.kind !== PROFILE_EXPORT_KIND || version?.kind !== 'number' || version.raw !== '1') throw notExport();
   const name = value.name;

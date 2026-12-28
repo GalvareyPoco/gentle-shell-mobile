@@ -1,5 +1,8 @@
 import { render } from '@testing-library/react-native';
 
+import { createCenter } from '../center/context';
+import { NEW_DRAFT } from '../center/talk';
+import { appDrafts } from '../conversation/ui/appDrafts';
 import { Fleet } from '../machines/fleet';
 import { MachineStore, MemoryStorage } from '../machines/store';
 import { FakeHost, FakeTransport } from '../relay/fakeTransport';
@@ -14,7 +17,6 @@ import { Shell } from './Shell';
 import type { ScreenRoute } from './routes';
 import { phoneWindow } from './testWindow';
 
-// The shell's tests run on a phone's window (drawers), not Jest's 750 dp one (testWindow.ts).
 phoneWindow();
 
 export const MARK_SESSIONS: SessionEntry[] = [
@@ -24,7 +26,6 @@ export const MARK_SESSIONS: SessionEntry[] = [
   { id: 'i1', title: 'Quiet one', cwd: '/home/me/docs', state: 'idle', since: 1 },
 ];
 
-/** Workstation (`box`) with sessions in every state, and an Old desk nobody answers. */
 export async function marksFleet() {
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
   const host = transport.addHost('box', 47471, new FakeHost({ sessions: MARK_SESSIONS.map((s) => ({ ...s })) }));
@@ -38,18 +39,19 @@ export async function marksFleet() {
   return { transport, host, fleet, machineId: ws.id, deskId: desk.id, sent, stop: () => fleet.stop() };
 }
 
-/** `layout`: the sidebars' choices (a fresh one on memory by default, so no test sees another's); `browser`: the browser's pages (the app's own by default). */
 export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutStore, browser?: BrowserStore) {
   const store = tabs ?? (await TabStore.load(new MemoryStorage()));
   const sidebars = layout ?? (await LayoutStore.load(new MemoryStorage()));
   const screens: ScreenRoute[] = [];
+  appDrafts().clear(NEW_DRAFT);
+  const center = createCenter(new MemoryStorage());
   await render(
     <FleetProvider fleet={fleet}>
       <TabsProvider store={store}>
-        <Shell onScreen={(route) => screens.push(route)} layout={sidebars} browser={browser} />
+        <Shell onScreen={(route) => screens.push(route)} layout={sidebars} browser={browser} center={center} />
       </TabsProvider>
     </FleetProvider>,
   );
   await pump();
-  return { store, screens };
+  return { store, screens, center };
 }

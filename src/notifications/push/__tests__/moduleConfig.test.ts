@@ -13,7 +13,6 @@ const MODULE = path.resolve(__dirname, '../../../../modules/gentle-unifiedpush')
 const read = (file: string) => fs.readFileSync(path.resolve(MODULE, file), 'utf8');
 
 describe('the module’s Gradle build', () => {
-  // What Gradle reads: its comments aside.
   const gradle = read('android/build.gradle').replace(/\/\/.*$/gm, '');
 
   it('depends on the official connector at one exact version', () => {

@@ -6,10 +6,14 @@ import { DesktopLink, WRITE_LIVE_LIMIT_MS } from '../../controls/desktopLink';
 import type { Clock } from '../../relay/clock';
 import * as desktopAnswers from '../../relay/desktop';
 import type { FakeDesktop } from '../../relay/fakeControls';
+import { restoreWindow, setWindow } from '../../shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { ProfilesEditor } from '../ProfilesEditor';
 
 type Rec = Record<string, unknown>;
+
+beforeEach(() => setWindow(1000));
+afterEach(() => restoreWindow());
 
 const FOLDER = '/home/me/shop';
 const INVALID = 'Cannot open agent profiles because Gentle Shell reports its profiles store as invalid. Fix or remove profiles.json, then open Profiles again.';
@@ -49,7 +53,6 @@ const editEffort = async (agent: string, from: string, to: string) => {
 };
 const disabled = (label: string | RegExp) => screen.getByRole('button', { name: label }).props.accessibilityState?.disabled === true;
 
-/** Press every button, radio and switch on the screen, three rounds (sheets open and their buttons get pressed next). */
 async function pressEverything() {
   for (let round = 0; round < 3; round++) {
     for (const role of ['button', 'radio', 'switch'] as const) {
@@ -57,7 +60,6 @@ async function pressEverything() {
         try {
           await act(async () => fireEvent.press(element));
         } catch {
-          // Gone after an earlier press.
         }
         await pump();
       }
@@ -76,6 +78,7 @@ describe('ProfilesEditor: reading', () => {
     expect(screen.getByText('Repo pin: local none · declaration none')).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'Organic' }).props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByRole('radio', { name: 'Off' }).props.accessibilityState).toMatchObject({ selected: true });
+    await press('Other agents: 4 agents');
     for (const key of ['orchestrator', 'every agent', 'scout', 'reviewer', 'my-helper', 'future-agent']) expect(screen.getByTestId(`route-${key}`)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Model for orchestrator: claude-sonnet-4-5' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Effort for orchestrator: medium' })).toBeTruthy();
@@ -90,8 +93,8 @@ describe('ProfilesEditor: a store that is not ok (F1)', () => {
   it('invalid: shows the desktop’s error and nothing pressed ever writes', async () => {
     const env = await open({ prepare: (fake) => (fake.storeStatus.profiles = 'invalid') });
     expect(screen.getByText(INVALID)).toBeTruthy();
-    expect(screen.queryByText('No profiles left. Create one with New.')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+    expect(screen.queryByText('No profiles left. Create one with New profile.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New profile' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     await pressEverything();
     expect(env.writes()).toEqual([]);
@@ -113,7 +116,7 @@ describe('ProfilesEditor: a store that is not ok (F1)', () => {
   it('missing: says so and seeds the desktop’s "current" profile only on an explicit action', async () => {
     const env = await open({ prepare: (fake) => (fake.storeStatus.profiles = 'missing') });
     expect(screen.getByText('Gentle Shell on Workstation has no profiles store yet. Create it to start editing profiles; nothing is written until you do.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New profile' })).toBeNull();
     expect(env.writes()).toEqual([]);
     await press('Create the profiles store');
     expect(screen.getByText('Create the profiles store?')).toBeTruthy();
@@ -168,8 +171,8 @@ describe('ProfilesEditor: a store that is not ok (F1)', () => {
   it('pins invalid: the pin actions and Delete are off with the reason; the profiles still save', async () => {
     const env = await open({ prepare: (fake) => (fake.storeStatus.pins = 'invalid') });
     expect(screen.getByText('Gentle Shell reports the repository pins as invalid. Fix or remove the invalid pin file, then open Profiles again; until then the pin actions and Delete are off.')).toBeTruthy();
-    expect(disabled('Use in this repo')).toBe(true);
-    expect(disabled('Publish to repo')).toBe(true);
+    expect(disabled('Use in this repo (this clone only)')).toBe(true);
+    expect(disabled('Publish to repo (committed file)')).toBe(true);
     await press('fast');
     await press('Delete');
     expect(screen.getByText('Delete waits until the repository pins can be read: a pinned profile can’t be deleted, and Profiles can’t tell whether "fast" is.')).toBeTruthy();
@@ -187,7 +190,7 @@ describe('ProfilesEditor: a store that is not ok (F1)', () => {
     await press('fast');
     await press('Delete');
     expect(screen.getByText('Delete waits until the repository pins can be read: a pinned profile can’t be deleted, and Profiles can’t tell whether "fast" is.')).toBeTruthy();
-    expect(disabled('Use in this repo')).toBe(true);
+    expect(disabled('Use in this repo (this clone only)')).toBe(true);
     expect(env.writes()).toEqual([]);
   });
 });
@@ -204,7 +207,7 @@ describe('ProfilesEditor: a document this app can’t carry back unchanged (F7)'
     const env = await open({ prepare: (fake) => fake.setRaw('profiles', doc(extra)) });
     expect(screen.getByRole('button', { name: 'balanced, default' })).toBeTruthy();
     expect(screen.getByText(`Profiles can’t change this store from here: ${problem} would not come back as read through this app, so a save could alter it. Edit it on the desktop or in a terminal with /gentle:profiles.`)).toBeTruthy();
-    for (const label of ['New', 'Duplicate', 'Delete', 'Save', 'All Fast', 'Model for orchestrator: claude-sonnet-4-5']) expect(disabled(label)).toBe(true);
+    for (const label of ['New profile', 'Duplicate', 'Delete', 'Save', 'Model for orchestrator: claude-sonnet-4-5']) expect(disabled(label)).toBe(true);
     await pressEverything();
     expect(env.configWrites('profiles')).toEqual([]);
   });
@@ -218,7 +221,7 @@ describe('ProfilesEditor: a document this app can’t carry back unchanged (F7)'
 
   it('a request over the channel’s 64 KiB is refused before it is sent, the draft kept', async () => {
     const env = await open({ prepare: (fake) => fake.setRaw('profiles', doc(`,"teamNotes":{"text":"${'x'.repeat(70000)}"}`)) });
-    await editEffort('every agent', 'inherit', 'low');
+    await editEffort('All agents', 'inherit', 'low');
     await press('Save');
     expect(screen.getByText(/^Not saved: the profiles store would be \d+ bytes as a request, and Gentle Shell's Desktop channel takes at most 65536 bytes\. Nothing was sent\.$/)).toBeTruthy();
     expect(env.fake.configWrites).toEqual([]);
@@ -298,7 +301,6 @@ describe('ProfilesEditor: the draft and Save', () => {
     expect(screen.getByText(/^The outcome is unknown: .+\. Gentle Shell may or may not have written the profiles store\. Profiles is reading it again before allowing another change; your unsaved edits stay\.$/)).toBeTruthy();
     expect(screen.queryByText(/^Not saved/)).toBeNull();
     expect(env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'profiles').length).toBe(reads + 1);
-    // The write had landed: the store read again holds it, so nothing is left unsaved.
     expect(screen.getByRole('button', { name: 'Effort for orchestrator: high' })).toBeTruthy();
     expect(screen.queryByText('1 unsaved')).toBeNull();
     expect(env.configWrites()).toHaveLength(1);
@@ -322,6 +324,7 @@ describe('ProfilesEditor: the draft and Save', () => {
 
   it('a model is chosen from the machine’s models', async () => {
     const env = await open();
+    await press(/^Other agents: /);
     await press('Model for scout: claude-haiku-4-5');
     const sheet = screen.getByLabelText('Model for scout sheet');
     await act(async () => fireEvent.changeText(within(sheet).getByLabelText('Search models or providers…'), 'opus'));
@@ -369,7 +372,7 @@ describe('ProfilesEditor: leaving a profile with unsaved edits (F2)', () => {
   it('New with unsaved edits asks first; Discard then names the new profile', async () => {
     const env = await open();
     await editEffort('orchestrator', 'medium', 'high');
-    await press('New');
+    await press('New profile');
     expect(screen.getByText('"balanced" has 1 unsaved edit(s)')).toBeTruthy();
     expect(screen.queryByLabelText('New empty profile')).toBeNull();
     await pressIn('"balanced" has 1 unsaved edit(s) sheet', 'Discard');
@@ -415,7 +418,6 @@ describe('ProfilesEditor: a profile deleted elsewhere (F3)', () => {
     expect(screen.queryByText('1 unsaved')).toBeNull();
     await pressEverything();
     expect('deep' in (env.fake.profiles.profiles as Rec)).toBe(false);
-    // Only the refused write (based on the document before the delete) ever carried it.
     expect(env.configWrites('profiles').slice(1).every((w) => !('deep' in ((w.params.data as Rec).profiles as Rec)))).toBe(true);
   });
 });
@@ -423,7 +425,7 @@ describe('ProfilesEditor: a profile deleted elsewhere (F3)', () => {
 describe('ProfilesEditor: profile actions', () => {
   it('New writes an empty profile and shows it', async () => {
     const env = await open();
-    await press('New');
+    await press('New profile');
     await act(async () => fireEvent.changeText(screen.getByLabelText('New empty profile'), 'night'));
     await press('OK');
     const [write] = env.writes();
@@ -527,7 +529,7 @@ describe('ProfilesEditor: profile actions', () => {
     await press('Apply');
     expect(env.writes()[1]).toEqual({ method: 'apply_profile', params: { profile: 'deep', mode: 'session', confirmation: 'tok-deep-1' } });
     expect(screen.getByText('The orchestrator follows “deep” in this session.')).toBeTruthy();
-    expect(screen.getByText('Used in this session')).toBeTruthy();
+    expect(screen.getByText('In this session')).toBeTruthy();
   });
 
   it('Cancel on Gentle Shell’s apply confirmation sends nothing more', async () => {
@@ -536,7 +538,7 @@ describe('ProfilesEditor: profile actions', () => {
     await press('Use in this session');
     await pressIn('Use “deep” in this session? sheet', 'Cancel');
     expect(env.writes()).toEqual([{ method: 'apply_profile', params: { profile: 'deep', mode: 'session' } }]);
-    expect(screen.queryByText('Used in this session')).toBeNull();
+    expect(screen.queryByText('In this session')).toBeNull();
   });
 
   it('Make default applies it as the default through Gentle Shell', async () => {
@@ -553,7 +555,8 @@ describe('ProfilesEditor: profile actions', () => {
     ['not applied, with Gentle Shell’s notes', (fake: FakeDesktop) => (fake.notApplied = { profile: 'fast', notes: [{ level: 'warning', text: 'The fast tier needs a subscription.' }] }), 'The fast tier needs a subscription.'],
     ['an unknown status', (fake: FakeDesktop) => (fake.applyAnswer = { profile: 'fast', mode: 'default', status: 'queued' }), '"fast" was not applied: Gentle Shell answered the apply with an unknown status: queued.'],
     ['a refusal', (fake: FakeDesktop) => (fake.applyFailure = { code: 'unknown_profile', message: 'No profile named fast' }), '"fast" was not applied: No profile named fast'],
-    ['busy', (fake: FakeDesktop) => (fake.applyFailure = { code: 'profile_apply_busy', message: 'A profile apply is already running.' }), '"fast" was not applied: A profile apply is already running.'],
+    ['busy', (fake: FakeDesktop) => (fake.applyFailure = { code: 'profile_apply_busy', message: 'A profile apply is already running.' }), 'Not applied: Gentle Shell is applying a profile right now. Try again once it finishes.'],
+    ['a session switching', (fake: FakeDesktop) => (fake.applyFailure = { code: 'session_switching', message: 'A session switch is in progress' }), 'This session is changing its conversation. Try again once it shows.'],
     ['an answer naming another profile', (fake: FakeDesktop) => (fake.applyAnswer = { profile: 'deep', mode: 'default', status: 'applied', notes: [] }), '"fast" is not confirmed: the answer to the apply did not match it.'],
     ['an answer naming another mode', (fake: FakeDesktop) => (fake.applyAnswer = { profile: 'fast', mode: 'session', status: 'applied', notes: [] }), '"fast" is not confirmed: the answer to the apply did not match it.'],
   ])('Make default, %s: says so and never reports success', async (_what, prepare, text) => {
@@ -570,7 +573,7 @@ describe('ProfilesEditor: profile actions', () => {
   it('Use in this repo pins it for the clone through the pins store, naming the folder', async () => {
     const env = await open();
     expect(screen.getByText(`Pins are written for the repository of ${FOLDER}.`)).toBeTruthy();
-    await press('Use in this repo');
+    await press('Use in this repo (this clone only)');
     expect(env.writes()).toEqual([{ method: 'set_config', params: { store: 'pins', data: { source: 'local', profile: 'balanced' }, expectedRevision: 'w-pins-local-1' } }]);
     expect(screen.getByText('Pinned "balanced" for this clone. Subagent launches here resolve it; the orchestrator and other repositories keep their global routing.')).toBeTruthy();
     expect(screen.getByText('Used in this repo')).toBeTruthy();
@@ -581,7 +584,7 @@ describe('ProfilesEditor: profile actions', () => {
     const env = await open();
     env.fake.externalEdit('pins');
     const reads = env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'pins').length;
-    await press('Use in this repo');
+    await press('Use in this repo (this clone only)');
     expect(env.configWrites('pins')).toHaveLength(1);
     expect(env.fake.pins.local).toBeNull();
     expect(screen.getByText(/^Not saved: the pins store changed in Gentle Shell since Profiles read it\./)).toBeTruthy();
@@ -590,13 +593,13 @@ describe('ProfilesEditor: profile actions', () => {
 
   it('Publish to repo asks first, naming the profile, the folder and the direction; Cancel sends nothing; then it writes the declaration', async () => {
     const env = await open();
-    await press('Publish to repo');
+    await press('Publish to repo (committed file)');
     expect(screen.getByText('Publish "balanced" to repo?')).toBeTruthy();
     expect(screen.getByText(`Declares "balanced" in the committed .pi/gentle-ai/profile.json of the repository of ${FOLDER}.`)).toBeTruthy();
     await pressIn('Publish "balanced" to repo? sheet', 'Cancel');
     expect(env.writes()).toEqual([]);
-    await press('Publish to repo');
-    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo');
+    await press('Publish to repo (committed file)');
+    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo (committed file)');
     expect(env.writes()).toEqual([{ method: 'set_config', params: { store: 'pins', data: { source: 'repo', profile: 'balanced' }, expectedRevision: 'w-pins-repo-1' } }]);
     expect(env.fake.pins.repo).toBe('balanced');
   });
@@ -619,16 +622,15 @@ describe('ProfilesEditor: profile actions', () => {
     expect(screen.queryByRole('button', { name: 'Clear session binding' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Make default' })).toBeTruthy();
     expect(screen.getByText('Use in this repo and Publish to repo are off: Profiles was opened without a session of its own, so it can’t name the folder a pin would be written in. Open Profiles from a tab in that folder.')).toBeTruthy();
-    expect(disabled('Use in this repo')).toBe(true);
-    expect(disabled('Publish to repo')).toBe(true);
-    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Use in this repo' })));
+    expect(disabled('Use in this repo (this clone only)')).toBe(true);
+    expect(disabled('Publish to repo (committed file)')).toBe(true);
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Use in this repo (this clone only)' })));
     await pump();
     expect(env.configWrites('pins')).toEqual([]);
   });
 });
 
 
-/** Gentle Shell's profiles file changes elsewhere to hold a number the phone can't carry back, with a new revision. */
 function unsafeElsewhere(fake: FakeDesktop) {
   fake.externalEdit('profiles');
   fake.setRaw('profiles', JSON.stringify({ ...fake.profiles, teamNotes: { id: 0 } }).replace('"id":0', '"id":12345678901234567890'));
@@ -640,7 +642,6 @@ const READ_ONLY_DRAFT = /^These actions save your unsaved edits first, and this 
 describe('ProfilesEditor: a read-only store is never written, whatever is pressed (B1)', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  /** The reproduction: an edit, the store turns unsafe elsewhere, Save conflicts and the re-read is read-only. */
   async function reproduce(variant: 'unsafe' | 'no text') {
     const env = await open();
     await editEffort('orchestrator', 'medium', 'high');
@@ -659,13 +660,13 @@ describe('ProfilesEditor: a read-only store is never written, whatever is presse
 
   it.each(['unsafe', 'no text'] as const)('%s: Make default, Use in this session, Use in this repo and Publish are off with the reason; pressing each leaves exactly one set_config', async (variant) => {
     const { env, restore } = await reproduce(variant);
-    for (const label of ['Make default', 'Use in this session', 'Use in this repo', 'Publish to repo']) expect(disabled(label)).toBe(true);
+    for (const label of ['Make default', 'Use in this session', 'Use in this repo (this clone only)', 'Publish to repo (committed file)']) expect(disabled(label)).toBe(true);
     expect(screen.getByText(READ_ONLY_DRAFT)).toBeTruthy();
     await press('Make default');
     await press('Use in this session');
-    await press('Use in this repo');
-    await press('Publish to repo');
-    if (screen.queryByText(/^Publish "balanced" to repo\?$/)) await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo');
+    await press('Use in this repo (this clone only)');
+    await press('Publish to repo (committed file)');
+    if (screen.queryByText(/^Publish "balanced" to repo\?$/)) await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo (committed file)');
     expect(env.configWrites()).toHaveLength(1);
     expect(env.writes()).toHaveLength(1);
     if (variant === 'unsafe') expect(screen.getAllByText(/the number 12345678901234567890 at teamNotes\.id/).length).toBeGreaterThan(0);
@@ -705,7 +706,6 @@ describe('ProfilesEditor: leaving with unsaved edits', () => {
       isFocused: () => true,
       goBack: () => undefined,
     };
-    /** Back (Android's, the header's or a swipe) as react-navigation asks: `beforeRemove`; true when it was stopped. */
     const back = async () => {
       let prevented = false;
       const action = { type: 'GO_BACK' };
@@ -838,12 +838,11 @@ describe('ProfilesEditor: the Publish confirmation', () => {
   it('the direction decided when it opened is the one sent; if the pins changed meanwhile nothing is written to them and it asks again', async () => {
     const env = await open();
     await editEffort('orchestrator', 'medium', 'high');
-    await press('Publish to repo');
+    await press('Publish to repo (committed file)');
     expect(screen.getByText(`Declares "balanced" in the committed .pi/gentle-ai/profile.json of the repository of ${FOLDER}. Your 1 unsaved edit(s) to "balanced" are saved first.`)).toBeTruthy();
-    // Meanwhile someone declares it: the save reads the pins again before the pin write.
     env.fake.pins.repo = 'balanced';
     env.fake.bump('pins');
-    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo');
+    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo (committed file)');
     expect(env.configWrites('profiles')).toHaveLength(1);
     expect(env.configWrites('pins')).toEqual([]);
     expect(env.fake.pins.repo).toBe('balanced');
@@ -875,7 +874,6 @@ describe('ProfilesEditor: a write waiting for the session never goes after the s
     await act(async () => conversation.update({ status: 'reconnecting' }));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Save' })));
     await pump();
-    // The editor goes (its link is not stopped here): its own unmount cancels the wait.
     await act(async () => env.view.unmount());
     await act(async () => conversation.update({ status: 'live' }));
     await pump();
@@ -891,13 +889,12 @@ describe('ProfilesEditor: a list_agent_definitions answer with entries that can�
     ['agents not a list', 'x'],
   ])('%s: skipped, the models are still read and nothing rejects unhandled', async (_name, agents) => {
     const env = await open({ prepare: (fake) => (fake.agentDefinitions = agents as unknown as Rec[]) });
-    // Jest fails the running test on an unhandled rejection; let Node report one.
     await new Promise((resolve) => setTimeout(resolve, 0));
     await new Promise<void>((resolve) => setImmediate(() => resolve()));
     expect(env.desktop().map((d) => d.method)).toContain('list_agent_definitions');
     expect(env.relay.commands()).toContainEqual({ type: 'get_available_models' });
-    // The routes the profile names still show, and the machine's models are offered.
     expect(screen.getByTestId('route-orchestrator')).toBeTruthy();
+    await press(/^Other agents: /);
     await press('Model for scout: claude-haiku-4-5');
     const sheet = screen.getByLabelText('Model for scout sheet');
     await act(async () => fireEvent.changeText(within(sheet).getByLabelText('Search models or providers…'), 'opus'));

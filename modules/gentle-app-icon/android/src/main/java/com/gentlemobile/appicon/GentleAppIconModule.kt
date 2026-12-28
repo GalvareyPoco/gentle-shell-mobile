@@ -1,6 +1,3 @@
-// Switches the launcher activity-alias (and, on Android 13+, the splash theme) that
-// plugins/withAppIcons.js declares per icon variant.
-
 package com.gentlemobile.appicon
 
 import android.content.ComponentName
@@ -16,7 +13,6 @@ class GentleAppIconModule : Module() {
 
   private fun alias(id: String) = ComponentName(context.packageName, "${context.packageName}.Icon_$id")
 
-  /** Whether the alias is enabled: as last set, else as the manifest declares it. */
   private fun enabled(id: String): Boolean {
     val pm = context.packageManager
     val component = alias(id)

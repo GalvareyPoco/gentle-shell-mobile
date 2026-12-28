@@ -17,7 +17,6 @@ export interface OpenAsk {
 }
 
 export const KEEP_MS = 15 * 60 * 1000;
-/** Below the 3 h after which the phone drops an ongoing one by itself (LiveModel.kt `ONGOING_TIMEOUT_MS`). */
 export const REPOST_MS = 60 * 60 * 1000;
 export const ANSWER_TTL_MS = 5 * 60 * 1000;
 export const SUMMARY_ROWS = 5;
@@ -115,7 +114,6 @@ export function stepLive(prev: LiveMap, machines: readonly MachineView[], progre
   }
   for (const [key, was] of prev) {
     if (next.has(key) || !known.has(was.machineId)) continue;
-    // Out of reach: as it was. Listed no more: only a finished one stays, until it expires.
     if (!ongoing(was.state)) next.set(key, was);
     else if (!listed.has(was.machineId)) next.set(key, { ...was, awaySince: was.awaySince ?? now });
   }

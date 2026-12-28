@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { ALREADY_ATTACHED, RelayRequestError } from '../relay/client';
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
+import { notDone } from '../relay/errors';
 import {
   checkDesktopMethod,
   configWritePayload,
@@ -13,9 +14,11 @@ import {
   type DesktopWriteMethod,
 } from '../relay/desktop';
 import type { RelayMessage } from '../relay/protocol';
-import { whenLive, WRITE_LIVE_LIMIT_MS, type WriteCancel } from './liveWait';
+import { LinkDownError, whenLive, WRITE_LIVE_LIMIT_MS, type WriteCancel } from './liveWait';
 import type { ConversationRelay } from './relayPort';
-import { adjacentBefore, fetchCommand, fillChunk, initialChunk, olderFetch, parsePage, type Fetch, type Page } from './history';
+import { QueuedPhotos } from './queuedPhotos';
+import { serverPath } from './files';
+import { adjacentBefore, compactionAt, earlierOf, fetchCommand, fillChunk, initialChunk, olderFetch, parsePage, wholePage, withPageBefore, type Earlier, type Fetch, type Page } from './history';
 import { surfaceOutcome, type SurfaceOutcome } from './surfaces';
 import {
   addCommandOutput,
@@ -27,24 +30,18 @@ import {
   recordAnswer,
   rejectShell,
   resolveQuestion,
+  keepShell,
   setQuestionState,
   shellOutput,
   startShell,
+  userOf,
   windowOf,
   type ToolOrigin,
 } from './transcript';
 import type { AnswerPayload, CommandOutputItem, Item, NoticeTone, OutgoingImage, QueuedMessage, ToolItem, TranscriptState } from './types';
 
-/**
- * `reconnecting` keeps the last known transcript; `ended` means the host refused the session or its
- * agent stopped (`endedReason`, `endedLog`).
- */
 export type ConversationStatus = 'idle' | 'attaching' | 'live' | 'reconnecting' | 'ended';
 
-/**
- * Older history: `older` while a page before the oldest shown can be asked for; `status` "loading"
- * while one is on its way, "retry" after one failed (en.json `session.history.loading`, `.retry`).
- */
 export interface HistoryView {
   older: boolean;
   status: 'loading' | 'retry' | null;
@@ -56,11 +53,13 @@ export interface ConversationView {
   endedLog: readonly string[];
   transcript: TranscriptState;
   history: HistoryView;
+  restarting: boolean;
 }
 
 export interface ConversationSessionOptions {
   relay: ConversationRelay;
   session: string;
+  photos?: QueuedPhotos;
   clock?: Clock;
   answerTimeoutMs?: number;
   desktopTimeoutMs?: number;
@@ -69,19 +68,16 @@ export interface ConversationSessionOptions {
 export const DEFAULT_ANSWER_TIMEOUT_MS = 15000;
 export const DEFAULT_DESKTOP_TIMEOUT_MS = 30000;
 
-/** The host's refusal of a record too large for its line: resync. */
 const RECORD_TOO_LARGE = 'session record exceeds the relay line limit';
 const IMAGE_GONE = 'that image is no longer here';
-/** Notices this long after Pi answered a command are still its output. */
 export const OUTPUT_GRACE_MS = 1500;
-/**
- * en.json `session.submit.shell_attachments`, in English: a `!` line with attachments is refused
- * (in the active language).
- */
+export const RUN_START_LIMIT_MS = 5000;
 export const SHELL_ATTACHMENTS = 'Shell commands cannot carry attachments. Remove them or drop the leading !.';
+const SHELL_FAILED: RelayMessage = Object.freeze({ type: 'response', command: 'bash', success: false });
 const NO_HISTORY: HistoryView = { older: false, status: null };
 const NO_LOG: readonly string[] = Object.freeze([]);
 const AGENT_STOPPED = "the session's agent stopped";
+const RESTART_CHANGED = 'folder or conversation changed';
 export const STDERR_MAX_LINES = 12;
 export const STDERR_MAX_LINE_CHARS = 240;
 
@@ -107,10 +103,11 @@ interface PendingDesktop {
 
 export class ConversationSession {
   readonly session: string;
+  readonly photos: QueuedPhotos;
   private readonly relay: ConversationRelay;
-  private readonly clock: Clock;
+  readonly clock: Clock;
   private readonly answerTimeoutMs: number;
-  private _view: ConversationView = { status: 'idle', endedReason: null, endedLog: NO_LOG, transcript: emptyTranscript(), history: NO_HISTORY };
+  private _view: ConversationView = { status: 'idle', endedReason: null, endedLog: NO_LOG, transcript: emptyTranscript(), history: NO_HISTORY, restarting: false };
   private readonly listeners = new Set<(view: ConversationView) => void>();
   private readonly outcomeListeners = new Set<(outcome: SurfaceOutcome) => void>();
   private readonly answers = new Map<string, PendingAnswer>();
@@ -120,16 +117,9 @@ export class ConversationSession {
   private unsubscribe: (() => void)[] = [];
   private started = false;
   private suspended = false;
-  /** An attach refused as already attached was retried once (detach, attach). */
   private reattached = false;
-  /** Records count only once this attachment's snapshot came. */
   private haveSnapshot = false;
-  /**
-   * A snapshot came since this connection first attached, even if a later re-attachment on it has
-   * none yet.
-   */
   private snapshotted = false;
-  /** Tells attachments apart, so a stale attach's failure is ignored. */
   private attachment = 0;
   private dropped = false;
   private capture: Capture | null = null;
@@ -140,10 +130,21 @@ export class ConversationSession {
   private origins = new Map<string, ToolOrigin>();
   private retryFetch: Fetch | null = null;
   private historyEpoch = 0;
+  private earlier: Earlier | null = null;
+  private unpaged = false;
+  private lookingBack = false;
+  private runDue: TimerHandle | null = null;
+  private runsBegun = 0;
+  private startsAt: string | null = null;
+  private underWay = 0;
+  private sessionFile: string | null = null;
+  private restarted: { settled: boolean } | null = null;
+  private endStop: (() => void) | null = null;
 
   constructor(options: ConversationSessionOptions) {
     this.relay = options.relay;
     this.session = options.session;
+    this.photos = options.photos ?? new QueuedPhotos();
     this.clock = options.clock ?? systemClock;
     this.answerTimeoutMs = options.answerTimeoutMs ?? DEFAULT_ANSWER_TIMEOUT_MS;
     this.desktopTimeoutMs = options.desktopTimeoutMs ?? DEFAULT_DESKTOP_TIMEOUT_MS;
@@ -171,10 +172,6 @@ export class ConversationSession {
     else this.update({ status: 'reconnecting' });
   }
 
-  /**
-   * The app went to the background: detach, as a tab that stops following does, so no attachment is
-   * left on the host while nobody reads it; the conversation keeps what it shows.
-   */
   suspend(): void {
     if (!this.started || this.suspended || this._view.status === 'ended') return;
     this.suspended = true;
@@ -196,35 +193,49 @@ export class ConversationSession {
     this.started = false;
     const suspended = this.suspended;
     this.suspended = false;
+    this.endRunDue();
     this.attachment++;
     for (const off of this.unsubscribe) off();
     this.unsubscribe = [];
     for (const [id, pending] of this.answers) this.settleAnswer(id, pending, new RelayRequestError(t('native.conversation.stopped_error'), 'closed'));
     for (const id of [...this.desktops.keys()]) this.settleDesktop(id, new RelayRequestError(t('native.conversation.stopped_error'), 'closed'));
     if (this.relay.state === 'connected' && !suspended && this._view.status !== 'ended') this.relay.detach(this.session).catch(() => undefined);
-    this.update({ status: 'idle' });
+    this.restarted = null;
+    this.update({ status: 'idle', restarting: false });
   }
 
   send(text: string, images?: OutgoingImage[]): Promise<RelayMessage> {
     const typed = text.trim();
     if (typed.startsWith('!') && images?.length) return Promise.reject(new Error(t('session.submit.shell_attachments')));
-    if (typed.startsWith('!')) return this.runShell(typed.slice(1));
+    if (typed.startsWith('!')) return this.runShell(typed.slice(1)).catch(() => SHELL_FAILED);
+    if (this.endStop) return Promise.reject(new RelayRequestError(t('native.composer.stopping'), 'unsupported'));
     return this.promptAs(text, images, this._view.transcript.agent.working);
   }
 
-  /**
-   * A `!` line runs on the session's machine through the RPC `bash` command; `!!cmd` keeps the
-   * output out of the agent's context. Once sent it has no request timer.
-   */
-  private runShell(rest: string): Promise<RelayMessage> {
+  shell(line: string): { taken: Promise<void>; ended: Promise<RelayMessage> } {
+    let ended!: Promise<RelayMessage>;
+    const taken = new Promise<void>((resolve, reject) => {
+      const settle = () => void this.clock.setTimeout(resolve, 0);
+      const behind = () => void this.command({ type: 'get_state' }).then(settle, settle);
+      const ran = this.runShell(line.trim().slice(1), behind);
+      ran.then(
+        () => resolve(),
+        (error: unknown) => (notDone(error) || error instanceof LinkDownError ? reject(error) : resolve()),
+      );
+      ended = ran.catch(() => SHELL_FAILED);
+    });
+    return { taken, ended };
+  }
+
+  private runShell(rest: string, onSent?: () => void): Promise<RelayMessage> {
     const exclude = rest.startsWith('!');
     const command = (exclude ? rest.slice(1) : rest).trim();
-    if (!command) return Promise.resolve({ type: 'response', command: 'bash', success: false } as RelayMessage);
+    if (!command) return Promise.resolve(SHELL_FAILED);
     const started = startShell(this._view.transcript, command);
     this.activeShell = started.key;
     this.setTranscript(started.state);
     const key = started.key;
-    const sent = this.commandWrite({ type: 'bash', command, excludeFromContext: exclude }, { timeout: false });
+    const sent = this.commandWrite({ type: 'bash', command, excludeFromContext: exclude }, { timeout: false, onSent });
     sent.then(
       (record) => {
         if (this.activeShell === key) this.activeShell = null;
@@ -237,15 +248,14 @@ export class ConversationSession {
         this.setTranscript(rejectShell(this._view.transcript, key, error instanceof Error ? error.message : String(error)));
       },
     );
-    // The desktop clears the composer either way: a refusal is the card's, not the composer's.
-    return sent.catch(() => ({ type: 'response', command: 'bash', success: false }) as RelayMessage);
+    return sent;
   }
 
-  prompt(text: string, images?: OutgoingImage[]): Promise<RelayMessage> {
+  prompt(text: string, images?: readonly OutgoingImage[]): Promise<RelayMessage> {
     return this.promptAs(text, images, false);
   }
 
-  private promptAs(text: string, images: OutgoingImage[] | undefined, steer: boolean): Promise<RelayMessage> {
+  private promptAs(text: string, images: readonly OutgoingImage[] | undefined, steer: boolean): Promise<RelayMessage> {
     const command = withImages({ type: 'prompt', message: text }, images);
     if (steer) command.streamingBehavior = 'steer';
     let capture: number | null = null;
@@ -254,7 +264,7 @@ export class ConversationSession {
       capture = ++this.captureSeq;
       this.capture = { id: capture, command: text.trim(), notices: [], replied: null };
     }
-    const sent = this.command(command);
+    const sent = steer ? this.queueing(command, text, images ?? []) : this.command(command);
     if (capture != null) {
       const id = capture;
       sent.then(
@@ -265,10 +275,6 @@ export class ConversationSession {
     return sent;
   }
 
-  /**
-   * Run an extension command (`/gentle-ui:event …`) without adding a turn: Pi runs extension
-   * commands at once, even mid-stream.
-   */
   async runExtensionCommand(text: string): Promise<void> {
     const record = await this.command({ type: 'prompt', message: text });
     const disposition = (record.data as { disposition?: unknown } | undefined)?.disposition;
@@ -276,11 +282,96 @@ export class ConversationSession {
   }
 
   requeue(message: QueuedMessage): Promise<RelayMessage> {
-    return this.command({ type: message.kind === 'steering' ? 'steer' : 'follow_up', message: message.text });
+    const command = withImages({ type: message.kind === 'steering' ? 'steer' : 'follow_up', message: message.text }, message.images);
+    return message.images ? this.queueing(command, message.text, message.images) : this.command(command);
+  }
+
+  private queueing(command: Record<string, unknown>, text: string, images: readonly OutgoingImage[]): Promise<RelayMessage> {
+    const forget = this.photos.add(text, images);
+    const sent = this.command(command);
+    sent.then(
+      (record) => {
+        if ((record.data as { disposition?: unknown } | undefined)?.disposition === 'handled') forget();
+      },
+      (error: unknown) => {
+        if (notDone(error)) forget();
+      },
+    );
+    return sent;
   }
 
   abort(): Promise<RelayMessage> {
-    return this.command({ type: 'abort' });
+    const sent = this.command({ type: 'abort' });
+    this.endStop?.();
+    const cancelled = new Set<string>();
+    const off = this.subscribe(() => cancel());
+    const end = () => {
+      off();
+      if (this.endStop === end) this.endStop = null;
+    };
+    const cancel = () => {
+      if (this._view.status !== 'live' || !this._view.transcript.agent.working) return end();
+      const open = this._view.transcript.questions.filter(({ id, state }) => state === 'open' && !cancelled.has(id));
+      for (const { id } of open) cancelled.add(id);
+      for (const { id } of open) this.answer(id, { cancelled: true }).catch(() => undefined);
+    };
+    this.endStop = end;
+    cancel();
+    sent.then(end, (error: unknown) => void (notDone(error) && end()));
+    return sent;
+  }
+
+  async saveFile(name: string, data: string): Promise<string> {
+    const record = await this.commandWrite({ type: 'save_file', name, data }, { timeout: false });
+    const path = serverPath((record.data as { path?: unknown } | undefined)?.path);
+    if (path === null) throw new RelayRequestError(t('native.composer.file_no_path', { name }), 'host');
+    return path;
+  }
+
+  async restart(): Promise<void> {
+    const { relay, session } = this;
+    if (!relay.restart || !relay.capabilities?.restartIfIdle) throw new RelayRequestError(t('native.composer.reload_unsupported'), 'unsupported');
+    if (this._view.restarting || this._view.status !== 'live') throw notShown();
+    const { agent, questions } = this._view.transcript;
+    if (agent.working || questions.length || this.activeShell !== null) throw new RelayRequestError(t('phone.ui.busy'), 'unsupported');
+    const cwd = relay.sessions?.find((entry) => entry.id === session)?.cwd;
+    if (!cwd || !this.sessionFile) throw notReloaded(t('native.composer.reload_no_place'));
+    const attachment = this.attachment;
+    const restarted = { settled: false };
+    this.restarted = restarted;
+    this.update({ restarting: true });
+    let failure: Error | null = null;
+    let unchanged = false;
+    try {
+      await relay.restart(session, cwd, this.sessionFile);
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      failure = notDone(error) ? notReloaded(why) : new RelayRequestError(t('native.composer.reload_unsure'), 'timeout');
+      unchanged = notDone(error) && !why.includes(RESTART_CHANGED) && this.attachment === attachment;
+    }
+    if (this.restarted === restarted) {
+      restarted.settled = true;
+      if (!unchanged && this.haveSnapshot && (failure || this.attachment === attachment)) this.reload();
+      if (this.haveSnapshot) {
+        this.restarted = null;
+        this.update({ restarting: false });
+      }
+    }
+    if (failure) throw failure;
+    await this.shownAgain();
+  }
+
+  private shownAgain(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const check = () => {
+        if (this._view.restarting) return;
+        off();
+        if (this._view.status === 'ended') reject(new RelayRequestError(this._view.endedReason ?? t('native.conversation.stopped_error'), 'closed'));
+        else resolve();
+      };
+      const off = this.subscribe(check);
+      check();
+    });
   }
 
   async fetchImage(ref: string): Promise<{ mimeType: string; data: string } | null> {
@@ -299,7 +390,27 @@ export class ConversationSession {
     if (this._view.history.status != null || this._view.status !== 'live') return;
     const oldest = this.pages[0];
     const fetch = oldest ? olderFetch(oldest) : null;
-    if (fetch) this.fetchHistory(fetch, false);
+    if (fetch) return this.fetchHistory(fetch, false);
+    if (!this.hasOlder()) return;
+    if (this.earlier?.before != null) return this.fetchHistory({ kind: 'earlier', before: this.earlier.before }, false);
+    this.lookingBack = true;
+    this.setHistory({ older: true, status: 'loading' });
+    this.lookBack();
+  }
+
+  private lookBack(): void {
+    if (!this.lookingBack || this.unpaged || this._view.status !== 'live') return;
+    if (this.underWay || this.answers.size || this.desktops.size || this.runDue !== null || this._view.transcript.agent.working) return;
+    this.reload();
+  }
+
+  private hasOlder(): boolean {
+    const oldest = this.pages[0];
+    if (!oldest) return false;
+    if (oldest.bounds.before != null) return true;
+    if (this.earlier) return this.earlier.before !== null;
+    const compaction = compactionAt(oldest.messages);
+    return compaction !== null && compaction !== this.startsAt;
   }
 
   retryHistory(): void {
@@ -309,6 +420,7 @@ export class ConversationSession {
   }
 
   answer(questionId: string, payload: AnswerPayload): Promise<void> {
+    if (this._view.restarting) return Promise.reject(notShown());
     const known = this.answers.get(questionId);
     if (known) this.settleAnswer(questionId, known, new RelayRequestError(t('native.conversation.answered_again'), 'closed'));
     this.setTranscript(setQuestionState(this._view.transcript, questionId, { state: 'sending', error: '' }));
@@ -318,7 +430,7 @@ export class ConversationSession {
         resolve,
         reject,
         timer: this.clock.setTimeout(
-          () => this.settleAnswer(questionId, pending, new RelayRequestError(t('native.conversation.answer_timed_out', { ms: this.answerTimeoutMs }), 'timeout')),
+          () => this.settleAnswer(questionId, pending, new RelayRequestError(t('native.relay.timed_out'), 'timeout')),
           this.answerTimeoutMs,
         ),
       };
@@ -342,9 +454,9 @@ export class ConversationSession {
       this.setTranscript(recordAnswer(this._view.transcript, id));
       pending.resolve();
     }
+    this.lookBack();
   }
 
-  /** Pi answered extension command `id`: a handled one's output is final `OUTPUT_GRACE_MS` later; anything else started a turn. */
   private commandReplied(id: number, handled: boolean): void {
     const capture = this.capture;
     if (!capture || capture.id !== id) return;
@@ -363,10 +475,6 @@ export class ConversationSession {
     if (capture.notices.length) this.setTranscript(addCommandOutput(this._view.transcript, capture.command, capture.notices));
   }
 
-  /**
-   * A `notify`: kept by the open command while inside its window; otherwise only an error reaches
-   * the reader.
-   */
   private notify(record: Record<string, unknown>): void {
     const message = typeof record.message === 'string' ? record.message : '';
     const tone: NoticeTone = record.notifyType === 'error' ? 'bad' : record.notifyType === 'warning' ? 'warn' : 'info';
@@ -378,57 +486,79 @@ export class ConversationSession {
     if (tone === 'bad') this.setTranscript(addNotice(this._view.transcript, 'bad', message));
   }
 
-  private installHistory(snapshot: RelayMessage): void {
+  private installHistory(snapshot: RelayMessage, transcript: TranscriptState): TranscriptState {
     this.historyEpoch++;
     this.retryFetch = null;
-    const page = parsePage(snapshot);
+    const kept = this.earlier;
+    this.earlier = null;
+    const page = wholePage(snapshot) ?? parsePage(snapshot);
     if (!page || page.bounds.after != null) {
       this.pages = [];
       this.projected = 0;
       this.origins = new Map();
-      this.setHistory(NO_HISTORY);
-      return;
+      this.unpaged = false;
+      return transcript;
     }
     this.pages = [page];
     const window = windowOf(page.messages, true, page.bounds.start);
     this.projected = window.items.length;
     this.origins = window.origins;
-    const chunk = initialChunk(page);
-    if (chunk) this.fetchHistory(chunk, true);
-    else this.setHistory({ older: page.bounds.before != null, status: null });
+    if (!this.unpaged) return transcript;
+    const found = earlierOf(snapshot);
+    if (!found) {
+      this.startsAt = compactionAt(page.messages);
+      this.unpaged = false;
+      return transcript;
+    }
+    if (!kept || kept.file !== found.file || kept.start !== found.start) {
+      this.earlier = found;
+      return transcript;
+    }
+    this.earlier = kept;
+    return this.withPages(transcript);
+  }
+
+  private withPages(transcript: TranscriptState): TranscriptState {
+    const earlier = this.earlier?.messages ?? [];
+    const window = windowOf([...earlier, ...this.pages.flatMap((p) => p.messages)], true, this.pages[0].bounds.start - earlier.length);
+    const items = keepShown(transcript.items.slice(0, this.projected), this.origins, window.items, window.origins);
+    const next = { ...transcript, items: [...items, ...transcript.items.slice(this.projected)] };
+    this.projected = items.length;
+    this.origins = window.origins;
+    return next;
   }
 
   private fetchHistory(fetch: Fetch, initial: boolean): void {
     const epoch = ++this.historyEpoch;
     this.retryFetch = null;
     this.setHistory({ older: this._view.history.older, status: 'loading' });
+    const failed = () => {
+      this.retryFetch = fetch;
+      this.setHistory({ older: this._view.history.older, status: 'retry' });
+    };
+    const doneEarlier = (earlier: Earlier | null) => {
+      if (epoch !== this.historyEpoch || this._view.status !== 'live') return;
+      if (!earlier) return failed();
+      this.earlier = earlier;
+      const shown = this.projected;
+      this.setTranscript(this.withPages(this._view.transcript));
+      if (this.projected === shown && earlier.before !== null) return this.fetchHistory({ kind: 'earlier', before: earlier.before }, false);
+      this.setHistory({ older: this.hasOlder(), status: null });
+    };
     const done = (page: Page | null) => {
       if (epoch !== this.historyEpoch || this._view.status !== 'live') return;
-      if (!page) {
-        this.retryFetch = fetch;
-        this.setHistory({ older: this._view.history.older, status: 'retry' });
-        return;
-      }
+      if (!page) return failed();
       if (fetch.kind === 'page' && page.fragment) {
-        // A huge message: enter at its last chunk, the seam with what is shown.
         this.fetchHistory({ kind: 'chunk', page, offset: page.fragment.last ?? 0 }, false);
         return;
       }
       this.pages = initial ? [page] : [page, ...this.pages];
-      const transcript = this._view.transcript;
-      const window = windowOf(
-        this.pages.flatMap((p) => p.messages),
-        true,
-        this.pages[0].bounds.start,
-      );
-      const items = keepShown(transcript.items.slice(0, this.projected), this.origins, window.items, window.origins);
-      this.setTranscript({ ...transcript, items: [...items, ...transcript.items.slice(this.projected)] });
-      this.projected = items.length;
-      this.origins = window.origins;
-      this.setHistory({ older: this.pages[0].bounds.before != null, status: null });
+      this.setTranscript(this.withPages(this._view.transcript));
+      this.setHistory({ older: this.hasOlder(), status: null });
     };
     this.command(fetchCommand(fetch)).then(
       (record) => {
+        if (fetch.kind === 'earlier') return doneEarlier(this.earlier && withPageBefore(this.earlier, record.data));
         if (fetch.kind === 'chunk') return done(fillChunk(fetch.page, record.data, fetch.offset));
         const page = parsePage(record.data);
         const edge = this.pages[0];
@@ -444,14 +574,13 @@ export class ConversationSession {
   }
 
   desktopRequest(method: DesktopMethod, params: Record<string, unknown> = {}): Promise<unknown> {
-    // The barrier (relay/desktopMethods.ts): a method this app doesn't send is refused here, before anything.
     try {
       checkDesktopMethod(method);
     } catch (error) {
       return Promise.reject(error);
     }
     const requestId = `gn-desktop-${++this.desktopSeq}`;
-    return this.sendDesktop(method, requestId, desktopPayload(requestId, method, params));
+    return this.sendDesktop(requestId, desktopPayload(requestId, method, params));
   }
 
   desktopWrite(method: DesktopWriteMethod, params: Record<string, unknown> = {}, options: { cancel?: WriteCancel } = {}): Promise<unknown> {
@@ -471,31 +600,35 @@ export class ConversationSession {
     } catch (error) {
       return Promise.reject(error);
     }
-    const sent = this.sendDesktop('set_config', requestId, payload);
-    // Sent or refused by the relay client, the text is never sendable again.
+    const sent = this.sendDesktop(requestId, payload);
     forgetConfigWritePayload(payload);
     return sent;
   }
 
-  commandWrite(command: Record<string, unknown>, options: { cancel?: WriteCancel; timeout?: boolean } = {}): Promise<RelayMessage> {
-    const send = () => (options.timeout === false ? this.command(command, { timeout: false }) : this.command(command));
+  commandWrite(command: Record<string, unknown>, options: { cancel?: WriteCancel; timeout?: boolean; onSent?: () => void } = {}): Promise<RelayMessage> {
+    const send = () => {
+      const sent = options.timeout === false ? this.command(command, { timeout: false }) : this.command(command);
+      options.onSent?.();
+      return sent;
+    };
     return whenLive(this, send, { clock: this.clock, limitMs: WRITE_LIVE_LIMIT_MS, cancels: [options.cancel] });
   }
 
-  private sendDesktop(method: string, requestId: string, payload: string): Promise<unknown> {
+  private sendDesktop(requestId: string, payload: string): Promise<unknown> {
+    if (this._view.restarting) return Promise.reject(notShown());
     return new Promise<unknown>((resolve, reject) => {
       this.desktops.set(requestId, {
         resolve,
         reject,
         timer: this.clock.setTimeout(
-          () => this.settleDesktop(requestId, new RelayRequestError(t('native.relay.timed_out', { label: method, ms: this.desktopTimeoutMs }), 'timeout')),
+          () => this.settleDesktop(requestId, new RelayRequestError(t('native.relay.timed_out'), 'timeout')),
           this.desktopTimeoutMs,
         ),
       });
       this.relay.desktop(this.session, payload).then(
         (response) => {
           const record = (response.record && typeof response.record === 'object' ? response.record : {}) as RelayMessage;
-          if (record.success === false) this.settleDesktop(requestId, new RelayRequestError(String(record.error ?? 'the session refused the request'), 'host'));
+          if (record.success === false) this.settleDesktop(requestId, new RelayRequestError(String(record.error ?? t('native.relay.host_refused')), 'host'));
         },
         (error: unknown) => this.settleDesktop(requestId, error instanceof Error ? error : new Error(String(error))),
       );
@@ -509,16 +642,38 @@ export class ConversationSession {
     this.clock.clearTimeout(pending.timer);
     if (error) pending.reject(error);
     else pending.resolve(data);
+    this.lookBack();
+  }
+
+  private endRunDue(): void {
+    if (this.runDue !== null) this.clock.clearTimeout(this.runDue);
+    this.runDue = null;
+  }
+
+  private awaitRun(): void {
+    this.endRunDue();
+    this.runDue = this.clock.setTimeout(() => {
+      this.runDue = null;
+      this.lookBack();
+    }, RUN_START_LIMIT_MS);
   }
 
   async command(command: Record<string, unknown>, options?: { timeout?: boolean }): Promise<RelayMessage> {
-    const response = await (options ? this.relay.request(this.session, command, options) : this.relay.request(this.session, command));
-    const record = (response.record && typeof response.record === 'object' ? response.record : {}) as RelayMessage;
-    if (record.success === false) throw new RelayRequestError(String(record.error ?? 'the agent refused the command'), 'host');
-    return record;
+    if (this._view.restarting) throw notShown();
+    const { runsBegun } = this;
+    this.underWay++;
+    try {
+      const response = await (options ? this.relay.request(this.session, command, options) : this.relay.request(this.session, command));
+      const record = (response.record && typeof response.record === 'object' ? response.record : {}) as RelayMessage;
+      if (record.success === false) throw new RelayRequestError(String(record.error ?? 'the agent refused the command'), 'host');
+      if ((record.data as { disposition?: unknown } | undefined)?.disposition === 'started' && this.started && runsBegun === this.runsBegun) this.awaitRun();
+      return record;
+    } finally {
+      this.underWay--;
+      this.lookBack();
+    }
   }
 
-  /** A first attach on this connection: a stop before its snapshot ends the session. */
   private attachFresh(): void {
     this.snapshotted = false;
     this.attach();
@@ -528,16 +683,15 @@ export class ConversationSession {
     const attachment = ++this.attachment;
     this.haveSnapshot = false;
     this.historyEpoch++;
+    if (this.lookingBack) this.unpaged = true;
     this.update({ status: 'attaching' });
-    this.relay.attach(this.session, { historyPaging: true }).then(
+    this.relay.attach(this.session, { historyPaging: !this.unpaged }).then(
       () => {
         if (attachment === this.attachment) this.reattached = false;
       },
       (error: unknown) => {
         if (attachment !== this.attachment || !this.started) return;
         if (!(error instanceof RelayRequestError) || error.kind !== 'host') return;
-        // An attachment of this session is left on this connection: detach it and attach again,
-        // once, as a resync does, rather than end a session that is there.
         if (error.message === ALREADY_ATTACHED && !this.reattached) {
           this.reattached = true;
           this.relay.detach(this.session).catch(() => undefined);
@@ -549,7 +703,6 @@ export class ConversationSession {
     );
   }
 
-  /** Requests and answers of the attachment that ends fail; nothing more of it counts. */
   private detachNow(): void {
     this.attachment++;
     this.haveSnapshot = false;
@@ -558,10 +711,6 @@ export class ConversationSession {
     for (const id of [...this.desktops.keys()]) this.settleDesktop(id, new RelayRequestError(t('native.conversation.detached'), 'closed'));
   }
 
-  /**
-   * A record too large for the relay: detach and attach again; the new snapshot brings the
-   * conversation up to date and says a record was dropped.
-   */
   private resync(): void {
     this.dropped = true;
     if (!this.haveSnapshot) return;
@@ -579,7 +728,8 @@ export class ConversationSession {
     this.attachment++;
     this.haveSnapshot = false;
     this.historyEpoch++;
-    this.update({ status: 'ended', endedReason: reason, endedLog: log.length ? log : NO_LOG });
+    this.restarted = null;
+    this.update({ status: 'ended', endedReason: reason, endedLog: log.length ? log : NO_LOG, restarting: false });
   }
 
   private connection(state: string): void {
@@ -596,16 +746,28 @@ export class ConversationSession {
     if (!this.started || this.suspended || message.session !== this.session || this._view.status === 'ended') return;
     switch (message.type) {
       case 'snapshot': {
-        if (this._view.status !== 'attaching' || this.haveSnapshot) return;
+        if (this._view.status !== 'attaching' && this._view.status !== 'live') return;
+        const running = this._view.status === 'live' ? this.activeShell : null;
         this.haveSnapshot = true;
         this.snapshotted = true;
+        this.endRunDue();
         let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript });
         if (this.dropped) {
           this.dropped = false;
           transcript = addNotice(transcript, 'warn', t('session.events.record_dropped'));
         }
-        this.update({ status: 'live', transcript });
-        this.installHistory(message);
+        if (!transcript.agent.working) this.photos.clear();
+        const file = (message.state as { sessionFile?: unknown } | undefined)?.sessionFile;
+        this.sessionFile = typeof file === 'string' && file ? file : null;
+        const lookingBack = this.lookingBack && this.unpaged;
+        this.lookingBack = false;
+        transcript = this.installHistory(message, transcript);
+        if (running !== null) transcript = keepShell(this._view.transcript, transcript, running);
+        if (this.restarted?.settled) this.restarted = null;
+        this.update({ status: 'live', transcript, history: { older: this.hasOlder(), status: null }, restarting: this.restarted !== null });
+        const chunk = this.pages[0] ? initialChunk(this.pages[0]) : null;
+        if (chunk) this.fetchHistory(chunk, true);
+        else if (lookingBack) this.loadOlder();
         return;
       }
       case 'event': {
@@ -625,7 +787,15 @@ export class ConversationSession {
         if (record.type === 'extension_ui_request' && record.method === 'notify') this.notify(record);
         else if (record.type === 'bash_execution_update') {
           if (this.activeShell && typeof record.delta === 'string') this.setTranscript(shellOutput(this._view.transcript, this.activeShell, record.delta));
-        } else this.setTranscript(applyRecord(this._view.transcript, record, this.clock.now()));
+        } else {
+          this.trackPhotos(record);
+          if (record.type === 'agent_start') {
+            this.runsBegun++;
+            this.endRunDue();
+          }
+          this.setTranscript(applyRecord(this._view.transcript, record, this.clock.now()));
+          this.lookBack();
+        }
         return;
       }
       case 'resolved': {
@@ -636,8 +806,6 @@ export class ConversationSession {
         return;
       }
       case 'detached':
-        // An agent that stops before answering get_messages never sends a snapshot; its detach
-        // still explains the stop.
         if (!this.haveSnapshot && !this.snapshotted && message.reason === AGENT_STOPPED) {
           const { exitCode, stderr } = stopDetails(message);
           this.end(exitCode == null ? t('native.session.agent_stopped') : t('native.session.agent_exited', { code: exitCode }), stderr);
@@ -661,6 +829,14 @@ export class ConversationSession {
     }
   }
 
+  private trackPhotos(record: Record<string, unknown>): void {
+    if (record.type === 'agent_settled') this.photos.settle();
+    if (record.type === 'agent_start') this.photos.begin();
+    if (record.type !== 'message_start') return;
+    const user = userOf((record.message ?? {}) as Record<string, unknown>);
+    if (user) this.photos.delivered(user);
+  }
+
   private setTranscript(transcript: TranscriptState): void {
     if (transcript !== this._view.transcript) this.update({ transcript });
   }
@@ -676,7 +852,8 @@ export class ConversationSession {
       next.endedReason === this._view.endedReason &&
       next.endedLog === this._view.endedLog &&
       next.transcript === this._view.transcript &&
-      next.history === this._view.history
+      next.history === this._view.history &&
+      next.restarting === this._view.restarting
     )
       return;
     this._view = next;
@@ -684,10 +861,6 @@ export class ConversationSession {
   }
 }
 
-/**
- * The pages' items rebuilt with an older page before them, keeping how a step already shown is
- * drawn (running, or ended live since) rather than its page's result-less look.
- */
 function keepShown(shown: readonly Item[], shownOrigins: ReadonlyMap<string, ToolOrigin>, built: readonly Item[], builtOrigins: ReadonlyMap<string, ToolOrigin>): Item[] {
   const byCall = new Map<string, ToolItem>();
   const byResult = new Map<number, ToolItem>();
@@ -708,6 +881,14 @@ function keepShown(shown: readonly Item[], shownOrigins: ReadonlyMap<string, Too
     if (alone && alone.callId === item.callId) return { ...alone, key: item.key, name: item.name || alone.name, args: item.args };
     return item;
   });
+}
+
+function notShown(): RelayRequestError {
+  return new RelayRequestError(t('phone.ui.switching'), 'not-connected');
+}
+
+function notReloaded(error: string): RelayRequestError {
+  return new RelayRequestError(t('phone.ui.reload_failed', { error }), 'unsupported');
 }
 
 function refusal(reason: string): string {
@@ -731,7 +912,7 @@ function stopDetails(message: Record<string, unknown>): { exitCode: number | nul
   return { exitCode, stderr };
 }
 
-function withImages(command: Record<string, unknown>, images?: OutgoingImage[]): Record<string, unknown> {
+function withImages(command: Record<string, unknown>, images?: readonly OutgoingImage[]): Record<string, unknown> {
   if (images?.length) command.images = images.map(({ type, mimeType, data }) => ({ type, mimeType, data }));
   return command;
 }

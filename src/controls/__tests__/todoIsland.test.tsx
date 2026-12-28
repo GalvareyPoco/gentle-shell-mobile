@@ -14,7 +14,6 @@ it('unfolded in a pane the keyboard shortened, its list fits under the pill', as
   await fireEvent(screen.getByTestId('todo-layer'), 'layout', layout(360, 200));
   await fireEvent.press(screen.getByLabelText('Show tasks'));
   const body = StyleSheet.flatten(screen.getByTestId('todo-body').props.style) as { height: number };
-  // 200 − the pill's top 10, the pill 36, its 2 px border and 12 of air below.
   expect(body.height).toBe(140);
 });
 

@@ -9,7 +9,6 @@ fn ip(text: &str) -> IpAddr {
     text.parse().unwrap()
 }
 
-/// `name` in wire form, uncompressed.
 fn wire_name(name: &str) -> Vec<u8> {
     let mut out = Vec::new();
     for label in name.split('.').filter(|label| !label.is_empty()) {
@@ -20,8 +19,6 @@ fn wire_name(name: &str) -> Vec<u8> {
     out
 }
 
-/// A response header and its question (`NAME`, at offset 12), with `flags` and `answers` as the
-/// answer count.
 fn response(id: u16, flags: u16, qtype: u16, answers: u16) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(&id.to_be_bytes());
@@ -35,10 +32,8 @@ fn response(id: u16, flags: u16, qtype: u16, answers: u16) -> Vec<u8> {
     out
 }
 
-/// A standard answer's flags: response, recursion desired and available.
 const OK: u16 = 0x8180;
 
-/// One answer record: `owner` (already in wire form), `rtype`, class IN.
 fn record(owner: &[u8], rtype: u16, data: &[u8]) -> Vec<u8> {
     let mut out = owner.to_vec();
     out.extend_from_slice(&rtype.to_be_bytes());
@@ -49,7 +44,6 @@ fn record(owner: &[u8], rtype: u16, data: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A pointer to the question's name.
 const TO_QUESTION: [u8; 2] = [0xc0, 12];
 
 fn answered_a(octets: [u8; 4]) -> Vec<u8> {
@@ -125,7 +119,6 @@ fn an_aaaa_answer_is_read() {
 #[test]
 fn a_cname_is_followed_to_its_a_record() {
     let mut message = response(ID, OK, 1, 2);
-    // "real" then a pointer to "tail1.ts.net" in the question (offset 16).
     let mut target = vec![4];
     target.extend_from_slice(b"real");
     target.extend([0xc0, 16]);
@@ -166,7 +159,6 @@ fn pointers_that_loop_through_each_other_are_refused() {
     let mut message = response(ID, OK, 1, 1);
     let owner_at = message.len();
     let data_at = owner_at + 2 + 10;
-    // The CNAME's target points at its owner, which points at the target.
     message.extend(record(&[0xc0, data_at as u8], 5, &[0xc0, owner_at as u8]));
     assert_eq!(
         decode_response(&message, ID, NAME, RecordType::A),
@@ -337,7 +329,6 @@ fn only_tailnet_addresses_are_kept() {
     );
 }
 
-/// Who was asked what, in order.
 type Asked = RefCell<Vec<String>>;
 
 fn resolve_with(host: &str, system: &[(&str, &[&str])], magic: &[&str]) -> (String, Vec<String>) {
@@ -442,8 +433,6 @@ fn errors_about_the_dialed_address_name_the_host() {
     );
 }
 
-/// A loopback stand-in for 100.100.100.100: answers each query with what `reply` makes of it (none,
-/// one or several datagrams), recording the asked types.
 fn fake_resolver(
     reply: impl Fn(&[u8]) -> Vec<Vec<u8>> + Send + 'static,
 ) -> (SocketAddr, std::sync::mpsc::Receiver<u16>) {
@@ -463,7 +452,6 @@ fn fake_resolver(
     (address, heard)
 }
 
-/// The answer to `query` (for `NAME`) with `records` after its question.
 fn answer_to(query: &[u8], records: &[Vec<u8>]) -> Vec<u8> {
     let mut out = query.to_vec();
     out[2] = 0x81;

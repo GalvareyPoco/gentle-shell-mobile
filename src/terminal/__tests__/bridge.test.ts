@@ -16,7 +16,6 @@ describe('OutputDecoder', () => {
 
   it('holds a multi-byte character split across chunks until it is whole', () => {
     const out = new OutputDecoder();
-    // "h€!": € is E2 82 AC, cut after its first byte.
     expect(out.push(b64([0x68, 0xe2]))).toBe('h');
     expect(out.push(b64([0x82, 0xac, 0x21]))).toBe('€!');
   });
@@ -101,7 +100,6 @@ describe('input encoding', () => {
     expect(keySequence('down', false)).toBe('\x1b[B');
     expect(keySequence('right', false)).toBe('\x1b[C');
     expect(keySequence('left', false)).toBe('\x1b[D');
-    // Application cursor mode (vim, less) wants SS3 arrows.
     expect(keySequence('up', true)).toBe('\x1bOA');
     expect(keySequence('left', true)).toBe('\x1bOD');
     expect(keySequence('|', false)).toBe('|');
@@ -187,7 +185,6 @@ describe('PageChannel', () => {
     }
     expect(stream.length).toBeGreaterThan(PAGE_QUEUE_LIMIT);
     page.ready();
-    // What was cut is replaced by a reset, then the newest output, whole lines from a line start.
     expect(posted.map((m) => m.type)).toEqual(['reset', 'write']);
     const tail = (posted[1] as { data: string }).data;
     expect(stream.endsWith(tail)).toBe(true);

@@ -36,7 +36,6 @@ export function startLiveUpdates(service: PhoneNotifications): LiveUpdates | nul
       const push = getPhonePush()?.state();
       return push?.enabled ? push.machineId : null;
     },
-    // The alerts' channel first: Android 13 asks only once the app has one.
     permission: async () => {
       await notifier.prepare();
       return (await notifier.request()) === 'granted';

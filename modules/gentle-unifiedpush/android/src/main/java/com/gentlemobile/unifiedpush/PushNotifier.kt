@@ -13,7 +13,6 @@ import android.net.Uri
 import android.os.Build
 
 object PushNotifier {
-  /** The local notifications' channel (src/notifications/notifier.ts `CHANNEL_ID`). */
   const val CHANNEL_ID = "sessions"
 
   fun show(context: Context, payload: PushPayload, store: PushStore) {

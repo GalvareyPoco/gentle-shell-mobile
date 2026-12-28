@@ -35,7 +35,6 @@ function titleOf(page: BrowserPage, address: string, t: Translate): string {
   return hostLabel(address);
 }
 
-/** The page's WebView module, loaded only when a page shows (as the shell's backdrop is): the shell never needs it otherwise. */
 const PageView = forwardRef<BrowserViewHandle, BrowserWebViewProps>(function PageView(props, ref) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { BrowserWebView } = require('./BrowserWebView') as typeof import('./BrowserWebView');
@@ -52,7 +51,6 @@ export function BrowserCard({ page, placement, machine, probe, onAddress, onHide
   const view = useRef<BrowserViewHandle | null>(null);
   const [editing, setEditing] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  // Pages that aren't an agent's loopback load as they are, at once; the others after the probe.
   const direct = !page.agent || !isLoopbackUrl(page.url);
   const [probed, setProbed] = useState<{ key: string; reach: Reach } | null>(null);
   const probeRef = useRef(probe);
@@ -69,19 +67,16 @@ export function BrowserCard({ page, placement, machine, probe, onAddress, onHide
     return () => {
       live = false;
     };
-    // `key` names everything the answer depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, direct]);
   const reach: Reach | null = !page.url ? null : direct ? { kind: 'direct', url: page.url } : probed?.key === key ? probed.reach : null;
   const target = reach && reach.kind !== 'unreachable' ? reach.url : null;
-  // A popup's page loads in this card, until the card's own page changes.
   const [popup, setPopup] = useState<{ base: string; url: string } | null>(null);
   const loaded = target && popup?.base === target ? popup.url : target;
   const [nav, setNav] = useState<{ base: string; state: NavState } | null>(null);
   const state = loaded && nav?.base === loaded ? nav.state : null;
   const showing = !!loaded && !editing;
 
-  // A reload asked from outside (the agent opened it again, the canvas refreshed) reloads a page shown.
   const reloads = useRef(page.reloads);
   useEffect(() => {
     if (reloads.current === page.reloads) return;
@@ -89,7 +84,6 @@ export function BrowserCard({ page, placement, machine, probe, onAddress, onHide
     if (showing) view.current?.reload();
   }, [page.reloads, showing]);
 
-  // The address shown: the page's current one, with the machine's address put back to the agent's.
   const current = state?.url ?? loaded ?? page.url;
   let address = current;
   if (reach?.kind === 'machine') {

@@ -4,9 +4,7 @@ import { ConfirmSheet } from '../ui/ConfirmSheet';
 import { OptionRow } from '../ui/OptionRow';
 
 export interface ShellMenuSheetProps {
-  /** Sessions of the shown folder (only with a live tab in a folder). */
   onSessions?: () => void;
-  /** Profiles of the shown session (only with a live tab). */
   onProfiles?: () => void;
   onProviders(): void;
   onSettings(): void;
@@ -16,7 +14,6 @@ export interface ShellMenuSheetProps {
   onClose(): void;
 }
 
-/** The title bar's menu (the desktop's overlays a phone reaches from it). */
 export function ShellMenuSheet({ onSessions, onProfiles, onProviders, onSettings, onUsage, onOpenPage, onAbout, onClose }: ShellMenuSheetProps) {
   const t = useT();
   return (
@@ -43,17 +40,14 @@ export function AddMachineSheet({ onScan, onAddress, onClose }: { onScan(): void
 }
 
 export interface TabMenuSheetProps {
-  /** The tab's title, and its machine's name. */
   title: string;
   machine: string;
-  /** Leave it running: the tab closes, the session keeps going. */
   onLeave(): void;
   onCloseOthers(): void;
   onEnd(): void;
   onClose(): void;
 }
 
-/** A tab's menu (its strip's long press, the sidebar's tab rows). */
 export function TabMenuSheet({ title, machine, onLeave, onCloseOthers, onEnd, onClose }: TabMenuSheetProps) {
   const t = useT();
   return (
@@ -65,7 +59,6 @@ export function TabMenuSheet({ title, machine, onLeave, onCloseOthers, onEnd, on
   );
 }
 
-/** The desktop's "End it on <machine>" confirmation, with the failure of a try before. */
 export function EndSessionSheet({ title, machine, error, onConfirm, onCancel }: { title: string; machine: string; error?: string; onConfirm(): void; onCancel(): void }) {
   const t = useT();
   return (

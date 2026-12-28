@@ -5,7 +5,6 @@ import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from
 import { IslandSheet } from '../IslandSheet';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
-// Reanimated's frame: 0 by default, as it stays on the iPad.
 let mockKeyboardHeight = 0;
 type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
 
@@ -19,7 +18,6 @@ afterEach(() => {
   mockKeyboardHeight = 0;
 });
 
-/** The island's place now: its animated style's current values (kept in `jestAnimatedStyle`) over its plain style. */
 const place = async () => {
   await act(async () => {
     jest.advanceTimersByTime(50);

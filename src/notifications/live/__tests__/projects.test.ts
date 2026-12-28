@@ -45,8 +45,6 @@ describe('the combined summary by project (shared fixture)', () => {
     expect(SUMMARY_CHARS).toBe(80);
   });
 
-  // The summary is a promoted Live Update, whose card shows the title, about two lines of text and
-  // the bar.
   it('its compact text fits the card: at most SUMMARY_CHARS, the projects cut counted', () => {
     for (const c of fixture.cases) {
       if (c.expected === null) continue;
@@ -84,7 +82,6 @@ describe('the combined summary by project (shared fixture)', () => {
         target: s!.target?.key ?? null,
         card: { ...s!.card, progress: s!.card.progress?.key ?? null },
       }).toEqual(c.expected);
-      // A header names a workspace or a machine, never a machine's id.
       const ids = (c.entries as FixtureEntry[]).map((e) => e.machineId);
       for (const line of [s!.title, s!.text, ...s!.lines]) for (const id of ids) expect(line).not.toContain(id);
     });
@@ -135,7 +132,6 @@ describe('the project of a live entry', () => {
     );
     expect(live.get('m1/s1')).toMatchObject({ project: 'm1:/home/me/gentlemobile', projectName: 'gentlemobile' });
     expect(live.get('m1/s2')).toMatchObject({ project: 'm1:/', projectName: '/' });
-    // No folder known: the machine is its project.
     expect(live.get('m1/s3')).toMatchObject({ project: 'm1', projectName: 'mac' });
   });
 

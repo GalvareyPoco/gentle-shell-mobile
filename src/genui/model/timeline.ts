@@ -7,7 +7,6 @@ import { freshId } from './sequence';
 export interface Task {
   id: string;
   label: string;
-  /** Day numbers; `end` is the last day (inclusive). */
   start: number;
   end: number;
   progress?: number;
@@ -37,7 +36,6 @@ export function dateOf(day: number): string {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Jan 5": the summary's dates, always in English (the agent reads them). */
 export function englishDate(day: number): string {
   const d = new Date(day * MS_DAY);
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;

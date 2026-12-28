@@ -4,7 +4,6 @@ export function encodeInput(text: string): string {
   return bytesToBase64(utf8Encode(text));
 }
 
-/** Ctrl on the first character, as a terminal keyboard does. */
 export function applyCtrl(data: string): string {
   if (!data) return data;
   const first = data[0];
@@ -15,7 +14,6 @@ export function applyCtrl(data: string): string {
   return data;
 }
 
-/** The accessory row's Ctrl: latched by a tap, used by the next input, then let go. */
 export class CtrlLatch {
   private on = false;
 
@@ -27,7 +25,6 @@ export class CtrlLatch {
     this.on = !this.on;
   }
 
-  /** `data` as sent: Ctrl-modified when latched (which lets go). */
   consume(data: string): string {
     if (!this.on) return data;
     this.on = false;
@@ -37,7 +34,6 @@ export class CtrlLatch {
 
 export type AccessoryKey = 'esc' | 'tab' | 'ctrl' | 'up' | 'down' | 'left' | 'right' | '|' | '/' | '-' | '~';
 
-/** The row above the keyboard, in order, with what a screen reader says. */
 export const ACCESSORY_KEYS: { key: AccessoryKey; label: string; spoken: string }[] = [
   { key: 'esc', label: 'Esc', spoken: 'Esc' },
   { key: 'tab', label: 'Tab', spoken: 'Tab' },
@@ -54,10 +50,6 @@ export const ACCESSORY_KEYS: { key: AccessoryKey; label: string; spoken: string 
 
 const ARROWS = { up: 'A', down: 'B', right: 'C', left: 'D' } as const;
 
-/**
- * What a key sends; arrows as CSI, or SS3 in application cursor mode (DECCKM, which vim and less
- * switch on).
- */
 export function keySequence(key: Exclude<AccessoryKey, 'ctrl'>, applicationCursor: boolean): string {
   switch (key) {
     case 'esc':

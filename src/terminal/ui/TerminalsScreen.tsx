@@ -18,9 +18,7 @@ import { themed, useTheme } from '../../theme/store';
 
 export interface TerminalsScreenProps {
   machineId: string;
-  /** Where a new shell opens (`~` when none). */
   cwd?: string;
-  /** Show `terminal`, which runs in `cwd`; `undefined` opens a new shell there. */
   onOpen(terminal: string | undefined, cwd: string): void;
 }
 

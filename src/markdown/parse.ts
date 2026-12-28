@@ -4,7 +4,7 @@ export type Inline =
   | { type: 'strong'; children: Inline[] }
   | { type: 'em'; children: Inline[] }
   | { type: 'del'; children: Inline[] }
-  | { type: 'link'; url: string | null; children: Inline[] }
+  | { type: 'link'; url: string | null; address?: string; image?: true; children: Inline[] }
   | { type: 'break' };
 
 export type Align = 'center' | 'right' | null;
@@ -97,7 +97,7 @@ function spans(lines: string[], from: number): Span[] {
       const body: string[] = [];
       i++;
       while (i < lines.length && !lines[i].trim().startsWith(fence)) body.push(lines[i++]);
-      i = Math.min(lines.length, i + 1); // the closing fence
+      i = Math.min(lines.length, i + 1);
       block = { type: 'code', lang, code: body.join('\n') };
     } else if ((m = HEADING.exec(line))) {
       block = { type: 'heading', level: m[1].length, children: parseInline(m[2]) };
@@ -188,34 +188,48 @@ export function safeUrl(url: string): string | null {
 
 const INLINE = new RegExp(
   [
-    /`([^`\n]+)`/.source, // 1 code
-    /!?\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/.source, // 2 text, 3 url
-    /<(https?:\/\/[^>\s]+)>/.source, // 4 autolink
-    /(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])/.source, // 5 bare url
-    /\*\*(?=\S)([^\n]*?\S)\*\*/.source, // 6 bold
-    /__(?=\S)([^\n]*?\S)__/.source, // 7 bold
-    /~~(?=\S)([^\n]*?\S)~~/.source, // 8 strike
-    /\*(?=[^\s*])([^*\n]*?[^\s*])\*/.source, // 9 italic
-    /(?<![\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w])/.source, // 10 italic
+    /`([^`\n]+)`/.source,
+    /!?\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/.source,
+    /<(https?:\/\/[^>\s]+)>/.source,
+    /(https?:\/\/[^\s<]*[^\s<.,;:!?)\]'"])/.source,
+    /\*\*(?=\S)([^\n]*?\S)\*\*/.source,
+    /__(?=\S)([^\n]*?\S)__/.source,
+    /~~(?=\S)([^\n]*?\S)~~/.source,
+    /\*(?=[^\s*])([^*\n]*?[^\s*])\*/.source,
+    /(?<![\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w])/.source,
+    /\\([`*_~[\]#])/.source,
+    /^\\([-+>])/.source,
+    /^(\d{1,9})\\([.)])/.source,
   ].join('|'),
   'g',
 );
 
+function link(address: string, children: Inline[], image: boolean): Inline {
+  const url = safeUrl(address);
+  return { type: 'link', url, ...(url === null && { address }), ...(image && { image }), children };
+}
+
 export function parseInline(text: string): Inline[] {
   const out: Inline[] = [];
   const src = String(text ?? '');
-  const re = new RegExp(INLINE.source, 'g'); // its own: the parts recurse
+  const re = new RegExp(INLINE.source, 'g');
   let last = 0;
   let m: RegExpExecArray | null;
-  const words = (s: string) => out.push({ type: 'text', text: s });
+  const words = (s: string) => {
+    const before = out.at(-1);
+    if (before?.type === 'text') before.text += s;
+    else out.push({ type: 'text', text: s });
+  };
   while ((m = re.exec(src))) {
     if (m.index > last) words(src.slice(last, m.index));
     if (m[1] != null) out.push({ type: 'code', text: m[1] });
-    else if (m[2] != null) out.push({ type: 'link', url: safeUrl(m[3]), children: parseInline(m[2]) });
+    else if (m[2] != null) out.push(link(m[3], parseInline(m[2]), m[0].startsWith('!')));
     else if (m[4] != null) out.push({ type: 'link', url: safeUrl(m[4]), children: [{ type: 'text', text: m[4] }] });
     else if (m[5] != null) out.push({ type: 'link', url: safeUrl(m[5]), children: [{ type: 'text', text: m[5] }] });
     else if (m[6] != null || m[7] != null) out.push({ type: 'strong', children: parseInline(m[6] ?? m[7]) });
     else if (m[8] != null) out.push({ type: 'del', children: parseInline(m[8]) });
+    else if (m[11] != null || m[12] != null) words(m[11] ?? m[12]);
+    else if (m[13] != null) words(m[13] + m[14]);
     else out.push({ type: 'em', children: parseInline(m[9] ?? m[10]) });
     last = re.lastIndex;
   }

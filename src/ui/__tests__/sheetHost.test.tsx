@@ -18,13 +18,11 @@ afterEach(() => back.restore());
 
 const host = () => screen.getByTestId('sheet-host');
 const sheet = (title: string) => screen.getByLabelText(`${title} sheet`);
-/** The hosted sheets' titles, bottom to top (drawing order); the host draws nothing with none open. */
 const order = () =>
   screen.queryByTestId('sheet-host') == null
     ? []
     : within(host()).queryAllByLabelText(/ sheet$/).map((s) => String(s.props.accessibilityLabel).replace(/ sheet$/, ''));
 
-/** A narrow column (a drawer, a docked card) that opens a sheet. */
 function Narrow({ title = 'Menu', children }: { title?: string; children?: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
@@ -49,7 +47,6 @@ describe('a sheet opened inside a narrow view', () => {
     expect(within(screen.getByTestId('narrow')).queryByLabelText('Menu sheet')).toBeNull();
     expect(within(host()).getByLabelText('Menu sheet')).toBeTruthy();
     expect(within(host()).getByText('Menu body')).toBeTruthy();
-    // The host spans the window; the sheet spans the host, edge to edge.
     expect(StyleSheet.flatten(host().props.style)).toMatchObject({ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 });
     expect(StyleSheet.flatten(within(host()).getByTestId('sheet-place').props.style)).toMatchObject({ position: 'absolute', left: 0, right: 0, bottom: 0 });
   });
@@ -167,7 +164,6 @@ describe('the opener going away', () => {
   it('takes its sheet with it: gone from the host, Back and the cover released', async () => {
     const state = { covered: false };
     function Probe() {
-      // A probe: the test reads what the hook last returned.
       // eslint-disable-next-line react-hooks/immutability
       state.covered = useCovered();
       return null;

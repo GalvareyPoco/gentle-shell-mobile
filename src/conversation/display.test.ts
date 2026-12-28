@@ -87,4 +87,11 @@ describe('the activity line (activity.rs, gentle_state.rs infer_phase)', () => {
     const items: Item[] = [{ kind: 'tool', key: 't', callId: '1', name: 'read', args: { path: 'src/deep/a.ts' }, status: 'running', output: '', images: [], details: null, durationMs: null }];
     expect(activityOf(items).tool).toBe('Read src/deep/a.ts');
   });
+
+  it('leaves out the tool the live title already names, never another one at work', () => {
+    const read = (key: string, path: string): Item => ({ kind: 'tool', key, callId: key, name: 'read', args: { path }, status: 'running', output: '', images: [], details: null, durationMs: null });
+    const items = [read('1', 'a.ts'), read('2', 'b.ts')];
+    expect(activityOf(items, items[1])).toEqual({ phase: 'exploring', tool: null });
+    expect(activityOf(items, items[0])).toEqual({ phase: 'exploring', tool: 'Read b.ts' });
+  });
 });

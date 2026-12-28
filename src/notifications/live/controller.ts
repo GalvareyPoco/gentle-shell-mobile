@@ -176,7 +176,6 @@ export class LiveUpdates {
     }
   }
 
-  /** A push may be older than what the app knows, or newer: only a list asked for after it can tell. */
   private async pushed(key: string): Promise<void> {
     const { fleet } = this.options;
     const machines = fleet.snapshot().machines;

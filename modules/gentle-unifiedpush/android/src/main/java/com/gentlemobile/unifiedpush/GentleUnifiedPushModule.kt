@@ -120,7 +120,6 @@ class GentleUnifiedPushModule : Module() {
     }
 
     AsyncFunction("liveTakeReply") { questionId: String ->
-      // The intent that opened the app, in case it came before this module.
       LiveNotifier.takeReply(context, appContext.currentActivity?.intent)
       LiveReplies.claim(questionId, System.currentTimeMillis(), LiveStore(context).labels.replyTtlMs)
     }
@@ -145,7 +144,6 @@ class GentleUnifiedPushModule : Module() {
       try {
         module.sendEvent(event, body)
       } catch (_: Exception) {
-        // The app is going away: it reads the state at its next start.
       }
     }
   }

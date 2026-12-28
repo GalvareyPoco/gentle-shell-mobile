@@ -8,7 +8,6 @@ declare const __dirname: string;
 
 const ROOT = path.resolve(__dirname, '../..');
 
-/** JSX props drawn as text (src/ui and the feature components' own props). */
 const JSX_PROPS = new Set([
   'label',
   'title',
@@ -17,37 +16,26 @@ const JSX_PROPS = new Set([
   'accessibilityHint',
   'message',
   'body',
-  // Chip, Loading, StepRow parts.
   'text',
-  // git Loading.
   'what',
   'unavailable',
   'purpose',
   'error',
-  // settings Setting.
   'hint',
   'caption',
   'empty',
   'subtitle',
-  // SettingsParts Section.
   'description',
-  // OptionRow, sheets Option.
   'detail',
-  // providers LinkCard.
   'note',
   'confirm',
-  // BottomSheet, IslandSheet.
   'closeLabel',
-  // ConversationView Ended.
   'reason',
 ]);
 
-/** Fields of a value built in code that a screen draws as text. */
 const TEXT_FIELDS = new Set([...JSX_PROPS].filter((p) => !p.startsWith('accessibility')).concat(['summary', 'heading']));
 
-/** Names and machine text, shown as they are in every language. */
 const MACHINE_FACING = new Set<string>([
-  // Product and tool names.
   'Gentle Shell',
   'Gentle Shell Native',
   'Gentle AI',
@@ -55,34 +43,24 @@ const MACHINE_FACING = new Set<string>([
   'Engram',
   'Tailscale',
   'Mermaid',
-  // The theme preview's type sample.
   'Aa',
-  // An address's form, the same in every language.
   'tailscale://host',
   'tailscale://',
   'tailscale://machine.tailnet.ts.net',
-  // The formats a field takes, as the machine reads them.
   'HH:MM',
   'YYYY-MM-DD',
-  // Subscription titles, the desktop's in every language.
   'ChatGPT · Codex',
   'OpenAI · ChatGPT',
   'Anthropic · Claude',
   'Claude Code · bridge',
   'NaN Cloud',
-  // The terminal key bar's key caps.
   'Esc',
   'Tab',
   'Ctrl',
 ]);
 
-/** Folders (relative to src/) whose strings are not translated yet: each is still in English, on purpose named here. None is left. */
 const UNTRANSLATED: readonly string[] = [];
 
-/**
- * Strings the wider scan finds that never reach the screen, each named by its file (relative to
- * src/), its exact text and why no one sees it.
- */
 const NOT_TRANSLATED_YET: readonly { file: string; text: string; why: string }[] = [
   { file: 'genui/model/review.ts', text: 'hunk  of', why: 'part of the summary a review sends the agent (machine-facing, as genui/model/* summaries are)' },
   { file: 'genui/util.ts', text: 'and  more', why: 'part of the summary a table selection sends the agent (machine-facing)' },
@@ -93,17 +71,8 @@ const NOT_TRANSLATED_YET: readonly { file: string; text: string; why: string }[]
   { file: 'settings/jsonSafety.ts', text: 'not JSON at character', why: 'caught by valueSafety, which returns null instead' },
 ];
 
-/**
- * Files (relative to src/) whose text is not the app's: the fake and demo
- * relays stand in for a server, so their text is the server's data (a
- * session's prompts, a provider's sign-in prompt, the server's errors), and
- * the licenses are third-party text quoted as written.
- */
 const NOT_APP_TEXT: readonly string[] = [
-  // The reference text Ask about puts in the composer for the agent, in English as the desktop
-  // writes it.
   'genui/ask.ts',
-  // The summary sentences and refusal reasons generated-UI edits send the agent, in English as the desktop core writes them.
   'genui/model/checklist.ts',
   'genui/model/diagram.ts',
   'genui/model/erd.ts',
@@ -126,7 +95,6 @@ const NOT_APP_TEXT: readonly string[] = [
   'relay/fakeToolsSample.ts',
   'relay/fakeTransport.ts',
   'screens/licenses.generated.ts',
-  // Developer-only scene check behind a hidden long press; its labels are not user copy.
   'screens/SceneCheck.tsx',
 ];
 
@@ -143,21 +111,13 @@ function walk(dir: string, out: string[]): string[] {
   return out;
 }
 
-/** A word: two letters or more (a lone letter is a status letter such as git's "U", or a "v" before a version). */
 const hasLetters = (text: string) => (text.match(/\p{L}/gu) ?? []).length >= 2;
 
-/**
- * Text written in code reads as words when it has two words, or is one capitalized word
- * ("Cancelled"); ids, keys, protocol values and paths (`working`, `get_usage_stats`,
- * `usage.card.pending`, `src/app.ts`), addresses, command lines with flags and printf-like formats
- * do not.
- */
 function readsAsWords(text: string): boolean {
   if (!hasLetters(text)) return false;
   if (/^[\p{Ll}\d_.:/@#$*-]+$/u.test(text)) return false;
   if (text.includes('://')) return false;
   if (/(^|\s)--?[A-Za-z]/.test(text) || /%[A-Za-z(]/.test(text)) return false;
-  // Markup and script source (a page the WebView loads, the script it runs).
   if (/<[!/]?[a-z]/.test(text) || /[;{}]\s*$|\w\(\)/.test(text)) return false;
   return /\p{L}{2,}[^\p{L}\n]+\p{L}{2,}/u.test(text) || /^\p{Lu}\p{Ll}+/u.test(text);
 }
@@ -174,7 +134,6 @@ function literalText(node: ts.Expression): string | null {
   return null;
 }
 
-/** `new Error(…)`, `Error(…)`, `new RelayError(…)`: the message given to an error. */
 function errorMessage(node: ts.Node): ts.Expression | null {
   if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && /(^|\.)\w*Error$/.test(node.expression.getText()) && node.arguments?.length) return node.arguments[0];
   return null;
@@ -190,9 +149,7 @@ function findUntranslated(file: string, source: string): string[] {
     const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
     found.push(`${path.relative(ROOT, file)}:${line + 1} ${JSON.stringify(trimmed.slice(0, 60))}`);
   };
-  /** A message written in code: reported when it reads as words. */
   const inCode = (node: ts.Expression | undefined): void => {
-    // Each branch on its own: `ok ? 'succeeded': 'failed'` is two protocol values, not two words.
     if (node && ts.isParenthesizedExpression(node)) return inCode(node.expression);
     if (node && ts.isConditionalExpression(node)) return (inCode(node.whenTrue), inCode(node.whenFalse));
     const text = node ? literalText(node) : null;
@@ -223,7 +180,6 @@ function findUntranslated(file: string, source: string): string[] {
 
 const files = walk(ROOT, []).concat(path.resolve(ROOT, '../App.tsx'));
 const inUntranslated = (file: string) => UNTRANSLATED.some((dir) => path.relative(ROOT, file).startsWith(`${dir}/`)) || NOT_APP_TEXT.includes(path.relative(ROOT, file));
-/** A finding names its file and line, then its text cut to 60 characters. */
 const names = (finding: string, { file, text }: { file: string; text: string }) => finding.startsWith(`${file}:`) && finding.endsWith(` ${JSON.stringify(text.slice(0, 60))}`);
 const notYet = (finding: string) => NOT_TRANSLATED_YET.some((entry) => names(finding, entry));
 const scan = () => files.filter((f) => !inUntranslated(f)).flatMap((f) => findUntranslated(f, fs.readFileSync(f, 'utf8')));
@@ -276,7 +232,6 @@ describe('user-visible strings go through t', () => {
         'const m = <ConfirmSheet confirm="Delete" />;',
         'const n = <BottomSheet closeLabel="Done" />;',
         'const o = <Ended reason="It stopped" />;',
-        // Not text: values, ids, symbols and keys.
         'const p = <Tool text="⤢" error={err} what={t("native.x")} unavailable={t("y")} />;',
         'const q = <MachineGate needs="terminalSessions" icon="jobs" testID="gate" />;',
       ]),
@@ -316,24 +271,19 @@ describe('user-visible strings go through t', () => {
   it('lets machine-facing strings in .ts files through', () => {
     expect(
       fixture('x.ts', [
-        // Protocol values, ids and keys.
         "function a(s) { if (s) return 'working'; return s === 0 ? 'succeeded' : 'needs_you'; }",
         "send({ type: 'get_usage_stats', label: 'usage.card.status.pending' });",
         "const b = { id: 'cost', title: 'native.usage.title', error: 'ECONNREFUSED' };",
-        // Translated text.
         "throw new Error(t('native.relay.closed'));",
         "function c() { return t('x', { n }); }",
-        // Commands, formats, paths and addresses.
         'function d() { return `git log --format=%H -n ${n}`; }',
         "const e = () => 'tailscale://host';",
         "function f() { return 'src/app.ts'; }",
         "function g() { return `${a} · ${b}`; }",
         "throw new Error('ENOENT');",
-        // Strings in other places: compared, keyed, passed on.
         "if (message === 'session already open') retry();",
         "const h = { 'Content-Type': 'application/json' };",
         "const MESSAGE = 'Open the door';",
-        // Markup and script source.
         "function i() { return '<!doctype html><html><body></body></html>'; }",
         "const j = () => 'window.__gn && window.__gn();true;';",
       ]),

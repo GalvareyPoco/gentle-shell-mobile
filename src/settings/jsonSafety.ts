@@ -1,6 +1,3 @@
-// JavaScript reorders integer-like keys and loses precision on large or very precise numbers, so a
-// document holding either is not written back.
-
 import { t } from '../i18n';
 
 export const MAX_DEPTH = 512;
@@ -133,7 +130,6 @@ export function isRoundTripNumber(raw: string): boolean {
 
 export const PROTO_KEY = '__proto__';
 
-/** A key JavaScript moves to the front of every object (an array index, ECMA-262 "array index"). */
 export function isIndexKey(key: string): boolean {
   return /^(0|[1-9]\d*)$/.test(key) && Number(key) < 4294967295;
 }

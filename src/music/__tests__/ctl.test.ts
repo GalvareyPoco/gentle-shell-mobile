@@ -14,7 +14,6 @@ describe('the allowed actions', () => {
     expect(ctlArgv('gentle-stream', { action: 'next' })).toEqual(['gentle-stream', 'ctl', 'next', '--json']);
     expect(ctlArgv('gentle-stream', { action: 'stop' })).toEqual(['gentle-stream', 'ctl', 'stop', '--json']);
     expect(ctlArgv('gentle-stream', { action: 'volume', percent: 60 })).toEqual(['gentle-stream', 'ctl', 'volume', '60', '--json']);
-    // The launcher precedes `ctl`, and the mood text is one argument.
     expect(ctlArgv('gentle-stream', { action: 'mood', text: 'rainy night' })).toEqual([
       'gentle-stream',
       '--gentle-shell',
@@ -93,10 +92,8 @@ describe('sanitizeMood', () => {
 
   it(`keeps at most ${MOOD_MAX} characters (the player's MOOD_MAX)`, () => {
     expect(sanitizeMood('a'.repeat(250))).toBe('a'.repeat(MOOD_MAX));
-    // Characters, not UTF-16 units: an emoji counts once.
     const emoji = sanitizeMood('😀'.repeat(MOOD_MAX + 1))!;
     expect(Array.from(emoji)).toHaveLength(MOOD_MAX);
-    // Cut at a space: no trailing space.
     expect(sanitizeMood(`${'a'.repeat(MOOD_MAX - 1)} b`)).toBe('a'.repeat(MOOD_MAX - 1));
   });
 
@@ -180,7 +177,6 @@ describe('isMusicArgv (the last check before exec)', () => {
 
 describe('MusicCtl', () => {
   it('runs over the relay client as it is (no relay change needed)', () => {
-    // A compile-time check: RelayClient is a MusicHost.
     const fits = (client: RelayClient): MusicHost => client;
     expect(typeof fits).toBe('function');
   });

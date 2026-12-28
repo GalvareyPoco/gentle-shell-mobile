@@ -18,7 +18,6 @@ describe('readSceneMessage: the only messages the scene page may send', () => {
     expect(read({ type: 'ready', scene: 'koi-pond', url: 'https://example.com' })).toBeNull();
     expect(read({ type: 'ready' })).toBeNull();
     expect(read({ type: 'stats', frames: 1, average: 1, worst: 1 })).toBeNull();
-    // The scene's frame alone, without the totals with painting, is not a stats message any more.
     expect(read({ type: 'stats', frames: 1, average: 1, worst: 1, interval: 50 })).toBeNull();
     expect(read({ type: 'stats', frames: 1, average: 1, worst: 1, totalAverage: 2, interval: 50 })).toBeNull();
     expect(read({ type: 'stats', frames: 1, average: 1, worst: 1, totalAverage: 2, totalWorst: 2, interval: 50, extra: 1 })).toBeNull();

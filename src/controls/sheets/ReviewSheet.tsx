@@ -22,7 +22,6 @@ export function ReviewSheet({ controls, mode, changing, onClose }: { controls: S
   const tr = useT();
   const known = mode.effective !== 'unknown';
   const rows: { scope: ReviewScope; title: string; setting: string; target: boolean }[] = [
-    // Clone: flip what applies here. Global: only an explicit off turns back on.
     { scope: 'clone', title: tr('session.review.this_repository'), setting: tr(SETTING[mode.scopes.clone]), target: mode.effective !== 'enabled' },
     { scope: 'global', title: tr('session.review.all_repositories'), setting: tr(SETTING[mode.scopes.global]), target: mode.scopes.global === 'disabled' },
   ];

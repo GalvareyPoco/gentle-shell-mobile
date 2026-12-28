@@ -39,7 +39,6 @@ describe('the html surface', () => {
   });
 });
 
-/** The page is written by an agent: its policy is the sandbox. */
 describe('the html surface document', () => {
   it('lets the page reach nothing: no requests, forms, frames or base', () => {
     const directives = Object.fromEntries(
@@ -49,7 +48,6 @@ describe('the html surface document', () => {
       }),
     );
     expect(directives['default-src']).toBe("'none'");
-    // A WebView has no iframe sandbox: these are not covered by default-src.
     expect(directives['form-action']).toBe("'none'");
     expect(directives['base-uri']).toBe("'none'");
     expect(directives['connect-src']).toBe("'none'");

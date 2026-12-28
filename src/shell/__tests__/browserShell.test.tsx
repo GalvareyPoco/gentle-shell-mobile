@@ -95,7 +95,6 @@ describe('Back on a phone', () => {
     await act(async () => void back.press());
     expect(screen.queryByTestId('browser-card')).toBeNull();
     expect(browser.snapshot().pages).toMatchObject([{ url: 'https://example.com/', shown: false }]);
-    // Nothing else is open: Back now leaves.
     let handled = true;
     await act(async () => void (handled = back.press()));
     expect(handled).toBe(false);
@@ -127,11 +126,9 @@ describe('docked or floating by width', () => {
     expect(screen.getByTestId('browser-docked')).toBeTruthy();
     expect(screen.queryByTestId('browser-floating')).toBeNull();
 
-    // Docked, Back passes it by, as the docked sidebars.
     await act(async () => void back.press());
     expect(screen.getByTestId('browser-docked')).toBeTruthy();
 
-    // Back on a phone's width the docked choice gives a sheet-like card again.
     await setWindow(412, 915);
     expect(await screen.findByTestId('browser-sheet')).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByLabelText('Close')));
@@ -153,7 +150,6 @@ describe('pages an agent opens', () => {
     );
     await pump();
     expect(browser.snapshot().pages).toMatchObject([{ url: 'http://localhost:5173/', agent: true, shown: false, machineId: env.machineId, source: 'Busy one' }]);
-    // Nothing shows on its own.
     expect(screen.queryByTestId('browser-card')).toBeNull();
     await act(async () => fireEvent.press(screen.getByLabelText('Open or manage browser pages')));
     expect(screen.getByText('Pages')).toBeTruthy();

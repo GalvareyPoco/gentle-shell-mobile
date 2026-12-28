@@ -67,11 +67,8 @@ describe('axisLabels', () => {
     expectNoOverlap([...labels.map(box), { a: chip.x, b: chip.x + chip.w }]);
     expect(labels.filter((l) => l.text === 'Dec 2026')).toHaveLength(1);
     expect(labels.filter((l) => l.text === 'Jan 2027')).toHaveLength(1);
-    // The chip sits on today's line.
     expect(chip.x + 22).toBe((today - origin) * DAY_W + DAY_W / 2);
-    // Day numbers fill the free days.
     expect(labels.some((l) => l.text === '25')).toBe(true);
-    // A label is on its day.
     for (const l of labels) expect(l.x).toBe((l.day - origin) * DAY_W + 4);
   });
 

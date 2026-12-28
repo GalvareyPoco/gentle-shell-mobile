@@ -36,14 +36,12 @@ function Scrim({ onPress }: { onPress(): void }) {
 
 const EDGE = 12;
 const TOP_ROOM = 56;
-/** Over the keyboard, an island takes 80 % of the window at most. */
 const RIDE = { edge: EDGE, room: TOP_ROOM, share: 0.8 };
 
 export function IslandSheet({ title, label, closeLabel, header, onClose, children }: IslandSheetProps) {
   useTheme();
   const t = useT();
   useBackClose(onClose);
-  // No box measured: placed from the window's edge, the island rides on the keyboard's whole height.
   const { style: ride } = useKeyboardLift({ animate: { ride: RIDE } });
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">

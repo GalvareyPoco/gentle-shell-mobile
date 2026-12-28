@@ -10,7 +10,6 @@ import { boxesInWindow, fakeKeyboard, type FakeKeyboard } from '../testKeyboard'
 const H = Dimensions.get('window').height;
 const OSES = ['ios', 'android'] as const;
 
-/** What a plain consumer reads: `useKeyboardLift`'s lift and whether a docked keyboard is up. */
 function Probe() {
   const { lift, up, ref, onLayout } = useKeyboardLift();
   return (
@@ -62,7 +61,7 @@ describe.each(OSES)('useKeyboardLift on %s (how much of a box the keyboard cover
     } finally {
       partly();
     }
-    const above = boxesInWindow(100, H - 400); // a shrunk window: the box ends above the keyboard
+    const above = boxesInWindow(100, H - 400);
     try {
       await keyboard.show(290);
       expect(read('lift')).toBe(0);
@@ -75,15 +74,10 @@ describe.each(OSES)('useKeyboardLift on %s (how much of a box the keyboard cover
 
 describe('revealing the focused field (pure)', () => {
   it('reveals a field below the visible part, above it, or leaves it where it is', () => {
-    // Below: its bottom plus the margin at the viewport's end.
     expect(revealOffset({ offset: 0, viewport: 400, top: 500, height: 40, margin: 16 })).toBe(156);
-    // Above: its top minus the margin at the viewport's start.
     expect(revealOffset({ offset: 600, viewport: 400, top: 300, height: 40, margin: 16 })).toBe(284);
-    // Visible: no scroll.
     expect(revealOffset({ offset: 0, viewport: 400, top: 100, height: 40, margin: 16 })).toBeNull();
-    // Taller than the viewport: its top shows.
     expect(revealOffset({ offset: 0, viewport: 100, top: 500, height: 200, margin: 16 })).toBe(484);
-    // No viewport: nothing to do.
     expect(revealOffset({ offset: 0, viewport: 0, top: 500, height: 40, margin: 16 })).toBeNull();
   });
 });
@@ -188,7 +182,6 @@ describe.each(OSES)('FormScrollView on %s (forms scroll the focused field into v
     keyboard = fakeKeyboard(os);
     scrollTo = jest.spyOn(ScrollView.prototype as unknown as Proto, 'scrollTo').mockImplementation(() => undefined);
     inner = jest.spyOn(ScrollView.prototype as unknown as Proto, 'getInnerViewRef').mockReturnValue({ inner: true });
-    // The focused field sits 100 px above the form's bottom, 40 tall.
     focused = jest.spyOn(TextInput.State, 'currentlyFocusedInput').mockReturnValue({
       measureLayout: (_to: unknown, ok: (x: number, y: number, w: number, h: number) => void) => ok(0, H - 100, 200, 40),
     } as unknown as ReturnType<typeof TextInput.State.currentlyFocusedInput>);
@@ -214,7 +207,6 @@ describe.each(OSES)('FormScrollView on %s (forms scroll the focused field into v
     expect(screen.queryByTestId('keyboard-room')).toBeNull();
     await keyboard.show(300);
     expect(StyleSheet.flatten(screen.getByTestId('keyboard-room').props.style)).toEqual({ height: 300 });
-    // Field bottom H - 60 plus a 16 px margin, inside a viewport of H - 300.
     expect(scrollTo).toHaveBeenLastCalledWith({ y: 256, animated: true });
     await keyboard.hide();
     expect(screen.queryByTestId('keyboard-room')).toBeNull();

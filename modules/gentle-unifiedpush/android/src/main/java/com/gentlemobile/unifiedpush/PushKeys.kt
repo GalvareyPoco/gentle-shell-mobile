@@ -1,6 +1,3 @@
-// Web Push keys (RFC 8291), encrypted with an AES-256-GCM key that never leaves the Android
-// Keystore.
-
 package com.gentlemobile.unifiedpush
 
 import android.content.Context
@@ -23,7 +20,6 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class PushKeys(val privateKey: ECPrivateKey, val publicKey: ByteArray, val auth: ByteArray) {
-  /** base64url without padding, as a browser's `PushSubscription.toJSON` gives them. */
   fun p256dh(): String = encode(publicKey)
   fun authText(): String = encode(auth)
 
@@ -67,7 +63,6 @@ class PushKeys(val privateKey: ECPrivateKey, val publicKey: ByteArray, val auth:
       return keys
     }
 
-    /** Forget the keys: the next registration makes new ones. */
     @Synchronized
     fun reset(context: Context) {
       context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(ENTRY).commit()
@@ -88,7 +83,6 @@ class PushKeys(val privateKey: ECPrivateKey, val publicKey: ByteArray, val auth:
       return generator.generateKey()
     }
 
-    /** private key length (2) | PKCS#8 private key | public key (65) | auth (16). */
     private fun pack(keys: PushKeys): ByteArray {
       val pkcs8 = keys.privateKey.encoded
       return ByteBuffer.allocate(2 + pkcs8.size + keys.publicKey.size + keys.auth.size)

@@ -33,7 +33,6 @@ export function WorkspaceRowMenu({ name, onDelete, onClose }: { name: string; on
 }
 
 const styles = themed(() => StyleSheet.create({
-  // SidebarMenus.tsx's menu row: a two-line row at touch height, the icon in a well; faint when it can't act.
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: touch, paddingHorizontal: space.inset, paddingVertical: 6, borderRadius: 8 },
   menuOff: { opacity: 0.45 },
   menuIcon: { width: 26, height: 26, borderRadius: 6, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.well, alignItems: 'center', justifyContent: 'center' },

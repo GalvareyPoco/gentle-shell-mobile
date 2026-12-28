@@ -35,7 +35,6 @@ export class Canvas {
   constructor(width, height = width) {
     this.width = width;
     this.height = height;
-    // Straight (not premultiplied) RGBA, as floats.
     this.data = new Float64Array(width * height * 4);
   }
 
@@ -50,7 +49,6 @@ export class Canvas {
     this.data[i + 3] = out;
   }
 
-  /** Every pixel through `shader(u, v)` (0–1 across and down, at the pixel's center) → `[color, alpha]` or null. */
   shade(shader) {
     for (let y = 0; y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
@@ -60,7 +58,6 @@ export class Canvas {
     }
   }
 
-  /** The rectangle [x0, x1) × [y0, y1) in pixels, each pixel painted by how much of it the rectangle covers. */
   rect(x0, y0, x1, y1, color, alpha = 1) {
     const left = Math.max(0, Math.floor(x0));
     const right = Math.min(this.width, Math.ceil(x1));

@@ -8,9 +8,7 @@ import { gutterWidth } from '../files/view';
 
 const LABEL: Record<DiffKind, TextKey> = { add: 'files.viewer.status_added', del: 'native.diff.removed', ctx: 'session.composer.context_title', gap: 'native.diff.hunk' };
 const SIGN: Record<DiffKind, string> = { add: '+', del: '−', ctx: ' ', gap: '' };
-/** Each gutter's padding: the numbers stay clear of the block's edge and of the line's text. */
 const GUTTER_PAD = { left: 6, right: 6 };
-/** The narrowest gutter holds two digits; a larger number widens it. */
 const NARROWEST = 99;
 
 const HEAD = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;

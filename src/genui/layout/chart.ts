@@ -12,7 +12,6 @@ export function niceMax(v: number): number {
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 export interface Slice {
-  /** Degrees, clockwise from 3 o'clock; the first starts at -90. */
   start: number;
   sweep: number;
   d: string;
@@ -108,7 +107,6 @@ export function chartLayout(spec: ChartSpec, size?: ChartSize): ChartLayout {
       angle += sweep;
       return slice;
     });
-    // Nothing to divide: the circle still closes, as one empty turn.
     if (!sum && slices.length) slices[slices.length - 1].sweep = 360 - slices.slice(0, -1).reduce((a, s) => a + s.sweep, 0);
     const cx = size ? size.width / 2 : 0;
     const cy = size ? size.height / 2 : 0;

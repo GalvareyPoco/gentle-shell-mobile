@@ -75,7 +75,6 @@ describe('startLiveActivities', () => {
     expect(native.update).toHaveBeenLastCalledWith('act-1', expect.objectContaining({ state: 'needsApproval', done: 1, total: 3 }), expect.any(Number));
     stopLiveActivities();
     expect(getLiveActivities()).toBeNull();
-    // Stopped: a question shown later reaches no card.
     const calls = native.update.mock.calls.length;
     setOpenAsk('m1/a', { questionId: 'q2', kind: 'text' });
     await driver!.settled();
@@ -87,7 +86,6 @@ describe('startLiveActivities', () => {
     const native = fakeNative();
     const driver = startLiveActivities({ fleet, platform: 'ios', native: () => native })!;
     await driver.settled();
-    // A brief there before the start counts from the first card.
     expect(native.start).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ done: 1, total: 4 }), expect.any(Number));
     setBrief('m1/a', { done: 3, total: 4, blocked: 0 });
     await driver.settled();

@@ -89,7 +89,6 @@ export class PhoneNotifications {
     this.set({ busy: true, error: null });
     this.listenTaps();
     try {
-      // The channel first: Android 13 shows the permission dialog only once the app has one.
       await notifier.prepare();
       const permission = await notifier.request();
       const granted = permission === 'granted';
@@ -132,7 +131,6 @@ export class PhoneNotifications {
 
   private tapped(target: TapTarget): void {
     if (!this.options.fleet.snapshot().machines.some((m) => m.machine.id === target.machineId)) return;
-    // A live update's Approve or Deny: kept for the session to offer, never sent from here.
     if (target.answer) keepPendingAnswer(target.machineId, target.sessionId, target.answer);
     if (this.handler) this.handler(target);
     else this.pendingTap = target;

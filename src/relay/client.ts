@@ -22,10 +22,6 @@ import { RelayRequestError, type RequestErrorKind } from './errors';
 import { isPairingRefusal } from './pairing';
 import type { RelayConnection, RelayListener, RelayTransport } from './transport';
 
-/**
- * `unreachable` and `refused` retry every 5 s until a dial connects; `closed` means this app closed
- * the client and never retries.
- */
 export type ConnectionState = 'connecting' | 'connected' | 'unreachable' | 'refused' | 'closed';
 
 export { RelayRequestError, type RequestErrorKind } from './errors';
@@ -34,18 +30,15 @@ export const NOT_ATTACHED = 'this client is not attached to that session';
 export const ALREADY_ATTACHED = 'this client is already attached to that session';
 
 export interface RequestOptions {
-  /**
-   * `false`: no timer; the request fails only when the connection is lost or the session detached
-   * (`bash` and `compact` run as long as they need).
-   */
   timeout?: boolean;
 }
 
 export const RETRY_MS = 5000;
+export const HUNG_DIAL_MS = 3000;
 export const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
-/** An `exec` with its own time limit waits that long plus this margin for its answer. */
 export const EXEC_ANSWER_MARGIN_MS = 30000;
 export const NOTIFY_TEST_TIMEOUT_MS = 30000;
+export const RESTART_TIMEOUT_MS = 30000;
 
 export function randomHexId(): string {
   let out = '';
@@ -55,10 +48,6 @@ export function randomHexId(): string {
 
 let botRequests = 0;
 
-/**
- * `desktop-<16 hex digits>-bot-<n>`: the random nonce keeps it from colliding with another client's
- * counter.
- */
 export function newSubmissionId(): string {
   let nonce = '';
   for (let i = 0; i < 16; i++) nonce += Math.floor(Math.random() * 16).toString(16);
@@ -113,13 +102,10 @@ function toolMessage(type: string, id: string, fields: RelayMessage): RelayMessa
   return message;
 }
 
-/** The messages `send` carries: each needs no answer and none reaches the Desktop channel. */
 const RAW_TYPES = new Set(['answer', 'close', 'login_open', 'login_input', 'login_close']);
 
-/** The prompt that carries a Desktop request (gentle-pi's `/gentle:desktop`): only `desktop` builds one, behind its barrier. */
 const DESKTOP_PROMPT = '/gentle:desktop';
 
-/** What the host strips before it reads a prompt's command: Unicode white space (U+0085 too) and U+FEFF. */
 const LEADING_SPACE = /^[\s\u0085\uFEFF]+/;
 
 function asciiLower(text: string): string {
@@ -135,15 +121,14 @@ const TOOL_ANSWERS_HEARD = new Set(['terminal_opened', 'terminal_attached', 'ter
 
 type Match =
   | { answer: 'sessions' | 'machines' }
-  /** The notification channels' answers: no id; an `error` without id or session refuses the oldest. */
   | { answer: 'notify' | 'notify_tested' }
   | { answer: 'opened' | 'folder'; id: string }
+  | { answer: 'none'; id: string }
   | { answer: 'response'; id: string; session: string }
   | { answer: 'snapshot' | 'detached'; session: string }
   | { answer: 'tool'; types: readonly string[]; id: string };
 
 interface Pending {
-  label: string;
   match: Match;
   resolve(message: RelayMessage): void;
   reject(error: RelayRequestError): void;
@@ -177,11 +162,11 @@ export class RelayClient implements ToolCore {
   private conn: RelayConnection | null = null;
   private connected = false;
   private dialing = false;
+  private dialedAt = 0;
   private generation = 0;
   private retryTimer: TimerHandle | null = null;
   private stopped = true;
   private nextId = 1;
-  /** The notify messages, one at a time: their answers and refusals carry no id. */
   private notifyQueue: Promise<unknown> = Promise.resolve();
   private readonly pending = new Set<Pending>();
   private readonly stateListeners = new Set<(state: ConnectionState) => void>();
@@ -234,7 +219,8 @@ export class RelayClient implements ToolCore {
   }
 
   reconnectNow(): void {
-    if (this.stopped || this.connected || this.dialing) return;
+    if (this.stopped || this.connected) return;
+    if (this.dialing && this.clock.now() - this.dialedAt < HUNG_DIAL_MS) return;
     this.dial();
   }
 
@@ -249,35 +235,55 @@ export class RelayClient implements ToolCore {
   }
 
   async list(): Promise<SessionEntry[]> {
-    return parseSessions(await this.ask({ type: 'list' }, { answer: 'sessions' }, 'list'));
+    return parseSessions(await this.ask({ type: 'list' }, { answer: 'sessions' }));
   }
 
   async open(cwd: string): Promise<string> {
     const id = this.newId();
-    const answer = await this.ask({ type: 'open', id, cwd }, { answer: 'opened', id }, 'open');
+    const answer = await this.ask({ type: 'open', id, cwd }, { answer: 'opened', id });
     return String(answer.session ?? '');
   }
 
   async browse(path: string): Promise<Folder> {
     const id = this.newId();
-    return parseFolder(await this.ask({ type: 'browse', id, path }, { answer: 'folder', id }, 'browse'));
+    return parseFolder(await this.ask({ type: 'browse', id, path }, { answer: 'folder', id }));
   }
 
   attach(session: string, options: { historyPaging?: boolean } = {}): Promise<RelayMessage> {
     const message: RelayMessage = options.historyPaging ? { type: 'attach', session, historyPaging: true } : { type: 'attach', session };
-    return this.ask(message, { answer: 'snapshot', session }, 'attach');
+    return this.ask(message, { answer: 'snapshot', session });
   }
 
   detach(session: string): Promise<RelayMessage> {
     for (const pending of [...this.pending]) {
       if (pending.match.answer === 'response' && pending.match.session === session) pending.reject(new RelayRequestError(t('native.relay.session_detached'), 'closed'));
     }
-    return this.ask({ type: 'detach', session }, { answer: 'detached', session }, 'detach');
+    return this.ask({ type: 'detach', session }, { answer: 'detached', session });
+  }
+
+  async restart(session: string, cwd: string, resume: string): Promise<void> {
+    this.check('restartIfIdle');
+    let broken: string | null = null;
+    const off = this.subscribe((message) => {
+      if (message.type === 'detached' && message.session === session && typeof message.error === 'string') broken = message.error;
+    });
+    const id = this.newId();
+    const after = this.newId();
+    try {
+      const refused = this.ask({ type: 'restart', id, session, cwd, resume, ifIdle: true }, { answer: 'none', id }, RESTART_TIMEOUT_MS);
+      const passed = this.ask({ type: 'browse', id: after, path: '' }, { answer: 'folder', id: after }, RESTART_TIMEOUT_MS).catch((error: unknown) => {
+        if (!(error instanceof RelayRequestError) || error.kind !== 'host') throw error;
+      });
+      passed.catch(() => undefined);
+      await Promise.race([refused, passed]);
+    } finally {
+      off();
+      for (const pending of [...this.pending]) if (pending.match.answer === 'none' && pending.match.id === id) this.settle(pending);
+    }
+    if (broken !== null) throw new RelayRequestError(broken, 'host');
   }
 
   request(session: string, command: Record<string, unknown>, options: RequestOptions = {}): Promise<RelayMessage> {
-    // A `/gentle:desktop` prompt would reach the Desktop channel around its barrier (`desktop`):
-    // never sent.
     const message = command.message;
     if (typeof message === 'string' && isDesktopPrompt(message)) {
       return Promise.reject(new RelayRequestError(t('native.relay.desktop_prompt_refused'), 'unsupported'));
@@ -286,18 +292,17 @@ export class RelayClient implements ToolCore {
     for (const key of Object.keys(command)) if (key !== 'message') checked[key] = command[key];
     if (message !== undefined) checked.message = message;
     const id = this.newId();
-    return this.ask({ type: 'request', session, id, command: checked }, { answer: 'response', id, session }, 'request', options.timeout === false ? null : this.timeoutMs);
+    return this.ask({ type: 'request', session, id, command: checked }, { answer: 'response', id, session }, options.timeout === false ? null : this.timeoutMs);
   }
 
   desktop(session: string, payload: string): Promise<RelayMessage> {
-    // The barrier's last check (desktop.ts): a method this app doesn't send, or a store write not built by its guard, never goes out.
     try {
       checkDesktopPayload(payload);
     } catch (error) {
       return Promise.reject(error);
     }
     const id = this.newId();
-    return this.ask({ type: 'desktop', session, id, payload }, { answer: 'response', id, session }, 'desktop');
+    return this.ask({ type: 'desktop', session, id, payload }, { answer: 'response', id, session });
   }
 
   async exec(request: ExecRequest): Promise<ExecResult> {
@@ -324,12 +329,9 @@ export class RelayClient implements ToolCore {
 
   async machines(): Promise<HostMachines> {
     this.check('host');
-    return parseHostMachines(await this.ask({ type: 'machines' }, { answer: 'machines' }, 'machines'));
+    return parseHostMachines(await this.ask({ type: 'machines' }, { answer: 'machines' }));
   }
 
-  // The server's notification channels: the machine's owner's only, so the host may refuse them.
-
-  /** `notify`: how the channels stand (ntfy's URL and whether a token is kept, never the token). */
   notifyStatus(): Promise<NotifyStatus> {
     return this.notifyStatusOf(notifyRead());
   }
@@ -363,7 +365,7 @@ export class RelayClient implements ToolCore {
       return Promise.reject(error);
     }
     if (!this.conn || !this.connected) return Promise.reject(new RelayRequestError(t('palette.machines.not_connected'), 'not-connected'));
-    const asked = this.notifyQueue.then(() => this.ask(message, match, String(message.type), timeoutMs));
+    const asked = this.notifyQueue.then(() => this.ask(message, match, timeoutMs));
     this.notifyQueue = asked.catch(() => undefined);
     return asked;
   }
@@ -394,13 +396,12 @@ export class RelayClient implements ToolCore {
     if (!spec) throw new RelayRequestError(t('native.relay.unoffered', { what: JSON.stringify(type ?? null) }), 'unsupported');
     this.check(spec.capability);
     const id = this.newId();
-    return this.ask(toolMessage(type, id, fields), { answer: 'tool', types: spec.answers, id }, type, timeoutMs);
+    return this.ask(toolMessage(type, id, fields), { answer: 'tool', types: spec.answers, id }, timeoutMs);
   }
 
   notice(type: ToolNotice, fields: RelayMessage): void {
     const capability = noticeCapability(type);
     if (!capability) throw new RelayRequestError(t('native.relay.unoffered', { what: JSON.stringify(type ?? null) }), 'unsupported');
-    // The id is taken before the check, as it always was: a refused notice still uses one.
     const id = this.newId();
     this.check(capability);
     this.conn!.send(toolMessage(type, id, fields));
@@ -410,14 +411,13 @@ export class RelayClient implements ToolCore {
     return kind === 'submission' ? this.submissionId() : this.randomId();
   }
 
-  private ask(message: RelayMessage, match: Match, label: string, timeoutMs: number | null = this.timeoutMs): Promise<RelayMessage> {
+  private ask(message: RelayMessage, match: Match, timeoutMs: number | null = this.timeoutMs): Promise<RelayMessage> {
     return new Promise((resolve, reject) => {
       if (!this.conn || !this.connected) {
         reject(new RelayRequestError(t('palette.machines.not_connected'), 'not-connected'));
         return;
       }
       const pending: Pending = {
-        label,
         match,
         resolve: (answer) => {
           this.settle(pending);
@@ -430,7 +430,7 @@ export class RelayClient implements ToolCore {
         timer:
           timeoutMs === null
             ? null
-            : this.clock.setTimeout(() => pending.reject(new RelayRequestError(t('native.relay.timed_out', { label, ms: timeoutMs }), 'timeout')), timeoutMs),
+            : this.clock.setTimeout(() => pending.reject(new RelayRequestError(t('native.relay.timed_out'), 'timeout')), timeoutMs),
       };
       this.pending.add(pending);
       try {
@@ -456,8 +456,12 @@ export class RelayClient implements ToolCore {
     let refusal: string | null = null;
     let ended = false;
     let wasConnected = false;
+    const hung = this.conn;
+    this.conn = null;
+    hung?.close();
     this.connected = false;
     this.dialing = true;
+    this.dialedAt = this.clock.now();
     if (this._state !== 'unreachable' && this._state !== 'refused') this.setState('connecting');
     const listener: RelayListener = {
       onConnected: (hello) => {
@@ -484,7 +488,6 @@ export class RelayClient implements ToolCore {
         this._closeReason = refusal ?? reason;
         this.failPending('connection closed', 'closed');
         if (this.stopped) return;
-        // A paired machine that no longer lists this phone, or another key at its address, refuses it.
         if (refusal === null && this.fingerprint !== undefined && isPairingRefusal(reason)) refusal = reason;
         this.setState(refusal !== null ? 'refused' : wasConnected ? 'connecting' : 'unreachable');
         this.retryTimer = this.clock.setTimeout(() => {

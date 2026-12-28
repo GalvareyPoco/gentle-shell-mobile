@@ -37,7 +37,6 @@ const ACircle = Animated.createAnimatedComponent(Circle);
 const APath = Animated.createAnimatedComponent(Path);
 const AG = Animated.createAnimatedComponent(G);
 
-/** The surge playing (null when none, or none may play) and its timeline on max's scale. */
 export interface Surge {
   play: SurgePlay | null;
   t: SharedValue<number>;
@@ -54,7 +53,6 @@ export function useSurge(): Surge {
     const timer = setTimeout(() => endSurge(now.run), surgeDuration(now.level));
     return () => clearTimeout(timer);
   }, [now]);
-  // The run's timer dies with its host: a run still playing then ends with it, never replaying on the next mount.
   useEffect(
     () => () => {
       const left = surgeNow();
@@ -71,7 +69,6 @@ export function useSurge(): Surge {
   return { play, t };
 }
 
-/** The shell moves in place while the surge trembles and jolts. */
 export function useSurgeShake({ play, t }: Surge) {
   const level = play?.level ?? null;
   return useAnimatedStyle(() => {
@@ -81,7 +78,6 @@ export function useSurgeShake({ play, t }: Surge) {
   }, [level]);
 }
 
-/** `#rrggbb` as hue (deg), saturation and lightness (0..1). */
 function hslOf(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1, 7), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
@@ -103,13 +99,11 @@ function hex(h: number, s: number, l: number): string {
   return `#${[r, g, b].map((v) => Math.round(Math.min(1, Math.max(0, v + m)) * 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** The petal, the spark (its hue at 0.9, 0.93) and the wine (0.7 × saturation, 0.4 × lightness). */
 export function surgePalette(petal: string): { petal: string; spark: string; wine: string } {
   const [h, s, l] = hslOf(petal);
   return { petal, spark: hex(h, 0.9, 0.93), wine: hex(h, s * 0.7, l * 0.4) };
 }
 
-/** The window's measures the paint works in. */
 export interface Frame {
   w: number;
   h: number;
@@ -117,12 +111,10 @@ export interface Frame {
   oy: number;
   cx: number;
   cy: number;
-  /** The comet's run along the edge. */
   length: number;
   lapEnd: number;
 }
 
-// The marks drawn, and how far apart.
 const TRAIL = 24;
 const TRAIL_STEP = (180 * 4) / TRAIL;
 const PIXEL = 10;
@@ -132,16 +124,13 @@ const MOTES = 18;
 const SPARKS = 28;
 const SOFT = 'url(#surge-soft)';
 
-/** The smallest radius a soft glow gets. */
 export const SOFT_MIN_R = 0.5;
 
-/** A soft glow's radius, never below `SOFT_MIN_R` (0, negatives, NaN and infinities become it). */
 export function softR(r: number): number {
   'worklet';
   return Number.isFinite(r) && r > SOFT_MIN_R ? r : SOFT_MIN_R;
 }
 
-/** The measures the paint works in for a window `width` × `height` at `level`. */
 export function surgeFrame(width: number, height: number, level: SurgeLevel): Frame {
   const w = width - 2 * SURGE_INSET;
   const h = height - 2 * SURGE_INSET;
@@ -210,26 +199,22 @@ export function SurgeLayer({ surge }: { surge: Surge }) {
   );
 }
 
-/** The round-cornered edge, clockwise from the middle of the top side, as `surgePoint` walks it. */
 function edgePath(f: Frame): string {
   const r = SURGE_RADIUS;
   const [x0, y0, x1, y1] = [f.ox, f.oy, f.ox + f.w, f.oy + f.h];
   return `M${x0 + f.w / 2} ${y0}H${x1 - r}A${r} ${r} 0 0 1 ${x1} ${y0 + r}V${y1 - r}A${r} ${r} 0 0 1 ${x1 - r} ${y1}H${x0 + r}A${r} ${r} 0 0 1 ${x0} ${y1 - r}V${y0 + r}A${r} ${r} 0 0 1 ${x0 + r} ${y0}Z`;
 }
 
-/** 1. The path the comet covered stays lit: its 4 px line and the 14 px glow around it. */
 function LitLine({ t, f, color, glow }: { t: SharedValue<number>; f: Frame; color: string; glow?: boolean }) {
   const total = surgePerimeter(f.w, f.h, SURGE_RADIUS);
   const props = useAnimatedProps(() => {
     const fade = cometFade(t.value, f);
-    // The wave of light along it, as its average and a shimmer over time.
     const wave = 0.5 + 0.5 * Math.sin(-t.value * 70);
     return { strokeDashoffset: total - head(t.value, f), opacity: fade * (glow ? 0.12 + 0.06 * wave : 0.6 + 0.25 * wave) };
   });
   return <APath d={edgePath(f)} fill="none" stroke={color} strokeWidth={glow ? 14 : 4} strokeLinecap="round" strokeDasharray={[total, total]} animatedProps={props} />;
 }
 
-/** The trail's pixel `i` from the head: white, then rose, then wine; smaller and fainter behind. */
 function Trail({ i, t, f, palette }: { i: number; t: SharedValue<number>; f: Frame; palette: ReturnType<typeof surgePalette> }) {
   const k = 1 - i / TRAIL;
   const color = k > 0.94 ? palette.spark : k > 0.45 ? palette.petal : palette.wine;
@@ -243,7 +228,6 @@ function Trail({ i, t, f, palette }: { i: number; t: SharedValue<number>; f: Fra
   return <ARect width={side} height={side} fill={color} animatedProps={props} />;
 }
 
-/** A soft glow's animated props: where it is, its radius (never below `SOFT_MIN_R`) and how much shows. */
 export interface SoftProps {
   cx?: number;
   cy?: number;
@@ -261,7 +245,6 @@ export function trailGlowProps(i: number, t: number, f: Frame): SoftProps {
   return { cx: f.ox + x, cy: f.oy + y, r, opacity: 0.22 * k ** 1.6 * cometFade(t, f) };
 }
 
-/** Every third trail pixel's soft glow. */
 function TrailGlow({ i, t, f }: { i: number; t: SharedValue<number>; f: Frame }) {
   const props = useAnimatedProps(() => trailGlowProps(i, t.value, f));
   return <ACircle r={trailGlowProps(i, 0, f).r} fill={SOFT} animatedProps={props} />;
@@ -279,7 +262,6 @@ export function headGlowProps(t: number, f: Frame): SoftProps {
   return { cx: f.ox + x, cy: f.oy + y, r: softR(17), opacity: 0.6 * cometFade(t, f) };
 }
 
-/** The comet's head: a pulsing halo, a glow and a white-hot pixel. */
 function Head({ t, f, spark }: { t: SharedValue<number>; f: Frame; spark: string }) {
   const halo = useAnimatedProps(() => headHaloProps(t.value, f));
   const glow = useAnimatedProps(() => headGlowProps(t.value, f));
@@ -296,9 +278,7 @@ function Head({ t, f, spark }: { t: SharedValue<number>; f: Frame; spark: string
   );
 }
 
-/** A spark the head sheds, drifting toward the middle and fading. */
 function Shed({ i: j, t, f, palette }: { i: number; t: SharedValue<number>; f: Frame; palette: ReturnType<typeof surgePalette> }) {
-  // The desktop's index, spread across its 90 so the pseudo-random kicks stay its own.
   const i = j * 3 + (j % 3);
   const color = i % 3 === 0 ? palette.spark : palette.petal;
   const side = i % 4 === 0 ? 4 : 3;
@@ -322,7 +302,6 @@ function Shed({ i: j, t, f, palette }: { i: number; t: SharedValue<number>; f: F
   return <ARect width={side} height={side} fill={color} animatedProps={props} />;
 }
 
-/** 2. The lap closes and the edge flares, beating with the tremble until the hatch. */
 function Flare({ t, f, level, color }: { t: SharedValue<number>; f: Frame; level: SurgeLevel; color: string }) {
   const tremble = level.tremble;
   const props = useAnimatedProps(() => {
@@ -347,7 +326,6 @@ function Flare({ t, f, level, color }: { t: SharedValue<number>; f: Frame; level
   );
 }
 
-/** 3. Energy spirals into the core while the window shakes. */
 function Mote({ i: j, t, f, palette }: { i: number; t: SharedValue<number>; f: Frame; palette: ReturnType<typeof surgePalette> }) {
   const i = j * 2;
   const color = i % 4 === 0 ? palette.spark : palette.petal;
@@ -364,10 +342,6 @@ function Mote({ i: j, t, f, palette }: { i: number; t: SharedValue<number>; f: F
   return <ARect width={4} height={4} fill={color} animatedProps={props} />;
 }
 
-/**
- * The core's outer glow at `t`: it swells and pulses, and without the hatch dims; out of its beat
- * it hides at the smallest radius.
- */
 export function coreOuterProps(t: number, hatch: boolean): SoftProps {
   'worklet';
   if (t >= SURGE_SHAKE_START && t < SURGE_BLOOM) {
@@ -384,7 +358,6 @@ export function coreOuterProps(t: number, hatch: boolean): SoftProps {
   return { r: SOFT_MIN_R, opacity: 0 };
 }
 
-/** The core's inner glow at `t`; out of its beat it hides at the smallest radius. */
 export function coreInnerProps(t: number, hatch: boolean): SoftProps {
   'worklet';
   if (t >= SURGE_SHAKE_START && t < SURGE_BLOOM) {
@@ -401,7 +374,6 @@ export function coreInnerProps(t: number, hatch: boolean): SoftProps {
   return { r: SOFT_MIN_R, opacity: 0 };
 }
 
-/** The core: it swells and pulses, and without the hatch dims where it is. */
 function Core({ t, f, level, spark }: { t: SharedValue<number>; f: Frame; level: SurgeLevel; spark: string }) {
   const hatch = level.hatch;
   const outer = useAnimatedProps(() => coreOuterProps(t.value, hatch));
@@ -421,7 +393,6 @@ function Core({ t, f, level, spark }: { t: SharedValue<number>; f: Frame; level:
   );
 }
 
-/** 4. The hatch: a flash across the window and a shockwave ring. */
 function Hatch({ t, f, width, height, palette }: { t: SharedValue<number>; f: Frame; width: number; height: number; palette: ReturnType<typeof surgePalette> }) {
   const flash = useAnimatedProps(() => ({ opacity: 0.32 * surgeBump(t.value, SURGE_BLOOM - 0.005, SURGE_BLOOM + 0.01, SURGE_BLOOM + 0.09) }));
   return (
@@ -469,7 +440,6 @@ function Halo({ t, f }: { t: SharedValue<number>; f: Frame }) {
   return <ACircle cx={f.cx} cy={f.cy} r={roseHaloProps(0, f).r} fill={SOFT} animatedProps={props} />;
 }
 
-/** 5. The rose bursts out of the hatch, overshooting and settling on the spring, then holds and fades. */
 function Rose({ t, f, color }: { t: SharedValue<number>; f: Frame; color: string }) {
   const art = rose();
   const full = Math.min(f.w, f.h) * 0.46;
@@ -489,7 +459,6 @@ function Rose({ t, f, color }: { t: SharedValue<number>; f: Frame; color: string
   );
 }
 
-/** 6. Sparks shower out of the hatch and fall a little as they fade. */
 function Burst({ i: j, t, f, palette }: { i: number; t: SharedValue<number>; f: Frame; palette: ReturnType<typeof surgePalette> }) {
   const i = j * 2 + (j % 2);
   const side = i % 3 === 0 ? 5 : 3;

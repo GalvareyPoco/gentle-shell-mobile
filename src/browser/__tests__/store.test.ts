@@ -20,7 +20,6 @@ describe('BrowserStore', () => {
     const store = new BrowserStore(new MemoryStorage());
     const blank = store.newPage();
     expect(store.snapshot().pages).toMatchObject([{ id: blank, url: '', shown: true }]);
-    // A second "new page" shows the same blank card.
     expect(store.newPage()).toBe(blank);
     store.address(blank, 'https://example.com/');
     expect(store.snapshot().pages).toMatchObject([{ id: blank, url: 'https://example.com/', shown: true }]);
@@ -54,10 +53,8 @@ describe('BrowserStore', () => {
     store.canvas({ kind: 'open', url: 'http://127.0.0.1:4100/tok/d/login/', refreshed: false }, 'm1', 'S');
     const design = store.snapshot().pages.find((p) => p.design)!;
     expect(design).toMatchObject({ url: 'http://127.0.0.1:4100/tok/d/login/', shown: false, agent: true, machineId: 'm1' });
-    // Another design on the same canvas: the design card follows it.
     store.canvas({ kind: 'open', url: 'http://127.0.0.1:4100/tok/d/home/', refreshed: true }, 'm1', 'S');
     expect(store.snapshot().pages.filter((p) => p.design)).toMatchObject([{ id: design.id, url: 'http://127.0.0.1:4100/tok/d/home/', reloads: 1 }]);
-    // A stop on another machine leaves it; its own machine's stop removes it.
     store.canvas({ kind: 'stopped' }, 'm2', 'S');
     expect(store.snapshot().pages.some((p) => p.design)).toBe(true);
     store.canvas({ kind: 'stopped' }, 'm1', 'S');
@@ -77,13 +74,11 @@ describe('BrowserStore', () => {
     const pages = store.snapshot().pages;
     const agents = pages.filter((p) => p.agent);
     expect(agents).toHaveLength(MAX_AGENT_PAGES);
-    // The user's pages stay; the newest agent pages stay; the oldest hidden ones went.
     expect(pages.some((p) => p.id === mine)).toBe(true);
     expect(pages.some((p) => p.id === blank)).toBe(true);
     expect(agents.at(-1)!.url).toBe(`http://localhost:${1000 + N}/`);
     expect(agents.some((p) => p.url === 'http://localhost:1001/')).toBe(false);
     expect(agents.some((p) => p.design)).toBe(false);
-    // The blank card is shown now; show an agent page and keep adding: it stays.
     store.show(first);
     expect(pages.some((p) => p.id === first)).toBe(false);
     const kept = store.snapshot().pages.find((p) => p.agent)!;
@@ -106,7 +101,6 @@ describe('BrowserStore', () => {
     store.canvas({ kind: 'open', url: `http://127.0.0.1:4100/tok/d/${'b'.repeat(5000)}/`, refreshed: false }, 'm1', 'S');
     expect(store.snapshot().pages).toEqual([]);
     expect(heard).not.toHaveBeenCalled();
-    // Right at the bound it is a page; an open canvas is not moved to a URL past it.
     const atBound = `http://localhost:3000/${'a'.repeat(MAX_AGENT_URL - 'http://localhost:3000/'.length)}`;
     expect(atBound).toHaveLength(MAX_AGENT_URL);
     store.agentWeb(atBound, 'm1', 'S');

@@ -1,12 +1,3 @@
-// Writes licenses.generated.ts (Settings › About, "Third-party licenses")
-// from what the app bundles: assets/terminal/LICENSE.*, the backdrop
-// scenes' notice (src/scenes/LICENSE, from scripts/scenes.generate.mjs), the scene
-// glyph font's license (assets/fonts/LICENSE.dejavu, from
-// scripts/scene-font.generate.mjs), the icon-set table
-// of assets/terminal/README.nerd-fonts.md, and each direct runtime
-// dependency's `license` (node_modules/<name>/package.json). Run from
-// the repository root: `node src/screens/licenses.generate.mjs`, then commit.
-
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(path, 'utf8');

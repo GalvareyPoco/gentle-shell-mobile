@@ -1,5 +1,3 @@
-//! Client side of the `gentle-shell-server` session relay.
-
 use anyhow::{Context as _, Result, anyhow, bail};
 use pi_rpc::remote::{Connection, tailnet};
 use serde_json::{Value, json};
@@ -13,7 +11,6 @@ pub use pi_rpc::remote::tailnet::DEFAULT_PORT;
 pub struct Session {
     pub id: String,
     pub title: String,
-    /// The folder the agent runs in; only a server says it.
     pub cwd: Option<String>,
     pub state: Option<Value>,
 }
@@ -32,26 +29,20 @@ impl Session {
 pub struct Client {
     connection: Connection,
     hello: Value,
-    /// Everything the host sends, in order, off the connection's own channel so a wait can time
-    /// out.
     inbox: mpsc::Receiver<Value>,
-    /// Messages a wait read past: nothing asked for them yet.
     unclaimed: VecDeque<Value>,
     next_id: u64,
 }
 
 impl Client {
-    /// Connect to the server at `host` (a MagicDNS name or a tailnet address) over Tailscale.
     pub fn tailnet(host: &str, port: u16) -> Result<Self> {
         let (connection, hello) = tailnet::connect(host, port)?;
         Ok(Self::over(connection, hello))
     }
 
-    /// Wrap `connection`, whose `hello` exchange answered `hello`.
     pub fn over(connection: Connection, hello: Value) -> Self {
         let incoming = connection.incoming();
         let (sent, inbox) = mpsc::channel();
-        // Ends when the connection closes or this client is dropped.
         std::thread::Builder::new()
             .name("relay-inbox".into())
             .spawn(move || {
@@ -84,7 +75,6 @@ impl Client {
             .unwrap_or_default())
     }
 
-    /// Start a session in the machine's folder `cwd`; its id.
     pub fn open(&mut self, cwd: &str, wait: Duration) -> Result<String> {
         let id = self.fresh_id();
         self.connection
@@ -113,7 +103,6 @@ impl Client {
             .send(&json!({"type": "close", "session": session}))
     }
 
-    /// The next message nothing else claimed, within `wait`; `None` when none came.
     pub fn next_message(&mut self, wait: Duration) -> Result<Option<Value>> {
         if let Some(message) = self.unclaimed.pop_front() {
             return Ok(Some(message));
@@ -130,7 +119,6 @@ impl Client {
         format!("gn-{}", self.next_id)
     }
 
-    /// The first message `is_answer` accepts, within `wait`.
     fn wait_for(
         &mut self,
         what: &str,
@@ -166,8 +154,6 @@ impl Client {
 }
 
 impl Drop for Client {
-    /// Close in order: a send never waits for the peer, so dropping the connection as it is would
-    /// cut off what was just sent (a `close`).
     fn drop(&mut self) {
         self.connection.finish();
     }

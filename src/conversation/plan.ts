@@ -1,6 +1,5 @@
 import type { Item, ToolItem } from './types';
 
-/** The statuses gentle-pi writes; a task keeps any other as sent. */
 export type TodoStatus = 'pending' | 'in_progress' | 'done' | 'blocked' | 'dropped';
 
 export interface TodoTask {

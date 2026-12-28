@@ -1,4 +1,4 @@
-import { writeFailure } from '../controls/controls';
+import { busyText, writeFailure } from '../controls/controls';
 import { linkFailure, type DesktopLink, type WriteCancel } from '../controls/desktopLink';
 import { t } from '../i18n';
 import { DesktopRequestError } from '../relay/desktop';
@@ -26,9 +26,7 @@ export interface SessionsBrowserOptions {
 export class SessionsBrowser {
   private _state: SessionsState = { scope: 'project', query: '', entries: [], nextCursor: null, loading: false, opening: null, error: null, readAt: Date.now() };
   private readonly listeners = new Set<() => void>();
-  /** Which list read counts: a newer one (another scope, a reload) wins. */
   private generation = 0;
-  /** A `new_session` on its way: another tap sends nothing more. */
   private creating = false;
 
   constructor(private readonly options: SessionsBrowserOptions) {}
@@ -83,10 +81,6 @@ export class SessionsBrowser {
     if (first) this.open(first);
   }
 
-  /**
-   * The current session just closes the screen; another of this project switches by id in this tab;
-   * another folder's can't open from another machine's tab (`refuse_elsewhere`).
-   */
   open(entry: SavedSession): void {
     if (entry.current) return this.options.onClose();
     if (this._state.opening) return;
@@ -126,8 +120,6 @@ export class SessionsBrowser {
       this.update({ opening: null });
       this.options.onClose();
     } catch (error) {
-      // A session that isn't this project's there (`not_found` where only the project was searched)
-      // can't open from here.
       const elsewhere = error instanceof DesktopRequestError && error.code === 'not_found' && where.scope === 'project';
       this.update({ opening: null, error: elsewhere ? machineText(TEXT.remoteElsewhere, this.options.machine) : (this.writeReason(error) ?? this.reason(error)) });
     }
@@ -146,6 +138,8 @@ export class SessionsBrowser {
   }
 
   private reason(error: unknown): string {
+    const busy = busyText(error);
+    if (busy) return busy;
     const failure = linkFailure(error, this.options.link);
     const machine = this.options.machine;
     if (failure.kind === 'down') return machineText(TEXT.remoteDown, machine);

@@ -69,7 +69,6 @@ describe('chart: tap for the value, Ask about it', () => {
     const pie: ChartSpec = { type: 'pie', labels: ['a', 'b', 'c'], series: [{ name: 's', values: [1, 2, 3] }], unit: 'ms' };
     await render(<Surface surface={withSpec(pie)} onAsk={onAsk} />);
     await sized();
-    // Slice c runs from 180° to 360°, clockwise from 12 o'clock: the left half.
     await pressAt(WIDTH / 2 - 40, PLOT_H / 2);
     await fireEvent.press(screen.getByTestId('genui-chart-ask'));
     expect(onAsk).toHaveBeenCalledWith('About c (3 ms (50 %)) in the “Sales” chart (sales): ');

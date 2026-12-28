@@ -136,11 +136,18 @@ On the phone:
   open session's title, notices and a menu.
 - **Tab strip** under it, scrolling sideways: one tab per open session with
   its state mark and close, and "+" for a new session.
-- **Left drawer** = the sidebar: Workspaces (folders with their sessions),
+- **Left drawer** = the sidebar: the Command center's row (radar icon, count in
+  `warning`, `raised` while it shows), Workspaces (folders with their sessions),
   Machines (each with its connection dot and sessions) and Bots, as an
   accordion with the desktop's row anatomy at touch height (44).
 - **Right drawer** = the right sidebar for the open session's folder: Files,
   Changes, Branches.
+- **Command center** = the screen with no tab: the field, the panel and a
+  `panel` box per machine with `surface` cards (warning border when a session
+  needs you, `raised` with a petal border when chosen); its subagents hang under
+  it as smaller cards on a line. One column; from
+  880 dp the 400 dp panel goes beside the boxes. Not drawn: the line that
+  joins the field and the boxes, the dotted grid, and lights and arrows.
 - **Palette** = a full-screen search sheet reached from the top bar: sessions,
   machines, folders, slash commands, screens.
 - **Settings** = the desktop's categories as a list, then a page: General,
@@ -193,8 +200,8 @@ dp, followed live (fold, unfold, rotation, Split View, Stage Manager):
   (PanelLeftOpen, "Expand workspace sidebar"), each workspace's tile
   (28 × 28, radius 6, its name's badge colour at 0.12, outlined in it while
   current, its two initials 11 bold: `badge.rs` `Mark`) with its tabs under
-  it (28 × 24, the agent icon and the tab's number in its state's tone, the
-  shown one raised) and a "+" (a new session in its folder) under the
+  it (28 × 24, the agent icon, or its state's mark when it isn't idle, and the
+  tab's number in its state's tone, the shown one raised) and a "+" (a new session in its folder) under the
   current one or one without tabs, and at the bottom the folder for a new
   workspace (the palette on Workspaces). A tile's tap shows its workspace
   (the desktop's folds it). The choices, both widths
@@ -388,7 +395,11 @@ proxied path behind the server's existing `tailscale serve` prefix.
 `appear` 220 ms ease-out-quint with a 6 px rise; `pop_in` 340 ms spring for
 screens, dialogs and menus; `popover_in` 300 ms spring; scrim 220 ms; `pulse`
 0.35..1.0 over 1400 ms; spinner 800 ms; `shimmer` 2000 ms; orbit 2400 ms
-(`ui.rs:1540-1958`). All stand still under reduced motion.
+(`ui.rs:1540-1958`). The Command center's own (`command_center/motion.rs`,
+`src/center/motion.tsx`): each part of the panel 260 ms, 20 ms after the one
+over it, words from 14 px under, 10 px over or 22 px aside and buttons only
+from 40 % opacity; a machine's folded line 340 ms open and 220 ms closed;
+notes 220 ms. All stand still under reduced motion.
 
 ### Water reminder
 

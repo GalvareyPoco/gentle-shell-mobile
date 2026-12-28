@@ -65,8 +65,6 @@ export function ImportSheet({ check, onParsed, onClose }: { check(imported: Prof
     void Clipboard.getStringAsync().then(
       (text) => {
         if (!live.current || edits.current !== asked || typeof text !== 'string') return;
-        // More UTF-16 units than an import has bytes is larger than it can be: kept over the limit
-        // so the check refuses it, never cut into something else.
         change(text.length > IMPORT_MAX_BYTES ? text.slice(0, IMPORT_MAX_BYTES + 1) : text);
       },
       () => undefined,

@@ -13,6 +13,10 @@ export interface LocalDictationOptions {
   onNoModel(): void;
 }
 
+export interface Microphone {
+  free: Promise<unknown>;
+}
+
 type Outcome = { text: string } | { notice: DictationNotice };
 
 const SILENT_PEAK = 0.005;
@@ -36,12 +40,14 @@ export class LocalDictation {
   private asking = false;
   private away = false;
   private returned: () => void = () => undefined;
-  private microphone: Promise<unknown> = Promise.resolve();
   private subscriptions: { remove(): void }[] = [];
   private model: LoadableModel | null = null;
   private speech: SpeechSession | null = null;
 
-  constructor(private readonly options: LocalDictationOptions) {}
+  constructor(
+    private readonly options: LocalDictationOptions,
+    private readonly microphone: Microphone = { free: Promise.resolve() },
+  ) {}
 
   get state(): DictationState {
     return this.current;
@@ -57,6 +63,11 @@ export class LocalDictation {
     if (this.current === 'listening' && this.model) void this.transcribe(this.model);
   }
 
+  settle(): void {
+    if (this.current === 'starting') this.cancel();
+    else this.stop();
+  }
+
   cancel(): void {
     if (this.current === 'idle') return;
     this.close();
@@ -65,10 +76,8 @@ export class LocalDictation {
 
   leave(): void {
     this.away = true;
-    // Android pauses the app while the permission dialog shows, so only the answer can tell.
     if (this.asking) return;
-    if (this.current === 'starting') return this.cancel();
-    this.stop();
+    this.settle();
     this.endSpeech();
   }
 
@@ -90,7 +99,7 @@ export class LocalDictation {
     this.session++;
     this.asking = false;
     this.unsubscribe();
-    if (this.capturing) this.microphone = this.options.recorder.abort().catch(() => undefined);
+    if (this.capturing) this.microphone.free = this.options.recorder.abort().catch(() => undefined);
     this.capturing = false;
     this.endSpeech();
     this.returned();
@@ -117,7 +126,6 @@ export class LocalDictation {
         resolve();
       };
     });
-    // Android pauses timers in the background, so coming back late can end the wait instead.
     return !this.away && Date.now() < deadline;
   }
 
@@ -151,7 +159,7 @@ export class LocalDictation {
     if (stale()) return;
     if (!inFront) return this.cancel();
     this.asking = false;
-    await this.microphone;
+    await this.microphone.free;
     if (stale()) return;
 
     let early: EndReason | null = null;
@@ -169,7 +177,7 @@ export class LocalDictation {
       if (stale()) return recorder.abort();
       this.capturing = true;
     });
-    this.microphone = opened.catch(() => undefined);
+    this.microphone.free = opened.catch(() => undefined);
     try {
       await opened;
     } catch (error) {
@@ -202,7 +210,7 @@ export class LocalDictation {
     this.capturing = false;
     this.unsubscribe();
     const stopped = recorder.stop();
-    this.microphone = stopped.catch(() => undefined);
+    this.microphone.free = stopped.catch(() => undefined);
     this.set('transcribing');
 
     const outcome = await stopped.then(

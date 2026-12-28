@@ -33,7 +33,7 @@ jest.mock('../../../../modules/gentle-keys', () => ({ loadKeysModule: () => mock
 const BASE = 'whisper-base';
 const MIC = 'Voice dictation';
 const STOP = 'Stop and transcribe';
-const props: ComposerProps = { disabled: false, working: false, waits: false, onSend: async () => undefined, onStop: async () => undefined };
+const props: ComposerProps = { disabled: false, working: false, onSend: async () => undefined, onStop: async () => undefined };
 const input = () => screen.getByLabelText('Message to the agent');
 const press = (label: string) =>
   act(async () => {

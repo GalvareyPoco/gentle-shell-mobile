@@ -73,7 +73,6 @@ describe('the fake pairing host', () => {
     expect(heard[1]).toEqual({ kind: 'connected', hello: { type: 'hello', version: 1 } });
     expect([...pairing.devices.values()]).toEqual(['Pixel']);
 
-    // Later, the paired phone connects with the pinned key alone.
     const again = listening();
     transport.connectPaired(started.host, again.listener);
     await flush();

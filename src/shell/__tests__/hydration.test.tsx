@@ -20,7 +20,6 @@ jest.mock('expo-battery', () => ({
   addLowPowerModeListener: () => ({ remove: () => undefined }),
 }));
 const reducedMotion = Reanimated.useReducedMotion as jest.Mock;
-/** The layer is hidden from accessibility, so the queries look for hidden elements. */
 const HIDDEN = { includeHiddenElements: true };
 
 let clocks: HydrationClock[] = [];
@@ -93,7 +92,6 @@ describe('the water reminder’s show', () => {
     expect(screen.queryAllByTestId('water-drop', HIDDEN)).toHaveLength(0);
     const rows = screen.getAllByTestId('water-glass-row', HIDDEN);
     expect(rows).toHaveLength(GLASS_ROWS - 2);
-    // Full from the start: every row of water shows, the top one in the glint.
     expect(rows.map((r) => r.props.opacity)).toEqual(rows.map(() => 1));
     await act(async () => jest.advanceTimersByTime(DURATION));
     expect(screen.queryByTestId('water-reminder', HIDDEN)).toBeNull();
@@ -113,7 +111,6 @@ describe('the shell', () => {
       await act(async () => clock.show());
       const layer = screen.getByTestId('water-reminder', HIDDEN);
       expect(layer.props.pointerEvents).toBe('none');
-      // Drawn after everything else in the shell's frame: above the content.
       const siblings = layer.parent?.children ?? [];
       expect(siblings[siblings.length - 1]).toBe(layer);
     } finally {

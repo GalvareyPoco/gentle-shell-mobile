@@ -70,7 +70,6 @@ export function RemoveMachineSheet({ machine, via, onClose }: { machine: Machine
     <ConfirmSheet
       title={t('native.machines.remove_title', { name: machine.name })}
       body={
-        // A paired machine keeps listing this phone: only its owner revokes it there.
         machine.kind === 'paired'
           ? t('native.pairing.forget_body', { name: machine.name })
           : imported

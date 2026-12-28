@@ -98,7 +98,6 @@ describe('isLoopbackUrl and withHost', () => {
     expect(withHost('http://localhost:5173/app?x=1#top', '100.101.102.103')).toBe('http://100.101.102.103:5173/app?x=1#top');
     expect(withHost('http://127.0.0.1:4100/tok/d/login/', 'box.tail1234.ts.net')).toBe('http://box.tail1234.ts.net:4100/tok/d/login/');
     expect(withHost('https://[::1]:8443/login', 'box')).toBe('https://box:8443/login');
-    // An IPv6 machine address gets its brackets.
     expect(withHost('http://localhost:3000', 'fd7a:115c:a1e0::1')).toBe('http://[fd7a:115c:a1e0::1]:3000');
   });
 });

@@ -24,6 +24,19 @@ it('cleans leftovers once, at the first use', async () => {
   expect(log).toEqual(['clean', 'start', 'start']);
 });
 
+it('cleans leftovers when asked at the start, never again once a recording may be in use', async () => {
+  const cleaning = deferred<void>();
+  const { log, recorder } = setup(() => cleaning.promise);
+  const cleaned = recorder.clean();
+  const started = recorder.start();
+  await flush();
+  expect(log).toEqual(['clean']);
+  cleaning.resolve();
+  await Promise.all([cleaned, started]);
+  await recorder.clean();
+  expect(log).toEqual(['clean', 'start']);
+});
+
 it('records even when the cleaning fails, and deletes one recording by its uri', async () => {
   const { log, recorder } = setup(async () => {
     throw new Error('no');

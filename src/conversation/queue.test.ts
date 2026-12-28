@@ -1,8 +1,10 @@
 import { waitFor } from '@testing-library/react-native';
 
+import { RelayRequestError } from '../relay/errors';
 import type { RelayMessage } from '../relay/protocol';
 import { FakeClock } from '../testing/fakeClock';
 import { editTargetAt, GONE_MS, oneLine, parseQueue, PromptQueue, queueOn, queueOnSnapshot, splitForEdit, type QueueSession } from './queue';
+import { QueuedPhotos } from './queuedPhotos';
 import type { AgentState, QueuedMessage } from './types';
 
 const steer = (text: string): QueuedMessage => ({ kind: 'steering', text });
@@ -36,7 +38,7 @@ describe('the queue (message_queue.rs)', () => {
 
   it('editing while running takes the message and requeues the rest', () => {
     const queue = [steer('a'), steer('b'), follow('c')];
-    expect(splitForEdit(queue, editTargetAt(queue, 1)!, true)).toEqual({ composer: ['b'], requeue: [steer('a'), follow('c')], found: true });
+    expect(splitForEdit(queue, editTargetAt(queue, 1)!, true)).toEqual({ composer: [steer('b')], requeue: [steer('a'), follow('c')], found: true });
   });
 
   it('a message delivered meanwhile is not invented', () => {
@@ -49,34 +51,35 @@ describe('the queue (message_queue.rs)', () => {
   it('once the turn ended everything goes to the composer, edited first', () => {
     const queue = [steer('a'), steer('b'), follow('c')];
     const target = editTargetAt(queue, 1)!;
-    expect(splitForEdit(queue, target, false)).toEqual({ composer: ['b', 'a', 'c'], requeue: [], found: true });
-    expect(splitForEdit([follow('c')], target, false)).toEqual({ composer: ['c'], requeue: [], found: false });
+    expect(splitForEdit(queue, target, false)).toEqual({ composer: [steer('b'), steer('a'), follow('c')], requeue: [], found: true });
+    expect(splitForEdit([follow('c')], target, false)).toEqual({ composer: [follow('c')], requeue: [], found: false });
   });
 
   it('an earlier delivery still finds the picked message', () => {
     const queue = [steer('a'), steer('b'), follow('c')];
-    expect(splitForEdit([steer('b'), follow('c')], editTargetAt(queue, 1)!, true)).toEqual({ composer: ['b'], requeue: [follow('c')], found: true });
+    expect(splitForEdit([steer('b'), follow('c')], editTargetAt(queue, 1)!, true)).toEqual({ composer: [steer('b')], requeue: [follow('c')], found: true });
     const edit = splitForEdit([follow('f2')], editTargetAt([follow('f1'), follow('f2')], 1)!, true);
     expect(edit.found).toBe(true);
-    expect(edit.composer).toEqual(['f2']);
-    expect(splitForEdit([steer('x'), steer('x')], editTargetAt([steer('x'), steer('x')], 1)!, true)).toEqual({ composer: ['x'], requeue: [steer('x')], found: true });
+    expect(edit.composer).toEqual([follow('f2')]);
+    expect(splitForEdit([steer('x'), steer('x')], editTargetAt([steer('x'), steer('x')], 1)!, true)).toEqual({ composer: [steer('x')], requeue: [steer('x')], found: true });
   });
 
   it('a delivered message is not taken for an equal one left', () => {
     const target = editTargetAt([steer('x'), steer('x')], 0)!;
     expect(splitForEdit([steer('x')], target, true)).toEqual({ composer: [], requeue: [steer('x')], found: false });
-    expect(splitForEdit([steer('x'), steer('x')], target, true)).toEqual({ composer: ['x'], requeue: [steer('x')], found: true });
+    expect(splitForEdit([steer('x'), steer('x')], target, true)).toEqual({ composer: [steer('x')], requeue: [steer('x')], found: true });
     const edit = splitForEdit([follow('x'), follow('x')], editTargetAt([follow('x'), follow('x'), follow('x')], 1)!, true);
-    expect(edit).toEqual({ composer: ['x'], requeue: [follow('x')], found: true });
+    expect(edit).toEqual({ composer: [follow('x')], requeue: [follow('x')], found: true });
   });
 
   it('a message queued meanwhile is queued again', () => {
-    expect(splitForEdit([steer('a'), steer('x')], editTargetAt([steer('a')], 0)!, true)).toEqual({ composer: ['a'], requeue: [steer('x')], found: true });
+    expect(splitForEdit([steer('a'), steer('x')], editTargetAt([steer('a')], 0)!, true)).toEqual({ composer: [steer('a')], requeue: [steer('x')], found: true });
   });
 });
 
-/** A session whose commands wait until the test answers them. */
 function fakeSession(queue: QueuedMessage[], agent: Partial<AgentState> = {}) {
+  const photos = new QueuedPhotos();
+  for (const { text } of queue) photos.add(text, []);
   const listeners = new Set<() => void>();
   const sent: Record<string, unknown>[] = [];
   const pending: { command: Record<string, unknown>; resolve(r: RelayMessage): void; reject(e: Error): void }[] = [];
@@ -85,7 +88,8 @@ function fakeSession(queue: QueuedMessage[], agent: Partial<AgentState> = {}) {
     return new Promise<RelayMessage>((resolve, reject) => pending.push({ command, resolve, reject }));
   };
   const session = {
-    view: { status: 'idle', transcript: { agent: { working: true, startedAt: 100, model: null, thinkingLevel: null, queue, ...agent } as AgentState } },
+    view: { status: 'idle', transcript: { agent: { working: true, startedAt: 100, model: null, thinkingLevel: null, queue, ...agent } as AgentState, items: [] } },
+    photos,
     subscribe(listener: () => void) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -99,18 +103,16 @@ function fakeSession(queue: QueuedMessage[], agent: Partial<AgentState> = {}) {
     session,
     sent,
     listeners,
-    /** Change the agent as a record would, and tell the listeners. */
     agent(change: Partial<AgentState>, status?: string) {
-      session.view = { status: status ?? session.view.status, transcript: { agent: { ...session.view.transcript.agent, ...change } } };
+      session.view = { status: status ?? session.view.status, transcript: { agent: { ...session.view.transcript.agent, ...change }, items: [] } };
       for (const l of [...listeners]) l();
     },
-    /** Answer the oldest pending command. */
     async answer(data?: unknown) {
       pending.shift()!.resolve({ type: 'response', success: true, data } as RelayMessage);
       await settle();
     },
     async fail() {
-      pending.shift()!.reject(new Error('busy'));
+      pending.shift()!.reject(new RelayRequestError('busy', 'host'));
       await settle();
     },
     pendingTypes: () => pending.map((p) => p.command.type),
@@ -142,7 +144,6 @@ describe('PromptQueue', () => {
     const queue = new PromptQueue(fake.session);
     const edited = queue.edit(1);
     expect(queue.state).toMatchObject({ rows: [], editing: true });
-    // A second edit while the first waits sends nothing.
     void queue.edit(0);
     expect(fake.sent).toEqual([{ type: 'clear_queue' }]);
     await fake.answer({ steering: ['a', 'b'], followUp: ['c'] });
@@ -156,9 +157,9 @@ describe('PromptQueue', () => {
     const queue = new PromptQueue(fake.session);
     void queue.edit(0);
     await fake.answer(cleared('a', 'b'));
-    expect(queue.state.putBack).toEqual({ id: 1, text: 'a' });
+    expect(queue.state.putBack).toMatchObject({ id: 1, text: 'a' });
     await fake.fail();
-    expect(queue.state.putBack).toEqual({ id: 2, text: 'b' });
+    expect(queue.state.putBack).toMatchObject({ text: 'a\n\nb' });
   });
 
   it('a failed clear_queue brings the rows back and sends nothing else', async () => {
@@ -224,7 +225,7 @@ describe('PromptQueue', () => {
     void queue.edit(1);
     fake.agent({ working: false, startedAt: null });
     await fake.answer(cleared('a', 'b'));
-    expect(queue.state.putBack).toEqual({ id: 1, text: 'b\n\na' });
+    expect(queue.state.putBack).toMatchObject({ id: 1, text: 'b\n\na' });
     expect(fake.sent).toEqual([{ type: 'clear_queue' }]);
   });
 
@@ -249,7 +250,7 @@ describe('PromptQueue', () => {
     await fake.answer(cleared('a'));
     await fake.fail();
     expect(fake.sent.map((c) => c.type)).toEqual(['clear_queue', 'abort']);
-    expect(queue.state.putBack).toEqual({ id: 1, text: 'a' });
+    expect(queue.state.putBack).toMatchObject({ id: 1, text: 'a' });
 
     fake = fakeSession([steer('a')]);
     queue = new PromptQueue(fake.session);
@@ -257,7 +258,7 @@ describe('PromptQueue', () => {
     await fake.answer(cleared('a'));
     await fake.answer();
     await fake.fail();
-    expect(queue.state.putBack).toEqual({ id: 1, text: 'a' });
+    expect(queue.state.putBack).toMatchObject({ id: 1, text: 'a' });
   });
 
   it('Stop takes the queue back unsent; a failed clear only aborts', async () => {
@@ -267,7 +268,7 @@ describe('PromptQueue', () => {
     await fake.answer(cleared('a', 'b'));
     await fake.answer();
     expect(fake.sent).toEqual([{ type: 'clear_queue' }, { type: 'abort' }]);
-    expect(queue.state.putBack).toEqual({ id: 1, text: 'a\n\nb' });
+    expect(queue.state.putBack).toMatchObject({ id: 1, text: 'a\n\nb' });
 
     fake = fakeSession([steer('a')]);
     queue = new PromptQueue(fake.session);
@@ -285,7 +286,7 @@ describe('PromptQueue', () => {
     void queue.stop();
     expect(fake.pendingTypes()).toEqual(['clear_queue', 'clear_queue']);
     await fake.answer(cleared('a', 'b'));
-    expect(queue.state.putBack).toEqual({ id: 1, text: 'a\n\nb' });
+    expect(queue.state.putBack).toMatchObject({ id: 1, text: 'a\n\nb' });
     expect(fake.sent).toEqual([{ type: 'clear_queue' }, { type: 'clear_queue' }]);
   });
 

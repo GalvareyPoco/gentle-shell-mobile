@@ -176,7 +176,6 @@ describe('ScanMachineScreen', () => {
     expect(pairCalls[0].cancel).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Confirm this code/)).toBeNull();
     expect(mockCamera.props?.onBarcodeScanned).toBeDefined();
-    // Events after cancelling change nothing.
     await act(async () => pairCalls[0].events.onFailed('failed', 'closed'));
     expect(screen.queryByText(/Couldn't pair/)).toBeNull();
   });

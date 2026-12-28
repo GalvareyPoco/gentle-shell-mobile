@@ -113,11 +113,9 @@ describe('the layout store', () => {
     store.renameWorkspace('m1:/home/me/shop', '  Shop front ');
     expect(store.workspaceNames()).toEqual({ 'm1:/home/me/shop': 'Shop front' });
     expect(listener).toHaveBeenCalledTimes(1);
-    // The sidebars' choices are not touched.
     expect(store.snapshot()).toEqual(DEFAULTS);
     expect(JSON.parse((await storage.getItem(LAYOUT_KEY))!)).toEqual({ version: 1, ...DEFAULTS, names: { 'm1:/home/me/shop': 'Shop front' } });
     expect((await LayoutStore.load(storage)).workspaceNames()).toEqual({ 'm1:/home/me/shop': 'Shop front' });
-    // The same name again changes nothing; an empty one gives the folder's name back (`finish_rename` keeps nothing empty).
     store.renameWorkspace('m1:/home/me/shop', 'Shop front');
     expect(listener).toHaveBeenCalledTimes(1);
     store.renameWorkspace('m1:/home/me/shop', '   ');
@@ -131,6 +129,39 @@ describe('the layout store', () => {
     expect((await LayoutStore.load(storage)).workspaceNames()).toEqual({ a: 'Kept' });
     await storage.setItem(LAYOUT_KEY, JSON.stringify({ version: 1, names: ['x'] }));
     expect((await LayoutStore.load(storage)).workspaceNames()).toEqual({});
+  });
+
+  it('remembers what is folded in the sidebar: the workspaces folded and the machines open', async () => {
+    const storage = new MemoryStorage();
+    const store = await LayoutStore.load(storage);
+    expect(store.folds()).toEqual({ workspaces: [], machines: [] });
+    const listener = jest.fn();
+    store.subscribe(listener);
+    store.foldWorkspace('m1:/home/me/shop', true);
+    store.openMachines(['m1', 'm2'], true);
+    store.openMachines(['m1'], false);
+    expect(listener).toHaveBeenCalledTimes(3);
+    expect(store.snapshot()).toEqual(DEFAULTS);
+    expect((await LayoutStore.load(storage)).folds()).toEqual({ workspaces: ['m1:/home/me/shop'], machines: ['m2'] });
+    store.foldWorkspace('m1:/home/me/shop', true);
+    store.openMachines(['m2'], true);
+    expect(listener).toHaveBeenCalledTimes(3);
+    store.foldWorkspace('m1:/home/me/shop', false);
+    store.openMachines(['m2'], false);
+    expect(JSON.parse((await storage.getItem(LAYOUT_KEY))!)).toEqual({ version: 1, ...DEFAULTS });
+  });
+
+  it('forgets the folds of a machine that is gone, and reads a broken fold as none', async () => {
+    const storage = new MemoryStorage();
+    await storage.setItem(LAYOUT_KEY, JSON.stringify({ version: 1, folds: { workspaces: ['m1:/a', 'm10:/b', 3], machines: ['m1', 'm10', null] } }));
+    const store = await LayoutStore.load(storage);
+    expect(store.folds()).toEqual({ workspaces: ['m1:/a', 'm10:/b'], machines: ['m1', 'm10'] });
+    store.pruneFolds(['m10']);
+    expect(store.folds()).toEqual({ workspaces: ['m10:/b'], machines: ['m10'] });
+    for (const folds of [null, [], 'x', { workspaces: 'm1:/a', machines: {} }]) {
+      await storage.setItem(LAYOUT_KEY, JSON.stringify({ version: 1, folds }));
+      expect((await LayoutStore.load(storage)).folds()).toEqual({ workspaces: [], machines: [] });
+    }
   });
 
   it('keeps working on memory when the storage fails', async () => {

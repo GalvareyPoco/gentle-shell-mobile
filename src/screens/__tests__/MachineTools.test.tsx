@@ -8,8 +8,6 @@ import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { MachinesScreen } from '../MachinesScreen';
 
-// Settings › Remote access: adding a machine, a host's machines, rename and remove.
-
 let stop: (() => void) | null = null;
 afterEach(async () => {
   await act(async () => stop?.());

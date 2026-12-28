@@ -1,6 +1,5 @@
 export const SURGE_DURATION = 4400;
 
-// The timeline, as fractions of `SURGE_DURATION`.
 export const SURGE_LAP_END = 0.42;
 export const SURGE_SHAKE_START = 0.46;
 export const SURGE_BLOOM = 0.64;
@@ -61,10 +60,6 @@ export function surgeDuration(level: SurgeLevel): number {
   return end === 1 ? SURGE_DURATION : SURGE_DURATION * end;
 }
 
-/**
- * The window's offset at `t` (max's timeline): a tremble that builds up before the hatch, one hard
- * jolt as the core hatches, then stillness.
- */
 export function surgeShake(t: number, level: SurgeLevel): [number, number] {
   'worklet';
   if (level.tremble <= 0) return [0, 0];
@@ -81,7 +76,6 @@ export function surgeShake(t: number, level: SurgeLevel): [number, number] {
   } else {
     return [0, 0];
   }
-  // Two detuned waves per axis read as a rumble, not a wobble.
   const k = t * speed;
   return [amp * (0.6 * Math.sin(k) + 0.4 * Math.sin(k * 2.3 + 1)), amp * (0.6 * Math.sin(k * 1.3 + 2) + 0.4 * Math.sin(k * 2.9))];
 }
