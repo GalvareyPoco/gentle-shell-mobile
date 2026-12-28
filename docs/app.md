@@ -1559,7 +1559,8 @@ the relay:
   is saved again. A server from before `save_file` passes it to the agent,
   which refuses it: the app asks to update that machine. After the app
   restarts the draft names the files it did not keep, and a message whose
-  answer had not come says that it may have been sent. While Send waits for a
+  answer had not come says that it may have been sent, also where the message
+  of a session closed meanwhile comes back. While Send waits for a
   file for more than 3 s, a line names it and says how long it can take.
 - `/reload`, alone in the composer or picked in the palette, restarts the
   session's agent with its conversation and folder (`restart` with

@@ -590,6 +590,15 @@ describe('a session that closes', () => {
   });
 });
 
+it('reads an unanswered text whose files are no list of names as one without files', async () => {
+  for (const files of ['a.log', [3, ''], null]) {
+    const storage = new MemoryStorage();
+    await storage.setItem(DRAFTS_KEY, JSON.stringify([{ key: OUT, text: JSON.stringify([{ text: 'on its way', draft: A, files }]), editedAt: 1 }]));
+    const work = (await ready({ storage })).chat(A);
+    expect([textOf(work), work.filesLost, work.why]).toEqual(['on its way', false, expect.stringMatching(MAYBE_SENT)]);
+  }
+});
+
 it('reads what 0.1.5 stored', async () => {
   const storage = new MemoryStorage();
   const helper = JSON.stringify([A, 'helper']);
@@ -786,6 +795,61 @@ describe('a session that closes with its message on its way', () => {
     const chats = await ready({ storage });
     expect([textOf(chats.chat(NEW_CHAT)), chats.chat(A).draft]).toEqual(['ship it\n\nhere', null]);
     expect(opened(chats.chat(NEW_CHAT)).said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+  });
+
+  describe('and files, the app closed before the answer', () => {
+    const FILES_LOST = /they were not kept: a\.log, b\.log\. Attach them again/;
+    const closedWith = async (text: string, there = '') => {
+      const storage = new MemoryStorage();
+      const chats = await ready({ storage });
+      chats.chat(NEW_CHAT).write(there);
+      await put(chats.chat(A), text, [], [file('a.log').file, file('b.log').file]);
+      const out = sending(chats.chat(A));
+      chats.chat(A).close(NEW_CHAT);
+      await settle();
+      return { storage, out };
+    };
+
+    it.each([
+      ['with a text', 'ship it', 'ship it\n\nhere'],
+      ['of files only', '', 'here'],
+    ])('%s: says once that it may have been sent and which files were not kept, through two restarts', async (_what, text, left) => {
+      const { storage } = await closedWith(text, 'here');
+      await ready({ storage });
+      await settle();
+      const chats = await ready({ storage });
+      const work = chats.chat(NEW_CHAT);
+      expect([textOf(work), work.filesLost, chats.chat(A).draft]).toEqual([left, true, null]);
+      const { said } = opened(work);
+      expect(said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+      expect(said[0]![0]).toMatch(FILES_LOST);
+      await settle();
+      const later = (await ready({ storage })).chat(NEW_CHAT);
+      expect([textOf(later), opened(later).said]).toEqual([left, []]);
+    });
+
+    it('of files only, where nothing was written: that is said there too', async () => {
+      const { storage } = await closedWith('');
+      const work = (await ready({ storage })).chat(NEW_CHAT);
+      expect([textOf(work), work.why]).toEqual(['', expect.stringMatching(FILES_LOST)]);
+    });
+
+    it('goes with the files that other draft had lost', async () => {
+      const { storage } = await closedWith('ship it');
+      const saved = JSON.parse((await storage.getItem(DRAFTS_KEY))!) as object[];
+      await storage.setItem(DRAFTS_KEY, JSON.stringify([...saved, { key: NEW_CHAT, text: 'here', editedAt: 1, files: ['mine.txt'] }]));
+      const work = (await ready({ storage })).chat(NEW_CHAT);
+      expect(textOf(work)).toBe('ship it\n\nhere');
+      for (const name of ['mine.txt', 'a.log', 'b.log']) expect(work.why).toContain(name);
+    });
+
+    it('taken before the app closed: nothing of it is there after a restart', async () => {
+      const { storage, out } = await closedWith('ship it');
+      await out.taken();
+      await settle();
+      const work = (await ready({ storage })).chat(NEW_CHAT);
+      expect([work.draft, work.why]).toEqual([null, '']);
+    });
   });
 });
 

@@ -37,7 +37,10 @@ interface Outgoing {
 interface Aside {
   text: string;
   draft: string;
+  files?: string[];
 }
+
+const namesIn = (files: unknown): string[] => (Array.isArray(files) ? files.filter((name) => typeof name === 'string' && name !== '') : []);
 
 function readAside(raw: string | undefined): Aside[] {
   try {
@@ -84,7 +87,7 @@ function readSaved(raw: string | null): Saved[] {
     return value
       .filter((d): d is Saved => !!d && typeof d.key === 'string' && typeof d.text === 'string' && typeof d.editedAt === 'number')
       .map(({ key, text, editedAt, files, maybeSent }) => {
-        const names = Array.isArray(files) ? files.filter((name) => typeof name === 'string' && name !== '') : [];
+        const names = namesIn(files);
         return { key, text, editedAt, ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}) };
       })
       .filter((d) => d.text !== '' || 'files' in d);
@@ -166,9 +169,9 @@ export class DraftStore<I = unknown> {
   }
 
   private recover(asides: readonly Aside[]): void {
-    for (const { draft, text } of asides) {
+    for (const { draft, text, files } of asides) {
       this.giveBack(draft, { text, images: [], notes: [] });
-      this.change(draft, { maybeSent: true });
+      this.change(draft, { maybeSent: true, lost: [...(this.drafts.get(draft)?.lost ?? []), ...namesIn(files)] });
     }
     this.schedule();
   }
@@ -377,12 +380,12 @@ export class DraftStore<I = unknown> {
     const out: Saved[] = [];
     const asides = [...this.asides];
     for (const [key, d] of this.drafts) {
+      const files = fileNames(d);
       const heir = this.heirs.get(key);
       if (heir !== undefined) {
-        if (d.text) asides.push({ text: d.text, draft: heir });
+        if (d.text || files.length) asides.push({ text: d.text, draft: heir, ...(files.length ? { files } : {}) });
         continue;
       }
-      const files = fileNames(d);
       const maybeSent = d.maybeSent || this.inFlight(key);
       if (d.text || files.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}) });
     }
