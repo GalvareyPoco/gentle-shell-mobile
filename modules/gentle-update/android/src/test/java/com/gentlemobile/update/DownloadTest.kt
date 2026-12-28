@@ -25,7 +25,7 @@ class DownloadTest {
     folder.deleteRecursively()
   }
 
-  private fun download(release: Release = release()) = Download(release, folder, web, { room }, { now }, { told += it })
+  private fun download(release: Release = release()) = Download(release, folder, web, { room }, { now }, progress = { told += it })
 
   private fun reason(download: Download = download()): String =
     try {

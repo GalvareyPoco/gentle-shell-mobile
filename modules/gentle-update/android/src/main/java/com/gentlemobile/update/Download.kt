@@ -24,6 +24,7 @@ internal class Download(
   private val web: Web,
   private val room: () -> Long,
   private val clock: () -> Long,
+  private val log: (String, Throwable) -> Unit = { _, _ -> },
   private val progress: (Long) -> Unit,
 ) {
   @Volatile var cancelled = false
@@ -47,7 +48,10 @@ internal class Download(
       if (!part.renameTo(whole)) throw Refused("storage")
       return whole
     } catch (e: Exception) {
-      throw if (cancelled) Refused("cancelled") else e as? Refused ?: Refused("network")
+      if (cancelled) throw Refused("cancelled")
+      if (e is Refused) throw e
+      log("download", e)
+      throw Refused("network")
     } finally {
       part.delete()
     }
@@ -104,7 +108,8 @@ internal class Download(
   private inline fun <T> keeping(write: () -> T): T =
     try {
       write()
-    } catch (_: IOException) {
+    } catch (e: IOException) {
+      log("saving", e)
       throw Refused(if (room() < SPARE) "space" else "storage")
     }
 

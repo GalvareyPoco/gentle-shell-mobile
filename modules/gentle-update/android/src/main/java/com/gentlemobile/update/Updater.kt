@@ -17,13 +17,14 @@ internal class Updater(
   private val read: (File) -> Apk?,
   private val installed: () -> Apk,
   private val sessions: Sessions,
+  private val log: (String, Throwable) -> Unit = { _, _ -> },
 ) {
   private val busy = AtomicBoolean(false)
   @Volatile private var current: Download? = null
 
   fun download(release: Release, progress: (Long) -> Unit): () -> String {
     if (!busy.compareAndSet(false, true)) return { "busy" }
-    val download = Download(release, folder, web, room, clock, progress)
+    val download = Download(release, folder, web, room, clock, log, progress)
     current = download
     return {
       ending {
@@ -73,7 +74,8 @@ internal class Updater(
       }
     } catch (e: Refused) {
       throw e
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+      log("session", e)
       return if (room() < release.size) "space" else "failed"
     }
     return "ready"
@@ -88,6 +90,7 @@ internal class Updater(
       work()
     } catch (e: Exception) {
       keepOnly(null)
+      if (e !is Refused) log("checking", e)
       (e as? Refused)?.reason ?: "failed"
     }
 

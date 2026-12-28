@@ -218,7 +218,7 @@ describe('downloading and installing from it', () => {
     only('Install', 'Later', 'Skip this version');
     await press('Install');
     expect(screen.getByText('Waiting for Android’s confirmation…')).toBeTruthy();
-    expect(env.phone.native.calls.slice(-3)).toEqual(['prepare 0.1.6', 'flush', 'confirm']);
+    expect(env.phone.native.calls.slice(-3)).toEqual(['prepare 0.1.6', 'save', 'confirm']);
     only();
   });
 
@@ -268,6 +268,36 @@ describe('downloading and installing from it', () => {
     env.phone.native.prepared = 'ready';
     await press('Retry');
     expect(env.phone.native.calls.at(-1)).toBe('confirm');
+  });
+
+  it('says that the drafts couldn’t be saved, with Retry', async () => {
+    const env = await begun();
+    await act(async () => env.phone.native.end('done'));
+    env.phone.work.saves = false;
+    await press('Install');
+    expect(screen.getByRole('alert')).toHaveTextContent('Your drafts couldn’t be saved, so the update wasn’t opened. The download is still on this phone.');
+    only('Retry', 'Later', 'Skip this version');
+  });
+
+  it('a newer version found meanwhile ends the download it hides', async () => {
+    const env = await begun();
+    env.github.answer = releaseAnswer('0.1.7');
+    await act(async () => env.updates.check());
+    expect(env.phone.native.calls.slice(-2)).toEqual(['cancel', 'clean']);
+    expect(env.phone.installer.view().step).toEqual({ kind: 'none' });
+    await act(async () => screen.unmount());
+    await render(<AppUpdateSection updates={env.updates} />);
+    expect(screen.getByText('Gentle Shell Mobile 0.1.7 is available')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+  });
+
+  it('checking again and finding the same version leaves the download alone', async () => {
+    const env = await begun();
+    await act(async () => env.updates.check());
+    env.github.answer = new Error('offline');
+    await act(async () => env.updates.check());
+    expect(env.phone.native.calls.filter((call) => /cancel|^clean$/.test(call))).toEqual(['clean']);
+    expect(env.phone.installer.view().step).toEqual({ kind: 'downloading', done: 0 });
   });
 
   it('explains Android’s permission before its settings, and says when it wasn’t given', async () => {

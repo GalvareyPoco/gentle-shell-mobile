@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import java.io.OutputStream
 
 internal fun reasonOf(status: Int): String = when (status) {
@@ -20,22 +22,26 @@ internal fun reasonOf(status: Int): String = when (status) {
   else -> "failed"
 }
 
-internal class InstallSessions(private val context: Context) : Sessions {
-  private class Asked(val session: Int, val show: (Intent) -> Unit, val end: (String) -> Unit)
-
+internal class InstallSessions(private val context: Context, launch: (Intent) -> Boolean) : Sessions {
   private val installer get() = context.packageManager.packageInstaller
-  private var written: Int? = null
-  private var asked: Asked? = null
+  @Volatile private var written: Int? = null
+  private val main = Handler(Looper.getMainLooper())
+
+  val confirmation = Confirmation<Intent>(
+    exists = { id -> installer.getSessionInfo(id) != null },
+    abandon = ::abandon,
+    launch = launch,
+    later = { ms, work -> main.postDelayed(work, ms) },
+  )
 
   init {
     hearing = ::hear
   }
 
-  @Synchronized override fun forget() {
+  override fun forget() {
     written = null
-    asked?.end?.invoke("cancelled")
-    asked = null
-    for (session in installer.mySessions) runCatching { installer.abandonSession(session.sessionId) }
+    confirmation.forget()
+    for (session in installer.mySessions) abandon(session.sessionId)
   }
 
   override fun write(name: String, size: Long, copy: (OutputStream) -> Unit) {
@@ -53,23 +59,29 @@ internal class InstallSessions(private val context: Context) : Sessions {
         }
       }
     } catch (e: Exception) {
-      runCatching { installer.abandonSession(id) }
+      abandon(id)
       throw e
     }
-    synchronized(this) { written = id }
+    written = id
   }
 
-  fun confirm(show: (Intent) -> Unit, end: (String) -> Unit) {
-    val id = synchronized(this) {
-      val id = written ?: return end("missing")
-      written = null
-      asked = Asked(id, show, end)
-      id
-    }
+  fun confirm(end: (String) -> Unit) {
+    val id = written ?: return end("missing")
+    written = null
+    confirmation.ask(id, end)
     try {
       installer.openSession(id).use { it.commit(result(id).intentSender) }
-    } catch (_: Exception) {
-      finish(id, "failed")
+    } catch (e: Exception) {
+      warn("commit", e)
+      confirmation.answer(id, "failed")
+    }
+  }
+
+  private fun abandon(id: Int) {
+    try {
+      installer.abandonSession(id)
+    } catch (e: Exception) {
+      warn("abandon", e)
     }
   }
 
@@ -79,15 +91,8 @@ internal class InstallSessions(private val context: Context) : Sessions {
     return PendingIntent.getBroadcast(context, id, told, PendingIntent.FLAG_UPDATE_CURRENT or filledInByAndroid)
   }
 
-  private fun hear(id: Int, status: Int, confirmation: Intent?) {
-    if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) return finish(id, reasonOf(status))
-    val waiting = synchronized(this) { asked?.takeIf { it.session == id } } ?: return
-    if (confirmation == null) finish(id, "failed") else waiting.show(confirmation)
-  }
-
-  private fun finish(id: Int, reason: String) {
-    val waiting = synchronized(this) { asked?.takeIf { it.session == id }?.also { asked = null } }
-    waiting?.end?.invoke(reason)
+  private fun hear(id: Int, status: Int, dialog: Intent?) {
+    if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) confirmation.dialog(id, dialog) else confirmation.answer(id, reasonOf(status))
   }
 
   companion object {
@@ -99,8 +104,9 @@ class InstallResultReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
     val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
     val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+    intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { warn("answer $status", it) }
     @Suppress("DEPRECATION")
-    val confirmation: Intent? = intent.getParcelableExtra(Intent.EXTRA_INTENT)
-    InstallSessions.hearing?.invoke(session, status, confirmation)
+    val dialog: Intent? = intent.getParcelableExtra(Intent.EXTRA_INTENT)
+    InstallSessions.hearing?.invoke(session, status, dialog)
   }
 }

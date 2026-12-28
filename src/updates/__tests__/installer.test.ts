@@ -1,5 +1,5 @@
 import type { AppRelease } from '../appRelease';
-import { ANSWER_MS, RESUME_MS } from '../installer';
+import { RESUME_MS } from '../installer';
 import { fakeInstaller, RELEASE } from '../testInstaller';
 
 const ORDER = 'arm64-v8a 77723605 a1a1';
@@ -174,7 +174,7 @@ describe('what an earlier run left', () => {
 describe('installing', () => {
   it('checks the file again, keeps the chats’ work, and only then opens Android’s confirmation', async () => {
     const env = await opened();
-    expect(env.native.calls).toEqual(['prepare 0.1.6', 'flush', 'confirm']);
+    expect(env.native.calls).toEqual(['prepare 0.1.6', 'save', 'confirm']);
     expect(step(env)).toEqual({ kind: 'opening' });
   });
 
@@ -186,7 +186,7 @@ describe('installing', () => {
     await settle();
     void env.installer.install(RELEASE);
     await settle();
-    expect(env.native.calls).toEqual(['prepare 0.1.6', 'flush', 'confirm']);
+    expect(env.native.calls).toEqual(['prepare 0.1.6', 'save', 'confirm']);
   });
 
   it('nothing opens without a tap', async () => {
@@ -209,7 +209,7 @@ describe('installing', () => {
       return prepare(version);
     };
     await env.installer.install(RELEASE);
-    expect(env.native.calls).toEqual(['prepare 0.1.6', 'flush']);
+    expect(env.native.calls).toEqual(['prepare 0.1.6', 'save']);
     expect(step(env)).toEqual({ kind: 'ready', why });
   });
 
@@ -223,19 +223,26 @@ describe('installing', () => {
     expect(step(env)).toEqual({ kind: 'opening' });
   });
 
-  it('left without an answer, coming back lets the person try again', async () => {
+  it('waits for the phone’s answer, that always comes, whatever the app does meanwhile', async () => {
     const env = await opened();
-    jest.useFakeTimers();
-    try {
-      env.foreground(false);
-      env.foreground(true);
-      jest.advanceTimersByTime(ANSWER_MS - 1);
-      expect(step(env)).toEqual({ kind: 'opening' });
-      jest.advanceTimersByTime(1);
-      expect(step(env)).toEqual({ kind: 'ready', why: null });
-    } finally {
-      jest.useRealTimers();
-    }
+    env.foreground(false);
+    env.foreground(true);
+    await settle();
+    expect(step(env)).toEqual({ kind: 'opening' });
+    env.native.answer('cancelled');
+    await settle();
+    expect(step(env)).toEqual({ kind: 'ready', why: 'cancelled' });
+  });
+
+  it('drafts that can’t be saved stop it before Android’s dialog; the file stays and Retry goes on', async () => {
+    const env = await ready();
+    env.work.saves = false;
+    await env.installer.install(RELEASE);
+    expect(env.native.calls).toEqual(['prepare 0.1.6', 'save']);
+    expect(step(env)).toEqual({ kind: 'failed', reason: 'unsaved', kept: true });
+    env.work.saves = true;
+    await env.installer.install(RELEASE);
+    expect(env.native.calls.slice(2)).toEqual(['prepare 0.1.6', 'save', 'confirm']);
   });
 
   it.each(['digest', 'package', 'version', 'certificate', 'debuggable', 'unreadable', 'missing'] as const)('refused by the last check for %s, nothing opens and it has to be downloaded again', async (reason) => {
@@ -262,7 +269,7 @@ describe('installing', () => {
     env.native.calls = [];
     void env.installer.install(RELEASE);
     await settle();
-    expect(env.native.calls).toEqual(['prepare 0.1.6', 'flush', 'confirm']);
+    expect(env.native.calls).toEqual(['prepare 0.1.6', 'save', 'confirm']);
   });
 });
 
@@ -291,7 +298,7 @@ describe('Android’s permission to install', () => {
     env.native.allowed = true;
     env.foreground(true);
     await settle();
-    expect(env.native.calls).toEqual(['askToAllow', 'prepare 0.1.6', 'flush', 'confirm']);
+    expect(env.native.calls).toEqual(['askToAllow', 'prepare 0.1.6', 'save', 'confirm']);
   });
 
   it('refused, it says so, opens nothing and can be asked again', async () => {
@@ -327,4 +334,25 @@ it('discard cancels and deletes', async () => {
   await env.installer.discard();
   expect(step(env)).toEqual({ kind: 'none' });
   expect(env.native.calls.at(-1)).toBe('clean');
+});
+
+describe('a release that another takes the place of', () => {
+  it('ends its download and deletes what came', async () => {
+    const env = fakeInstaller();
+    void env.installer.download(RELEASE);
+    await settle();
+    await env.installer.keepOnly('0.1.6');
+    expect(step(env)).toEqual({ kind: 'downloading', done: 0 });
+    await env.installer.keepOnly('0.1.7');
+    expect(step(env)).toEqual({ kind: 'none' });
+    expect(env.native.calls).toEqual([`download 0.1.6 ${ORDER}`, 'cancel', 'clean']);
+  });
+
+  it('deletes a file that was ready, and does nothing when there is none', async () => {
+    const env = await ready();
+    await env.installer.keepOnly(null);
+    expect(env.native.calls).toEqual(['clean']);
+    await env.installer.keepOnly(null);
+    expect(env.native.calls).toEqual(['clean']);
+  });
 });

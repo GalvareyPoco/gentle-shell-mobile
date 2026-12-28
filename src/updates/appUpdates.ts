@@ -188,6 +188,7 @@ export class AppUpdates {
       { checkedAt: this.now(), release, later: tapped && newest !== this.passing.started ? newest : putOff },
       { checking: false, ...(tapped && { outcome: release ? null : 'latest', asked: newest }) },
     );
+    void this.installer?.keepOnly(newest);
     await this.save().catch(() => undefined);
   }
 

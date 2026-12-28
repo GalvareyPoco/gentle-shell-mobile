@@ -6,10 +6,9 @@ import type { AppRelease } from './appRelease';
 
 export const RESUME_KEY = 'gentle-shell-mobile/updates/install/v1';
 export const RESUME_MS = 10 * 60 * 1000;
-export const ANSWER_MS = 3000;
 
 export type InstallerNative = Omit<GentleUpdateModule, 'installed'>;
-export type Failure = Exclude<DownloadRefusal | FileRefusal | PrepareRefusal | InstallAnswer, 'cancelled' | 'permission' | 'installed' | 'release' | 'busy'>;
+export type Failure = Exclude<DownloadRefusal | FileRefusal | PrepareRefusal | InstallAnswer, 'cancelled' | 'permission' | 'installed' | 'release' | 'busy'> | 'unsaved';
 export type HeldBack = 'dictating' | 'sending';
 
 export type InstallStep =
@@ -22,7 +21,7 @@ export type InstallStep =
   | { kind: 'failed'; reason: Failure; kept: boolean };
 
 export interface WorkUnderWay {
-  flush(): Promise<void>;
+  save(): Promise<void>;
   dictating(): boolean;
   sending(): boolean;
 }
@@ -55,13 +54,14 @@ const FAILURES: ReadonlySet<string> = new Set<Failure>([
   'debuggable',
   'version',
   'missing',
+  'unsaved',
   'blocked',
   'conflict',
   'incompatible',
   'invalid',
   'failed',
 ]);
-const KEEPS_FILE: ReadonlySet<Failure> = new Set<Failure>(['space', 'blocked', 'failed']);
+const KEEPS_FILE: ReadonlySet<Failure> = new Set<Failure>(['space', 'blocked', 'failed', 'unsaved']);
 
 const failureOf = (said: string): Failure => (FAILURES.has(said) ? (said as Failure) : 'failed');
 
@@ -131,6 +131,10 @@ export class AppInstaller {
     await cancelled;
   }
 
+  async keepOnly(version: string | null): Promise<void> {
+    if (this.shown.version !== null && this.shown.version !== version) await this.discard();
+  }
+
   async install(release: AppRelease): Promise<void> {
     const step = this.stepOf(release);
     if (step.kind !== 'ready' && step.kind !== 'permission' && !(step.kind === 'failed' && step.kept)) return;
@@ -187,24 +191,20 @@ export class AppInstaller {
     const said = await this.native.prepare(version, abi, size, sha256).catch(() => 'failed' as const);
     if (turn !== this.turn) return;
     if (said !== 'ready') return this.refused(said);
-    await this.options.work.flush().catch(() => undefined);
-    if (turn !== this.turn || this.holdsBack()) return;
+    const saved = await this.options.work.save().then(
+      () => true,
+      () => false,
+    );
+    if (turn !== this.turn) return;
+    if (!saved) return this.refused('unsaved');
+    if (this.holdsBack()) return;
     this.show({ kind: 'opening' });
     void this.confirm(turn);
   }
 
   private async confirm(turn: number): Promise<void> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    this.onReturn(() => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (turn === this.turn && this.shown.step.kind === 'opening') this.show({ kind: 'ready', why: null });
-      }, ANSWER_MS);
-    });
     const said = await this.native.confirm().catch(() => 'failed' as const);
-    clearTimeout(timer);
     if (turn !== this.turn) return;
-    this.stopWaiting?.();
     if (said === 'installed') return;
     this.refused(said);
     const { step } = this.shown;

@@ -12,6 +12,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class GentleUpdateModule : Module() {
   private val context: Context
@@ -19,14 +20,13 @@ class GentleUpdateModule : Module() {
 
   private val worker = Executors.newSingleThreadExecutor()
   private val packages by lazy { Packages(context) }
-  private val sessions by lazy { InstallSessions(context) }
-  private val updater by lazy {
+  private val lazySessions = lazy { InstallSessions(context, ::show) }
+  private val sessions by lazySessions
+  private val lazyUpdater = lazy {
     val folder = File(context.noBackupFilesDir, "app-update").apply { mkdirs() }
-    Updater(folder, HttpsWeb, { folder.usableSpace }, SystemClock::elapsedRealtime, packages::read, packages::installed, sessions)
+    Updater(folder, HttpsWeb, { folder.usableSpace }, SystemClock::elapsedRealtime, packages::read, packages::installed, sessions, ::warn)
   }
-
-  @Volatile private var inFront = true
-  @Volatile private var waiting: Intent? = null
+  private val updater by lazyUpdater
 
   override fun definition() = ModuleDefinition {
     Name("GentleUpdate")
@@ -44,15 +44,16 @@ class GentleUpdateModule : Module() {
 
     AsyncFunction("clean") { version: String?, abi: String?, size: Double?, sha256: String?, promise: Promise ->
       later(promise, false) {
-        val keep = if (version != null && abi != null && size != null && sha256 != null) runCatching { Release.of(version, abi, size, sha256, phone()) }.getOrNull() else null
+        val keep = if (version != null && abi != null && size != null && sha256 != null) releaseOrNull(version, abi, size, sha256) else null
         updater.clean(keep)
       }
     }
 
     AsyncFunction("download") { version: String, abi: String, size: Double, sha256: String, promise: Promise ->
       val run = try {
-        updater.download(Release.of(version, abi, size, sha256, phone())) { done -> runCatching { sendEvent("onProgress", mapOf("done" to done.toDouble())) } }
+        updater.download(Release.of(version, abi, size, sha256, phone())) { done -> tell(done) }
       } catch (e: Exception) {
+        if (e !is Refused) warn("download", e)
         promise.resolve((e as? Refused)?.reason ?: "failed")
         return@AsyncFunction
       }
@@ -83,36 +84,47 @@ class GentleUpdateModule : Module() {
     }
 
     AsyncFunction("confirm") { promise: Promise ->
-      if (canInstall()) {
-        sessions.confirm(::show) { reason ->
-          waiting = null
-          promise.resolve(reason)
-        }
-      } else {
-        promise.resolve("permission")
-      }
+      if (canInstall()) sessions.confirm { reason -> promise.resolve(reason) } else promise.resolve("permission")
     }
 
     OnActivityEntersForeground {
-      inFront = true
-      waiting?.let(::show)
+      if (lazySessions.isInitialized()) sessions.confirmation.front()
     }
 
     OnActivityEntersBackground {
-      inFront = false
+      if (lazySessions.isInitialized()) sessions.confirmation.away()
     }
 
     OnDestroy {
-      runCatching { updater.cancel() }
+      if (lazyUpdater.isInitialized()) updater.cancel()
       worker.shutdown()
     }
   }
 
   private fun phone(): List<String> = Build.SUPPORTED_ABIS.toList()
 
+  private fun releaseOrNull(version: String, abi: String, size: Double, sha256: String): Release? =
+    try {
+      Release.of(version, abi, size, sha256, phone())
+    } catch (_: Refused) {
+      null
+    }
+
+  private fun tell(done: Long) {
+    try {
+      sendEvent("onProgress", mapOf("done" to done.toDouble()))
+    } catch (e: Exception) {
+      warn("progress", e)
+    }
+  }
+
   private fun later(promise: Promise, otherwise: Any, work: () -> Any) {
-    val run = { promise.resolve(runCatching(work).getOrDefault(otherwise)) }
-    if (runCatching { worker.execute(run) }.isFailure) promise.resolve(otherwise)
+    try {
+      worker.execute { promise.resolve(runCatching(work).onFailure { warn("worker", it) }.getOrDefault(otherwise)) }
+    } catch (e: RejectedExecutionException) {
+      warn("worker", e)
+      promise.resolve(otherwise)
+    }
   }
 
   private fun canInstall(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
@@ -120,14 +132,17 @@ class GentleUpdateModule : Module() {
   private fun askToAllow(): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
     val screen = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-    return runCatching { appContext.currentActivity!!.startActivity(screen) }.isSuccess
+    return show(screen)
   }
 
-  private fun show(confirmation: Intent) {
-    val activity = appContext.currentActivity
-    waiting = confirmation
-    if (activity == null || !inFront) return
-    waiting = null
-    activity.runOnUiThread { runCatching { activity.startActivity(confirmation) }.onFailure { waiting = confirmation } }
+  private fun show(screen: Intent): Boolean {
+    val activity = appContext.currentActivity ?: return false
+    return try {
+      activity.startActivity(screen)
+      true
+    } catch (e: Exception) {
+      warn("screen", e)
+      false
+    }
   }
 }

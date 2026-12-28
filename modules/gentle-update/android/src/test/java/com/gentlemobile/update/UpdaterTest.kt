@@ -15,11 +15,12 @@ class UpdaterTest {
   private val sessions = FakeSessions()
   private var room = Long.MAX_VALUE
   private var apk: Apk? = NEWER
+  private val logged = mutableListOf<String>()
   private lateinit var updater: Updater
 
   @Before fun setUp() {
     folder = Files.createTempDirectory("gentle-update").toFile()
-    updater = Updater(folder, web, { room }, { 0 }, { apk }, { INSTALLED }, sessions)
+    updater = Updater(folder, web, { room }, { 0 }, { apk }, { INSTALLED }, sessions) { what, e -> logged += "$what ${namesOf(e)}" }
   }
 
   @After fun tearDown() {
@@ -155,5 +156,15 @@ class UpdaterTest {
     web.last = { FakeAnswer(404, body = ByteArrayInputStream(ByteArray(0))) }
     assertEquals("network", download())
     assertEquals(emptyList<String>(), folder.names())
+  }
+
+  @Test fun logsWhatItSwallowsWithoutItsWords() {
+    assertEquals("done", download())
+    assertEquals(emptyList<String>(), logged)
+    sessions.fails = IllegalStateException("https://secret", IOException("/home/me"))
+    assertEquals("failed", updater.prepare(release()))
+    web.last = { FakeAnswer(200, body = object : java.io.InputStream() { override fun read(): Int = throw IOException("https://signed?token") }) }
+    assertEquals("network", download())
+    assertEquals(listOf("session IllegalStateException < IOException", "download IOException"), logged)
   }
 }

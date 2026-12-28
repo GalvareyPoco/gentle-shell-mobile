@@ -812,3 +812,21 @@ it('says that something is being sent while any chat waits for its answer, also 
   held.arrived();
   expect(chats.sending).toBe(false);
 });
+
+it('save says when the drafts couldn’t be written, and writes them the next time', async () => {
+  const storage = new MemoryStorage();
+  const write = storage.setItem.bind(storage);
+  const chats = works({ storage });
+  await chats.load();
+  chats.chat(A).write('hello');
+  storage.setItem = async () => {
+    throw new Error('disk full');
+  };
+  await expect(chats.save()).rejects.toThrow('disk full');
+  await expect(chats.flush()).resolves.toBeUndefined();
+  await expect(chats.save()).rejects.toThrow('disk full');
+  storage.setItem = write;
+  await expect(chats.save()).resolves.toBeUndefined();
+  expect(await storage.getItem(DRAFTS_KEY)).toContain('hello');
+  await expect(chats.save()).resolves.toBeUndefined();
+});

@@ -269,6 +269,10 @@ export class ChatWorks<I = unknown> {
     return this.store.flush();
   }
 
+  save(): Promise<void> {
+    return this.store.save();
+  }
+
   chat = (key: string): ChatWork<I> => {
     let work = this.works.get(key);
     if (!work) this.works.set(key, (work = new ChatWork(key, this.store, this.chat)));

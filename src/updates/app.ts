@@ -24,7 +24,7 @@ function appStorage(): KeyValueStorage {
 }
 
 const workUnderWay = {
-  flush: () => appChats().flush(),
+  save: () => appChats().save(),
   dictating: () => appLocalVoice()?.dictations.inUse() ?? false,
   sending: () => appChats().sending,
 };

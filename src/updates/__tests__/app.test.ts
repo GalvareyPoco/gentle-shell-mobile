@@ -42,9 +42,9 @@ it('the app’s own installer waits for a message on its way in any chat, and ke
   expect(mockNative.calls).toHaveLength(1);
   arrive();
   await sending;
-  const flush = jest.spyOn(appChats(), 'flush');
+  const save = jest.spyOn(appChats(), 'save');
   await installer!.install(RELEASE);
-  expect(flush).toHaveBeenCalled();
+  expect(save).toHaveBeenCalled();
   expect(mockNative.calls.slice(1)).toEqual(['prepare 0.1.6', 'confirm']);
 });
 

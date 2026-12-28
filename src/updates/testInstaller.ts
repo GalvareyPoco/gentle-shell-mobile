@@ -72,21 +72,21 @@ export interface FakeInstaller {
   native: FakeInstallerNative;
   installer: AppInstaller;
   storage: KeyValueStorage;
-  work: { dictating: boolean; sending: boolean; flushed: number };
+  work: { dictating: boolean; sending: boolean; saves: boolean };
   clock: { now: number };
   foreground(active: boolean): void;
 }
 
 export function fakeInstaller({ native = new FakeInstallerNative(), storage = new MemoryStorage(), clock = { now: Date.UTC(2026, 11, 28, 9) } }: Partial<Pick<FakeInstaller, 'native' | 'storage' | 'clock'>> = {}): FakeInstaller {
   const listeners = new Set<(active: boolean) => void>();
-  const work = { dictating: false, sending: false, flushed: 0 };
+  const work = { dictating: false, sending: false, saves: true };
   const installer = new AppInstaller({
     native,
     storage,
     work: {
-      flush: async () => {
-        native.calls.push('flush');
-        work.flushed += 1;
+      save: async () => {
+        native.calls.push('save');
+        if (!work.saves) throw new Error('disk full');
       },
       dictating: () => work.dictating,
       sending: () => work.sending,

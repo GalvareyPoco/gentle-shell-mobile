@@ -484,6 +484,7 @@
   "native.app_update.failure.space": "There isn’t enough free space on this phone for the update.",
   "native.app_update.failure.storage": "The file couldn’t be saved on this phone.",
   "native.app_update.failure.unreadable": "Android couldn’t read the file, so it was deleted.",
+  "native.app_update.failure.unsaved": "Your drafts couldn’t be saved, so the update wasn’t opened. The download is still on this phone.",
   "native.app_update.failure.version": "The file isn’t the newer version the release says, so it was deleted.",
   "native.app_update.github": "Open in GitHub",
   "native.app_update.install": "Install",

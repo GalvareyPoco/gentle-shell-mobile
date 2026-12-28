@@ -484,6 +484,7 @@
   "native.app_update.failure.space": "No hay suficiente espacio libre en este teléfono para la actualización.",
   "native.app_update.failure.storage": "No se pudo guardar el archivo en este teléfono.",
   "native.app_update.failure.unreadable": "Android no pudo leer el archivo, así que se borró.",
+  "native.app_update.failure.unsaved": "No se pudieron guardar tus borradores, así que no se abrió la actualización. La descarga sigue en este teléfono.",
   "native.app_update.failure.version": "El archivo no es la versión más nueva que se publicó, así que se borró.",
   "native.app_update.github": "Abrir en GitHub",
   "native.app_update.install": "Instalar",

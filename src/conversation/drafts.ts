@@ -111,6 +111,7 @@ export class DraftStore<I = unknown> {
   private dirty = false;
   private returns = 0;
   private writing: Promise<void> = Promise.resolve();
+  private unsaved: { why: unknown } | null = null;
 
   constructor(options: DraftStoreOptions) {
     this.storage = options.storage;
@@ -346,8 +347,21 @@ export class DraftStore<I = unknown> {
     this.writing = this.writing
       .then(() => this.load())
       .then(() => this.storage.setItem(DRAFTS_KEY, JSON.stringify(this.saved())))
-      .catch(() => undefined);
+      .then(
+        () => {
+          this.unsaved = null;
+        },
+        (why: unknown) => {
+          this.unsaved = { why };
+          this.dirty = true;
+        },
+      );
     return this.writing;
+  }
+
+  async save(): Promise<void> {
+    await this.flush();
+    if (this.unsaved) throw this.unsaved.why;
   }
 
   private schedule(): void {
