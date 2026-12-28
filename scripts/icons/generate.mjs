@@ -1,5 +1,3 @@
-// Writes the app icons: the pixel rose tinted per theme, plus an emblem per animated theme.
-
 import { Buffer } from 'node:buffer';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -54,7 +52,6 @@ function colorsOf(file) {
   return { bg, accent, text, scene, sky };
 }
 
-/** A theme's name as an id an Android alias and an iOS icon name can carry. */
 const idOf = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
 function variants() {
@@ -68,10 +65,6 @@ function variants() {
   });
 }
 
-/**
- * The icon's ground: for the rose, generate.py's plum gradient, bloom and sheen made from the
- * theme's background and accent; for a scene, its sky with the accent's bloom.
- */
 function ground(canvas, v) {
   const bg = rgb(v.bg);
   const accent = rgb(v.accent);
@@ -155,10 +148,7 @@ function subject(canvas, v, share, solid = null) {
 }
 
 const SHARE = {
-  // iOS masks the square itself: generate.py's rose (≈ 0.75 of the canvas) in the full square.
   ios: { rose: 0.72, scene: 0.78 },
-  // Android's adaptive layer is 108 dp, of which a 66 dp circle is always shown: the rose within
-  // it, an emblem's corners (stars, rain) may fall outside.
   adaptive: { rose: 0.54, scene: 0.56 },
   legacy: { rose: 0.68, scene: 0.74 },
 };
@@ -190,14 +180,12 @@ function legacyIcon(v, size) {
   return writePng(size, size, 4, c.bytes(4));
 }
 
-/** The splash's rose: transparent, the rose half the width (Android draws it centered on the theme's background). */
 function splashIcon(v) {
   const c = new Canvas(1024);
   rose(c, 512, 512, 512, v);
   return writePng(1024, 1024, 4, c.bytes(4));
 }
 
-/** Android's status bar icon: the rose's silhouette, white on transparent (the system tints it). */
 function notificationIcon(v) {
   const c = new Canvas(96);
   rose(c, 48, 48, 88, v, WHITE);

@@ -1,8 +1,6 @@
 import { branchesArgv, diffArgv, logArgv, numstatArgv, statusArgv, toplevelArgv, type ChangeGroup } from '../commands';
 import { parseBranches, parseLog, parseNumstat, parseStatus, relativeTime } from '../parse';
 
-// `added\tremoved\tpath\0`, a rename as `added\tremoved\t\0old\0new\0` (counted under its new
-// path), `-` for a binary file, which has no line counts.
 describe('parseNumstat (diff --numstat -z)', () => {
   it('reads each file’s added and removed lines, a rename under its new path, and no counts for a binary file', () => {
     expect(parseNumstat('3\t1\tsrc/a.rs\0-\t-\tlogo.png\0' + '2\t0\t\0old.rs\0new.rs\0' + '0\t21\tdir/with space.ts\0')).toEqual({
@@ -18,7 +16,6 @@ describe('parseNumstat (diff --numstat -z)', () => {
 });
 
 describe('parseStatus (porcelain v1 -z)', () => {
-  // Real `git status --porcelain=v1 -z --untracked-files=all` output.
   const raw = [
     'R  b file.txt',
     'a file.txt',
@@ -167,7 +164,6 @@ describe('git argv', () => {
       '--no-column',
       '--format=%(HEAD)%00%(refname:short)%00%(objectname:short)%00%(upstream:short)',
     ]);
-    // No signature check: `log.showSignature` would run `gpg.program`.
     expect(logArgv()).toEqual([...read, 'log', '-n', '50', '--no-color', '--no-show-signature', '--format=%H%x00%h%x00%an%x00%at%x00%s%x1e']);
     expect(logArgv()).not.toContain('--show-signature');
     expect(logArgv().join(' ')).not.toContain('%G');

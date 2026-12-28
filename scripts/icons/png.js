@@ -1,6 +1,3 @@
-// Minimal PNG writer and reader (8-bit RGB/RGBA) on Node's zlib, so icons build identically
-// anywhere.
-
 const { Buffer } = require('node:buffer');
 const zlib = require('node:zlib');
 
@@ -80,10 +77,6 @@ function writePng(width, height, channels, pixels) {
   return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/**
- * `bytes` (a PNG of 8-bit RGB, RGBA, gray or gray with alpha, not interlaced, as this generator and
- * most tools write them) as its size, its channels and its pixels.
- */
 function readPng(bytes) {
   const buf = Buffer.from(bytes);
   if (!buf.subarray(0, 8).equals(SIGNATURE)) throw new Error('not a PNG');

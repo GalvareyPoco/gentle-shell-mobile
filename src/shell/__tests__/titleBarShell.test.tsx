@@ -47,7 +47,6 @@ const barLabels = () =>
     .getAllByRole('button')
     .map((b) => b.props.accessibilityLabel as string);
 
-/** The icon strokes drawn inside an element. */
 type Node = { props?: Record<string, unknown>; children?: readonly (Node | string)[] };
 const strokes = (node: Node): unknown[] => [
   ...(node.props && 'stroke' in node.props ? [node.props.stroke] : []),
@@ -106,7 +105,6 @@ describe('the right cluster', () => {
     await fireEvent.press(within(menu).getByRole('menuitem', { name: 'Close “Fix the form”' }));
     expect(screen.queryByTestId('layout-menu')).toBeNull();
     expect(tabs.snapshot().tabs.map(keyOf)).toEqual([`${tabs.snapshot().tabs[0].machineId}/00000000000000aa`]);
-    // Back closes the menu as any overlay.
     await fireEvent.press(within(screen.getByTestId('title-bar')).getByRole('button', { name: 'Layout' }));
     await act(async () => expect(back.press()).toBe(true));
     expect(screen.queryByTestId('layout-menu')).toBeNull();
@@ -133,7 +131,6 @@ describe('the right cluster', () => {
   });
 });
 
-/** A shell on Workstation with one tab; `player`: the machine's gentle-stream answers its status. */
 async function shell({ player, tab = true }: { player: boolean; tab?: boolean }) {
   const env = await toolsFleet();
   stop = env.stop;
@@ -154,7 +151,6 @@ async function shell({ player, tab = true }: { player: boolean; tab?: boolean })
   return env;
 }
 
-/** The title bar's buttons' test ids, in order. */
 function barOrder(): string[] {
   const bar = screen.getByTestId('title-bar');
   return within(bar)
@@ -195,10 +191,6 @@ describe('the title bar’s music button', () => {
   });
 });
 
-/**
- * Workstation with its two sessions in `shop`, and an open tab in `blog` (a folder of its own: a
- * second workspace); the `shop` tab shown.
- */
 async function workspacesAt(width: number, storage = new MemoryStorage()) {
   await setWindow(width);
   const env = await toolsFleet();

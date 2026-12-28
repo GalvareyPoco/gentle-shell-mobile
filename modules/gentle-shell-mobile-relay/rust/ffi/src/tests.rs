@@ -8,7 +8,6 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
 const WAIT: Duration = Duration::from_secs(5);
-/// How long to watch for an event that must not come.
 const QUIET: Duration = Duration::from_millis(300);
 
 #[derive(Debug, PartialEq)]
@@ -19,7 +18,6 @@ pub(crate) enum Event {
     PairingCode(String),
 }
 
-/// A listener that hands every call to the test, in order.
 pub(crate) struct Recorder(Mutex<Sender<Event>>);
 
 impl Recorder {
@@ -62,7 +60,6 @@ fn hello() -> Value {
     json!({"type": "hello", "version": 1})
 }
 
-/// The host's end of one loopback relay connection.
 struct Host {
     lines: std::io::Lines<BufReader<TcpStream>>,
     writer: TcpStream,
@@ -75,13 +72,11 @@ impl Host {
         self.writer.write_all(&out).unwrap();
     }
 
-    /// Say `message`, then close.
     fn say_last(mut self, message: &Value) {
         self.say(message);
         drop(self);
     }
 
-    /// The next message the client sent, skipping keepalives; `None` once the client closed.
     fn heard(&mut self) -> Option<Value> {
         for line in self.lines.by_ref() {
             let line = line.ok()?;
@@ -93,8 +88,6 @@ impl Host {
     }
 }
 
-/// A bridge connection to a fake relay host on loopback: the connection, the listener's events and
-/// the host's end.
 fn connect_to_fake_host() -> (Arc<RelayConnection>, Receiver<Event>, Host) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
@@ -116,7 +109,6 @@ fn connect_to_fake_host() -> (Arc<RelayConnection>, Receiver<Event>, Host) {
     (connection, events, host)
 }
 
-/// The first connection to `listener` within `wait`.
 fn accept_within(listener: &TcpListener, wait: Duration) -> TcpStream {
     listener.set_nonblocking(true).unwrap();
     let deadline = std::time::Instant::now() + wait;
@@ -138,7 +130,6 @@ fn accept_within(listener: &TcpListener, wait: Duration) -> TcpStream {
     }
 }
 
-/// Like [`connect_to_fake_host`], once `on_connected` came.
 fn connected() -> (Arc<RelayConnection>, Receiver<Event>, Host) {
     let (connection, events, host) = connect_to_fake_host();
     assert_eq!(next(&events), Event::Connected(hello()));
@@ -166,7 +157,6 @@ fn reports_the_hello_then_forwards_every_message_in_order() {
 
 #[test]
 fn a_failed_dial_reports_closed_once_with_the_reason() {
-    // Loopback is not a tailnet address: the real dial refuses it at once.
     let (recorder, events) = Recorder::listening();
     let connection = connect_tailnet("127.0.0.1".into(), 1, recorder);
 
@@ -231,7 +221,6 @@ fn send_rejects_what_is_not_a_json_object_and_sends_nothing() {
     }
     connection.send(r#"{"type": "list"}"#.into()).unwrap();
 
-    // The first thing the host hears is the valid message.
     assert_eq!(host.heard(), Some(json!({"type": "list"})));
 }
 
@@ -321,7 +310,6 @@ fn close_while_dialing_reports_closed_before_the_dial_ends() {
 
     connection.close();
 
-    // Heard while the dial still blocks, not when it ends.
     assert_eq!(next(&events), Event::Closed("closed".into()));
     go.send(()).unwrap();
     assert_quiet(&events);
@@ -351,7 +339,6 @@ fn dropping_the_connection_closes_it_like_close() {
     assert_quiet(&events);
 }
 
-/// A listener whose `on_message` fails, as an app handler that throws does.
 struct FailsOnMessage(Recorder);
 
 impl RelayListener for FailsOnMessage {
@@ -397,7 +384,6 @@ fn a_listener_that_fails_ends_the_connection_and_still_hears_it_closed() {
         Event::Closed("the app's listener failed".into())
     );
     assert_quiet(&events);
-    // The connection is gone on both ends, not left open and deaf.
     assert_eq!(host.heard(), None);
     assert_eq!(
         connection.send(r#"{"type":"list"}"#.into()),

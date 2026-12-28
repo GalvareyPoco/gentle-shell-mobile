@@ -2,7 +2,6 @@ import { readSceneMessage } from '../messages';
 import { SCENE_NAMES, sceneSource } from '..';
 import { runPage } from '../testing/sceneHarness';
 
-// Every other frame draws one more rect, so no frame follows the one before it.
 const DRAWS = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(0, 0, 10, 10, '#ffffff'); if (k % 2) g.rect(0, 0, 1, 1, '#ffffff'); } };";
 
 describe('pace (scene.rs pace, mod.rs Motion::pace)', () => {
@@ -10,7 +9,6 @@ describe('pace (scene.rs pace, mod.rs Motion::pace)', () => {
 
   it('gives each motion its frame rate and CPU share', () => {
     expect(parts.paceOf('fluid')).toEqual({ period: 1000 / 60, share: 0.5 });
-    // The phone's Smooth share (the desktop's is 0.04: phonePace.test.ts).
     expect(parts.paceOf('smooth')).toEqual({ period: 50, share: 0.25 });
     expect(parts.paceOf('calm')).toEqual({ period: 1000 / 12, share: 0.04 });
     expect(parts.paceOf('still')).toEqual({ period: 1000 / 12, share: 0.04 });
@@ -25,7 +23,6 @@ describe('pace (scene.rs pace, mod.rs Motion::pace)', () => {
     const fluid = parts.paceOf('fluid');
     expect(parts.pace(5, fluid)).toBe(1000 / 60);
     expect(parts.pace(10, fluid)).toBe(20);
-    // A period longer than 4 s is kept.
     expect(parts.pace(1, { period: 5000, share: 0.04 })).toBe(5000);
   });
 
@@ -44,13 +41,12 @@ describe('the loop', () => {
     page.load();
     expect(page.posted[0]).toEqual({ type: 'ready', scene: 'test' });
     page.advance(10_000);
-    // 25 ms a frame at Smooth (the phone's share 0.25): one every 100 ms, started 5 ms early.
     const gaps = page.times.slice(5).map((t, i) => Math.round((t - page.times[i + 4]) * 1000));
     expect(new Set(gaps)).toEqual(new Set([95]));
     expect(page.times.length).toBeGreaterThan(100);
     const stats = page.posted.filter((m) => m.type === 'stats');
     expect(stats[0]).toEqual({ type: 'stats', frames: 1, average: 25, worst: 25, totalAverage: 25, totalWorst: 25, interval: 100 });
-    expect(stats.length).toBe(2); // after the first frame, then 5 s later (the next is due just past 10 s)
+    expect(stats.length).toBe(2);
     expect(stats[1]).toMatchObject({ average: 25, worst: 25, interval: 100 });
   });
 
@@ -70,7 +66,6 @@ describe('the loop', () => {
     page.control({ type: 'set', motion: 'fluid', moving: true });
     const before = page.times.length;
     page.advance(1000);
-    // Fluid: 60 a second at most (16.7 ms, 1 ms early).
     expect(page.times.length - before).toBeGreaterThanOrEqual(58);
     expect(page.times.length - before).toBeLessThanOrEqual(65);
   });
@@ -83,7 +78,6 @@ describe('the loop', () => {
     const errors = page.posted.filter((m) => m.type === 'error');
     expect(errors).toEqual([{ type: 'error', message: 'Error: broken at 0' }]);
     expect(page.timers).toEqual([]);
-    // A stopped page ignores the app.
     page.control({ type: 'set', motion: 'fluid', moving: true });
     page.advance(1000);
     expect(page.times).toHaveLength(3);
@@ -94,7 +88,6 @@ describe('the loop', () => {
     page.load();
     page.advance(5000);
     expect(page.posted.filter((m) => m.type === 'error')).toEqual([]);
-    // Its empty frames follow one another: computed 8 times a second at Smooth (tween.test.ts).
     expect(page.times.length).toBeGreaterThan(30);
   });
 
@@ -131,7 +124,6 @@ describe('the loop', () => {
     page.control({ type: 'set', motion: 'smooth', moving: true });
     page.advance(1000);
     expect(page.times.length).toBeGreaterThan(held + 15);
-    // The minute it rested is not scene time.
     expect(page.times[held] - at).toBeLessThan(0.3);
   });
 
@@ -176,7 +168,6 @@ describe('messages the page posts', () => {
   it('are only ready, stats and error, each one the app accepts, for every bundled scene', () => {
     const seen = new Set<string>();
     for (const name of SCENE_NAMES) {
-      // 40 ms a frame at Smooth: one a second, so the recorded calls stay few.
       const page = runPage(sceneSource(name)!, { name, cost: () => 40 });
       page.load();
       page.advance(5500);

@@ -21,7 +21,6 @@ export interface NtfySetting {
   token?: string | null;
 }
 
-/** What was wrong with a setting: which field (the token itself is never named). */
 export type NtfyRefusal = 'url' | 'token';
 
 export function readNtfySetting(input: { url: string; token?: string | null }): { setting: NtfySetting } | { refused: NtfyRefusal } {
@@ -55,7 +54,6 @@ export function parseNotifyTested(message: RelayMessage): { channel: 'ntfy' | 'p
   return { channel, error: message.ok ? null : typeof message.error === 'string' ? message.error : '' };
 }
 
-/** A notify message refused on the phone before anything was sent. Its text never carries the message's values. */
 export class NotifyMessageRefused extends Error {
   constructor() {
     super(t('native.notify.refused_message'));

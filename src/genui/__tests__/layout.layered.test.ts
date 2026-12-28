@@ -27,7 +27,6 @@ describe('layered', () => {
     expect(x.y).toBe(y.y);
     expect(overlaps(r1, r2)).toBe(false);
     expect(overlaps(x, y)).toBe(false);
-    // x hangs from r1 (first), so it comes first in its rank.
     expect(x.x).toBeLessThan(y.x);
   });
 

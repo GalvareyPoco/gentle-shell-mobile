@@ -33,7 +33,6 @@ function gesturesOf(target: Element): { pan?: Recognizer; tap?: Recognizer } {
   return found;
 }
 
-/** A finger on the native side: when a gesture begins, activates or fails comes from the shipped gesture's own config. */
 export function finger(target: Element, local: Point = { x: 4, y: 4 }) {
   const { pan, tap } = gesturesOf(target);
   let panning: 'idle' | 'pressing' | 'dragging' = 'idle';
@@ -86,7 +85,6 @@ export function finger(target: Element, local: Point = { x: 4, y: 4 }) {
       if (panning === 'pressing' && pan?.config.activateAfterLongPress === undefined && moved >= (pan?.config.minDist ?? TOUCH_SLOP)) await activate();
       await run(() => {
         if (panning === 'dragging') pan?.update(event());
-        // Moved before the long press: the native pan fails and the scroll takes the touch.
         if (panning === 'pressing' && pan?.config.activateAfterLongPress !== undefined && moved > TOUCH_SLOP) {
           pan.fail(event());
           panning = 'idle';

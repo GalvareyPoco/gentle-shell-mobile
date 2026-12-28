@@ -9,24 +9,38 @@ import type { Bot } from '../relay/tools';
 import { keyOf, tabKey, type TabsState } from '../state/tabs';
 import type { Remembered } from '../state/workspaces';
 
-export type SessionMark = 'working' | 'needs' | 'failed' | 'detached' | 'idle';
+export type SessionMark = 'working' | 'needs' | 'failed' | 'finished' | 'detached' | 'idle';
 
-/** A session's state as its machine lists it: working, waiting for you, stopped failing, idle. */
-export function sessionMark(machineState: ConnectionState | undefined, entry: (SessionEntry & { hibernated?: boolean }) | undefined): SessionMark {
-  if (machineState !== 'connected' || !entry || entry.hibernated === true) return 'detached';
+export const hasFailed = (entry: Pick<SessionEntry, 'state' | 'failed'>): boolean => entry.state === 'error' || entry.failed !== undefined;
+
+export function sessionMark(machineState: ConnectionState | undefined, entry: SessionEntry | undefined, finished = false): SessionMark {
+  if (machineState !== 'connected' || !entry) return 'detached';
+  const listed = listedMark(entry);
+  return finished && (listed === 'idle' || listed === 'detached') ? 'finished' : listed;
+}
+
+function listedMark(entry: SessionEntry): SessionMark {
+  if (entry.hibernated === true) return 'detached';
   switch (entry.state) {
     case 'working':
       return 'working';
     case 'waiting':
       return 'needs';
-    case 'error':
-      return 'failed';
     default:
-      return 'idle';
+      return hasFailed(entry) ? 'failed' : 'idle';
   }
 }
 
-/** A folder without its trailing separators ("/" stays "/"). */
+const URGENCY: readonly SessionMark[] = ['failed', 'needs', 'working', 'finished', 'detached'];
+
+export function mostUrgent(marks: readonly SessionMark[]): SessionMark {
+  return URGENCY.find((mark) => marks.includes(mark)) ?? 'idle';
+}
+
+export function listedNone(view: MachineView): boolean {
+  return view.state === 'connected' && view.listed !== false && view.sessions.length === 0;
+}
+
 export function normalizeFolder(path: string): string {
   const trimmed = path.trim();
   return trimmed.replace(/[\\/]+$/, '') || (trimmed ? trimmed[0] : '');
@@ -42,10 +56,6 @@ export function within(path: string, root: string): boolean {
 
 export type Placement = 'tab' | 'elsewhere' | { workspace: number };
 
-/**
- * The tab when an open one holds the session, else the deepest root holding its folder (the first
- * of equal ones), else elsewhere (no root holds it, or no folder known).
- */
 export function placeSessions(sessions: { id: string; cwd?: string }[], open: readonly string[], roots: readonly string[]): Placement[] {
   return sessions.map(({ id, cwd }) => {
     if (open.includes(id)) return 'tab';
@@ -69,6 +79,10 @@ export interface SessionRowData {
   active: boolean;
 }
 
+export function sameRow(a: SessionRowData, b: SessionRowData): boolean {
+  return a.key === b.key && a.machineName === b.machineName && a.mark === b.mark && a.tab === b.tab && a.active === b.active && a.session.title === b.session.title && a.session.cwd === b.session.cwd;
+}
+
 export interface WorkspaceData {
   key: string;
   machineId: string;
@@ -76,14 +90,27 @@ export interface WorkspaceData {
   root: string;
   name: string;
   rows: SessionRowData[];
+  mark: SessionMark;
+  empty: boolean;
   activity: { needsYou: number; working: number };
-  /** It holds the tab on screen. */
   active: boolean;
+}
+
+export function sameWorkspace(a: WorkspaceData, b: WorkspaceData): boolean {
+  return (
+    a.key === b.key &&
+    a.name === b.name &&
+    a.machineName === b.machineName &&
+    a.mark === b.mark &&
+    a.empty === b.empty &&
+    a.active === b.active &&
+    a.rows.length === b.rows.length &&
+    a.rows.every((row, i) => sameRow(row, b.rows[i]))
+  );
 }
 
 export interface Workspaces {
   workspaces: WorkspaceData[];
-  /** "Other folders": sessions no workspace holds. */
   other: SessionRowData[];
 }
 
@@ -92,12 +119,10 @@ export function folderName(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
-/** A session's title, else its folder's name. */
 export function sessionTitle({ title, cwd }: Pick<SessionEntry, 'title' | 'cwd'>): string {
   return title.trim() || (cwd ? folderName(cwd) : '') || t('native.session.untitled');
 }
 
-/** Each folder's name; folders that share one get as many parents before it as tell them apart. */
 function distinctNames(roots: readonly string[]): string[] {
   const parts = roots.map((root) => root.split(/[\\/]/).filter(Boolean));
   const tail = (i: number, depth: number) => parts[i].slice(-depth).join('/');
@@ -108,21 +133,17 @@ function distinctNames(roots: readonly string[]): string[] {
   });
 }
 
-/**
- * `names`: the names given to workspaces in the palette, by key (state/layout.ts); the folder's
- * name otherwise (`distinctNames`).
- */
-export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsState, names?: Readonly<Record<string, string>>, remembered?: Remembered): Workspaces {
+export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsState, names?: Readonly<Record<string, string>>, remembered?: Remembered, finished: readonly string[] = []): Workspaces {
   const workspaces: WorkspaceData[] = [];
   const other: SessionRowData[] = [];
+  const unseen = new Set(finished);
   for (const view of machines) {
     const { machine, state, sessions } = view;
     const row = (session: SessionEntry, tab: boolean): SessionRowData => {
       const key = tabKey(machine.id, session.id);
-      return { key, machineId: machine.id, machineName: machine.name, session, mark: sessionMark(state, sessions.find((s) => s.id === session.id)), tab, active: tab && tabs.active === key };
+      return { key, machineId: machine.id, machineName: machine.name, session, mark: sessionMark(state, sessions.find((s) => s.id === session.id), unseen.has(key)), tab, active: tab && tabs.active === key };
     };
     const myTabs = tabs.tabs.filter((t) => t.machineId === machine.id);
-    // The folders, in the order first seen: the listed sessions', then the open tabs' the list lacks.
     const roots: string[] = [];
     const addRoot = (cwd: string | undefined) => {
       const folder = cwd ? normalizeFolder(cwd) : '';
@@ -130,14 +151,12 @@ export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsSt
     };
     sessions.forEach((s) => addRoot(s.cwd));
     myTabs.forEach((t) => addRoot(sessions.find((s) => s.id === t.sessionId)?.cwd ?? t.cwd));
-    // Then the remembered ones, most recent first: they stay with nothing in them.
     const kept = new Set<string>();
     for (const folder of remembered?.[machine.id] ?? []) {
       addRoot(folder);
       kept.add(normalizeFolder(folder));
     }
     const groups: SessionRowData[][] = roots.map(() => []);
-    // The open tabs first, in the strip's order.
     for (const t of myTabs) {
       const listed = sessions.find((s) => s.id === t.sessionId);
       const entry: SessionEntry = listed ?? { id: t.sessionId, title: t.title, cwd: t.cwd };
@@ -145,13 +164,13 @@ export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsSt
       if (placed === 'elsewhere' || placed === 'tab') other.push(row(entry, true));
       else groups[placed.workspace].push(row(entry, true));
     }
-    // Then the sessions no tab holds, in the server's order.
     const open = myTabs.map((t) => t.sessionId);
     placeSessions(sessions, open, roots).forEach((placed, i) => {
       if (placed === 'tab') return;
       if (placed === 'elsewhere') other.push(row(sessions[i], false));
       else groups[placed.workspace].push(row(sessions[i], false));
     });
+    const known = new Set(sessions.map((s) => s.id));
     const listed = roots.map((root, i) => ({ root, rows: groups[i] })).filter(({ root, rows }) => rows.length || kept.has(root));
     const folderNames = distinctNames(listed.map(({ root }) => root));
     listed.forEach(({ root, rows }, i) => {
@@ -163,6 +182,8 @@ export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsSt
         root,
         name: names?.[key] || folderNames[i],
         rows,
+        mark: state === 'connected' ? mostUrgent(rows.filter((r) => known.has(r.session.id)).map((r) => r.mark)) : 'idle',
+        empty: state === 'connected' && view.listed !== false && rows.length === 0,
         activity: {
           needsYou: rows.filter((r) => r.mark === 'needs').length,
           working: rows.filter((r) => r.mark === 'working').length,
@@ -174,10 +195,6 @@ export function sidebarWorkspaces(machines: readonly MachineView[], tabs: TabsSt
   return { workspaces, other };
 }
 
-/**
- * The workspace's newest session that no tab shows (its machine's `since`, the first of equal
- * ones), or null when every one is open.
- */
 export function lastUnopened(workspace: WorkspaceData): SessionRowData | null {
   let best: SessionRowData | null = null;
   for (const row of workspace.rows) {
@@ -189,11 +206,9 @@ export function lastUnopened(workspace: WorkspaceData): SessionRowData | null {
 
 export type MachineTool = 'terminal' | 'files' | 'git' | 'bots' | 'memory';
 
-/** Each tool, the capability its server must offer (`hello`), and its name. */
 const tool = (tool: MachineTool, needs: Capability, key: TextKey) => ({
   tool,
   needs,
-  /** Read when drawn: the active language's name. */
   get label() {
     return t(key);
   },
@@ -215,7 +230,6 @@ const CONNECTION_KEYS = {
   closed: 'native.machines.closed',
 } as const satisfies Record<ConnectionState, TextKey>;
 
-/** en.json `settings.remote.machines.*`: a connection's word, in the active language when read. */
 export const CONNECTION_WORDS: Readonly<Record<ConnectionState, string>> = Object.defineProperties(
   {} as Record<ConnectionState, string>,
   Object.fromEntries(Object.entries(CONNECTION_KEYS).map(([state, key]) => [state, { enumerable: true, get: () => t(key) }])),
@@ -226,16 +240,17 @@ export interface MachineData {
   name: string;
   address: string;
   state: ConnectionState;
-  /** Why it isn't connected, when its last connection said. */
   reason: string | null;
   count: number;
+  mark: SessionMark;
+  empty: boolean;
   via: string | null;
   unreachable: Unreachable[];
-  /** The tools its server offers while connected. */
   tools: MachineTool[];
 }
 
-export function sidebarMachines(machines: readonly MachineView[]): MachineData[] {
+export function sidebarMachines(machines: readonly MachineView[], finished: readonly string[] = []): MachineData[] {
+  const unseen = new Set(finished);
   return machines.map((view) => ({
     id: view.machine.id,
     name: view.machine.name,
@@ -243,13 +258,14 @@ export function sidebarMachines(machines: readonly MachineView[]): MachineData[]
     state: view.state,
     reason: view.state === 'connected' ? null : view.reason,
     count: view.sessions.length,
+    mark: view.state === 'connected' ? mostUrgent(view.sessions.map((s) => sessionMark(view.state, s, unseen.has(tabKey(view.machine.id, s.id))))) : 'idle',
+    empty: listedNone(view),
     via: view.via,
     unreachable: view.unreachable,
     tools: view.state === 'connected' ? MACHINE_TOOLS.filter((t) => view.capabilities[t.needs]).map((t) => t.tool) : [],
   }));
 }
 
-/** What reading a machine's bots gave: its list, or why not. */
 export type BotList = { bots: Bot[] } | { error: string };
 
 export interface BotGroup {
@@ -260,28 +276,27 @@ export interface BotGroup {
   error: string | null;
 }
 
-/** "Bots · <machine>": each connected machine whose server offers bots, with what was read. */
+const NO_BOTS: Bot[] = [];
+
 export function botGroups(machines: readonly MachineView[], lists: Readonly<Record<string, BotList | undefined>>): BotGroup[] {
   return machines
     .filter((m) => m.state === 'connected' && m.capabilities.botDefinitions)
     .map((m) => {
       const list = lists[m.machine.id];
       const base = { machineId: m.machine.id, machineName: m.machine.name };
-      if (!list) return { ...base, state: 'loading' as const, bots: [], error: null };
-      if ('error' in list) return { ...base, state: 'error' as const, bots: [], error: list.error };
+      if (!list) return { ...base, state: 'loading' as const, bots: NO_BOTS, error: null };
+      if ('error' in list) return { ...base, state: 'error' as const, bots: NO_BOTS, error: list.error };
       return { ...base, state: 'ready' as const, bots: list.bots, error: null };
     });
 }
 
 export interface SidebarFound extends Workspaces {
-  /** Something is typed: every listed group opens. */
   searching: boolean;
   machines: MachineData[];
   bots: BotGroup[];
   noMatch: boolean;
 }
 
-/** The sidebar's search field, case-insensitive, a plain substring as the desktop's. */
 export function searchSidebar(query: string, lists: Workspaces, machineRows: MachineData[], machines: readonly MachineView[], bots: BotGroup[]): SidebarFound {
   const needle = query.trim().toLowerCase();
   if (!needle) return { ...lists, searching: false, machines: machineRows, bots, noMatch: false };
@@ -296,7 +311,6 @@ export function searchSidebar(query: string, lists: Workspaces, machineRows: Mac
   return { workspaces, other, searching: true, machines: listedMachines, bots: listedBots, noMatch };
 }
 
-/** The tab key of the shown session, if it is one of `machines`. */
 export function activeTab(tabs: TabsState) {
   return tabs.tabs.find((t) => keyOf(t) === tabs.active) ?? null;
 }

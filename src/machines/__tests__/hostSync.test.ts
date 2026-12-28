@@ -43,7 +43,6 @@ describe('a host’s machines', () => {
       ['Build box', 'build.tail1.ts.net:47999', 'Workstation'],
     ]);
     expect(env.fleet.snapshot().machines[1].state).toBe('connected');
-    // Saved with where they came from.
     expect(JSON.parse((await env.storage.getItem('gentle-shell-mobile/machines/v1'))!)[1]).toMatchObject({ name: 'Laptop', via: env.store.machines[0].id });
   });
 
@@ -78,11 +77,10 @@ describe('a host’s machines', () => {
     await env.store.add({ name: 'Workstation', address: 'box' });
     await flush();
 
-    // Changed while this phone was away; read again on reconnect.
     env.host.tools.machines = [{ ...LAPTOP, name: 'Laptop (office)' }, BUILD, { name: 'Pi', host: 'pi', port: 47471, fingerprint: 'tailscale://pi:47471' }];
     env.host.dropAll();
     await flush();
-    env.clock.advance(5000); // machines.rs RETRY
+    env.clock.advance(5000);
     await flush();
     expect(env.rows()).toEqual([
       ['Workstation', 'box:47471', null],
@@ -91,7 +89,6 @@ describe('a host’s machines', () => {
       ['Pi', 'pi:47471', 'Workstation'],
     ]);
 
-    // The host tells its clients when its list changes.
     env.host.setMachines([BUILD]);
     await flush();
     expect(env.rows()).toEqual([

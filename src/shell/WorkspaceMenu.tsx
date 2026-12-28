@@ -1,18 +1,20 @@
 import { Fragment } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { useFinished } from '../center/context';
 import { useT, type TextKey } from '../i18n';
 import type { MachineView } from '../machines/fleet';
+import { tabKey } from '../state/tabs';
 import { colors, island, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { Scrim } from '../ui/Scrim';
 import { useBackClose } from '../ui/useBackClose';
+import { useCenterLabel } from './CenterEntry';
 import type { TabLayout } from './layout';
 import { markWord } from './StateMark';
 import { sessionMark, type WorkspaceData } from './sidebar';
 
-/** Whether `w` can be deleted: none of its sessions is one its machine lists. */
 export function deletable(w: WorkspaceData, machines: readonly MachineView[]): boolean {
   const listed = machines.find((m) => m.machine.id === w.machineId)?.sessions ?? [];
   return !w.rows.some((r) => listed.some((s) => s.id === r.session.id));
@@ -23,7 +25,6 @@ const TITLE_BAR = 36;
 const WIDTH = 300;
 const ITEM = 36;
 
-/** The current workspace and the first others, `cap` in all, in the list's order. */
 export function chipWorkspaces(workspaces: readonly WorkspaceData[], cap = CHIP_WORKSPACES): WorkspaceData[] {
   const current = workspaces.findIndex((w) => w.active);
   const picked = new Set<number>(current >= 0 ? [current] : []);
@@ -32,7 +33,6 @@ export function chipWorkspaces(workspaces: readonly WorkspaceData[], cap = CHIP_
 }
 
 export interface WorkspaceMenuProps {
-  /** The status bar's inset. */
   top: number;
   workspaces: readonly WorkspaceData[];
   machines: readonly MachineView[];
@@ -40,6 +40,7 @@ export interface WorkspaceMenuProps {
   botsMachine: string | null;
   tabs: TabLayout;
   compact: boolean;
+  center?: { shown: boolean; onShow(): void };
   onWorkspace(workspace: WorkspaceData): void;
   onDelete?(workspace: WorkspaceData): void;
   onSearch(): void;
@@ -59,6 +60,8 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
   const { top, onClose } = props;
   useBackClose(onClose);
   const { width, height } = useWindowDimensions();
+  const finished = useFinished();
+  const { label: centerLabel } = useCenterLabel(props.machines);
   const act = (go: () => void) => () => {
     onClose();
     go();
@@ -77,6 +80,7 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
             ))}
             {addMachine ? <Item icon="plus" label={t('workspace.machines.add')} onPress={act(addMachine)} /> : null}
             {connected.length || addMachine ? <Separator /> : null}
+            {props.center ? <Item icon="radar" label={centerLabel} checked={props.center.shown} onPress={act(props.center.onShow)} /> : null}
             {chipWorkspaces(props.workspaces).map((w) => {
               const onDelete = props.onDelete;
               const item = <Item key={w.key} label={w.name} checked={w.active} onPress={act(() => props.onWorkspace(w))} />;
@@ -111,8 +115,8 @@ export function WorkspaceMenu(props: WorkspaceMenuProps) {
                   <Item icon="server" label={m.machine.name} onPress={act(() => props.onMachine(m.machine.id))} />
                   {m.sessions.map((s) => {
                     const title = s.title.trim() || t('native.session.untitled');
-                    const mark = sessionMark(m.state, s);
-                    const label = mark === 'working' || mark === 'needs' || mark === 'failed' ? `${title} · ${markWord(mark, t)}` : title;
+                    const mark = sessionMark(m.state, s, finished.includes(tabKey(m.machine.id, s.id)));
+                    const label = mark !== 'idle' && mark !== 'detached' ? `${title} · ${markWord(mark, t)}` : title;
                     const checked = props.shown?.machineId === m.machine.id && props.shown.sessionId === s.id;
                     return <Item key={s.id} icon="message-square" label={label} checked={checked} onPress={act(() => props.onSession(m.machine.id, s.id, s.title, s.cwd))} />;
                   })}
@@ -161,9 +165,7 @@ function Item({ label, icon, checked, onPress }: { label: string; icon?: IcoName
 }
 
 const styles = themed(() => StyleSheet.create({
-  // Under the chip, from the window's left as the chip is.
   place: { position: 'absolute', left: 8 },
-  // The desktop's popup menu: the popover fill, the strong border, a shadow, rounded_lg.
   menu: { ...island(), borderRadius: 10, flexShrink: 1 },
   list: { padding: 4 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: ITEM, paddingHorizontal: 8, borderRadius: 6 },

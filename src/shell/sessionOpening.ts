@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-import { draftKey } from '../conversation/drafts';
+import { sessionDraftKey } from '../conversation/drafts';
 import { appDrafts } from '../conversation/ui/appDrafts';
 import { useT } from '../i18n';
 import type { RelayClient } from '../relay/client';
@@ -27,6 +27,7 @@ export interface SessionOpening {
   open(machineId: string, sessionId: string, title: string, cwd?: string): void;
   compose(machineId?: string, cwd?: string): void;
   leaveForm(): void;
+  center(): void;
   started(machineId: string, sessionId: string, cwd: string, draft: string): void;
   startIn(machineId: string, cwd: string): Promise<void>;
   switchTo(workspace: WorkspaceData): void;
@@ -43,7 +44,6 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
-  // A tab shown ends the form: once no tab shows again, the home does (adjusted while rendering).
   if (shown && composing) setComposing(false);
 
   const open = useCallback(
@@ -75,9 +75,18 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
     open,
     compose,
     leaveForm: () => setComposing(false),
+    center: () =>
+      leave(() => {
+        setError('');
+        setInfo('');
+        setComposing(false);
+        tabs.activate(null);
+        closeDrawer();
+        replace(null);
+      }),
     started: (machineId, sessionId, cwd, draft) => {
       const client = source.client(machineId);
-      if (draft && client) appDrafts().set(draftKey(`${client.host}:${client.port}`, sessionId), draft);
+      if (draft && client) appDrafts().set(sessionDraftKey(client, sessionId), draft);
       open(machineId, sessionId, folderName(cwd), cwd);
     },
     startIn: async (machineId, cwd) => {
@@ -97,7 +106,6 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
       if (row) open(row.machineId, row.session.id, row.session.title, row.session.cwd);
       else compose(w.machineId, w.root);
     },
-    // Asked from its own confirmation overlay: no Profiles editor is open then, so no guard to ask.
     end: (key) => {
       const tab = tabs.snapshot().tabs.find((x) => keyOf(x) === key);
       if (!tab) return replace(null);

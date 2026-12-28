@@ -1,12 +1,7 @@
-// Adds the Live Activity widget extension; off unless `GENTLE_LIVE_ACTIVITY=1` is set for `expo
-// prebuild`.
-
 const fs = require('fs');
 const path = require('path');
 const { withDangerousMod, withInfoPlist, withXcodeProject } = require('expo/config-plugins');
 
-// Not `GentleLiveActivity`: that is the module's pod, and a target of the same name hides it from
-// ExpoModulesProvider.
 const TARGET_NAME = 'GentleLiveActivityExtension';
 const PRODUCT = `${TARGET_NAME}.appex`;
 const EMBED_PHASE = 'Embed Foundation Extensions';
@@ -97,10 +92,6 @@ function higher(a, b) {
   return a;
 }
 
-/**
- * Add the extension's target to `project` (the `xcode` package's project, as `withXcodeProject`
- * gives it), embedded in the app's target; found by name, it is left as it is.
- */
 function addExtensionTarget(project, { bundleIdentifier, teamId = null, version, buildNumber }) {
   const objects = project.hash.project.objects;
   const existing = findTarget(objects, (t) => unquote(t.name) === TARGET_NAME);
@@ -202,7 +193,6 @@ function addExtensionTarget(project, { bundleIdentifier, teamId = null, version,
   root.attributes.TargetAttributes ??= {};
   root.attributes.TargetAttributes[targetUuid] = { CreatedOnToolsVersion: '14.2', ...(team ? { DevelopmentTeam: team } : {}) };
 
-  // The app embeds it, after its resources and before its script phases.
   const embedFile = id();
   put('PBXBuildFile', embedFile, { isa: 'PBXBuildFile', fileRef: productRef, fileRef_comment: PRODUCT, settings: { ATTRIBUTES: ['RemoveHeadersOnCopy'] } }, `${PRODUCT} in ${EMBED_PHASE}`);
   const embedUuid = id();

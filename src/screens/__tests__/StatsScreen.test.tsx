@@ -107,7 +107,6 @@ describe('StatsScreen', () => {
     const title = screen.getByRole('header', { name: 'Usage' });
     const subtitle = screen.getByText('Subscription windows of signed-in providers');
     expect(subtitle.parent).toBe(title.parent);
-    // The toggle first, under the header, then the machine picker.
     expect(screen.getAllByRole('tab').map((tab) => tab.props.accessibilityLabel ?? '')).toEqual(['Subscription', 'Local stats', 'Workstation', 'Laptop']);
     await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Local stats' })));
     await pump();

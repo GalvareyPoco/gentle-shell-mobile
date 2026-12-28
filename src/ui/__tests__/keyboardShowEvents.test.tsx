@@ -6,8 +6,6 @@ import { useKeyboardLift } from '../keyboard';
 import { boxesInWindow, fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../testKeyboard';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
-// Reanimated's keyboard frame: as tall as the keyboard, counted from the window's bottom, and kept
-// after a return from the background (stale) unless a test says otherwise.
 let mockFrame = 320;
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
@@ -17,7 +15,6 @@ afterEach(() => {
   mockFrame = 320;
 });
 
-/** The measured lift and the animated one, both on the same box. */
 function Probe() {
   const { lift, ref, onLayout } = useKeyboardLift();
   const { style, ref: movingRef, onLayout: movingLayout } = useKeyboardLift({ animate: { padding: 0 } });
@@ -33,7 +30,6 @@ function Probe() {
   );
 }
 const read = (id: string) => screen.getByTestId(id).props.children as unknown;
-/** The animated lift now: its animated style's current values (kept in `jestAnimatedStyle`) over its plain style. */
 const animated = async () => {
   await act(async () => {
     jest.advanceTimersByTime(50);
@@ -46,7 +42,6 @@ fakeTimeHere();
 
 const WINDOWS = {
   phone: { width: 390, height: 844 },
-  // An iPad's docked wide layout: the conversation's card sits under the title bar, 6 dp above the window's bottom.
   'iPad wide window': { width: 1180, height: 820 },
 } as const;
 
@@ -60,7 +55,6 @@ describe.each(['ios', 'android'] as const)('%s', (os) => {
     let keyboard: FakeKeyboard;
     let app: FakeAppState;
     let unbox: () => void;
-    // The measured box: the whole window on a phone, the docked card in the wide window.
     const box = window.width > 600 ? { y: 44, height: window.height - 44 - 6 } : { y: 0, height: window.height };
     beforeEach(() => {
       keyboard = fakeKeyboard(os, { window });
@@ -79,7 +73,6 @@ describe.each(['ios', 'android'] as const)('%s', (os) => {
       await app.set('background');
       keyboard.behind(null);
       await app.set('active');
-      // Reanimated still reports 320 (stale): not followed.
       expect(await animated()).toBe(0);
       expect(read('overlap')).toBe(0);
       await keyboard.show(320, event);
@@ -88,7 +81,7 @@ describe.each(['ios', 'android'] as const)('%s', (os) => {
     });
 
     it.each(SHOWS[os])('%s alone lifts by the measured box’s overlap; Reanimated’s frame counts less the room below the box', async (event) => {
-      mockFrame = 400; // Reanimated reports a taller frame than the event: the animated lift follows it
+      mockFrame = 400;
       await render(<Probe />);
       await keyboard.show(320, event);
       expect(read('overlap')).toBe(box.y + box.height - (window.height - 320));

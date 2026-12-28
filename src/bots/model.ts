@@ -23,7 +23,6 @@ export function recentFolders(sessions: (string | undefined)[], bots: string[]):
 }
 
 
-/** An assignment's or a reply's text: nonblank, at most 8,192 bytes, no NUL. */
 export function textProblem(text: string): string | null {
   return text.trim() && bytes(text) <= 8192 && !text.includes('\0') ? null : t('bots.assignments.invalid');
 }
@@ -58,10 +57,6 @@ export function assignmentStatus(run: AssignmentRun | undefined, sessionState: s
 
 export type LocalRun = { kind: 'pending' } | { kind: 'unconfirmed'; reason: string | null };
 
-/**
- * Whether a tap may start it: runs are offered and its confirmed run is queued, or not delivered
- * without a session.
- */
 export function startable(run: AssignmentRun | undefined, runsOnline: boolean): boolean {
   if (!runsOnline || !run) return false;
   return run.state === 'queued' || (run.state === 'notDelivered' && !run.sessionId);
@@ -74,7 +69,6 @@ export function validTime(time: string): boolean {
 }
 
 const DAY = (day: number) => t(`bots.daily.day.${day}` as TextKey);
-/** Weekdays as the server numbers them (0 is Sunday), shown Monday first. */
 export const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 export function dayName(day: number): string {
@@ -111,7 +105,6 @@ export function scheduleToSend({ clocked, from, time, days }: { clocked: boolean
   return { time, days: [...days].sort((a, b) => a - b) };
 }
 
-/** The time a schedule shows first: a new rule 09:00, one without a time 00:00. */
 export function shownTime(rule: DailyRule | null): string {
   return rule ? (rule.time ?? '00:00') : '09:00';
 }

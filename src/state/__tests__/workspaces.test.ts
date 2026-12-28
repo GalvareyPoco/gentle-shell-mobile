@@ -8,7 +8,6 @@ describe('the remembered workspace folders', () => {
     store.remember('m1', ['/home/x/webapp/', '/']);
     store.remember('m1', ['/srv/api', '/home/x/webapp']);
     expect(store.snapshot()).toEqual({ m1: ['/srv/api', '/home/x/webapp', '/'] });
-    // Other machines keep their own.
     store.remember('m2', ['/d']);
     expect(store.snapshot().m1).toEqual(['/srv/api', '/home/x/webapp', '/']);
     expect(store.snapshot().m2).toEqual(['/d']);
@@ -44,7 +43,6 @@ describe('the remembered workspace folders', () => {
     expect(store.snapshot()).toEqual({ m1: ['/'] });
     store.forget('m1', '/');
     expect(store.snapshot()).toEqual({});
-    // Forgetting what isn't there changes nothing.
     const before = store.snapshot();
     store.forget('m9', '/x');
     expect(store.snapshot()).toBe(before);

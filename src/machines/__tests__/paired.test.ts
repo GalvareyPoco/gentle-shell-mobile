@@ -155,7 +155,6 @@ describe('pairing from a link', () => {
     await flush();
     expect(heard).toEqual(['code 123 456', `paired 192.168.1.9 ${FP}`]);
     expect(env.store.machines.map((m) => [m.host, m.port, m.kind, m.fingerprint])).toEqual([['192.168.1.9', 47470, 'paired', FP]]);
-    // The pairing's own connection is closed; the fleet's paired one is up.
     expect(env.transport.connections[0].isClosed).toBe(true);
     expect(env.fleet.snapshot().machines[0].state).toBe('connected');
   });

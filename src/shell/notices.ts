@@ -9,13 +9,11 @@ export interface NoticeItem {
   machineName: string;
   session: SessionEntry;
   kind: 'needs' | 'failed';
-  /** "waiting for you", "stopped: <why>". */
   detail: string;
 }
 
 const since = (s: SessionEntry) => (typeof s.since === 'number' && Number.isFinite(s.since) ? s.since : 0);
 
-/** "stopped: <error>", the error's first line. */
 export function failureText(error: string | undefined): string {
   const first = (error ?? '').split('\n')[0].trim();
   return t('native.status.stopped_why', { why: first || t('native.status.agent_ended') });

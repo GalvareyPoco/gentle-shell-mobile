@@ -84,7 +84,6 @@ describe('useSidePanels where the sides dock', () => {
     await act(() => panels().toggle('right'));
     expect(store.setRight).toHaveBeenLastCalledWith(true);
     await act(() => panels().toggle('left'));
-    // Expanded → compact.
     expect(store.setCompact).toHaveBeenLastCalledWith(true);
     expect(panels().drawer).toBeNull();
   });

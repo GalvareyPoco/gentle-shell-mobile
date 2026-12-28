@@ -27,7 +27,7 @@ const workspace = (rows: SessionRowData[]): WorkspaceData => ({
   root: '/home/me/shop',
   name: 'shop',
   rows,
-  activity: { needsYou: 0, working: 0 },
+  mark: 'idle', empty: false, activity: { needsYou: 0, working: 0 },
   active: false,
 });
 
@@ -91,6 +91,22 @@ describe('opening a session', () => {
     const before = env.sessions().open;
     await act(async () => env.sessions().say('again'));
     expect(env.sessions().open).toBe(before);
+  });
+});
+
+describe('the Command center', () => {
+  it('shows with every tab open and the form gone, once the guard lets it', async () => {
+    const env = await setup();
+    env.tabs.open({ machineId: 'box', sessionId: 's1', title: 'One' });
+    await act(async () => env.overlays().openConfig({ kind: 'list' }));
+    const held = await env.holdGuard();
+    await act(async () => env.sessions().center());
+    expect(env.tabs.snapshot().active).toBe('box/s1');
+    await act(async () => held[0]());
+    expect(env.tabs.snapshot()).toMatchObject({ active: null, tabs: { length: 1 } });
+    expect(env.closeDrawer).toHaveBeenCalledTimes(1);
+    expect(env.overlays().overlay).toBeNull();
+    expect(env.sessions().form).toBeNull();
   });
 });
 

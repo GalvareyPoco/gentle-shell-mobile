@@ -1,5 +1,3 @@
-// Bundles the glyph font the scene page draws ASCII scenes with.
-
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +13,6 @@ function strings(path) {
 const sources = [...strings('src/scenes/kit.generated.ts'), ...strings('src/scenes/scenes.generated.ts')];
 if (sources.length < 21) throw new Error(`expected the kit and the scenes, found ${sources.length} sources`);
 
-// Every printable character in them (comments included: a few more glyphs, never one missing).
 const codepoints = new Set();
 for (const source of sources)
   for (const ch of source) {
@@ -35,12 +32,10 @@ function subset(path, name) {
     path,
     `--unicodes=${sorted.map((c) => c.toString(16).padStart(4, '0')).join(',')}`,
     '--flavor=woff2',
-    // Every name record (the copyright, the license and its URL among them).
     '--name-IDs=*',
     '--name-languages=*',
     '--name-legacy',
     '--notdef-outline',
-    // Outlines only: Android's WebView draws web fonts unhinted, and the faces halve.
     '--no-hinting',
     `--output-file=${out}`,
   ]);

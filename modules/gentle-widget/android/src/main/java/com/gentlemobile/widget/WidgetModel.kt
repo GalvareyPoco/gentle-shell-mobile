@@ -1,5 +1,3 @@
-// What the widget draws, kept free of Android types so it can be unit-tested.
-
 package com.gentlemobile.widget
 
 data class WidgetRow(
@@ -21,7 +19,6 @@ data class WidgetRow(
   val progress: Pair<Int, Int>? get() = if (total > 0 && done in 0..total) done to total else null
 }
 
-/** The rows to draw; `headers[i]`: the project name over row i when it starts its project, else null. */
 data class WidgetView(val rows: List<WidgetRow>, val more: Int, val headers: List<String?> = emptyList())
 
 object WidgetModel {

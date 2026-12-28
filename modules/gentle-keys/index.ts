@@ -1,6 +1,3 @@
-// Hardware-keyboard shortcuts, caught natively because React Native delivers no key events on iOS
-// and only focused-view ones on Android.
-
 import { loadOptionalNative } from '../optionalNative';
 
 export interface NativeKeyEvent {
@@ -15,12 +12,7 @@ export interface NativeKeyEvent {
 
 export interface GentleKeysModule {
   addListener(event: 'onKey', listener: (event: NativeKeyEvent) => void): { remove(): void };
-  /** Catch the palette's plain keys (arrows, ↵, Tab, esc, ⌃N/⌃P) too, or stop. */
   setPaletteKeys(on: boolean): Promise<void>;
-  /**
-   * Catch the review's plain keys (j k a r c, Shift+A, Shift+R, esc) too, or stop; never while a
-   * text field has the focus.
-   */
   setReviewKeys?(on: boolean): Promise<void>;
 }
 

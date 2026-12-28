@@ -11,7 +11,6 @@ beforeEach(() => {
 });
 afterEach(() => back.restore());
 
-/** `sheet` opened from inside a narrow view, under the root's host. */
 const hosted = (sheet: React.ReactNode) =>
   render(
     <SheetHost>

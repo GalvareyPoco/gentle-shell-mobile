@@ -168,7 +168,6 @@ export function Note({ children, tone, mono }: { children: ReactNode; tone?: str
   return <Text style={[styles.note, tone ? { color: tone } : null, mono && styles.mono]}>{children}</Text>;
 }
 
-/** A surface's unsent edits, shared by its card and its full-screen view (both draw the same surface). */
 interface DraftState {
   working?: unknown;
   refused: string;

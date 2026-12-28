@@ -33,7 +33,6 @@ function Browser({ client, start, onOpenFile }: { client: RelayClient; start?: s
   useTheme();
   const t = useT();
   const [path, setPath] = useState<string | null>(start ?? null);
-  // `fs_list` takes absolute folders: the home comes from `browse`.
   const home = useAsync(async () => (start ? start : (await client.browse('~')).path), [client, start]);
   const where = path ?? home.data;
   const listing = useAsync(async () => (where ? client.fsList(where) : null), [client, where]);

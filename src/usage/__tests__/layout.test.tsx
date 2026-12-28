@@ -39,13 +39,10 @@ const style = (el: { props: Record<string, unknown> }) => StyleSheet.flatten(el.
 describe('Usage Local stats layout (view/stats.rs)', () => {
   it('sizes the number columns as the desktop does, scaled for a phone', async () => {
     await render(<UsageView reader={reader} entry={entry()} tab="stats" />);
-    // Models and Providers: Messages, Tokens, Cost, Share at 64, 64, 72, 44 rem-px × 0.8.
     const widths = (table: string, labels: string[]) => labels.map((l) => style(within(screen.getByLabelText(table)).getByText(l)).width);
     expect(widths('Models', ['Messages', 'Tokens', 'Cost', 'Share'])).toEqual([51, 51, 58, 35]);
     expect(widths('Providers', ['Messages', 'Tokens', 'Cost', 'Share'])).toEqual([51, 51, 58, 35]);
-    // Projects: Sessions, Messages, Tokens, Cost at 60, 64, 64, 72 × 0.8.
     expect(widths('Projects', ['Sessions', 'Messages', 'Tokens', 'Cost'])).toEqual([48, 51, 51, 58]);
-    // A row's numbers sit in the same widths as their header.
     expect(style(within(screen.getByLabelText('Models')).getByText('100%')).width).toBe(35);
     expect(style(within(screen.getByLabelText('Projects')).getByText('2')).width).toBe(48);
   });
@@ -61,7 +58,6 @@ describe('Usage Local stats layout (view/stats.rs)', () => {
     await render(<UsageView reader={reader} entry={entry()} tab="stats" />);
     expect(style(screen.getByText('/home/me/')).color).toBe(colors.faint);
     expect(style(screen.getByText('shop')).color).toBe(colors.fg);
-    // A name that is no absolute path stays whole.
     expect(style(screen.getByText('scratch')).color).toBe(colors.fg);
     expect(screen.getByLabelText('/home/me/shop')).toBeTruthy();
   });

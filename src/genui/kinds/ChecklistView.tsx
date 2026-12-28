@@ -114,7 +114,6 @@ export function ChecklistView({ surface, onEvent, onAsk }: KindProps<'checklist'
 
   const [selected, setSelected] = useState<string | null>(null);
   const [renaming, setRenamingState] = useState<{ id: string; text: string } | null>(null);
-  // The rename in progress, read by submit and blur (both may come for one edit).
   const renameRef = useRef<{ id: string; text: string } | null>(null);
   const setRenaming = (next: { id: string; text: string } | null) => {
     renameRef.current = next;

@@ -5,6 +5,7 @@ export type EndReason = 'interrupted' | 'limit' | 'failed';
 
 export interface DictationRecorder {
   permission(): Promise<boolean>;
+  clean(): Promise<void>;
   start(): Promise<void>;
   stop(): Promise<Recording>;
   abort(): Promise<void>;
@@ -15,11 +16,12 @@ export interface DictationRecorder {
 
 export function dictationRecorder(module: GentleRecorderModule, remove: (uri: string) => void): DictationRecorder {
   let cleaned: Promise<void> | null = null;
+  const clean = () => (cleaned ??= module.clean().catch(() => undefined));
   return {
     permission: () => askPermission(module),
+    clean,
     start: async () => {
-      cleaned ??= module.clean().catch(() => undefined);
-      await cleaned;
+      await clean();
       await module.start();
     },
     stop: async () => module.stop(),

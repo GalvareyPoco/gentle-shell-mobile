@@ -194,7 +194,6 @@ describe('iOS', () => {
     expect(plist).toEqual({
       Other: 1,
       CFBundleIcons: { CFBundlePrimaryIcon: { CFBundleIconName: 'AppIcon' }, CFBundleAlternateIcons: alternates },
-      // The iPad's primary icon is the iPhone's when it had none of its own.
       'CFBundleIcons~ipad': { CFBundlePrimaryIcon: { CFBundleIconName: 'AppIcon' }, CFBundleAlternateIcons: alternates },
     });
     expect(plugin.addAlternateIcons({}, variants, DEFAULT_ICON)).toEqual({ CFBundleIcons: { CFBundleAlternateIcons: alternates }, 'CFBundleIcons~ipad': { CFBundleAlternateIcons: alternates } });

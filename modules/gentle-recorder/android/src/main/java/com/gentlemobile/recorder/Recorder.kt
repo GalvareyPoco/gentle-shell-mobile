@@ -96,8 +96,6 @@ internal class Capture(
       val level = meter.add(chunk, kept, System.nanoTime() / 1_000_000)
       if (level != null && !ended) onLevel(level)
       if (writer.frames >= maxFrames) end(End.LIMIT)
-      // Android delivers a permission result before the activity resumes, so a pause only counts
-      // once a capture that began during it has run for a second.
       if (writer.frames >= SAMPLE_RATE && isPaused()) end(End.INTERRUPTED)
     }
   }

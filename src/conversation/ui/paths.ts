@@ -5,8 +5,8 @@ export function parentPath(path: string | null | undefined): string | null {
   if (at < 0) return null;
   const parent = trimmed.slice(0, at);
   const sep = trimmed[at];
-  if (!parent) return sep; // `/a` -> `/`
-  return /^[A-Za-z]:$/.test(parent) ? parent + sep : parent; // `C:\a` -> `C:\`
+  if (!parent) return sep;
+  return /^[A-Za-z]:$/.test(parent) ? parent + sep : parent;
 }
 
 export function joinPath(path: string, name: string): string {

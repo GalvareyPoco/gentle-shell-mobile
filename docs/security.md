@@ -11,10 +11,10 @@ content it does not trust, and what is known to remain.
 | --- | --- |
 | Who can connect? | Decided by the server, not the app. Over the tailnet, `gentle-shell-server` lets in the Tailscale user who owns the machine (from an untagged device); the phone signs in to Tailscale as that user. Over pairing, the server lets in devices its owner confirmed on the machine, and only the owner revokes them. |
 | What can the app do on a machine? | What the owner can do through the server: list, open, attach and close sessions, send prompts, answer questions and approvals, use a terminal, list and read files (`fs_list`, `fs_read`), read Engram (`engram`), run git reads through `exec`, manage bots (`bot_*`), read the host's machine list (`machines`). |
-| What does it never do? | Run anything that changes the machine on its own. `exec` never goes through a shell and takes only argv arrays from three closed lists: read-only git commands, the music player's status and actions, and Gentle Shell's own upgrade or update. The app reads git and the player's status by itself; the player's actions and the updates run only when the person asks. A composer line starting with `!` (sent as the session's `bash` command, as on the desktop) and the terminal run only what the person typed. No file writes, no git writes. |
+| What does it never do? | Run anything that changes the machine on its own. `exec` never goes through a shell and takes only argv arrays from three closed lists: read-only git commands, the music player's status and actions, and Gentle Shell's own upgrade or update. The app reads git and the player's status by itself; the player's actions and the updates run only when the person asks. A composer line starting with `!` (sent as the session's `bash` command, as on the desktop) and the terminal run only what the person typed. No git writes, and one file write only: a file the person attached to a message, when they send it (`save_file`), which the server keeps in its own private folder (see Attached files). |
 | How is untrusted content contained? | Three WebViews show content the app does not trust: HTML drawn by an agent, the remote terminal and the in-app browser (see The WebViews). The first two load one inline document under a strict Content-Security-Policy and refuse every navigation after the first load. On Android a patched `react-native-webview` fails closed, ignores downloads, and denies camera, microphone and location. A terminal link opens only after a sheet shows its host and full URL. |
-| When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, after 5 minutes, on cancel, when the composer goes away and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
-| What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session, the appearance, the voice settings and which voice model is selected. Voice models the person downloaded, in private storage out of device backups (see Dictation). The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
+| When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, after 5 minutes, on cancel, when the composer goes away, when something hides the whole chat, and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
+| What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session (their text and the names of attached files, never the files), on Android which chat a photo is being taken for while the camera is open, the appearance, the voice settings and which voice model is selected. Voice models the person downloaded, in private storage out of device backups (see Dictation). The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
 | Encryption | WireGuard through Tailscale, or TLS 1.3 with raw Ed25519 keys for paired machines. Web Push messages are end-to-end encrypted to the app's own keys (RFC 8291) and decrypted on the phone. |
 
 ## Permissions
@@ -26,7 +26,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 
 | Permission | Platforms | Asked | For |
 | --- | --- | --- | --- |
-| Camera (`CAMERA`, `NSCameraUsageDescription`) | Android, iOS | When the person opens Scan a QR code | Scanning a machine's QR code or pairing link. The camera plugin is built without the microphone. |
+| Camera (`CAMERA`, `NSCameraUsageDescription`) | Android, iOS | When the person opens Scan a QR code, or on the first tap on Take a photo | Scanning a machine's QR code or pairing link, and taking photos for a message (see Photos taken for a message). The camera plugin is built without the microphone. |
 | Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
@@ -67,12 +67,41 @@ transcribes on the phone). The app uses no speech service of the phone.
 
 | Topic | Rule |
 | --- | --- |
-| Microphone | On only while dictating (see the table above). The app asks for `RECORD_AUDIO` on Android and has `NSMicrophoneUsageDescription` on iOS for this alone. Without a usable model the mic opens the Voice models page and asks for nothing. If the app is in the background when the permission is answered, nothing records. |
+| Microphone | On only while dictating (see the table above). The app asks for `RECORD_AUDIO` on Android and has `NSMicrophoneUsageDescription` on iOS for this alone. Without a usable model the mic opens the Voice models page and asks for nothing. If the app is in the background when the permission is answered, nothing records. It stops when the chat is left (another tab, the Command center, another screen) and when the whole chat is hidden: by a full-screen overlay (search, Settings and Profiles, usage, providers, sessions), the browser's page on a phone, an image opened large or a surface's full view. It doesn't start again by itself. It stays on under what leaves a part of the chat in sight: a sidebar's drawer, a bottom sheet or a menu, the floating terminal, and the browser's page floating or docked on a wide window. |
 | Leaving the phone | Never. Recording and transcription both happen on the phone; no audio goes to a speech service, to the machine or anywhere else. |
 | To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. |
-| Recording | One temporary WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled, when the composer goes away and when it fails. Leaving the app stops the microphone at once and keeps the file only until the person comes back, when it is transcribed into the draft and deleted. One left by a crash or a killed app is deleted before the next recording. The text is a draft like typed text. |
+| Recording | One temporary WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled and when it fails. Going to another chat or screen stops the microphone at once and keeps the file only until it is transcribed into the draft of the session where it was dictated. Two sessions can have one each. Leaving the app stops the microphone at once and keeps the file only until the person comes back, when it is transcribed into the draft and deleted. One left by a crash or a killed app is deleted when the app starts, and in any case before the first recording; a recording in use is never deleted by that. The text is a draft like typed text. |
 | Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. |
 | Model storage | The app's private storage, out of device backups (Android `no_backup`, iOS excluded from backup). Deleting a model in Settings removes its file. |
+
+## Attached files
+
+`src/conversation/files.ts` and `src/conversation/ui/files.ts`.
+
+| Topic | Rule |
+| --- | --- |
+| Choosing | Only through the system's file picker, on a tap: the app sees the files picked there and no others, and asks for no storage permission. On Android the system also leaves the app a lasting permission to that one file: `expo-file-system` takes it for each file picked and has no way to give it up. The app doesn't use it after its copy is made. The person can take it back by clearing the app's storage or removing the app. |
+| Copy on the phone | A file picked is copied to the app's private cache, so it can still be read when the message is sent. The copy is deleted once the machine has it, the person removes it, or it doesn't fit in the 15 MB of its message. One left by a closed app is deleted the next time a file is picked, or when the system empties the cache. On iOS the system's picker hands over a copy of its own, deleted as soon as the app's is made or fails. On Android it hands over the person's own file, which the app never deletes. |
+| Leaving the phone | Only on Send, to that session's machine over the same encrypted connection. A file is read into memory once per attempt, and at most 15 MB per message. |
+| Names | Untrusted on both sides. Folders, control characters, line separators and bidirectional marks are taken out of the name before it is shown or sent. |
+| Path in the message | The one the server answered, never one made on the phone. It has to be absolute and free of control, line-separating and bidirectional characters; any other is refused and nothing is sent. |
+| On the machine | The server keeps it in its own state folder, readable by its owner, and deletes it when it forgets the session. |
+
+## Photos taken for a message
+
+`src/conversation/ui/images.ts`.
+
+| Topic | Rule |
+| --- | --- |
+| When the camera is on | Only while the system's own camera is open, after a tap on Take a photo, and while Scan a QR code is open. The app sees the one photo the person accepts; cancelling gives it nothing. |
+| Gallery | The app doesn't save the photo there and asks for no permission to. On Android the camera is another app, which may keep a copy of its own. |
+| Temporary files | The camera's photo and the reduced copy are written to the app's private cache and deleted as soon as the photo is read, also when it can't be. From then on it is only in memory, until it is sent, removed or the app closes. What an app closed meanwhile left in the folders of the picker and of the image reducer is deleted before the first photo is taken or image picked the next time, or when the system empties the cache. |
+| Android closes the app while the camera is open | Before opening the camera the app keeps on the phone which chat the photo is for (its machine's address and its session) and the names of the files already in the picker's folder, never the photo, and forgets it once the photo is read, cancelled or fails. At the next start the photo the camera left goes to that chat's draft and its file is deleted. Until that ends the app also keeps that it was tried: if it is closed again meanwhile, the next start doesn't read the photo a second time. In that case, and if that machine is no longer on the phone or the photo can't be read, the file is deleted too and the app says once that the photo was lost. |
+| Leaving the phone | Only on Send, as a picked image: to that session's machine over the same encrypted connection. |
+
+`/reload` sends the server the folder and conversation it already listed for
+the session, never launch settings, and only to a server that refuses it
+unless the session is idle.
 
 ## Git reads
 
@@ -89,7 +118,7 @@ diff, branch, for-each-ref and log.
 | WebView | Where | Policy |
 | --- | --- | --- |
 | Agent HTML (`gentle_ui` html surfaces) | `src/ui/SandboxedHtml.tsx`, `src/genui/kinds/HtmlView.tsx` | `default-src 'none'`; inline scripts and styles; images and media from `data:`/`blob:`; `connect-src`, `frame-src`, `form-action`, `base-uri` all `'none'`. No file access or storage. |
-| Terminal | `src/terminal` | The same policy (images `data:` only), xterm.js bundled into the page, no CDN. Links go through the confirmation sheet. |
+| Terminal | `src/terminal` | The same policy (images `data:` only), xterm.js bundled into the page, no CDN. Links and paths go through a confirmation sheet (see What the terminal page can ask for). |
 | Browser | `src/browser` | http(s) pages only, no bridge to the app; agent canvases must be loopback URLs; the agent-pages tray and URL length are capped. Plain http is allowed only in WebViews on iOS. |
 
 The agent HTML and terminal WebViews refuse every navigation after the
@@ -114,14 +143,38 @@ The details, and how to carry the patch to a new version, are in
 
 ### Link confirmation
 
-A tap on a terminal link (for example an OSC 8 hyperlink) never opens a
-browser directly. A sheet asks "Open this link?" and shows the host above the
+A tap on a terminal link (an OSC 8 hyperlink or a plain http(s) address)
+never opens a browser directly. A sheet asks "Open this link?" and shows the host above the
 full URL; it appears above the soft keyboard. Links are refused, with the
 reason, when they contain characters other than plain ASCII, when the host is
 a punycode (`xn--`) name that could imitate another, when the host is a number
 the system would read as a different address than the one shown (only a plain
 `a.b.c.d` opens), or when they are longer than 2048 characters
 (`src/terminal/ui/LinkSheet.tsx`).
+
+### What the terminal page can ask for
+
+The page only posts messages; `readPageEvent`
+(`src/terminal/ui/TerminalScreen.tsx`) checks each one and drops any other:
+its size, the keys typed (a drag over a program that takes a wheel sends
+xterm's arrows or mouse reports the same way), the cursor-key mode, a link (at most 4096
+characters) and a path (at most 1024 characters, with an optional line and
+column from 1 to 9,999,999, and no control, invisible or text-direction
+characters), whether something is selected, and the selected text.
+
+The page has no message that writes the clipboard, and doesn't send what is
+selected by itself. Only a tap on the native Copy button asks for it, with a number; the
+app takes one answer, with that number, of at most 262,144 characters, removes
+control and text-direction characters and trailing spaces, and writes it.
+
+A path opens a sheet; the page can't open a file. To show the full path, the
+app asks that machine for the shell's folder (`terminal_list`), the home
+folder for `~/`, the repository's root (the read-only `git rev-parse`, only
+with `exec`), a 0-byte `fs_read` (a regular file's size, no content) and
+folder listings (`fs_list`). No file content is read until Open is tapped.
+Only a regular file or a folder opens, only on that machine, only with its
+`files` capability, and with the file viewer's usual limits. The path is
+shown as plain text, without hidden characters.
 
 ## Residual risks
 
@@ -133,6 +186,7 @@ Known and recorded; not fixed yet.
 | The untracked-file diff assumes a Unix host. | Not built for Windows hosts. |
 | WebRTC and DNS prefetch are not closed by the page policy. | Same as the desktop; CSP does not cover them. |
 | Loopback and private-network links open after confirmation, and the sheet does not say they are local. | Recorded after verification; not changed yet. |
+| A page taken over by hostile output could post a path without a tap; the app would then look it up (names and sizes only) and show the sheet. | Same as links: the app can't tell a real tap from the page's word. |
 | An accepted IPv6 host is shown as written, not in its canonical form. | Same address; display only. |
 | A line with whitespace before `!` still runs as a command. | Same as the desktop. |
 | Restoring focus makes the terminal send a focus report to a shell that asked for one. | xterm.js behavior. |

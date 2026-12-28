@@ -12,7 +12,6 @@ describe('mermaid fences', () => {
     await render(<Markdown text={'Here:\n\n```mermaid\n' + FLOW + '\n```'} />);
     expect(screen.getByText('Mermaid diagram')).toBeTruthy();
     expect(screen.getAllByLabelText('Diagram').length).toBeGreaterThan(0);
-    // The node labels are SVG text, outside getByText's reach.
     const drawn = JSON.stringify(screen.toJSON());
     expect(drawn).toContain('"Start"');
     expect(drawn).toContain('"Ready?"');

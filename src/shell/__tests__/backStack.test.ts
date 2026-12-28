@@ -91,7 +91,6 @@ describe('useShellBack', () => {
     await rerender({ ...nothing, tabs: tabs(C) });
     await act(async () => expect(back.press()).toBe(true));
     expect(ran).toEqual([`tab ${keyOf(B)}`]);
-    // B shown; then B closed while C shows: Back skips it to A.
     await rerender({ ...nothing, tabs: tabs(B) });
     await rerender({ ...nothing, tabs: tabs(C, [A, C]) });
     await act(async () => expect(back.press()).toBe(true));
@@ -103,7 +102,6 @@ describe('useShellBack', () => {
     await rerender({ ...nothing, tabs: tabs(B) });
     await rerender({ ...nothing, tabs: tabs(C) });
     await act(async () => expect(back.press()).toBe(true));
-    // The shell shows B as asked.
     await rerender({ ...nothing, tabs: tabs(B) });
     await act(async () => expect(back.press()).toBe(true));
     expect(ran).toEqual([`tab ${keyOf(B)}`, `tab ${keyOf(A)}`]);
@@ -167,14 +165,12 @@ describe('the shown tabs’ history', () => {
     expect(tabToGoBackTo(['m/a', 'm/b', 'm/c'], state)).toEqual({ key: 'm/b', history: ['m/a', 'm/b'] });
     expect(tabToGoBackTo(['m/a', 'm/gone', 'm/c'], state)).toEqual({ key: 'm/a', history: ['m/a'] });
     expect(tabToGoBackTo(['m/c'], state)).toEqual({ key: 'm/a', history: ['m/a'] });
-    // The new tab came before.
     expect(tabToGoBackTo(['m/a', null, 'm/c'], state)).toEqual({ key: null, history: ['m/a', null] });
   });
 
   it('has nothing to go back to from the first tab, or from the new tab with no tab open', () => {
     expect(tabToGoBackTo(['m/c', 'm/a'], shown(['a', 'b', 'c'], 'a'))).toBeUndefined();
     expect(tabToGoBackTo([null], shown([], null))).toBeUndefined();
-    // The new tab while tabs are open: back to the last shown one.
     expect(tabToGoBackTo(['m/b', null], shown(['a', 'b'], null))).toEqual({ key: 'm/b', history: ['m/b'] });
   });
 });

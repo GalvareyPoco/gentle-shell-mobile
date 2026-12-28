@@ -16,7 +16,6 @@ import { resetLanguageForTest, setLanguageForTest } from '../store';
 
 afterEach(() => resetLanguageForTest());
 
-/** The message `run` fails with, in English and then in Spanish. */
 async function both(run: () => unknown): Promise<[string, string]> {
   const failure = async () => {
     try {
@@ -55,7 +54,7 @@ describe('connection errors and timeouts', () => {
         clock.advance(5000);
         return answer;
       }),
-    ).toEqual(['browse timed out after 5000 ms', 'se agotó el tiempo de espera de browse tras 5000 ms']);
+    ).toEqual(['the machine took too long to answer', 'la máquina tardó demasiado en responder']);
   });
 
   it('a feature the machine’s server doesn’t offer, named in the language', async () => {
@@ -108,7 +107,6 @@ describe('connection errors and timeouts', () => {
   });
 });
 
-/** A client whose host offers every tool, and its connection (to answer as the host). */
 function toolClient() {
   const clock = new FakeClock();
   const transport = new FakeTransport({ unknownHosts: 'pending' });
@@ -119,7 +117,6 @@ function toolClient() {
   return { relay, conn };
 }
 
-/** `call`'s request answered with `answer(id)`, as the host would. */
 function answered(call: (relay: RelayClient) => Promise<unknown>, answer: (id: unknown) => RelayMessage) {
   return () => {
     const { relay, conn } = toolClient();
@@ -154,7 +151,6 @@ describe('what a tool answer the server sent can’t be read says', () => {
 
   it('a program that did not run, with no reason from the server', async () => {
     expect(await both(answered((r) => r.exec({ cwd: '/srv', argv: ['git', 'status'] }), (id) => ({ type: 'exec_error', id })))).toEqual(['the program did not run', 'el programa no se ejecutó']);
-    // The server's reason, when it gives one, is shown as it is.
     expect(await both(answered((r) => r.exec({ cwd: '/srv', argv: ['nope'] }), (id) => ({ type: 'exec_error', id, error: 'program not found: nope' })))).toEqual([
       'program not found: nope',
       'program not found: nope',
@@ -163,7 +159,6 @@ describe('what a tool answer the server sent can’t be read says', () => {
 });
 
 describe('the session controls’ answers that are not what they should be', () => {
-  /** Session controls whose every Desktop write answers `data`. */
   const answering = (data: Record<string, unknown>) => {
     const port: ControlsPort = {
       command: async () => ({}),
@@ -202,7 +197,6 @@ describe('the session controls’ answers that are not what they should be', () 
 });
 
 describe('an answer to a question that did not land: the error and the question’s note', () => {
-  /** Answers the open question, does `then`, and fails as the answer did; the question shows the same words when it opens again (`shown`). */
   const failing = (then: (conv: ConversationSession, clock: FakeClock) => void, shown = true) => async () => {
     const relay = new PortRelay();
     const clock = new FakeClock();
@@ -224,15 +218,14 @@ describe('an answer to a question that did not land: the error and the question�
   });
 
   it('answered again', async () => {
-    // The question then waits for the second answer (left pending here), so it shows no error.
     const second = (conv: ConversationSession) => void conv.answer('q-confirm', { confirmed: false }).catch(() => undefined);
     expect(await both(failing(second, false))).toEqual(['answered again', 'se respondió de nuevo']);
   });
 
   it('no answer in time', async () => {
     expect(await both(failing((_conv, clock) => clock.advance(5000)))).toEqual([
-      'answer timed out after 5000 ms',
-      'se agotó el tiempo de espera de la respuesta tras 5000 ms',
+      'the machine took too long to answer',
+      'la máquina tardó demasiado en responder',
     ]);
   });
 

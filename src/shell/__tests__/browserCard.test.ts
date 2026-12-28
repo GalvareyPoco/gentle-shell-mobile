@@ -34,7 +34,6 @@ const view = (id: string, name: string, sessions: { id: string; title: string }[
 
 const MACHINES = [view('box', 'Workstation', [{ id: 's1', title: '  Fix the form ' }]), view('lab', 'Lab')];
 
-/** A shell tool's output with a dev server's loopback address. */
 const devServer = (session: string): RelayMessage => ({
   type: 'event',
   session,
@@ -58,7 +57,6 @@ describe('useBrowserCard', () => {
       ['http://localhost:5173/', 'box', 'Fix the form', true],
       ['http://localhost:5173/', 'lab', 'Lab', true],
     ]);
-    // Waiting in the tray: no card.
     expect(result.current.page).toBeNull();
     expect(result.current.floating).toBeNull();
     await unmount();
@@ -98,7 +96,6 @@ describe('useBrowserCard', () => {
     await act(async () => store.setDocked(true));
     expect(result.current.placement).toEqual({ kind: 'docked', width: 480 });
     expect(result.current.floating).toBeNull();
-    // The docked sidebars leave too little room: it floats again.
     await rerender({ ...props, beside: 600 });
     expect(result.current.placement.kind).toBe('floating');
   });

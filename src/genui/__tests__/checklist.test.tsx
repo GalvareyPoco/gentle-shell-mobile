@@ -6,7 +6,6 @@ import { finger } from '../testing/gesture';
 import { clone, lastEvent, onlyPrompt, sentPrompt } from '../testing/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
-/** The pending footer's Send to agent. */
 const sendAll = () => fireEvent.press(screen.getByTestId('genui-send'));
 const select = (id: string) => fireEvent.press(screen.getByTestId(`checklist-item-${id}`));
 const labels = (items: { label: string; items?: { label: string }[] }[]): string[] =>
@@ -130,7 +129,6 @@ describe('adding', () => {
     const prompt = onlyPrompt(onEvent);
     expect(prompt.changes).toEqual([{ op: 'add', item: { id: 'ship-it', label: 'Ship it', done: false }, parent: null }]);
     expect(prompt.summary).toEqual(['added “Ship it”']);
-    // Shown at once while the agent answers.
     expect(screen.getAllByText('Ship it')).toHaveLength(2);
   });
 
@@ -277,7 +275,6 @@ describe('Run plan on and off', () => {
     expect(prompt.changes).toEqual([{ op: 'run_mode', on: true }]);
     expect(prompt.summary).toEqual(['turned on Run plan']);
     expect(prompt.spec.run).toBe('idle');
-    // The run bar shows at once.
     expect(screen.getByText('Run next')).toBeTruthy();
   });
 

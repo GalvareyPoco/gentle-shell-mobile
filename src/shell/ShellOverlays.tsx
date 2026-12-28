@@ -77,8 +77,6 @@ export function ConfigOverlay({ pages, demo, top, bottom, onClose, onBack, onLin
   const t = useT();
   const shown = pages[pages.length - 1];
   const before = pages.length > 1 ? pages[pages.length - 2] : null;
-  // Back is the shell's rule here (a page back, then close), taken before `OverlayScreen`'s own
-  // close.
   const back = useRef(onBack);
   useEffect(() => {
     back.current = onBack;

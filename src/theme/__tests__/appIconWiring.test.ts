@@ -18,7 +18,6 @@ jest.mock('../../../modules/gentle-app-icon', () => ({ loadAppIconModule: () => 
 
 it('on iOS: nothing at start, the picked theme once it settles, the primary icon when turned off', async () => {
   const clock = new FakeClock();
-  // React Native's Jest setup leaves AppState's state a mock: the app is in front.
   const state = Object.getOwnPropertyDescriptor(AppState, 'currentState');
   Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
   try {
@@ -37,7 +36,6 @@ it('on iOS: nothing at start, the picked theme once it settles, the primary icon
     await setAppearance(storage, { matchAppIcon: false });
     clock.advance(ICON_DEBOUNCE_MS);
     await flush();
-    // iOS's primary icon is the default rose: no alternate name.
     expect(mockShown.calls).toEqual(['koi_pond', null]);
     expect(DEFAULT_ICON).toBe('gentleman_cute');
     expect(JSON.parse((await storage.getItem(APPEARANCE_KEY))!)).toMatchObject({ theme: 'Koi Pond', matchAppIcon: false });

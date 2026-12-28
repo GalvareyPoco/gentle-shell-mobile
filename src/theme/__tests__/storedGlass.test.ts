@@ -4,7 +4,7 @@ import { APPEARANCE_KEY, DEFAULT_APPEARANCE, loadAppearance, readAppearance, sav
 const read = (o: string) => readAppearance(o) as { transparency: number; opacity: number };
 it('reads broken and hostile stored glass values as the desktop does, and writes them rounded', async () => {
   for (const [json, t, o] of [
-    ['{"transparency":1e999,"opacity":-1e999}', 0.6, 0], // 1e999 parses to Infinity: not finite -> default
+    ['{"transparency":1e999,"opacity":-1e999}', 0.6, 0],
     ['{"transparency":"0.2","opacity":"1"}', 0.6, 0],
     ['{"transparency":true,"opacity":[1]}', 0.6, 0],
     ['{"transparency":{"valueOf":1},"opacity":null}', 0.6, 0],

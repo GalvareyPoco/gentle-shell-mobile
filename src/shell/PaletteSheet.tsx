@@ -10,7 +10,7 @@ import { keyOf } from '../state/tabs';
 import { useRememberedHere } from '../state/workspaces';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { useTabsSnapshot } from '../state/TabsContext';
-import { alpha, colors, space, touch, type } from '../theme';
+import { alpha, colors, lineText, space, touch, type } from '../theme';
 import { useKeyboardLift } from '../ui/keyboard';
 import { PopIn } from '../theme/live';
 import { Ico, type IcoName } from '../ui/Lucide';
@@ -46,6 +46,7 @@ const ICONS: Record<PaletteIcon, IcoName> = {
   'key-round': 'key-round',
   zap: 'zap',
   'square-terminal': 'square-terminal',
+  radar: 'radar',
 };
 
 function SlashSource({ relay, session, onCommands }: { relay: ConversationRelay; session: string; onCommands(commands: SlashCommand[]): void }) {
@@ -95,7 +96,6 @@ export function PaletteSheet({
   const [category, setCategoryNow] = useState<PaletteCategory>(initialCategory);
   const [selected, setSelected] = useState<number | null>(null);
   const [renaming, setRenaming] = useState<{ key: string; text: string } | null>(null);
-  // An Enter the key event ran already: the field's own submit for it does nothing.
   const enterAt = useRef(0);
   const [commands, setCommands] = useState<SlashCommand[] | undefined>(undefined);
   const shown = tabs.tabs.find((tab) => keyOf(tab) === tabs.active);
@@ -103,7 +103,6 @@ export function PaletteSheet({
   const relay = shown && shownLive ? fleet.client(shown.machineId) : undefined;
   const remembered = useRememberedHere();
   const placeholder = PALETTE_CATEGORIES.find((c) => c.value === category)!.placeholder;
-  // The rows carry their words in the active language: a new language makes them again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const rows = useMemo(() => paletteRows(query, machines, tabs, folder, category, commands, names, remembered), [query, machines, tabs, folder, category, commands, names, remembered, t]);
   const lines = useMemo(() => paletteLines(rows), [rows]);
@@ -380,7 +379,7 @@ const styles = themed(() => StyleSheet.create({
   panelPlace: { maxWidth: '100%', maxHeight: '100%' },
   panel: { width: 680, height: 560, maxWidth: '100%', maxHeight: '100%', borderRadius: 16, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.screen, overflow: 'hidden' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 56, paddingHorizontal: space.section, borderBottomWidth: 1, borderBottomColor: colors.border },
-  input: { flex: 1, color: colors.fg, fontSize: 16, paddingVertical: 0 },
+  input: { ...lineText(16), flex: 1 },
   close: { width: touch - 12, height: touch - 12, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
   chipsRow: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.border },
   chips: { paddingHorizontal: space.section, paddingVertical: 8 },
@@ -392,7 +391,7 @@ const styles = themed(() => StyleSheet.create({
   actions: { flexDirection: 'row', gap: 2 },
   action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
   renameField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, maxWidth: 280, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.well },
-  renameInput: { flex: 1, color: colors.fg, fontSize: type.body, paddingVertical: 0 },
+  renameInput: { ...lineText(type.body), flex: 1 },
   enter: { alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: space.section, borderTopWidth: 1, borderTopColor: colors.border },
   hints: { flexDirection: 'row', alignItems: 'center', gap: 16, flexShrink: 1 },

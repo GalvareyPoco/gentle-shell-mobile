@@ -14,7 +14,6 @@ import { useBackClose } from '../useBackClose';
 const state = { seen: false };
 function Covered() {
   const covered = useCovered();
-  // The test reads what the hook last returned.
   // eslint-disable-next-line react-hooks/immutability
   state.seen = covered;
   return null;

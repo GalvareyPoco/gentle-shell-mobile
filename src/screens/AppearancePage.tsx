@@ -83,7 +83,6 @@ function admits(filter: ThemeFilter, name: string): boolean {
   return filter === 'all' || (filter === 'dark' ? !kind.light : filter === 'light' ? kind.light : kind.animated);
 }
 
-/** The app's storage, loaded when used: AsyncStorage's native module isn't there under Jest's navigator tests. */
 function appStorage(): KeyValueStorage {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return (require('../machines/asyncStorage') as typeof import('../machines/asyncStorage')).appStorage;

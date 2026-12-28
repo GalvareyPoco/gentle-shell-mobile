@@ -45,7 +45,6 @@ describe('actions per question kind', () => {
   it('a question it cannot name (no conversation open): Answer opens the session, Open', () => {
     expect(actionsOf('needs', null, null)).toEqual(['open', 'answer']);
     expect(actionsOf('needs', 'q1', 'choice')).toEqual(['open', 'answer']);
-    // A reply needs a named question to go to.
     expect(actionsOf('needs', null, 'text')).toEqual(['open', 'answer']);
     expect(actionsOf('needs', null, 'confirm')).toEqual(['open', 'answer']);
   });

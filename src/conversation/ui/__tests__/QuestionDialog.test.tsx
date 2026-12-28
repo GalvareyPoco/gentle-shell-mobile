@@ -1,9 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { ANSWER_TTL_MS, keepPendingAnswer, takePendingAnswer } from '../../../notifications/answers';
 import { asksNow } from '../../../notifications/live/asks';
 import type { Question } from '../../types';
-import { checkboxOption, QuestionDialog, splitCurrent } from '../QuestionDialog';
+import { checkboxOption } from '../../checkboxOption';
+import { QuestionDialog, splitCurrent } from '../QuestionDialog';
 
 const question = (over: Partial<Question>): Question => ({
   id: 'q-1',
@@ -73,8 +75,6 @@ describe('the question dialog (dialogs.rs render_dialog)', () => {
   });
 });
 
-// A live update's Approve or Deny opens the session with that choice preselected on its yes/no
-// question; it is never sent by itself.
 describe('the answer a notification carried', () => {
   const confirm = question({ id: 'q-7', kind: 'confirm', title: 'Run rm -rf build?' });
   const at = { machineId: 'm1', sessionId: 's1' };
@@ -93,7 +93,6 @@ describe('the answer a notification carried', () => {
     await fireEvent.press(screen.getByLabelText('Yes'));
     expect(onAnswer).toHaveBeenCalledWith('q-7', { confirmed: true });
     expect(onAnswer).toHaveBeenCalledTimes(1);
-    // Taken: shown again, the dialog preselects nothing.
     await view.unmount();
     await render(<QuestionDialog questions={[confirm]} onAnswer={jest.fn()} pendingFor={at} />);
     expect(selected('Yes')).toBeFalsy();
@@ -166,8 +165,12 @@ describe('the answer a notification carried', () => {
   });
 });
 
-// The live updates learn which question the session waits on and what it asks for (never its text),
-// while its dialog shows.
+it('gives way whole when there is little room, so it never lies over what is under it', async () => {
+  await render(<QuestionDialog questions={[question({ kind: 'select', title: 'Go on?', options: ['Yes', 'No'] })]} onAnswer={() => undefined} />);
+  const card = screen.getByLabelText('Question from the agent');
+  for (const node of [card, card.parent!]) expect(StyleSheet.flatten(node.props.style)).toMatchObject({ flexShrink: 1, minHeight: 0 });
+});
+
 describe('the open question it reports to the live updates', () => {
   const at = { machineId: 'm1', sessionId: 's1' };
 

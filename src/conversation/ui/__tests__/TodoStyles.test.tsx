@@ -131,7 +131,6 @@ describe('Task notices', () => {
     const banner = screen.getByTestId('task-notice');
     expect(within(banner).getByText('Task done · 2/5')).toBeTruthy();
     expect(within(banner).getByText('Write the tests')).toBeTruthy();
-    // Announced as an alert (a live region on Android); it is pressable, so its content is a button, and a press dismisses it.
     expect(banner.props).toMatchObject({ accessibilityRole: 'alert', accessibilityLiveRegion: 'polite' });
     const dismiss = within(banner).getByRole('button');
     expect(dismiss.props.accessibilityHint).toBe('Hide this notice');

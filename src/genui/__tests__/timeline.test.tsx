@@ -42,7 +42,6 @@ describe('timeline: drag bars', () => {
       changes: [{ op: 'set_dates', task: 'design', start: '2026-01-05', end: '2026-01-10' }],
       summary: ['made “Design” 6 days (Jan 5 – Jan 10)'],
     });
-    // Sent: the surface waits for the agent's next version; a new one starts over.
     const second = jest.fn();
     await render(<Surface surface={timelineDetails} onEvent={second} />);
     await drag(screen.getByTestId('genui-tl-start-build'), -52, 0);
@@ -87,7 +86,6 @@ describe('timeline: dependencies', () => {
   it('drags a task’s ● onto another task: add_dependency', async () => {
     const onEvent = jest.fn();
     await render(<Surface surface={timelineDetails} onEvent={onEvent} />);
-    // Design's row is centered at 48, Ship's (under the Phase 2 heading) at 150.
     await drag(screen.getByTestId('genui-tl-link-design'), 0, 102);
     expect(onEvent).not.toHaveBeenCalled();
     await send();
@@ -100,7 +98,6 @@ describe('timeline: dependencies', () => {
   it('refuses a link that would make a loop', async () => {
     const onEvent = jest.fn();
     await render(<Surface surface={timelineDetails} onEvent={onEvent} />);
-    // Ship onto Design: Design would wait for Ship, which waits for it.
     await drag(screen.getByTestId('genui-tl-link-ship'), -400, -102);
     expect(onEvent).not.toHaveBeenCalled();
     expect(screen.queryByTestId('genui-changes')).toBeNull();
@@ -123,7 +120,6 @@ describe('timeline: dependencies', () => {
   });
 
   it('draws dependencies in the desktop’s colors, not all red', async () => {
-    // The svg host keeps a color processed: compare with a path drawn in the expected one.
     const stroke = async (id: string, expected: string) => {
       const drawn = screen.getByTestId(id).props.stroke;
       await render(
@@ -133,10 +129,8 @@ describe('timeline: dependencies', () => {
       );
       expect(drawn).toEqual(screen.getByTestId('expected').props.stroke);
     };
-    // The fixture's chain ends last: both links are on the critical path.
     await render(<Surface surface={timelineDetails} />);
     await stroke('genui-tl-path-build-design', alpha(colors.accent, 0.8));
-    // Off the critical path: the line color; a task that starts before its dependency ends: danger.
     const side = { id: 'side', label: 'Side', start: '2026-01-12', end: '2026-01-13', dependsOn: ['design'] };
     const late = { id: 'late', label: 'Late', start: '2026-01-08', end: '2026-01-30', dependsOn: ['design'] };
     const tasks = withTasks([timelineDetails.spec.tasks[0], side, late]);

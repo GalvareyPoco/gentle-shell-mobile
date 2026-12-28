@@ -15,11 +15,9 @@ const { join } = require('path') as { join(...parts: string[]): string };
 /* eslint-enable @typescript-eslint/no-require-imports */
 declare const __dirname: string;
 
-/** The store write's name, built at runtime: no literal to grep for. */
 const STORE_WRITE = ['set', 'config'].join('_');
 const PARAMS = { store: 'persona', data: { mode: 'neutral' }, expectedRevision: 'w-persona-global-1' };
 
-/** A Desktop link to session `s1`, live after one read. */
 async function linked() {
   const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }] });
   await pump();
@@ -31,7 +29,6 @@ async function linked() {
   return { relay, link, methods };
 }
 
-/** What a call did: `'sent'` when it resolved, else the error (a synchronous throw counts). */
 const outcome = (call: () => unknown): Promise<unknown> =>
   Promise.resolve()
     .then(call)
@@ -43,7 +40,6 @@ const outcome = (call: () => unknown): Promise<unknown> =>
 describe('a desktop message', () => {
   it('is {type:"desktop", session, id, payload}, resolved with the response of its id', async () => {
     const relay = await silentRelay();
-    // A payload as the app builds it: the barrier lets only those out.
     const payload = desktopPayload('d-1', 'list_jobs');
     const answer = relay.client.desktop('s-1', payload);
     const sent = relay.last()!;
@@ -157,17 +153,14 @@ describe('the generic Desktop request functions refuse what is not classified (A
 });
 
 describe('every Desktop method the app sends is classified', () => {
-  /** Whether the fake host answers `method` (asked through its own `answer`, a fresh one each time): every method the app's features are tested against. */
   const handles = (method: string): boolean => {
     try {
       const answer = new FakeDesktop().answer('s1', method, {}) as { error?: { message?: string } };
       return !String(answer.error?.message ?? '').startsWith('Unknown method');
     } catch {
-      // Answered, only not with these empty params.
       return true;
     }
   };
-  /** Handled by the fake host for completeness, never sent by the app: refused by the barrier. */
   const unused = ['reload_credentials'];
 
   it('reads and named writes are disjoint, and the store write is neither', () => {
@@ -203,7 +196,6 @@ describe('every Desktop method the app sends is classified', () => {
     walk(root);
     const calls = new Set<string>();
     for (const file of files) {
-      // A Desktop call names its method first; a store writer's `write('profiles', …)` names a store.
       for (const m of readFileSync(file, 'utf8').matchAll(/\b(\w+)\.(?:request|write|desktopRequest|desktopWrite)\(\s*'([a-z_]+)'/g)) if (!/[wW]riter$/.test(m[1])) calls.add(m[2]);
     }
     expect(calls.size).toBeGreaterThan(15);

@@ -1,26 +1,26 @@
 import { NavigationContext } from '@react-navigation/native';
 import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { parseModels, type ModelOption } from '../controls/controls';
+import { busyText, parseModels, type ModelOption } from '../controls/controls';
 import { linkFailure, LinkNotLiveError, WRITE_LIVE_LIMIT_MS, WriteCancelledError, type DesktopLink } from '../controls/desktopLink';
 import { useWriteCancel } from '../controls/useWriteCancel';
 import { t as tNow, useT, type Translate } from '../i18n';
 import { errorText, readConfig, StoreWriter, storeProblem, writeOutcome, writeProblem, writeRevisionOf, type ConfigState, type WriteKind, type WriteTarget } from '../settings/desktopConfig';
-import { Choice, Note } from '../settings/parts';
-import { alpha, colors, field, radius, space, type } from '../theme';
+import { Note } from '../settings/parts';
+import { colors, space, type } from '../theme';
 import { BottomSheet } from '../ui/BottomSheet';
-import { Button, styles as common } from '../ui/common';
+import { Button } from '../ui/common';
 import { FormScrollView } from '../ui/FormScrollView';
 import { ConfirmSheet } from '../ui/ConfirmSheet';
 import { Spinner } from '../ui/motion';
-import { OptionRow } from '../ui/OptionRow';
+import { useBackClose } from '../ui/useBackClose';
 import {
-  allFast,
   changeCount,
   deleteProfile,
   documentToSave,
-  draftRoute,
+  draftRouting,
+  draftWith,
   duplicateProfile,
   EMPTY_DRAFT,
   followedFallbacks,
@@ -33,17 +33,21 @@ import {
   formatSelection,
   seedDocument,
   supportsFast,
-  THINKING_LEVELS,
   validateDocument,
   workflowOf,
   type Draft,
   type OrchestratorMode,
-  type RoutePatch,
 } from './document';
+import { EffortSheet, ModelSheet, NameSheet } from './EditSheets';
+import { isOrchestrator, JobModels, type RouteTarget } from './JobModels';
 import { LeaveHostContext } from './leaveHost';
+import { inUse, libraryListWidth, modelEfforts, revealFolds, rowLevels, setFast, setModel, setThinking, type Folds, type NamedRouting, type Routing } from './library';
+import { Tag } from './listParts';
+import { ProfileList } from './ProfileList';
+import { ScopeCard } from './ScopeCard';
 import { ExportSheet, ImportSheet } from './TransferSheets';
 import { exportText, importProfile, type ProfileImport } from './transfer';
-import { pinLine, pinsName, pinStatus, pinWinner, REPO_PIN_LABEL } from './pins';
+import { pinsName, pinStatus, pinWinner, REPO_PIN_LABEL } from './pins';
 import { themed, useTheme } from '../theme/store';
 
 type Rec = Record<string, unknown>;
@@ -51,8 +55,7 @@ type Tone = 'info' | 'good' | 'warn' | 'bad';
 type Store = 'profiles' | 'pins' | 'profile_fallbacks';
 type Stores = Record<Store, ConfigState | null>;
 
-const ALL_ROW = '*';
-const SETTINGS_FILE = 'settings.json';
+const NO_FOLDS: Folds = new Map();
 
 const makeDefaultOffText = (t: Translate) => t('native.profiles.make_default_off');
 
@@ -60,11 +63,10 @@ const invalidStoreText = (t: Translate) => t('native.profiles.invalid_store');
 
 type Leave = { kind: 'switch'; name: string } | { kind: 'new' } | { kind: 'duplicate' } | { kind: 'away'; what: 'screen' | 'machine'; go(): void };
 
-/** Asks before something outside the editor drops its draft: true when it took over (it calls `go` itself, or not at all). */
 export type LeaveGuard = (go: () => void) => boolean;
 
 type Sheet =
-  | { kind: 'model' | 'effort'; key: string }
+  | { kind: 'model' | 'effort'; target: RouteTarget }
   | { kind: 'name'; mode: 'new' | 'duplicate' | 'rename' }
   | { kind: 'export'; name: string; text: string }
   | { kind: 'import' }
@@ -108,6 +110,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   const [loadError, setLoadError] = useState<string | null>(null);
   const [agents, setAgents] = useState<string[]>([]);
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [efforts, setEfforts] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const [binding, setBinding] = useState<Binding | null>(null);
   const [selected, setSelectedState] = useState<string | null>(null);
   const [draft, setDraftState] = useState<Draft>(EMPTY_DRAFT);
@@ -115,21 +118,19 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<Sheet | null>(null);
-  /** The stores to read again after a write whose outcome is unknown; no write until they are. */
   const [stale, setStaleState] = useState<Store[] | null>(null);
   const [staleError, setStaleError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [folds, setFolds] = useState<Folds>(NO_FOLDS);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [measured, setMeasured] = useState<number | null>(null);
+  const [listOffset, setListOffset] = useState(0);
   const [seedSource, setSeedSource] = useState<{ routing: Rec | null; error: string | null } | null>(null);
 
-  // What async continuations read: the latest, not the render's.
   const storesRef = useRef<Stores>(stores);
   const selectedRef = useRef<string | null>(null);
   const draftRef = useRef<Draft>(EMPTY_DRAFT);
-  /**
-   * Every write goes through it: the lock (one at a time, taken before anything is sent), the
-   * stores to read again after an unknown outcome, the reads in progress, and the guard that alone
-   * can mint the token a `set_config` is built from (settings/desktopConfig.ts).
-   */
-  // The editor going cancels a write still waiting for the session: it is never sent after.
   const writeCancel = useWriteCancel();
   const [writer] = useState(() => new StoreWriter<Store>(link, (store) => storesRef.current[store], writeCancel));
   const unreachable = t('native.profiles.unreachable', { machine, seconds: Math.round(WRITE_LIVE_LIMIT_MS / 1000) });
@@ -226,7 +227,6 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
       await readBinding();
       await link.request('list_agent_definitions').then(
         (data) => {
-          // Entries that aren't records (null, a string, …) are skipped, never read.
           const raw = (data as Rec | null)?.agents;
           const list = Array.isArray(raw) ? raw.filter((a): a is Rec => !!a && typeof a === 'object') : [];
           if (live) setAgents(list.map((a) => a.name).filter((n): n is string => typeof n === 'string' && n !== ORCHESTRATOR));
@@ -234,7 +234,11 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
         () => undefined,
       );
       await link.command({ type: 'get_available_models' }).then(
-        (record) => live && setModels(parseModels((record.data ?? {}) as Rec)),
+        (record) => {
+          if (!live) return;
+          setModels(parseModels((record.data ?? {}) as Rec));
+          setEfforts(modelEfforts(record.data));
+        },
         () => undefined,
       );
     })();
@@ -288,7 +292,13 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
     return () => onLeaveGuard(null);
   }, [onLeaveGuard]);
 
+  const window = useWindowDimensions();
+  const listWidth = libraryListWidth(measured ?? window.width);
+  const editorShown = listWidth !== null || (editing && selected !== null);
   const profilesState = stores.profiles;
+  const unsaved = profilesState?.status === 'ok' && profilesState.value && selected ? changeCount(profilesState.value, selected, draft) : 0;
+  useBackClose(() => setEditing(false), listWidth === null && editorShown && unsaved === 0);
+
   const header = (
     <View style={styles.header}>
       <Text style={styles.title} accessibilityRole="header">
@@ -441,10 +451,8 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   const pinsKnown = !!stores.pins && !pinsProblem;
   const fallbacks = stores.profile_fallbacks;
 
-  const unsaved = selected ? changeCount(doc, selected, draft) : 0;
   const profile = selected ? profileOf(doc, selected) : {};
   const rowAgents = [...agents, ...Object.keys(profile).filter((k) => k !== ORCHESTRATOR && !agents.includes(k))];
-  const rowKeys = [ORCHESTRATOR, ...rowAgents];
 
   const saveThen = async (then?: (saved: boolean) => Promise<void> | void): Promise<void> => {
     const name = selectedRef.current;
@@ -471,6 +479,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
       leave.go();
     } else if (leave.kind === 'switch') {
       setSelected(leave.name);
+      setEditing(true);
       setDraft(EMPTY_DRAFT);
       setNotice(null);
       say(`${t(saved ? 'profiles.say.saved_showing_prefix' : 'profiles.say.showing_prefix')}${leave.name}${t('profiles.say.named_suffix')}`, 'info');
@@ -479,19 +488,23 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
     }
   };
   const leave = (next: Leave) => {
-    if (next.kind === 'switch' && next.name === selected) return;
+    if (next.kind === 'switch' && next.name === selected) return setEditing(true);
     if (unsaved > 0) return setSheet({ kind: 'unsaved', leave: next });
     proceed(next, false);
   };
 
-  const edit = (key: string, patch: RoutePatch) => {
-    const keys = key === ALL_ROW ? rowAgents : [key];
-    setDraft((d) => {
-      const routes = { ...d.routes };
-      for (const k of keys) routes[k] = { ...routes[k], ...patch };
-      return { ...d, routes };
-    });
+  const levels = (model: string | null) => (model === null ? null : (efforts.get(model) ?? null));
+  const edit = (target: RouteTarget, change: (routing: Routing) => Routing) => {
     setSheet(null);
+    if (!selected) return;
+    setDraft((d) => {
+      const now = draftRouting(doc, selected, d);
+      return draftWith(d, now, change(now), target.agents);
+    });
+  };
+  const fast = (target: RouteTarget, on: boolean) => {
+    edit(target, (now) => setFast(now, draftRouting(doc, selected!, EMPTY_DRAFT), target.agents, on, supportsFast));
+    say(`${target.label}: ${t(on ? 'profiles.cell.fast' : 'profiles.cell.standard')}${t('profiles.say.kept_suffix')}${selected}.${on ? t('profiles.say.fast_note') : ''}`, 'info');
   };
 
   const rereadApplied = async () => {
@@ -503,7 +516,6 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   const apply = async (name: string, mode: 'session' | 'default', token?: string) => {
     setSheet(null);
     if (writer.locked) return;
-    // Gentle Shell would rewrite profiles.json for a default; not on a store this app can't write.
     const state = storesRef.current.profiles;
     if (mode === 'default' && (!state || carryProblem(state, t))) return say(makeDefaultOffText(t), 'bad');
     if (writer.stale) return say(writer.why('profiles')!, 'bad');
@@ -528,7 +540,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
           await rereadStale();
           await readBinding();
         } else {
-          say(`"${name}"${t('profiles.say.not_applied_mid')} ${errorText(error)}`, 'bad');
+          say(busyText(error) ?? `"${name}"${t('profiles.say.not_applied_mid')} ${errorText(error)}`, 'bad');
         }
         return;
       }
@@ -637,6 +649,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
     }
     const sent = await write('profiles', next, { select: profileNames(next)[0] ?? null, kind: 'replace' });
     if (!sent.ok) return;
+    setEditing(false);
     const deleted = `${t('profiles.delete.deleted_prefix')}${name}${t('profiles.say.named_suffix')}`;
     const fb = storesRef.current.profile_fallbacks;
     if (!fb) {
@@ -688,7 +701,6 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
       return say(errorText(error), 'bad');
     }
     const to = answer.trim();
-    // The clone pin follows a rename: without the pins read, Profiles can't tell whether it names this one.
     if (failures.pins || !storesRef.current.pins) return say(t('native.profiles.rename_waits_pins', { name: from }), 'bad');
     const fbBefore = storesRef.current.profile_fallbacks;
     if (!fbBefore && !failures.profile_fallbacks) return say(t('native.profiles.rename_waits_fallbacks'), 'info');
@@ -696,7 +708,6 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
       const problem = carryProblem(fbBefore, t);
       if (problem) return say(t('native.profiles.rename_fallbacks_read_only', { name: from, problem }), 'bad');
     }
-    // The pins as read before the rename (`self.pin`): read again after it, a pin naming the old name names no profile.
     const pinBefore = pinStatus(storesRef.current.pins);
     const sent = await write('profiles', next, { select: to, keepDraft: true, kind: 'replace' });
     if (!sent.ok) return;
@@ -730,7 +741,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
         message +=
           third.kind === 'unknown'
             ? t('native.profiles.renamed_pin_unknown', { why: third.why, from, to })
-            : // A guard's reason is a sentence of its own; the message adds the period.
+            :
               t('native.profiles.renamed_pin_failed', { why: third.kind === 'conflict' ? t('native.profiles.pins_store_changed') : third.why.replace(/\.$/, ''), from, to });
       }
     }
@@ -791,6 +802,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
     }
     const sent = await write('profiles', next, { select: imported.name, kind: 'replace' });
     if (!sent.ok) return;
+    setEditing(true);
     setNotice(null);
     const routes = Object.keys(imported.config).length;
     let message = `${t('profiles.import.imported_prefix')}${imported.name}${t('profiles.import.imported_mid')}${routes} ${t(routes === 1 ? 'profiles.say.route' : 'profiles.say.routes')}).`;
@@ -805,164 +817,114 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   const mode = draft.mode ?? workflow.mode;
   const controlled = draft.controlled ?? workflow.controlled;
   const locked = busy || !!stale;
-  // A machine that dropped keeps the draft; nothing is written until it is back.
   const disabled = locked || !selected || offline;
   const editOff = locked || !!readOnly || offline;
   const makeDefaultOff = readOnly ? makeDefaultOffText(t) : null;
   const pinOff = disabled || !pin || !folder || !!pinsProblem;
-  /** With edits, the actions that save them first can't run on a store the guard won't write (the guard refuses them anyway). */
   const saveBlock = unsaved > 0 ? writeProblem(profilesState, 'profiles', 'global', 'replace') : null;
   const saveBlockText = saveBlock ? t('native.profiles.save_block', { why: saveBlock.replace(/^(Nothing was written|No se escribió nada): /, '') }) : null;
 
-  const cell = (key: string) => {
-    if (!selected) return { model: '', effort: '', tier: null as string | null, fast: false };
-    if (key === ALL_ROW) {
-      const values = rowAgents.map((k) => draftRoute(doc, selected, draft, k));
-      const one = (f: 'model' | 'thinking') => {
-        const set = new Set(values.map((v) => v[f] ?? ''));
-        return set.size > 1 ? t('profiles.cell.mixed') : [...set][0] || t('profiles.cell.inherit');
-      };
-      return { model: one('model'), effort: one('thinking'), tier: null, fast: false };
-    }
-    const r = draftRoute(doc, selected, draft, key);
-    return { model: r.model ?? t('profiles.cell.inherit'), effort: r.thinking ?? t('profiles.cell.inherit'), tier: r.tier ?? 'standard', fast: supportsFast(r.model) };
-  };
-  const label = (key: string) => (key === ALL_ROW ? t('profiles.row.every_agent') : key);
-  const rowId = (key: string) => (key === ALL_ROW ? 'every agent' : key);
+  const profiles: NamedRouting[] = names.map((name) => [name, draftRouting(doc, name, EMPTY_DRAFT)]);
+  const used = inUse(names, inSession, active, winner);
+  if (selected !== revealed) {
+    setRevealed(selected);
+    if (selected) setFolds(revealFolds(names, used, folds, selected));
+  }
+  const marks = (name: string) =>
+    [
+      { on: inSession === name, text: t('profiles.chip.this_session'), color: colors.success },
+      { on: active === name, text: t('profiles.chip.default'), color: colors.accent },
+      { on: winner === name, text: t('profiles.chip.this_repo'), color: colors.warning },
+    ].filter((mark) => mark.on);
 
-  return (
-    <View style={styles.fill}>
-      {header}
-      <FormScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {readOnly ? <Note tone="warning">{readOnly}</Note> : null}
-        {pinsProblem ? <Note tone="warning">{pinsProblem}</Note> : null}
-        {failures.profile_fallbacks ? <Note tone="warning">{t('native.profiles.fallbacks_unread', { error: failures.profile_fallbacks })}</Note> : null}
-        {notice ? <Note tone="warning">{notice}</Note> : null}
-        <View style={styles.list}>
-          {names.map((name) => (
-            <Pressable
-              key={name}
-              accessibilityRole="button"
-              accessibilityLabel={name === active ? `${name}, ${t('profiles.chip.default')}` : name}
-              accessibilityState={{ selected: name === selected }}
-              onPress={() => leave({ kind: 'switch', name })}
-              style={[styles.profile, name === selected && styles.profileOn]}
-            >
-              <Text style={[styles.profileText, name === selected && styles.profileTextOn]}>{name}</Text>
-              {name === active ? <Tag text={t('profiles.chip.default')} color={colors.accent} /> : null}
-            </Pressable>
-          ))}
-        </View>
+  const notes = (
+    <>
+      {readOnly ? <Note tone="warning">{readOnly}</Note> : null}
+      {pinsProblem ? <Note tone="warning">{pinsProblem}</Note> : null}
+      {failures.profile_fallbacks ? <Note tone="warning">{t('native.profiles.fallbacks_unread', { error: failures.profile_fallbacks })}</Note> : null}
+      {notice ? <Note tone="warning">{notice}</Note> : null}
+    </>
+  );
+  const outcome = (
+    <>
+      {status ? <Text style={[styles.status, { color: TONE[status.tone] }]}>{status.text}</Text> : null}
+      {staleError ? (
         <View style={styles.actions}>
-          <Button small icon="plus" label={t('profiles.list.new')} disabled={editOff} onPress={() => leave({ kind: 'new' })} />
-          <Button small label={t('profiles.list.duplicate')} disabled={editOff || !selected} onPress={() => leave({ kind: 'duplicate' })} />
-          <Button small label={t('profiles.list.rename')} disabled={editOff || !selected} onPress={() => setSheet({ kind: 'name', mode: 'rename' })} />
-          <Button small kind="ghost" label={t('profiles.list.delete')} disabled={editOff || !selected} onPress={askDelete} />
+          <Text style={[styles.status, styles.grow, { color: colors.danger }]}>{staleError}</Text>
+          <Button small label={t('native.common.read_again')} onPress={() => void rereadStale()} />
         </View>
-        <View style={styles.actions}>
+      ) : null}
+    </>
+  );
+  const unsavedTag = unsaved > 0 ? <Tag text={`${unsaved} ${t('profiles.footer.unsaved_suffix')}`} color={colors.warning} /> : null;
+  const list = (
+    <ProfileList
+      profiles={profiles}
+      used={used}
+      marks={marks}
+      selected={selected}
+      query={query}
+      onQuery={setQuery}
+      folds={folds}
+      onFold={(word, folded) => setFolds(new Map(folds).set(word, folded))}
+      onPick={(name) => leave({ kind: 'switch', name })}
+      startAt={listOffset}
+      onScrolled={setListOffset}
+      notes={editorShown ? null : notes}
+      actions={
+        <>
+          <Button small icon="plus" label={t('profiles.header.new')} disabled={editOff} onPress={() => leave({ kind: 'new' })} />
           <Button small kind="ghost" label={t('profiles.list.import')} disabled={editOff || !!saveBlock} onPress={startImport} />
-          <Button small kind="ghost" label={t('profiles.list.export')} disabled={locked || !selected || !!saveBlock} onPress={startExport} />
-        </View>
-        {!selected ? <Text style={styles.muted}>{names.length ? t('native.profiles.pick') : t('profiles.empty.none')}</Text> : null}
+        </>
+      }
+    />
+  );
+  const editor = (
+    <View style={styles.fill}>
+      <FormScrollView key={selected ?? ''} style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        {notes}
         {selected ? (
-          <View style={styles.card}>
-            <View style={styles.scopeHead}>
-              <Text style={styles.name}>{selected}</Text>
-              {inSession === selected ? <Tag text={t('profiles.scope.used_in_session')} color={colors.success} /> : null}
-              {active === selected ? <Tag text={t('profiles.scope.default_new_sessions')} color={colors.accent} /> : null}
-              {winner === selected ? <Tag text={t('profiles.scope.used_in_repo')} color={colors.warning} /> : null}
-              {inSession !== selected && active !== selected && winner !== selected ? <Text style={styles.faint}>{t('profiles.scope.no_parts')}</Text> : null}
-            </View>
-            <Text style={styles.muted}>{active ? `${t('profiles.scope.global_default_prefix')} ${active}` : t('profiles.scope.no_global_default')}</Text>
-            <Text style={styles.muted}>{pinLine(pin)}</Text>
-            {pin?.shadowed ? <Note tone="warning">{t('native.profiles.shadowed', { file: REPO_PIN_LABEL })}</Note> : null}
-            <View style={styles.setting}>
-              <Text style={styles.settingLabel}>{t('profiles.mode.label')}</Text>
-              <Choice<OrchestratorMode>
-                label={t('profiles.mode.label')}
-                options={[
-                  { value: 'organic', label: t('profiles.mode.organic') },
-                  { value: 'full-delegation', label: t('profiles.mode.full_delegation') },
-                ]}
-                value={mode}
-                disabled={editOff}
-                onChange={(m) => setDraft((d) => ({ ...d, mode: m }))}
-              />
-            </View>
-            <View style={styles.setting}>
-              <Text style={styles.settingLabel}>{t('profiles.controlled.label')}</Text>
-              <Choice<'off' | 'on'>
-                label={t('profiles.controlled.label')}
-                options={[
-                  { value: 'off', label: t('profiles.controlled.off') },
-                  { value: 'on', label: t('profiles.controlled.on') },
-                ]}
-                value={controlled ? 'on' : 'off'}
-                disabled={editOff}
-                onChange={(v) => setDraft((d) => ({ ...d, controlled: v === 'on' }))}
-              />
-            </View>
-          </View>
-        ) : null}
+          <ScopeCard
+            name={selected}
+            inSession={inSession === selected}
+            active={active}
+            inRepo={winner === selected}
+            pin={pin}
+            mode={mode}
+            controlled={controlled}
+            disabled={editOff}
+            onMode={(m) => setDraft((d) => ({ ...d, mode: m }))}
+            onControlled={(on) => setDraft((d) => ({ ...d, controlled: on }))}
+          />
+        ) : (
+          <Text style={styles.muted}>{names.length ? t('native.profiles.pick') : t('profiles.empty.none')}</Text>
+        )}
         {selected ? (
           <>
-            <View style={styles.routesHead}>
-              <Text style={common.eyebrow}>{t('profiles.table.routes')}</Text>
-              <Button
-                small
-                kind="ghost"
-                label={t('profiles.table.all_fast')}
-                disabled={editOff}
-                onPress={() => {
-                  const next = allFast(doc, selected, draft, rowKeys);
-                  if (!next) return say(t('profiles.say.no_compatible'), 'info');
-                  setDraft(next);
-                  say(t('native.profiles.all_fast_done'), 'info');
-                }}
-              />
+            <View style={styles.actions}>
+              <Button small label={t('profiles.list.duplicate')} disabled={editOff} onPress={() => leave({ kind: 'duplicate' })} />
+              <Button small label={t('profiles.list.rename')} disabled={editOff} onPress={() => setSheet({ kind: 'name', mode: 'rename' })} />
+              <Button small kind="ghost" label={t('profiles.list.export')} disabled={locked || !!saveBlock} onPress={startExport} />
+              <Button small kind="ghost" label={t('profiles.list.delete')} disabled={editOff} onPress={askDelete} />
             </View>
-            <View style={styles.card}>
-              {[ORCHESTRATOR, ALL_ROW, ...rowAgents].map((key) => {
-                const c = cell(key);
-                return (
-                  <View key={key} testID={`route-${rowId(key)}`} style={styles.route}>
-                    <Text style={[styles.routeName, key === ALL_ROW && styles.mutedName]}>{label(key)}</Text>
-                    {key === ORCHESTRATOR ? <Text style={styles.faint}>{SETTINGS_FILE}</Text> : key === ALL_ROW ? <Text style={styles.faint}>{t('profiles.row.sets_all')}</Text> : null}
-                    <View style={styles.cells}>
-                      <Button small label={c.model} accessibilityLabel={t('native.profiles.model_for_value', { agent: label(key), value: c.model })} disabled={editOff} onPress={() => setSheet({ kind: 'model', key })} />
-                      <Button small label={c.effort} accessibilityLabel={t('native.profiles.effort_for_value', { agent: label(key), value: c.effort })} disabled={editOff} onPress={() => setSheet({ kind: 'effort', key })} />
-                      {c.fast ? (
-                        <Choice
-                          label={t('native.profiles.tier_for', { agent: label(key) })}
-                          options={[
-                            { value: 'standard', label: t('profiles.cell.standard') },
-                            { value: 'fast', label: t('profiles.cell.fast') },
-                          ]}
-                          value={c.tier === 'fast' ? 'fast' : 'standard'}
-                          disabled={editOff}
-                          onChange={(tier) => edit(key, { tier })}
-                        />
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            </View>
+            <JobModels
+              agents={rowAgents}
+              draft={draftRouting(doc, selected, draft)}
+              levels={levels}
+              disabled={editOff}
+              onModel={(target) => setSheet({ kind: 'model', target })}
+              onEffort={(target) => setSheet({ kind: 'effort', target })}
+              onFast={fast}
+            />
           </>
         ) : null}
       </FormScrollView>
       <View style={styles.footer}>
-        {status ? <Text style={[styles.status, { color: TONE[status.tone] }]}>{status.text}</Text> : null}
-        {staleError ? (
-          <View style={styles.actions}>
-            <Text style={[styles.status, styles.grow, { color: colors.danger }]}>{staleError}</Text>
-            <Button small label={t('native.common.read_again')} onPress={() => void rereadStale()} />
-          </View>
-        ) : null}
+        {outcome}
         {saveBlockText ? <Text style={[styles.status, { color: colors.warning }]}>{saveBlockText}</Text> : null}
         {makeDefaultOff && selected && !saveBlockText ? <Text style={[styles.status, { color: colors.warning }]}>{makeDefaultOff}</Text> : null}
         <View style={styles.actions}>
-          {unsaved > 0 ? <Tag text={`${unsaved} ${t('profiles.footer.unsaved_suffix')}`} color={colors.warning} /> : null}
+          {unsavedTag}
           <Button small icon="check" label={t('profiles.footer.save')} disabled={disabled || !!readOnly || !!saveBlock || unsaved === 0} onPress={() => void saveThen()} />
           {unsaved > 0 ? (
             <Button
@@ -1020,22 +982,58 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
           {folder ? t('native.profiles.pins_for', { folder }) : t('native.profiles.pins_off')}
         </Text>
       </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.fill} onLayout={(event) => setMeasured(event.nativeEvent.layout.width)}>
+      {listWidth !== null ? (
+        <>
+          {header}
+          <View style={styles.panes}>
+            <View style={{ width: listWidth }}>{list}</View>
+            {editor}
+          </View>
+        </>
+      ) : editorShown ? (
+        <>
+          <View style={styles.back}>
+            <Button small kind="ghost" icon="arrow-left" label={t('profiles.list.all')} onPress={() => setEditing(false)} />
+            <Text style={[styles.faint, styles.place]}>{t('native.profiles.shell_on', { machine })}</Text>
+          </View>
+          {editor}
+        </>
+      ) : (
+        <>
+          {header}
+          {list}
+          {!names.length ? <Text style={[styles.muted, styles.pad]}>{t('profiles.empty.none')}</Text> : null}
+          {status || staleError || unsavedTag ? (
+            <View style={styles.footer}>
+              {outcome}
+              {unsavedTag ? <View style={styles.actions}>{unsavedTag}</View> : null}
+            </View>
+          ) : null}
+        </>
+      )}
 
       {sheet?.kind === 'model' && selected ? (
         <ModelSheet
-          title={t('native.profiles.model_for', { agent: label(sheet.key) })}
+          title={t('native.profiles.model_for', { agent: sheet.target.label })}
+          inherit={t(isOrchestrator(sheet.target) ? 'profiles.cell.leave_untouched' : 'profiles.cell.inherit')}
+          inheritDetail={isOrchestrator(sheet.target) ? undefined : t('profiles.cell.pi_persisted_model')}
           models={models}
-          onPick={(model) => edit(sheet.key, { model })}
+          onPick={(model) => edit(sheet.target, (now) => setModel(now, sheet.target.agents, model, levels))}
           onClose={() => setSheet(null)}
         />
       ) : null}
-      {sheet?.kind === 'effort' ? (
-        <BottomSheet title={t('native.profiles.effort_for', { agent: label(sheet.key) })} onClose={() => setSheet(null)}>
-          <OptionRow icon="chevron-right" label={t('profiles.cell.inherit')} detail={t('profiles.cell.inherit_effort')} onPress={() => edit(sheet.key, { thinking: null })} />
-          {THINKING_LEVELS.map((level) => (
-            <OptionRow key={level} icon="chevron-right" label={level} onPress={() => edit(sheet.key, { thinking: level })} />
-          ))}
-        </BottomSheet>
+      {sheet?.kind === 'effort' && selected ? (
+        <EffortSheet
+          title={t('native.profiles.effort_for', { agent: sheet.target.label })}
+          levels={rowLevels(draftRouting(doc, selected, draft), sheet.target.agents, levels)}
+          onPick={(level) => edit(sheet.target, (now) => setThinking(now, sheet.target.agents, level, levels))}
+          onClose={() => setSheet(null)}
+        />
       ) : null}
       {sheet?.kind === 'name' ? (
         <NameSheet
@@ -1061,6 +1059,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
             }
             void write('profiles', next, { select: shown, kind: 'replace' }).then((sent) => {
               if (!sent.ok) return;
+              setEditing(true);
               setNotice(null);
               say(
                 sheet.mode === 'new'
@@ -1196,77 +1195,6 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
 
 const TONE: Record<Tone, string> = themed(() => ({ info: colors.muted, good: colors.success, warn: colors.warning, bad: colors.danger }));
 
-function Tag({ text, color }: { text: string; color: string }) {
-  useTheme();
-  return (
-    <View style={[styles.tag, { backgroundColor: alpha(color, 0.14) }]}>
-      <Text style={[styles.tagText, { color }]}>{text}</Text>
-    </View>
-  );
-}
-
-function ModelSheet({ title, models, onPick, onClose }: { title: string; models: readonly ModelOption[]; onPick(model: string | null): void; onClose(): void }) {
-  useTheme();
-  const t = useT();
-  const [query, setQuery] = useState('');
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = models.filter((m) => words.every((w) => `${m.name} ${m.id} ${m.provider}`.toLowerCase().includes(w)));
-  return (
-    <BottomSheet title={title} onClose={onClose}>
-      <TextInput
-        accessibilityLabel={t('profiles.search_models')}
-        placeholder={t('profiles.search_models')}
-        value={query}
-        onChangeText={setQuery}
-        autoCorrect={false}
-        autoCapitalize="none"
-        style={[field(), styles.search]}
-        placeholderTextColor={colors.faint}
-        selectionColor={colors.accent}
-      />
-      <OptionRow icon="chevron-right" label={t('profiles.cell.inherit')} detail={t('profiles.cell.pi_persisted_model')} onPress={() => onPick(null)} />
-      {shown.map((m) => (
-        <OptionRow key={`${m.provider}/${m.id}`} icon="cpu" label={`${m.provider}/${m.id}`} detail={m.name} onPress={() => onPick(`${m.provider}/${m.id}`)} />
-      ))}
-      {!shown.length ? <Text style={styles.muted}>{t('native.profiles.no_model')}</Text> : null}
-    </BottomSheet>
-  );
-}
-
-function NameSheet({ mode, from, onName, onCancel }: { mode: 'new' | 'duplicate' | 'rename'; from: string; onName(name: string): void; onCancel(): void }) {
-  useTheme();
-  const t = useT();
-  const [name, setName] = useState('');
-  const prompt =
-    mode === 'new'
-      ? t('profiles.name.new')
-      : mode === 'rename'
-        ? `${t('profiles.name.rename_prefix')}${from}${t('profiles.name.rename_suffix')}`
-        : `${t('profiles.name.duplicate_prefix')}${from}${t('profiles.name.duplicate_suffix')}`;
-  const title = mode === 'new' ? t('profiles.list.new') : mode === 'rename' ? t('profiles.list.rename') : t('profiles.list.duplicate');
-  return (
-    <BottomSheet title={title} onClose={onCancel}>
-      <TextInput
-        accessibilityLabel={prompt}
-        placeholder={prompt}
-        value={name}
-        onChangeText={setName}
-        autoCorrect={false}
-        autoCapitalize="none"
-        maxLength={64}
-        onSubmitEditing={() => onName(name)}
-        style={[field(), styles.search]}
-        placeholderTextColor={colors.faint}
-        selectionColor={colors.accent}
-      />
-      <View style={styles.actions}>
-        <Button small label={t('profiles.cancel')} onPress={onCancel} />
-        <Button small kind="primary" label={t('profiles.name.ok')} onPress={() => onName(name)} />
-      </View>
-    </BottomSheet>
-  );
-}
-
 const styles = themed(() => StyleSheet.create({
   fill: { flex: 1 },
   pad: { padding: space.section },
@@ -1276,27 +1204,12 @@ const styles = themed(() => StyleSheet.create({
   muted: { color: colors.muted, fontSize: 12, lineHeight: 17 },
   faint: { color: colors.faint, fontSize: 11 },
   body: { padding: space.section, gap: space.inset },
-  list: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: space.inset, borderRadius: radius.row, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  profileOn: { backgroundColor: colors.raised, borderColor: colors.borderStrong },
-  profileText: { color: colors.muted, fontSize: 12.5, fontFamily: type.monoFamily },
-  profileTextOn: { color: colors.fg },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
-  card: { borderRadius: radius.card, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: space.inset, gap: 6 },
-  scopeHead: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
-  name: { color: colors.fg, fontSize: type.body, fontWeight: '600' },
-  tag: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
-  tagText: { fontSize: 11, fontWeight: '600' },
-  setting: { gap: 4, paddingTop: 6 },
-  settingLabel: { color: colors.muted, fontSize: 12 },
-  routesHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  route: { gap: 4, paddingVertical: space.gap, borderTopWidth: 1, borderTopColor: colors.border },
-  routeName: { color: colors.fg, fontSize: 12, fontFamily: type.monoFamily },
-  mutedName: { color: colors.muted },
-  cells: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
   footer: { gap: space.gap, paddingHorizontal: space.section, paddingVertical: space.inset, borderTopWidth: 1, borderTopColor: colors.border },
   status: { fontSize: 12, lineHeight: 17 },
   grow: { flex: 1 },
   gap: { gap: space.inset },
-  search: { minHeight: 40, color: colors.fg, fontSize: type.body },
+  panes: { flex: 1, flexDirection: 'row' },
+  back: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap, paddingHorizontal: space.gap, paddingVertical: space.gutter },
+  place: { flexShrink: 1, textAlign: 'right' },
 }));

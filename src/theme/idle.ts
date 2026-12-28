@@ -3,13 +3,8 @@ import { Keyboard } from 'react-native';
 
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
 
-/** How long without input before a moving scene rests. */
 export const IDLE_MS = 120_000;
 
-/**
- * True once `IDLE_MS` pass without `touched` (a touch anywhere in the app, or the keyboard coming
- * up), false again at the next one.
- */
 export function useIdleRest(clock: Clock = systemClock): { idle: boolean; touched(): void } {
   const [idle, setIdle] = useState(false);
   const last = useRef(clock.now());

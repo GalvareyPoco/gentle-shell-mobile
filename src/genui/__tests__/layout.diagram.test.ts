@@ -49,7 +49,6 @@ describe('diagramLayout', () => {
   });
 });
 
-/** A busy diagram: many labelled edges between few nodes, both directions. */
 const busy = parseDiagram({
   direction: 'LR',
   groups: [{ id: 'core', label: 'Core' }],

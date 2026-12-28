@@ -14,7 +14,6 @@ import Animated, {
 import { colors, motion } from '../theme';
 import { useTheme } from '../theme/store';
 
-/** Fade and rise into place once, on mount. */
 export function Appear({ children, style, enabled = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; enabled?: boolean }) {
   useTheme();
   const reduced = useReducedMotion();
@@ -77,10 +76,6 @@ export function Spinner({ color, size = 14 }: { color: string; size?: number }) 
   return <Animated.View style={[ring, reduced ? null : animated]} />;
 }
 
-/**
- * A label that shimmers while `active`, drawn as its color easing to the highlight and back; plain
- * with reduced motion.
- */
 export function ShimmerText({
   children,
   active,
@@ -106,7 +101,6 @@ export function ShimmerText({
       t.value = 0;
     };
   }, [moving, t]);
-  // The colors live in shared values so a live theme change reaches a moving shimmer.
   const from = useSharedValue(color);
   const to = useSharedValue(highlight);
   from.value = color;
@@ -115,7 +109,6 @@ export function ShimmerText({
   return <Animated.Text style={[style, { color }, moving ? animated : null]}>{children}</Animated.Text>;
 }
 
-/** Rise into place from below on mount; still with reduced motion. */
 export function Rise({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   useTheme();
   const reduced = useReducedMotion();

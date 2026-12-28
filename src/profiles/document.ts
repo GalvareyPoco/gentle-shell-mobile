@@ -27,7 +27,6 @@ export interface Draft {
 export const EMPTY_DRAFT: Draft = { routes: {} };
 
 const isObject = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v);
-/** `obj` has `key` itself, not by inheritance ("constructor", "toString" are inherited by every object). */
 const hasOwn = (obj: Rec, key: string): boolean => Object.prototype.hasOwnProperty.call(obj, key);
 const own = (obj: Rec, key: string): unknown => (hasOwn(obj, key) ? obj[key] : undefined);
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -42,10 +41,6 @@ function requireName(name: string): void {
   }
 }
 
-/**
- * "__proto__": assigning it sets an object's prototype instead of adding a key, so this app never
- * adds it (a store that has one is read-only, `settings/jsonSafety.ts`).
- */
 function requireOwnable(name: string, what: Named): void {
   if (name === PROTO_KEY) {
     throw new Error(t('native.profiles.proto_name', { what: namedWhat(what), name: JSON.stringify(name) }));
@@ -55,7 +50,6 @@ function requireOwnable(name: string, what: Named): void {
 type Named = 'agent' | 'profile';
 const namedWhat = (what: Named) => t(what === 'agent' ? 'native.profiles.what_agent' : 'native.profiles.what_profile');
 
-/** A name JavaScript would move to the front of its object, which this app can't add without reordering the file. */
 function requireOrderable(name: string, what: Named): void {
   if (isIndexKey(name)) {
     throw new Error(t('native.profiles.digit_name', { what: namedWhat(what), name: JSON.stringify(name) }));
@@ -104,6 +98,31 @@ export function draftRoute(doc: Rec, name: string, draft: Draft, agent: string):
     thinking: patch.thinking !== undefined ? patch.thinking : stored.thinking,
     tier: patch.tier !== undefined ? patch.tier : stored.tier,
   };
+}
+
+const routingOfProfile = (profile: Rec): Record<string, Route> => Object.fromEntries(Object.entries(profile).map(([agent, entry]) => [agent, routeOf(entry)]));
+
+export function profileRoutings(doc: Rec): [string, Record<string, Route>][] {
+  if (!isObject(doc.profiles)) return [];
+  return Object.entries(doc.profiles).flatMap(([name, profile]) => (isObject(profile) ? [[name, routingOfProfile(profile)] as [string, Record<string, Route>]] : []));
+}
+
+export function draftRouting(doc: Rec, name: string, draft: Draft): Record<string, Route> {
+  const agents = new Set([...Object.keys(profileOf(doc, name)), ...Object.keys(draft.routes)]);
+  return Object.fromEntries([...agents].map((agent) => [agent, draftRoute(doc, name, draft, agent)]));
+}
+
+export function draftWith(draft: Draft, now: Record<string, Route>, next: Record<string, Route>, keys: readonly string[]): Draft {
+  const none: Route = { model: null, thinking: null, tier: null };
+  const routes = { ...draft.routes };
+  for (const key of keys) {
+    const from = hasOwn(now, key) ? now[key] : none;
+    const to = hasOwn(next, key) ? next[key] : none;
+    const patch: RoutePatch = {};
+    for (const field of ['model', 'thinking', 'tier'] as const) if (from[field] !== to[field]) patch[field] = to[field];
+    if (Object.keys(patch).length) routes[key] = { ...routes[key], ...patch };
+  }
+  return { ...draft, routes };
 }
 
 export function changeCount(doc: Rec, name: string, draft: Draft): number {
@@ -314,7 +333,6 @@ export function followedFallbacks(root: Rec, from: string, to?: string): Rec | n
   const chains = profiles[from];
   delete profiles[from];
   if (to !== undefined) {
-    // serde_json's ordered map: a key already there keeps its place and takes the value.
     requireOwnable(to, 'profile');
     profiles[to] = chains;
   }
@@ -326,14 +344,6 @@ export function supportsFast(model: string | null): boolean {
   const at = model.indexOf('/');
   if (at < 0) return false;
   return ['openai', 'openai-codex'].includes(model.slice(0, at)) && FAST_MODELS.includes(model.slice(at + 1));
-}
-
-export function allFast(doc: Rec, name: string, draft: Draft, keys: readonly string[]): Draft | null {
-  const compatible = keys.filter((k) => supportsFast(draftRoute(doc, name, draft, k).model));
-  if (!compatible.length) return null;
-  const routes = { ...draft.routes };
-  for (const k of compatible) if (draftRoute(doc, name, draft, k).tier !== 'fast') routes[k] = { ...routes[k], tier: 'fast' };
-  return { ...draft, routes };
 }
 
 export function formatSelection(route: Route): string {

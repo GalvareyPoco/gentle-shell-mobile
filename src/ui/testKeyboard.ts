@@ -5,10 +5,6 @@ type Os = 'ios' | 'android';
 type Listener = (event: unknown) => void;
 
 export interface FakeKeyboard {
-  /**
-   * The keyboard docked at the window's bottom, `height` tall (0 for an empty frame, as iPad's
-   * floating keyboard reports), announced by `event` (by default the platform's usual one.
-   */
   show(height: number, event?: KeyboardEventName): Promise<void>;
   hide(): Promise<void>;
   behind(height: number | null): void;
@@ -92,10 +88,6 @@ export function fakeAppState(): FakeAppState {
   };
 }
 
-/**
- * Every measured box reports this frame in the window (`measureInWindow`), as a window the system
- * already shrank for the keyboard would.
- */
 export function boxesInWindow(y: number, height: number): () => void {
   type Measured = { measureInWindow(cb: (x: number, y: number, w: number, h: number) => void): void };
   const spies = [View.prototype, ScrollView.prototype].map((proto) =>

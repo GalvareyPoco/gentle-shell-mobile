@@ -15,7 +15,6 @@ const later: Schedule = (fn) => {
   setTimeout(fn, 0);
 };
 
-/** The marker the fakes keep instead of an answer typed into a sign-in prompt. */
 export const REDACTED = '[redacted]';
 
 export function redactAnswer(message: RelayMessage): RelayMessage {
@@ -159,6 +158,7 @@ export interface FakeHostOptions {
   refuseCommands?: string[];
   tools?: FakeToolsOptions;
   notify?: FakeNotifyOptions;
+  extras?: boolean;
 }
 
 export class FakeHost {
@@ -175,11 +175,15 @@ export class FakeHost {
   readonly tools: FakeTools;
   readonly login = new FakeLogin();
   readonly notify: FakeNotify;
+  readonly saved: { session: string; name: string; data: string; path: string }[] = [];
+  restartFails: string | null = null;
+  readonly told = new Map<string, { todo?: RelayMessage[]; subagents?: RelayMessage[]; card?: RelayMessage }>();
   private readonly refuseCommands: Set<string>;
   private readonly clients = new Set<FakeConnection>();
   private readonly conversations = new Map<string, FakeConversation>();
   private readonly attached = new Map<string, Set<FakeConnection>>();
   private readonly stepMs: number | null;
+  private readonly extras: boolean;
   private opened = 0;
   attachCount = 0;
 
@@ -193,6 +197,7 @@ export class FakeHost {
     this.folders = options.folders ?? {};
     this.home = options.home ?? '/home/me';
     this.stepMs = options.stepMs ?? null;
+    this.extras = options.extras ?? false;
     this.desktop = new FakeDesktop(options.desktop);
     this.refuseCommands = new Set(options.refuseCommands ?? []);
     this.tools = new FakeTools({ home: this.home, ...options.tools });
@@ -206,9 +211,9 @@ export class FakeHost {
         stepMs: this.stepMs,
         emit: (record) => this.toAttached(id, { type: 'event', session: id, record }),
         relay: (message) => this.toAttached(id, { ...message, session: id }),
-        activity: (state) => {
+        activity: (state, since = Date.now()) => {
           if (!this.sessions.some((s) => s.id === id)) return;
-          this.setSessions(this.sessions.map((s) => (s.id === id ? { ...s, state, since: Date.now() } : s)));
+          this.setSessions(this.sessions.map((s) => (s.id === id ? { ...s, state, since } : s)));
         },
       });
       this.conversations.set(id, conversation);
@@ -230,7 +235,6 @@ export class FakeHost {
       conn.deliver({ type: 'refused', reason: this.refuseWith });
       return conn.drop('closed by host');
     }
-    // Ready for messages before the client hears hello: it may send at once.
     this.clients.add(conn);
     conn.onSend = (message) => this.handle(conn, message);
     conn.accept(this.hello);
@@ -259,10 +263,36 @@ export class FakeHost {
     this.clients.clear();
   }
 
+  private listed(): RelayMessage[] {
+    return this.sessions.map((entry) => {
+      const ask = this.extras ? this.conversations.get(entry.id)?.asking : null;
+      if (!ask) return { ...entry };
+      const { id, method, title, message, options, asked } = ask;
+      return { ...entry, question: { id, method, title, message, options, asked: asked ?? entry.since } };
+    });
+  }
+
+  private details(session: string, subagent: unknown): RelayMessage {
+    const answer = (data: RelayMessage) => ({ type: 'response', command: 'get_session_details', success: true, data });
+    const { todo, subagents, card } = this.told.get(session) ?? {};
+    if (subagent !== undefined) {
+      const about = subagents?.find((one) => one.id === subagent);
+      return answer(about ? { subagent: about } : {});
+    }
+    const ask = this.conversation(session).asking;
+    return answer({
+      ...(card ? { card: true, ...card } : {}),
+      ...(ask?.whole ? { dialog: { id: ask.id, method: ask.method, title: ask.title, message: ask.message, options: ask.options } } : {}),
+      ...(ask?.details ? { question: { id: ask.id, ...ask.details } } : {}),
+      ...(todo ? { todo } : {}),
+      ...(subagents ? { subagents: subagents.map(({ id, name, agent, state, task }) => ({ id, name, agent, state, task })) } : {}),
+    });
+  }
+
   private broadcast(): void {
     for (const conn of [...this.clients]) {
       if (conn.isClosed) this.clients.delete(conn);
-      else conn.deliver({ type: 'sessions', sessions: this.sessions });
+      else conn.deliver({ type: 'sessions', sessions: this.listed() });
     }
   }
 
@@ -270,7 +300,7 @@ export class FakeHost {
     const { type, id, session } = message;
     switch (type) {
       case 'list':
-        return conn.deliver({ type: 'sessions', sessions: this.sessions });
+        return conn.deliver({ type: 'sessions', sessions: this.listed() });
       case 'open': {
         const cwd = String(message.cwd ?? '');
         const created = `fake-${++this.opened}`;
@@ -292,27 +322,35 @@ export class FakeHost {
         if (set.has(conn)) return conn.deliver({ type: 'error', session, message: ALREADY_ATTACHED });
         set.add(conn);
         this.attachCount++;
-        return conn.deliver(this.conversation(name).snapshot(name));
+        return conn.deliver(this.conversation(name).snapshot(name, message.historyPaging === true));
       }
       case 'detach':
         if (!this.attached.get(String(session))?.delete(conn)) return conn.deliver({ type: 'error', session, message: NOT_ATTACHED });
         return conn.deliver({ type: 'detached', session, reason: 'the client detached' });
       case 'request': {
         const name = String(session);
-        if (!this.attached.get(name)?.has(conn)) return conn.deliver({ type: 'error', id, session, message: NOT_ATTACHED });
         const command = (message.command ?? {}) as RelayMessage;
+        if (this.extras && command.type === 'get_session_details') return conn.deliver({ type: 'response', session, id, record: this.details(name, command.subagent) });
+        if (!this.attached.get(name)?.has(conn)) return conn.deliver({ type: 'error', id, session, message: NOT_ATTACHED });
+        const asked = this.conversation(name);
+        if (command.type === 'abort' && asked.dialogOpen) {
+          return asked.stopOnceAnswered(() => conn.deliver({ type: 'response', session, id, record: { type: 'response', command: 'abort', success: true } }));
+        }
         const record = this.refuseCommands.has(String(command.type))
           ? { type: 'response', command: command.type, success: false, error: `Unknown command: ${String(command.type)}` }
-          : this.conversation(name).command(command);
+          : (this.kept(name, command) ?? this.conversation(name).command(command));
         return conn.deliver({ type: 'response', session, id, record });
       }
+      case 'restart':
+        return this.restart(conn, message);
       case 'desktop':
         return this.desktopRequest(conn, message);
       case 'answer': {
         const name = String(session);
+        if (!this.attached.get(name)?.has(conn)) return conn.deliver({ type: 'error', session, id, message: NOT_ATTACHED });
         const payload: RelayMessage = {};
         for (const key of ['confirmed', 'value', 'cancelled']) if (key in message) payload[key] = message[key];
-        if (!this.conversation(name).answer(String(id), payload)) conn.deliver({ type: 'error', session, id, message: 'no such question' });
+        if (!this.conversation(name).answer(String(id), payload)) conn.deliver({ type: 'error', session, id, message: 'that question was already answered, or it expired' });
         return;
       }
       case 'close':
@@ -332,6 +370,36 @@ export class FakeHost {
         if (this.tools.handle(conn, message, this.hello)) return;
         return conn.deliver({ type: 'error', id, session, message: `unsupported message: ${String(type)}` });
     }
+  }
+
+  private kept(session: string, command: RelayMessage): RelayMessage | null {
+    const answer = (data: RelayMessage) => ({ type: 'response', command: command.type, success: true, data });
+    if (command.type === 'save_file') {
+      const path = `/srv/uploads/${session}/${this.saved.length + 1}/${String(command.name)}`;
+      this.saved.push({ session, name: String(command.name), data: String(command.data), path });
+      return answer({ path });
+    }
+    if (command.type === 'get_earlier_history') {
+      const page = this.conversation(session).page(command.before);
+      return page ? answer(page) : { type: 'response', command: command.type, success: false, error: 'that place is not in this conversation' };
+    }
+    return null;
+  }
+
+  private restart(conn: FakeConnection, message: RelayMessage): void {
+    const { id, session, cwd, resume } = message;
+    const name = String(session);
+    const refuse = (why: string) => conn.deliver({ type: 'error', id, session, message: why });
+    const entry = this.sessions.find((s) => s.id === name);
+    if (!entry) return refuse('no such session');
+    const conversation = this.conversation(name);
+    if (message.ifIdle === true) {
+      if (conversation.working) return refuse('that session is running a turn');
+      if (cwd !== entry.cwd || resume !== (conversation.snapshot(name).state as RelayMessage).sessionFile) return refuse("the session's folder or conversation changed; it was not restarted");
+    }
+    const followers = [...(this.attached.get(name) ?? [])];
+    this.attached.delete(name);
+    for (const follower of followers) follower.deliver({ type: 'detached', session, reason: "the session's agent restarted", ...(this.restartFails === null ? {} : { error: this.restartFails }) });
   }
 
   private desktopRequest(conn: FakeConnection, message: RelayMessage): void {
@@ -374,7 +442,6 @@ function utf8Length(text: string): number {
 }
 
 export interface FakeTransportOptions {
-  /** How the fake defers its callbacks; the contract never calls back synchronously. */
   schedule?: Schedule;
   unknownHosts?: 'unreachable' | 'pending';
   deviceKey?: string;

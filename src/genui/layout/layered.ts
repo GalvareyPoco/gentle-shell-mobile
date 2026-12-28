@@ -40,9 +40,8 @@ export function layered(nodes: LayoutNode[], edges: LayoutEdge[], direction: 'TB
     out.get(e.from)!.push(e.to);
     into.get(e.to)!.push(e.from);
   }
-  // Back edges: those that close a cycle in a depth-first walk.
   const back = new Set<string>();
-  const seen = new Map<string, 1 | 2>(); // 1 visiting, 2 done
+  const seen = new Map<string, 1 | 2>();
   const walk = (id: string) => {
     seen.set(id, 1);
     for (const to of out.get(id)!) {
@@ -70,7 +69,6 @@ export function layered(nodes: LayoutNode[], edges: LayoutEdge[], direction: 'TB
   for (const n of nodes) rankOf(n.id);
   const ranks: LayoutNode[][] = [];
   for (const n of nodes) (ranks[rank.get(n.id)!] ||= []).push(n);
-  // A rank no node reached stays empty: drop the holes so offsets add up.
   const rows = ranks.filter(Boolean);
   const place = new Map<string, number>();
   rows.forEach((row, r) => {
@@ -79,7 +77,6 @@ export function layered(nodes: LayoutNode[], edges: LayoutEdge[], direction: 'TB
         const ups = into.get(n.id)!.filter((id) => place.has(id));
         return ups.length ? ups.reduce((a, id) => a + place.get(id)!, 0) / ups.length : Infinity;
       };
-      // Stable for equal means (both Infinity included), as Array.sort is.
       row.sort((a, b) => {
         const d = mean(a) - mean(b);
         return Number.isNaN(d) ? 0 : d;

@@ -40,7 +40,6 @@ export function describeBackground(state: BackgroundState): string {
 
 type BackgroundRead = { kind: 'ok'; state: BackgroundState } | { kind: 'unserved' } | { kind: 'unreadable' };
 
-/** `get_background_subagents`, read and then parsed outside the read's handlers. */
 async function readBackgroundState(link: DesktopLink): Promise<BackgroundRead> {
   const read = await link.request('get_background_subagents').then(
     (data) => ({ ok: true as const, data }),
@@ -88,7 +87,6 @@ export function GentleAiSection({ link, machine }: { link: DesktopLink; machine:
   const [confirm, setConfirm] = useState<{ policy: Policy; title: string; message: string; token: string } | null>(null);
   const [note, setNote] = useState<{ text: string; failed: boolean } | null>(null);
   const [permission, setPermission] = useState<string | null>(null);
-  /** A background change of unknown outcome: no other until the policy is read again. */
   const [backgroundStale, setBackgroundStale] = useState(false);
   const [{ personaRef, personaWriter }] = useState(() => {
     const box: { current: ConfigState | null } = { current: null };
@@ -170,7 +168,6 @@ export function GentleAiSection({ link, machine }: { link: DesktopLink; machine:
         return;
       } else if (sent.kind === 'unknown') {
         setPersonaNote({ text: t('native.settings.persona_unknown', { why: sent.why }), failed: true });
-        // Until it is read again, nothing is offered (no write revision is trusted).
         showPersona(null);
         await readPersona();
         if (mounted.current && personaRef.current) personaWriter.markStale(null);

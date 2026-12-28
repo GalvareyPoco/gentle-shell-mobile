@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { alpha, colors, radius, space, touch, type } from '../theme';
+import { GradientFill } from './GradientFill';
 import { Icon, type IconName } from './Icon';
 import { Ico, type IcoName } from './Lucide';
 import { themed, useTheme } from '../theme/store';
@@ -63,27 +63,10 @@ export function Button({
         style,
       ]}
     >
-      {kind === 'primary' ? <AccentGradient /> : null}
+      {kind === 'primary' ? <GradientFill from={{ color: colors.accentActive }} to={{ color: colors.accent }} corner={radius.row - 1} /> : null}
       {icon ? <Ico name={icon} color={filled ? colors.onAccent : colors.accent} size={small ? 12 : 14} /> : null}
       <Text style={[styles.buttonText, { color: ink, fontSize: small ? 12 : 14 }]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function AccentGradient() {
-  useTheme();
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id="primary" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.accentActive} />
-            <Stop offset="1" stopColor={colors.accent} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" rx={radius.row - 1} fill="url(#primary)" />
-      </Svg>
-    </View>
   );
 }
 

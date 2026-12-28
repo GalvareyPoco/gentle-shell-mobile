@@ -270,7 +270,6 @@ export interface ChecklistItem extends Styled {
   ref?: Ref;
 }
 
-/** `true`/`"idle"`: a run plan, nothing asked; `"all"`/`"step"`: running. */
 export type RunMode = boolean | 'idle' | 'all' | 'step';
 
 export interface ChecklistSpec {

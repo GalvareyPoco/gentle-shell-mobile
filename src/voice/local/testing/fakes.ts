@@ -41,6 +41,9 @@ export class FakeRecorder {
     this.asked++;
     return this.answer();
   };
+  clean = async () => {
+    for (const uri of this.files) if (uri !== this.current) this.files.delete(uri);
+  };
   start = async () => {
     this.log.push('start');
     await this.startGate;

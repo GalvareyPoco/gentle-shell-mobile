@@ -5,7 +5,8 @@ import { useT } from '../../i18n';
 import { colors, type, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { Separator } from '../../theme/live';
-import { clock, oneLine } from '../display';
+import { clock } from '../display';
+import { messageLine } from '../files';
 import { useNow } from './hooks';
 import { themed, useTheme } from '../../theme/store';
 
@@ -23,6 +24,7 @@ export interface ActivityLineProps {
 }
 
 export const TINY = 420;
+const LINE = 24;
 
 export function ActivityLine({ working, stopping, startedAt, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
   useTheme();
@@ -32,16 +34,22 @@ export function ActivityLine({ working, stopping, startedAt, phase, tool, queued
   const word = stopping ? t('session.activity.stopping') : phase ? `${phase}…` : t('session.activity.working');
   return (
     <View testID="activity-row" style={styles.line}>
-      <View style={styles.left}>
+      <View testID="activity-now" style={styles.left}>
         {working ? (
           <>
-            {startedAt != null && now ? <Text style={styles.clock}>{clock(now - startedAt)}</Text> : null}
-            <Separator />
-            <Text numberOfLines={1} style={[styles.phase, stopping && { color: colors.muted }]}>{`✿ ${word}`}</Text>
+            <View testID="activity-clock" style={[styles.piece, styles.first]}>
+              {startedAt != null && now ? <Text style={styles.clock}>{clock(now - startedAt)}</Text> : null}
+            </View>
+            <View testID="activity-word" style={styles.piece}>
+              <Separator />
+              <Text numberOfLines={1} style={[styles.phase, stopping && { color: colors.muted }]}>{`✿ ${word}`}</Text>
+            </View>
             {tool ? (
-              <Text numberOfLines={1} style={styles.tool}>
-                {tool}
-              </Text>
+              <View testID="activity-tool" style={[styles.piece, styles.rest]}>
+                <Text numberOfLines={1} style={styles.tool}>
+                  {tool}
+                </Text>
+              </View>
             ) : null}
           </>
         ) : null}
@@ -55,7 +63,7 @@ export function ActivityLine({ working, stopping, startedAt, phase, tool, queued
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('session.activity.send_now')}
-                accessibilityHint={t('session.activity.send_now_hint')}
+                accessibilityHint={t('native.conversation.send_now_hint')}
                 onPress={onSendNow}
                 hitSlop={8}
                 style={({ pressed }) => [styles.sendNow, pressed && styles.pressed]}
@@ -75,21 +83,21 @@ export function QueueRows({ queue, disabled, collapse = false, onEdit }: { queue
   useTheme();
   const t = useT();
   if (!queue.length) return null;
-  const hint = t('session.activity.edit_queued_hint');
+  const hint = t('native.conversation.edit_queued_hint');
   return (
     <ScrollView style={styles.queue} accessibilityLabel={t('native.conversation.queued_messages')} nestedScrollEnabled>
       {queue.map((text, i) => (
         <Pressable
           key={i}
           accessibilityRole="button"
-          accessibilityLabel={t('native.conversation.queued_row', { text: oneLine(text), edit: t('session.activity.edit_queued') })}
+          accessibilityLabel={t('native.conversation.queued_row', { text: messageLine(text), edit: t('session.activity.edit_queued') })}
           accessibilityHint={disabled ? undefined : hint}
           disabled={disabled}
           onPress={() => onEdit(i)}
           style={({ pressed }) => [styles.queueRow, pressed && styles.pressed]}
         >
           <Text numberOfLines={1} style={styles.queueText}>
-            {oneLine(text)}
+            {messageLine(text)}
           </Text>
           {!disabled ? (
             <View style={styles.edit}>
@@ -104,10 +112,13 @@ export function QueueRows({ queue, disabled, collapse = false, onEdit }: { queue
 }
 
 const styles = themed(() => StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 24, paddingHorizontal: 4, overflow: 'hidden' },
-  left: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12, height: LINE, paddingHorizontal: 4, overflow: 'hidden' },
+  left: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', height: LINE, overflow: 'hidden' },
+  piece: { flexDirection: 'row', alignItems: 'center', gap: 8, height: LINE, flexShrink: 0 },
+  first: { minWidth: 1 },
+  rest: { flex: 1, minWidth: 0, paddingLeft: 8 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
-  clock: { color: colors.muted, fontFamily: type.monoFamily, fontSize: 11 },
+  clock: { paddingRight: 8, color: colors.muted, fontFamily: type.monoFamily, fontSize: 11 },
   phase: { color: colors.petal, fontSize: 11, flexShrink: 0 },
   tool: { flexShrink: 1, minWidth: 0, color: colors.muted, fontSize: 11 },
   queued: {

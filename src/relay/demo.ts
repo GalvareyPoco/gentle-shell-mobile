@@ -1,5 +1,7 @@
+import type { FakeAsk } from './fakeConversation';
 import { FakeHost, FakeTransport } from './fakeTransport';
 import type { FakeToolsOptions } from './fakeTools';
+import type { SessionSubagent } from './protocol';
 import { TOOLS_HELLO, sampleTools } from './fakeToolsSample';
 
 const STEP_MS = 60;
@@ -632,6 +634,146 @@ function demoTools(now: number): FakeToolsOptions {
   };
 }
 
+const OWN = 'Type something.';
+
+const VALIDATION_ASKS: FakeAsk[] = [
+  {
+    id: 'demo-validation-1',
+    method: 'select',
+    title: 'When: When should the form check a field?',
+    options: ['When it loses the focus', 'While typing', 'Only on submit', OWN],
+    own: OWN,
+    details: {
+      number: 1,
+      of: 2,
+      descriptions: {
+        'When it loses the focus': 'Errors show once the person is done with the field',
+        'While typing': 'Immediate, and noisy on a half-written card number',
+        'Only on submit': 'Quiet, but every error comes at once',
+      },
+      context: {
+        happening: 'The checkout form accepts card numbers with letters, and the server refuses them later.',
+        done: 'The rules for the address and the card are written and tested.',
+        risk: 'Checking while typing marks a valid number as wrong until its last digit.',
+        recommendation: 'When it loses the focus.',
+      },
+    },
+  },
+  {
+    id: 'demo-validation-2',
+    method: 'select',
+    title: 'Postcode: What about countries without a known postcode format?',
+    options: ['Accept any postcode', 'Refuse the country'],
+    details: { number: 2, of: 2, descriptions: { 'Accept any postcode': 'The carrier checks it', 'Refuse the country': 'Fewer returns, fewer orders' } },
+  },
+];
+
+const MIGRATION_ASK: FakeAsk = {
+  id: 'demo-migration',
+  method: 'confirm',
+  title: 'Run the migration on staging?',
+  message: 'npm run migrate -- --env staging\n\nIt adds the orders.currency column and fills 1,204,310 rows.',
+};
+
+const NOTES_SO_FAR: Rec[] = [
+  { role: 'user', content: [text('Write the release notes for 1.4 from the commits since 1.3.')] },
+  said(
+    [
+      text(
+        [
+          '### 1.4, so far',
+          '',
+          '**Checkout**',
+          '',
+          '- The three steps are now **one page**, with the summary always in view.',
+          '- The card number is checked as soon as its field is left.',
+          '- Payments are tried again when the provider is busy.',
+          '',
+          '**Cart**',
+          '',
+          '- `orderTotal` adds the shipping cost.',
+          '- The same item no longer appears twice.',
+          '',
+          '**Before you update**',
+          '',
+          '1. Run `npm run migrate` once.',
+          '2. Turn on the `checkout.one-page` flag for a test group.',
+          '3. Remove the links to `/checkout/2` and `/checkout/3`.',
+          '',
+          'I am grouping the rest by area. The list of thanks waits for the names of the new contributors.',
+        ].join('\n'),
+      ),
+      call('n-1', 'read', { path: 'docs/CHANGELOG.md' }),
+    ],
+  ),
+];
+
+const NOTES_TASKS = [
+  { title: 'List the commits since 1.3', status: 'done' },
+  { title: 'Write the checkout section', status: 'done' },
+  { title: 'Group the changes by area', status: 'in_progress', note: '14 of 32 commits' },
+  { title: 'Thank the new contributors', status: 'blocked', note: 'their names, from the team' },
+  { title: 'Publish the notes', status: 'pending' },
+];
+
+const NOTES_CREW: (Rec & SessionSubagent)[] = [
+  {
+    id: 'demo-agent-1',
+    name: 'Writer',
+    agent: 'gentle-ai-writer',
+    state: 'finished',
+    task: 'Draft the summary',
+    needs: 'nothing',
+    asked: 'Draft a summary of 1.4 in three sentences, for people who do not read code.',
+    steps: [
+      { text: 'Read docs/guide/checkout.md', state: 'done' },
+      { text: 'Write docs/notes/summary.md', state: 'done' },
+    ],
+    said: 'The draft is in `docs/notes/summary.md`:\n\n> Paying now takes **one page** instead of three. Card errors show at once, and a busy provider no longer loses an order.',
+  },
+  {
+    id: 'demo-agent-2',
+    name: 'Reader',
+    agent: 'gentle-ai-reader',
+    state: 'running',
+    task: 'Read the commits since 1.3',
+    needs: 'nothing',
+    asked: 'Read every commit since 1.3 and say what changed for the people who use the shop.',
+    steps: [
+      { text: 'Command git log --oneline v1.3..HEAD', state: 'done' },
+      { text: 'Command git show 9c1e0b2', state: 'done' },
+      { text: 'Read src/payments/client.ts', state: 'running' },
+    ],
+    cut: true,
+    said: 'Half way: the payment client now waits longer between tries.',
+  },
+  {
+    id: 'demo-agent-3',
+    name: 'Reviewer',
+    agent: 'gentle-ai-reviewer',
+    state: 'waiting',
+    task: 'Check the upgrade notes',
+    needs: 'answer',
+    question: 'Do the notes cover updating from 1.2, or only from 1.3?',
+    asked: 'Follow the upgrade notes on a copy of the shop and say what is missing.',
+    steps: [{ text: 'Read docs/guide/getting-started.md', state: 'done' }],
+  },
+  {
+    id: 'demo-agent-4',
+    name: 'Translator',
+    agent: 'gentle-ai-translator',
+    state: 'failed',
+    task: 'Translate the notes to Spanish',
+    needs: 'nothing',
+    asked: 'Translate the notes to neutral Spanish.',
+    steps: [
+      { text: 'Read docs/notes/summary.md', state: 'done' },
+      { text: 'Write docs/notes/summary.es.md', state: 'failed' },
+    ],
+    failure: 'The provider returned an error: overloaded, try again later',
+  },
+];
+
 export function demoTransport(now = Date.now()): FakeTransport {
   const minutes = (n: number) => now - n * 60_000;
   const transport = new FakeTransport();
@@ -640,13 +782,22 @@ export function demoTransport(now = Date.now()): FakeTransport {
     47471,
     new FakeHost({
       stepMs: STEP_MS,
-      hello: TOOLS_HELLO,
+      extras: true,
+      hello: { ...TOOLS_HELLO, restartIfIdle: true },
       tools: demoTools(now),
       sessions: [
         { id: DEMO_SHOWCASE.id, title: DEMO_SHOWCASE.title, cwd: DEMO_SHOWCASE.cwd, state: 'idle', since: minutes(1) },
         { id: 'ws-1', title: 'Fix the checkout form validation', cwd: '/home/me/shop', state: 'waiting', since: minutes(2) },
-        { id: 'ws-2', title: 'Write the release notes', cwd: '/home/me/docs', state: 'working', since: minutes(5) },
-        { id: 'ws-3', title: 'Refactor the payment client', cwd: '/home/me/shop', state: 'idle', since: minutes(42) },
+        {
+          id: 'ws-2',
+          title: 'Write the release notes',
+          cwd: '/home/me/docs',
+          state: 'working',
+          since: minutes(5),
+          todo: { done: 2, doing: 1, blocked: 1, total: 5, rev: 3, now: 'Group the changes by area' },
+          subagents: { shown: NOTES_CREW.filter(({ state }) => state !== 'finished').map(({ id, name, agent, state, task }) => ({ id, name, agent, state, task })), more: 1, rev: 4 },
+        },
+        { id: 'ws-3', title: 'Refactor the payment client', cwd: '/home/me/shop', state: 'idle', since: minutes(42), failed: 'The model stopped answering: overloaded, try again later' },
         { id: 'ws-4', title: '', cwd: '/home/me/blog', state: 'idle', since: minutes(300), restored: true },
       ],
       folders: {
@@ -664,19 +815,30 @@ export function demoTransport(now = Date.now()): FakeTransport {
       },
     }),
   );
-  transport.addHost(
+  const laptop = transport.addHost(
     'laptop',
     47471,
     new FakeHost({
       stepMs: STEP_MS,
+      extras: true,
       sessions: [
         { id: 'lt-1', title: 'Run the integration suite', cwd: '/Users/me/api', state: 'error', since: minutes(12), error: 'Provider error: rate limited\nRetry later' },
         { id: 'lt-2', title: 'Approve the migration plan', cwd: '/Users/me/api', state: 'waiting', since: minutes(1) },
-        { id: 'lt-3', title: 'Index the design tokens', cwd: '/Users/me/ui', state: 'working', since: minutes(3) },
+        { id: 'lt-3', title: 'Index the design tokens', cwd: '/Users/me/ui', state: 'working', since: minutes(3), todo: { done: 9, doing: 1, blocked: 1, total: 18, rev: 11, now: 'Match the spacing tokens' } },
+        { id: 'lt-4', title: 'Tidy the old branches', cwd: '/Users/me/api', state: 'idle', since: minutes(600), hibernated: true },
       ],
     }),
   );
-  workstation.conversation('ws-3').messages.push(...HISTORY);
+  workstation.conversation('ws-1').ask(...VALIDATION_ASKS.map((ask) => ({ ...ask, asked: minutes(2) })));
+  laptop.conversation('lt-2').ask({ ...MIGRATION_ASK, asked: minutes(1) });
+  workstation.conversation('ws-2').atWork(...NOTES_SO_FAR);
+  workstation.told.set('ws-2', { todo: NOTES_TASKS, subagents: NOTES_CREW });
+  const payments = workstation.conversation('ws-3');
+  payments.earlier.push(...Array.from({ length: 30 }, (_, i) => [
+    { role: 'user', content: [{ type: 'text', text: `Step ${i + 1}: move the next call to the new payment client` }] },
+    { role: 'assistant', content: [{ type: 'text', text: `Call ${i + 1} of 30 goes through the new client now, and its tests pass.` }], stopReason: 'stop' },
+  ]).flat());
+  payments.messages.push({ role: 'compactionSummary', summary: 'Thirty calls moved to the new payment client.', tokensBefore: 182_000, timestamp: minutes(60) }, ...HISTORY);
   workstation.conversation(DEMO_SHOWCASE.id).messages.push(...SHOWCASE_HISTORY);
   workstation.tools.shell.spawn('/home/me/shop', ['git status', 'npm test']);
   return transport;

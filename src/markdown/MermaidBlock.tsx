@@ -6,6 +6,7 @@ import { mermaidDiagram } from '../genui/layout/mermaid';
 import type { SurfaceOf } from '../genui/types';
 import { useT } from '../i18n';
 import { colors, radius, space, type } from '../theme';
+import { Copyable, HeldText } from '../ui/Copyable';
 import { CodeBlock, codeStyles, CopyButton } from './CodeBlock';
 import { themed, useTheme } from '../theme/store';
 
@@ -17,7 +18,7 @@ export function MermaidBlock({ code }: { code: string }) {
   if (!spec) return <CodeBlock code={code} lang="mermaid" />;
   const surface = { id: 'mermaid', version: 0, kind: 'diagram', title: '', spec, closed: false } as unknown as SurfaceOf<'diagram'>;
   return (
-    <View style={codeStyles.code}>
+    <Copyable text={code} mono style={codeStyles.code}>
       <View style={codeStyles.head}>
         <Text style={codeStyles.lang} numberOfLines={1}>
           Mermaid
@@ -36,18 +37,18 @@ export function MermaidBlock({ code }: { code: string }) {
         </View>
       </View>
       {source ? (
-        <Text selectable style={codeStyles.body}>
-          {code}
-        </Text>
+        <HeldText style={codeStyles.body}>{code}</HeldText>
       ) : (
-        <View style={styles.figure}>
+        <View style={styles.figure} onStartShouldSetResponder={keepsItsTouches}>
           <DiagramView surface={surface} />
           <Text style={styles.caption}>{t('native.markdown.mermaid_diagram')}</Text>
         </View>
       )}
-    </View>
+    </Copyable>
   );
 }
+
+const keepsItsTouches = () => true;
 
 const styles = themed(() => StyleSheet.create({
   toggle: { height: 32, paddingHorizontal: space.inset, justifyContent: 'center', borderRadius: radius.row },

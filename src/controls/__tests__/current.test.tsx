@@ -7,14 +7,12 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 
 const SESSION = { id: 's-1', title: 'Botón de agregar a Wallet ausente', cwd: '/home/me/wallet', state: 'idle', since: 1 };
 const model = (id: string, name: string, contextWindow: number) => ({ id, name, provider: 'anthropic', contextWindow, reasoning: true, input: ['text', 'image'] });
-// Two models share a name prefix with the current one, which is not first.
 const MODELS = [
   model('claude-opus-4-5', 'Claude Opus 4.5 (latest)', 200000),
   model('claude-opus-4-5-20251101', 'Claude Opus 4.5', 200000),
   model('claude-opus-5-5', 'Claude Opus 5.5', 1000000),
   model('claude-sonnet-4-5', 'Claude Sonnet 4.5', 200000),
 ];
-// A real session's stats: the tokens totals are cumulative (5.1M here); the context is the last turn's (398k of 1M).
 const STATS = {
   sessionId: 'x',
   userMessages: 41,

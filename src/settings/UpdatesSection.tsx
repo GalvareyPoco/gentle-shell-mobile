@@ -47,7 +47,6 @@ function openLink(url: string): void {
   void Linking.openURL(url).catch(() => undefined);
 }
 
-/** One read of the machine's answer; one that doesn't come gets the latest release from npm instead. */
 async function loadStatus(link: DesktopLink, refresh: boolean, fetcher: Fetcher): Promise<{ read: Read; shellLatest?: string | null }> {
   try {
     return { read: { kind: 'ok', status: parseUpdateStatus(await link.request('get_update_status', refresh ? { refresh: true } : {})) } };
@@ -124,8 +123,6 @@ export function UpdatesSection({ link, machine, machineId, host, storage: given,
     }
   };
 
-  /** The confirmed run: the confirmation is made here, by the sheet's button, and nowhere else. */
-  // A ref, not the state: two confirms before a redraw must still run once.
   const inFlight = useRef(false);
   const run = async (command: UpdateCommand, target: string | null) => {
     if (inFlight.current || running || !host) return;
@@ -153,7 +150,6 @@ export function UpdatesSection({ link, machine, machineId, host, storage: given,
   const status = read.kind === 'ok' ? read.status : null;
   const fallback = read.kind === 'unserved' || read.kind === 'failed';
   let offer: UpdateOffer | null = status ? offerFromStatus(status, skipped) : fallback ? offerFromLatest(shellLatest ?? null, skipped) : null;
-  // The version just installed: the machine's Shell still reports the old one until its tabs restart.
   if (offer && shellResult?.kind === 'installed' && shellResult.version === offer.latest) offer = null;
   const pi = status ? piUpdateAvailable(status) : false;
   const canExec = !!host?.capabilities.exec;

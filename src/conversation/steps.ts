@@ -1,5 +1,9 @@
-import { t, type PluralKey } from '../i18n';
-import type { Item } from './types';
+import { t, type PluralKey, type TextKey } from '../i18n';
+import { firstLine, summarize } from './tools';
+import type { AssistantItem, Block, Item, ToolItem } from './types';
+import { basename } from './ui/format';
+
+const NOTE_MAX = 300;
 
 export type StepKind = 'read' | 'search' | 'edit' | 'command' | 'delegate' | 'web' | 'other';
 
@@ -42,12 +46,19 @@ export function runLabel(kind: StepKind, count: number): string {
 
 export const GENUI_TOOL = 'gentle_ui';
 
-/**
- * A tool step that finished and folds to its quiet line (no pictures to show, not the generative-UI
- * tool).
- */
-export function groupable(item: Item): boolean {
-  return item.kind === 'tool' && item.status === 'done' && item.images.length === 0 && item.name !== GENUI_TOOL;
+function groupable(item: Item): item is ToolItem {
+  return item.kind === 'tool' && item.status !== 'failed' && item.images.length === 0 && item.name !== GENUI_TOOL;
+}
+
+function written(blocks: readonly Block[]): number {
+  let count = 0;
+  for (const block of blocks) if (block.type === 'text') count += [...block.text.trim().slice(0, 2 * NOTE_MAX + 1)].length;
+  return count;
+}
+
+function note(item: Item): boolean {
+  if (item.kind !== 'assistant' || item.error) return false;
+  return item.streaming || (item.blocks.some((b) => b.type === 'toolCall') && written(item.blocks) <= NOTE_MAX);
 }
 
 export function itemVisible(item: Item, thinking = true): boolean {
@@ -59,34 +70,99 @@ export function itemVisible(item: Item, thinking = true): boolean {
   );
 }
 
-const inRun = (item: Item, thinking: boolean) => groupable(item) || !itemVisible(item, thinking);
+const inRun = (item: Item, thinking: boolean) => groupable(item) || note(item) || !itemVisible(item, thinking);
 
 export interface Span {
   start: number;
   end: number;
 }
 
-/**
- * The run of groupable steps around item `ix`, from its first groupable item to just past its last,
- * flowing across items that show nothing (with `thinking` shown or hidden).
- */
-export function stepRun(items: readonly Item[], ix: number, thinking = true): Span | null {
-  const at = items[ix];
-  if (!at || !inRun(at, thinking)) return null;
-  let lo = ix;
-  while (lo > 0 && inRun(items[lo - 1], thinking)) lo--;
-  let hi = ix;
-  while (hi < items.length && inRun(items[hi], thinking)) hi++;
-  let start = -1;
-  let end = -1;
-  let count = 0;
-  for (let i = lo; i < hi; i++) {
-    if (!groupable(items[i])) continue;
-    if (start < 0) start = i;
-    end = i + 1;
-    count++;
+export function stepRuns(items: readonly Item[], thinking = true, running = false): Span[] {
+  const runs: Span[] = [];
+  for (let start = 0; start < items.length; ) {
+    let end = start;
+    let steps = 0;
+    let shown = 0;
+    for (; end < items.length && inRun(items[end], thinking); end++) {
+      if (groupable(items[end])) steps++;
+      if (itemVisible(items[end], thinking)) shown++;
+    }
+    const live = running && end === items.length;
+    if (live ? shown > 0 : steps > 0 && shown > 1) runs.push({ start, end });
+    start = Math.max(end, start + 1);
   }
-  return count >= 2 && ix >= start && ix < end ? { start, end } : null;
+  return runs;
+}
+
+export function liveRun(items: readonly Item[], thinking: boolean, running: boolean): Span | null {
+  if (!running) return null;
+  const end = items.length;
+  let start = end;
+  while (start > 0 && inRun(items[start - 1], thinking)) start--;
+  return items.slice(start).some((item) => itemVisible(item, thinking)) ? { start, end } : null;
+}
+
+export type LiveTitle = { said: string } | { step: ToolItem };
+
+export function liveTitle(items: readonly Item[], run: Span, thinking: boolean): LiveTitle | null {
+  const latest = (of: (block: Block, item: AssistantItem) => string | null): LiveTitle | null => {
+    for (let i = run.end - 1; i >= run.start; i--) {
+      const item = items[i];
+      if (item.kind !== 'assistant') continue;
+      for (let b = item.blocks.length - 1; b >= 0; b--) {
+        const said = of(item.blocks[b], item);
+        if (said) return { said };
+      }
+    }
+    return null;
+  };
+  const words =
+    latest((block, item) => (block.type === 'text' ? opening(block.text, item.streaming) : null)) ??
+    (thinking ? latest((block) => (block.type === 'thinking' ? heading(block.text) : null)) : null);
+  if (words) return words;
+  for (let i = run.end - 1; i >= run.start; i--) {
+    const item = items[i];
+    if (groupable(item)) return { step: item };
+  }
+  return null;
+}
+
+function opening(text: string, streaming: boolean): string | null {
+  const body = text.trimStart();
+  const lineEnd = body.indexOf('\n');
+  const line = (lineEnd < 0 ? body : body.slice(0, lineEnd)).replace(/^[#>\-* ]+/, '');
+  const stop = line.search(/[.!?:…]\s/);
+  if (streaming && stop < 0 && lineEnd < 0) return null;
+  const sentence = stop < 0 ? line : line.slice(0, stop + 1);
+  return sentence.replace(/\*\*|`/g, '').trim().replace(/[.:…]+$/, '').trimEnd() || null;
+}
+
+function heading(text: string): string | null {
+  for (const line of text.split('\n').reverse()) {
+    const inner = /^\*\*(.+)\*\*$/.exec(line.trim())?.[1].trim();
+    if (inner && !inner.includes('**')) return inner;
+  }
+  return null;
+}
+
+const NOW: Record<StepKind, TextKey> = {
+  read: 'session.steps.now.read',
+  search: 'session.steps.now.search',
+  edit: 'session.steps.now.edit',
+  command: 'session.steps.now.command',
+  delegate: 'session.steps.now.delegate',
+  web: 'session.steps.now.web',
+  other: 'session.steps.now.tool',
+};
+
+export function stepNow(item: ToolItem): string | null {
+  const kind = stepKindOf(item.name);
+  const args = item.args || {};
+  const described = typeof args.description === 'string' ? args.description.trim() : '';
+  if (kind === 'command' && described) return firstLine(described, 80);
+  const { title, subject } = summarize(item.name, args, item.details);
+  const at = kind === 'read' || kind === 'edit' ? basename(subject) : kind === 'other' ? title : subject;
+  return at || kind === 'delegate' ? t(NOW[kind], at) : null;
 }
 
 export function runSummary(items: readonly Item[], run: Span): [StepKind, number][] {

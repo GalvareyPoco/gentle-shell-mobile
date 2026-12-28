@@ -30,7 +30,6 @@ afterEach(async () => {
   await restoreWindow();
 });
 
-/** A live session with a folder (so the right sidebar has something to show), at `width`. */
 async function liveShell(width: number, storage = new MemoryStorage()) {
   await setWindow(width);
   const env = await toolsFleet();
@@ -118,7 +117,6 @@ describe('Back in the shell', () => {
     expect(store.snapshot().active).toBe(key('f1'));
     await act(async () => expect(back.press()).toBe(true));
     expect(store.snapshot().active).toBe(key('w1'));
-    // The first tab, nothing open: Android's own Back (the app leaves).
     await act(async () => expect(back.press()).toBe(false));
     expect(store.snapshot().active).toBe(key('w1'));
   });
@@ -154,7 +152,6 @@ describe('Back over a pushed screen', () => {
       </FleetProvider>,
     );
     await pump();
-    // The drawer's "Add a machine" › "Enter an address" pushes Remote access as a stack screen.
     await fireEvent.press(screen.getByTestId('workspace-chip'));
     await fireEvent.press(screen.getByLabelText('Add a machine'));
     await fireEvent.press(screen.getByLabelText('Enter an address'));
@@ -169,7 +166,6 @@ describe('opening a drawer away from the back gesture', () => {
   it('a sideways swipe on the title bar opens the left drawer rightward and the right one leftward', async () => {
     expect(barSwipe(80, 6, true)).toBe('left');
     expect(barSwipe(-80, 6, true)).toBe('right');
-    // The right drawer only when there is a folder to show.
     expect(barSwipe(-80, 6, false)).toBeNull();
     expect(barSwipe(20, 0, true)).toBeNull();
     expect(barSwipe(60, 80, true)).toBeNull();
@@ -177,7 +173,6 @@ describe('opening a drawer away from the back gesture', () => {
     stop = env.stop;
     await mountShell(env.fleet);
     expect(screen.getByTestId('title-bar').props.onResponderRelease).toEqual(expect.any(Function));
-    // The edge strip and the chip still open it.
     expect(screen.getByTestId('drawer-edge-left')).toBeTruthy();
   });
 });
@@ -205,7 +200,6 @@ describe('Back on a wide window', () => {
     tabs.activate(`${env.machineId}/w1`);
     await mountShell(env.fleet, tabs, await LayoutStore.load(new MemoryStorage()));
     await pump();
-    // Docked, the tabs live in the sidebar.
     await fireEvent.press(screen.getByTestId(`sidebar-tab-${env.machineId}/n1`));
     await act(async () => expect(back.press()).toBe(true));
     expect(tabs.snapshot().active).toBe(`${env.machineId}/w1`);

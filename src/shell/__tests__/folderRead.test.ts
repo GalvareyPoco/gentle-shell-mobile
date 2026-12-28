@@ -13,7 +13,6 @@ const listing = (names: string[]): FsListing => ({ entries: names.map((name) => 
 const ok = (stdout: string): ExecResult => ({ code: 0, stdout, stderr: '', truncated: false });
 const TWO_BRANCHES = '*\0main\0abc1234\0\n \0dev\0def5678\0\n';
 
-/** A machine whose branch reads answer, one per read, from `branches` (two branches once they run out). */
 function fakeClient(...branches: Promise<ExecResult>[]) {
   const client = {
     fsList: jest.fn((_path: string) => Promise.resolve(listing(['a.ts', 'b.ts']))),
@@ -87,7 +86,6 @@ describe('useFolderRead', () => {
     await hook.rerender(null);
     expect(hook.result.current).toBeUndefined();
     await act(async () => late.resolve(ok('*\0stale\0abc1234\0\n')));
-    // Asked again: the read dropped is not shown, the new one is.
     await hook.rerender({ ...AT, files: false });
     expect(hook.result.current).toEqual({ machineId: 'box', root: '/repo' });
     await act(async () => again.resolve(ok('*\0main\0abc1234\0\n')));

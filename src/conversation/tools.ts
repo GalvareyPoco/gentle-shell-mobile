@@ -9,7 +9,6 @@ export interface ToolSummary {
   removed: number | null;
 }
 
-/** Rust's `str::lines`: a trailing line break ends the last line, `\r\n` counts as one. */
 function lines(text: string): string[] {
   if (text === '') return [];
   const out = text.split('\n').map((l) => (l.endsWith('\r') ? l.slice(0, -1) : l));

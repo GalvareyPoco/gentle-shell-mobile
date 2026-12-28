@@ -1,6 +1,3 @@
-// The animated backdrop: a transparent, untouchable WebView with the terminal's hardened props,
-// hidden from accessibility.
-
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react';
 import { AccessibilityInfo, AppState, Keyboard, StyleSheet, View, type AppStateStatus } from 'react-native';
 import { WebView as NativeWebView, type WebViewMessageEvent } from 'react-native-webview';
@@ -16,18 +13,14 @@ import { eased, usePower } from './power';
 import { type } from './tokens';
 import { useTheme } from './store';
 
-/** How long after work ends a scene held still for it moves again. */
 export const QUIET_MS = 5000;
 export { IDLE_MS, useIdleRest } from './idle';
-/** How long a loaded page may take to draw its first frame before the backdrop says it drew none. */
 export const FIRST_FRAME_MS = 15_000;
-/** The page reports its cost every 5 s: more than one report a second is not taken. */
 export const STATS_EVERY_MS = 1000;
 
 interface PageHandle {
   injectJavaScript(code: string): void;
 }
-/** react-native-webview 14's props reduce to `never` under RN 0.88's types (see TerminalScreen). */
 interface PageProps extends HardenedProps {
   ref?: Ref<PageHandle>;
   source: { html: string; baseUrl?: string };
@@ -44,24 +37,18 @@ interface PageProps extends HardenedProps {
 const WebView = NativeWebView as unknown as ComponentType<PageProps>;
 
 export interface SceneBackdropProps {
-  /** A bundled scene's name (`SCENE_NAMES`). */
   scene: string;
-  /** The theme's sky, top to bottom (`#rrggbb`). */
   sky?: readonly string[];
   veil?: number;
-  /** Seconds of scene time per second (1). */
   speed?: number;
   cell?: number;
-  /** How the cell follows the screen's width (the Appearance setting Scene scale when not given). */
   cellScale?: SceneCellScale;
   working?: boolean;
-  /** Nobody has touched the app for `IDLE_MS` (`useIdleRest`). */
   idle?: boolean;
   onReady?(scene: string): void;
   onStats?(stats: SceneStats): void;
   onError?(message: string): void;
   testID?: string;
-  /** The quiet wait's, the first frame's and the stats' time (default the system's). */
   clock?: Clock;
 }
 
@@ -105,7 +92,6 @@ function useKeyboardUp(): boolean {
   return up;
 }
 
-/** Held still while `busy`, and until `QUIET_MS` after it ends. */
 function useWorkRest(busy: boolean, clock: Clock): boolean {
   const [quiet, setQuiet] = useState(false);
   const was = useRef(busy);
@@ -124,12 +110,10 @@ function sceneTheme(): Record<string, string | boolean> {
   return { bg: colors.bg, text: colors.fg, muted: colors.muted, accent: colors.accent, info: colors.info, success: colors.success, warning: colors.warning, danger: colors.danger, light: current.light };
 }
 
-/** The chosen code font, else the desktop's default (DejaVu Sans Mono, bundled in the page). */
 function glyphFamily(): string {
   return type.monoFamily === 'monospace' ? `"${SCENE_FONT_FAMILY}", monospace` : cssFamily(type.monoFamily);
 }
 
-/** Everything a page is made from; a new one makes a new page. */
 function pageKey(scene: string, sky: readonly string[], veil: number, speed: number, cell: number, cellScale: SceneCellScale): string {
   return JSON.stringify([scene, sceneTheme(), glyphFamily(), sky, veil, speed, cell, cellScale]);
 }
@@ -148,8 +132,6 @@ export function SceneBackdrop({ scene, sky = NO_SKY, veil = 0, speed = 1, cell =
   const moving = sceneMoves({ motion, active, reduced, resting });
   const shown = style.decorations === 'shown';
 
-  // The page is made with the motion and pause of the moment it is made; later changes reach it as
-  // messages.
   const key = pageKey(scene, sky, veil, speed, cell, cellScale);
   const [made, setMade] = useState<{ key: string; html: string | null } | null>(null);
   let html: string | null = null;
@@ -162,10 +144,8 @@ export function SceneBackdrop({ scene, sky = NO_SKY, veil = 0, speed = 1, cell =
 
   const page = useRef<PageHandle>(null);
   const { generation, guard, gaveUp, onDeath } = useRendererRestarts();
-  // What this page has said: its ready, its error, its first frame, its last stats.
   const heard = useRef({ ready: false, error: false, framed: false, statsAt: -Infinity });
   const [loads, setLoads] = useState(0);
-  // What the page's messages are answered with: the motion, the pause and the callbacks of the last render.
   const latest = useRef({ motion, moving, onReady, onStats, onError });
   useEffect(() => {
     latest.current = { motion, moving, onReady, onStats, onError };
@@ -174,12 +154,10 @@ export function SceneBackdrop({ scene, sky = NO_SKY, veil = 0, speed = 1, cell =
   useEffect(() => {
     if (heard.current.ready) page.current?.injectJavaScript(sceneCall({ type: 'set', motion, moving }));
   }, [motion, moving]);
-  // A remounted, rebuilt or hidden page waits for its own ready and first frame.
   useEffect(() => {
     heard.current = { ready: false, error: false, framed: false, statsAt: -Infinity };
   }, [generation, shown, html]);
 
-  // Restarts given up: say so once.
   const toldGaveUp = useRef(false);
   useEffect(() => {
     if (!gaveUp || toldGaveUp.current) return;
@@ -187,7 +165,6 @@ export function SceneBackdrop({ scene, sky = NO_SKY, veil = 0, speed = 1, cell =
     latest.current.onError?.(t('native.scene.gave_up'));
   }, [gaveUp]);
 
-  // No first frame in time: say so once, counting only while the app is in front.
   const running = shown && html !== null && !gaveUp;
   useEffect(() => {
     if (!running || !active || heard.current.framed || heard.current.error) return;
@@ -233,7 +210,6 @@ export function SceneBackdrop({ scene, sky = NO_SKY, veil = 0, speed = 1, cell =
         onShouldStartLoadWithRequest={guard.shouldStart}
         onLoadStart={() => {
           guard.onLoadStart();
-          // Only the first-frame bound starts again: what the page said stays (it may have said it first).
           setLoads((n) => n + 1);
         }}
         onLoadEnd={guard.onLoadEnd}

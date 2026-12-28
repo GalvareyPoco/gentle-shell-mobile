@@ -44,6 +44,7 @@ describe('Profiles: switching machine with an unsaved draft', () => {
     );
     await pump();
     expect(screen.getByText('Gentle Shell on Workstation')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Effort for orchestrator: medium' })));
     await act(async () => fireEvent.press(within(screen.getByLabelText('Effort for orchestrator sheet')).getByRole('button', { name: 'high' })));
     await pump();
@@ -95,6 +96,7 @@ describe('Profiles: the shown machine drops (A7)', () => {
       </FleetProvider>,
     );
     await pump();
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Effort for orchestrator: medium' })));
     await act(async () => fireEvent.press(within(screen.getByLabelText('Effort for orchestrator sheet')).getByRole('button', { name: 'high' })));
     await pump();
@@ -136,12 +138,10 @@ describe('Providers: the picked machine drops', () => {
     await pump();
     expect(tab('Laptop').props.accessibilityState).toMatchObject({ selected: true });
     const opens = env.transport.sent('login_open').length;
-    // Laptop's connection drops.
     await act(async () => env.transport.connections.filter((c) => c.host === 'lap').forEach((c) => c.drop('network lost')));
     await pump();
     expect(screen.getByText('Laptop dropped; pick a machine.')).toBeTruthy();
     expect(screen.queryByText('Credentials go to Workstation’s Gentle Shell auth.json, like /login there.')).toBeNull();
-    // No helper was opened on Workstation in Laptop's place.
     expect(env.transport.sent('login_open').length).toBe(opens);
     await act(async () => fireEvent.press(tab('Workstation')));
     await pump();

@@ -7,7 +7,6 @@ const app = require('../../app.json') as { expo: { plugins: unknown[] } };
 const { addReleaseSigning } = require('../../plugins/withReleaseSigning') as { addReleaseSigning(gradle: string): string };
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-// The part of Expo SDK 58's android/app/build.gradle the plugin edits.
 const TEMPLATE = `apply plugin: "com.android.application"
 
 def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBuilds') ?: false).toBoolean()
@@ -75,7 +74,6 @@ it('signs the release build with it, else with the debug key; the debug build is
 it('puts nothing secret in the build file: the password is read from the file at build time', () => {
   const out = addReleaseSigning(TEMPLATE);
   expect(out).toContain('gsmReleasePasswordFile.getText("UTF-8").trim()');
-  // Only the debug key's well-known password is written as a literal.
   expect(out.match(/(store|key)Password ['"]/g)).toEqual(["storePassword '", "keyPassword '"]);
 });
 

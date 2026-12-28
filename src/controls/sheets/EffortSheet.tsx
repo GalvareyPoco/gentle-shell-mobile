@@ -84,7 +84,6 @@ export function effortStopAt(stops: readonly number[], x: number): number {
   return Math.max(0, stops.length - 1);
 }
 
-/** The app's storage, loaded when used (as Appearance loads it): AsyncStorage's native module isn't there under some tests. */
 function appStorage(): KeyValueStorage {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return (require('../../machines/asyncStorage') as typeof import('../../machines/asyncStorage')).appStorage;
@@ -133,7 +132,6 @@ export function EffortSheet({ controls, current, onClose }: { controls: SessionC
     };
   }, [controls]);
 
-  // A fast drag sends a pick per stop: only the latest one's answer counts.
   const latest = useRef(0);
   const taken = useRef({ seq: 0, level: current ?? '' });
   const pick = async (next: string) => {
@@ -153,7 +151,6 @@ export function EffortSheet({ controls, current, onClose }: { controls: SessionC
     if (seq !== latest.current) return;
     playSurge(next);
   };
-  // The drag reads the newest `pick` (and its `level`), not the one of the render it began in.
   const pickNow = useRef(pick);
   useEffect(() => {
     pickNow.current = pick;
@@ -189,8 +186,6 @@ export function EffortSheet({ controls, current, onClose }: { controls: SessionC
     step.value = 0;
     step.value = reduced ? 1 : withTiming(1, { duration: EFFORT_MOTION, easing: Easing.linear });
   }, [ready, fraction, reduced, from, to, step]);
-  // One glided value moves the fill, its gradient and the knob, so the fill always ends 3 px past
-  // the knob.
   const glided = useDerivedValue(() => effortGlide(from.value, to.value, step.value));
   const fillStyle = useAnimatedStyle(() => ({ width: effortFillWidth(span, glided.value) }), [span]);
   const knobStyle = useAnimatedStyle(() => ({ left: effortKnobLeft(span, glided.value) }), [span]);
@@ -218,7 +213,6 @@ export function EffortSheet({ controls, current, onClose }: { controls: SessionC
     void pickNow.current(next);
   };
   const dragHandlers = {
-    // Every touch on the track: where it began. It never claims the touch here, so a tap reaches its stop.
     onStartShouldSetResponderCapture: (e: GestureResponderEvent) => {
       drag.current = { x0: e.nativeEvent.pageX, y0: e.nativeEvent.pageY, last: level };
       measure();
@@ -277,7 +271,6 @@ export function EffortSheet({ controls, current, onClose }: { controls: SessionC
                 </Defs>
                 <ARect x={0} y={0} width={shape.fill} height={TRACK_H} rx={TRACK_H / 2} ry={TRACK_H / 2} fill="url(#effort)" animatedProps={paintProps} />
               </Svg>
-              {/* The fill's own rounded clip keeps the sparkles inside it, so more show the higher the effort. */}
               <Animated.View testID="effort-fill" pointerEvents="none" style={[styles.fill, fillStyle]}>
                 {SPARKLES.map(([x, y, size, phase], i) => (
                   <Sparkle key={i} index={i} left={x * width} top={y} size={size} phase={phase} still={reduced} />

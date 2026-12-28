@@ -1,6 +1,5 @@
 import { FakeDesktop } from '../../relay/fakeControls';
 import {
-  allFast,
   applyDraft,
   changeCount,
   deleteProfile,
@@ -25,7 +24,6 @@ describe('round trip', () => {
     const doc = read();
     const text = JSON.stringify(doc);
     for (const name of profileNames(doc)) expect(documentToSave(doc, name, EMPTY_DRAFT)).toBe(text);
-    // The document itself was not touched.
     expect(JSON.stringify(doc)).toBe(text);
   });
 
@@ -55,7 +53,6 @@ describe('round trip', () => {
     expect(((edited.profiles as Rec).fast as Rec).worker).toEqual({ model: 'anthropic/claude-opus', thinking: 'low' });
     const cleared = JSON.parse(documentToSave(doc, 'balanced', { ...EMPTY_DRAFT, routes: { scout: { model: null } } })) as Rec;
     expect('scout' in ((cleared.profiles as Rec).balanced as Rec)).toBe(false);
-    // A route with fields of its own keeps them when its known fields are cleared.
     const kept = JSON.parse(documentToSave(doc, 'balanced', { ...EMPTY_DRAFT, routes: { 'future-agent': { model: null, thinking: null } } })) as Rec;
     expect(((kept.profiles as Rec).balanced as Rec)['future-agent']).toEqual({ budget: { tokens: 5000 } });
   });
@@ -75,7 +72,6 @@ describe('workflow (store.rs put_workflow, to_json)', () => {
     expect((on.workflow as Rec).balanced).toEqual({ orchestratorMode: 'organic', controlledEngineering: true });
     const off = JSON.parse(documentToSave(doc, 'deep', { ...EMPTY_DRAFT, mode: 'organic' })) as Rec;
     expect('workflow' in off).toBe(false);
-    // Unknown keys of an entry survive.
     ((doc.workflow as Rec).deep as Rec).note = 'keep';
     const kept = JSON.parse(documentToSave(doc, 'deep', { ...EMPTY_DRAFT, controlled: true })) as Rec;
     expect((kept.workflow as Rec).deep).toEqual({ orchestratorMode: 'full-delegation', note: 'keep', controlledEngineering: true });
@@ -129,15 +125,6 @@ describe('the draft', () => {
     expect(changeCount(doc, 'balanced', EMPTY_DRAFT)).toBe(0);
     expect(changeCount(doc, 'balanced', { ...EMPTY_DRAFT, routes: { orchestrator: { thinking: 'medium' } } })).toBe(0);
     expect(changeCount(doc, 'balanced', { ...EMPTY_DRAFT, routes: { orchestrator: { thinking: 'high', model: 'gpt-5' } }, mode: 'full-delegation' })).toBe(3);
-  });
-
-  it('All Fast sets Fast on the compatible OpenAI routes only', () => {
-    const doc = read();
-    ((doc.profiles as Rec).fast as Rec).coder = { model: 'openai/gpt-6-sol' };
-    const draft = allFast(doc, 'fast', EMPTY_DRAFT, ['orchestrator', 'coder', 'scout']);
-    expect(draft?.routes).toEqual({ coder: { tier: 'fast' } });
-    expect(allFast(doc, 'deep', EMPTY_DRAFT, ['orchestrator'])).toBeNull();
-    expect(((applyDraft(doc, 'fast', draft!).profiles as Rec).fast as Rec).coder).toEqual({ model: 'openai/gpt-6-sol', tier: 'fast' });
   });
 });
 
@@ -206,7 +193,6 @@ describe('followedFallbacks (files.rs followed_fallbacks): a delete drops the pr
 });
 
 describe('keys named __proto__, constructor and prototype (A8)', () => {
-  /** Object.prototype's own keys, and a probe value no object should inherit. */
   const before = Object.getOwnPropertyNames(Object.prototype).sort();
   const unpolluted = () => {
     expect(Object.getOwnPropertyNames(Object.prototype).sort()).toEqual(before);

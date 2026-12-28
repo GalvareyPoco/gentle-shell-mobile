@@ -10,8 +10,6 @@ import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
-// The conversation's own timers (the session controls' Desktop requests wait 30 s for answers this
-// relay never gives) must not outlive the tests.
 fakeTimeHere();
 
 const FORM = {
@@ -35,7 +33,6 @@ const uiResult = (callId: string, details: unknown) => ({
 async function open(messages: Record<string, unknown>[], state: Record<string, unknown> = {}) {
   const relay = new PortRelay();
   await render(<ConversationView relay={relay} sessionId={SESSION} title="Tidy" machineName="Workstation" onBack={() => undefined} />);
-  // The view asks to attach to the session before the history comes.
   await waitFor(() => expect(relay.attaches.map((a) => a.session)).toEqual([SESSION]));
   await act(async () => relay.deliver(snapshot({ messages, state: { isStreaming: false, ...state } })));
   return relay;
@@ -45,10 +42,8 @@ const deliver = async (relay: PortRelay, record: Record<string, unknown>) => {
   await act(async () => relay.deliver(event(record) as RelayMessage));
 };
 
-/** The `/gentle-ui:event` requests sent, with their answers. */
 const uiRequests = (relay: PortRelay) => relay.requests.filter((r) => String(r.command.message ?? '').startsWith('/gentle-ui:event '));
 
-/** Fills and submits the form; the card says Sending… */
 async function submit(name: string) {
   await fireEvent.changeText(await screen.findByLabelText('Project name'), name);
   await fireEvent.press(screen.getByText('Create'));
@@ -69,7 +64,7 @@ describe('generative UI in the conversation', () => {
     const relay = await open([uiCall('ui-1', { action: 'show', id: 'options' }), uiResult('ui-1', tableDetails)]);
     expect(await screen.findByText('Options')).toBeTruthy();
     expect(screen.getByLabelText('Select Alpha')).toBeTruthy();
-    expect(screen.queryByLabelText(/^Table, /)).toBeNull(); // no generic row for the call that shows it
+    expect(screen.queryByLabelText(/^Table, /)).toBeNull();
 
     await deliver(relay, { type: 'tool_execution_start', toolCallId: 'ui-2', toolName: 'gentle_ui', args: { action: 'update', id: 'options' } });
     await deliver(relay, {
@@ -79,7 +74,6 @@ describe('generative UI in the conversation', () => {
       result: { content: [{ type: 'text', text: 'Updated' }], details: { ...tableDetails, version: 4, title: 'Options, updated' } },
       isError: false,
     });
-    // The card, now at the update's call, and the first call's row.
     expect(await screen.findAllByText('Options, updated')).toHaveLength(1);
     expect(screen.getAllByLabelText('Select Alpha')).toHaveLength(1);
     expect(screen.getByText('Options')).toBeTruthy();
@@ -122,7 +116,6 @@ describe('generative UI in the conversation', () => {
     expect(await screen.findByText('Sent · waiting for the agent')).toBeTruthy();
     expect(screen.getByText('Submitted')).toBeTruthy();
 
-    // The extension records the edit as the next version, and answers.
     await deliver(relay, {
       type: 'message_end',
       message: { role: 'custom', customType: 'gentle-ui.event', display: true, content: 'The user edited the form', details: { ...FORM, version: 2, spec: { ...FORM.spec, values: { name: 'shop' }, submitted: true } } },

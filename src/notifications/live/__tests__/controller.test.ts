@@ -185,7 +185,6 @@ describe('when an agent needs you', () => {
     linking.open('gentlemobile://live?machine=m1&session=s1&title=Fix&answer=reply&question=q8');
     await flush();
     expect(taps).toEqual([{ machineId: 'm1', sessionId: 's1', title: 'Fix', answer: { questionId: 'q8', text: 'use the staging db' } }]);
-    // Taken once: the same link again only opens the session.
     linking.open('gentlemobile://live?machine=m1&session=s1&title=Fix&answer=reply&question=q8');
     await flush();
     expect(taps[1]).toEqual({ machineId: 'm1', sessionId: 's1', title: 'Fix' });
@@ -395,7 +394,6 @@ describe('with the one-shot alerts', () => {
     fleet.set([m1([{ id: 's1', title: 'Fix login', state: 'waiting' }])]);
     expect(alerts.presented.map((n) => n.id)).toEqual(['m1/s1']);
     expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs']);
-    // Alerts off: the live update still follows.
     await service.setEnabled(false);
     fleet.set([m1([{ id: 's1', title: 'Fix login', state: 'working' }])]);
     expect(alerts.presented).toHaveLength(1);

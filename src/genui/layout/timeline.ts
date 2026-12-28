@@ -15,7 +15,6 @@ export interface TimelineRow {
   id: string;
   label: string;
   start: number;
-  /** Inclusive, as the start of its day. */
   end: number;
   progress: number;
   group: string;
@@ -49,7 +48,6 @@ export function timelineRows(spec: TimelineSpec): TimelineRow[] {
   return rows;
 }
 
-/** A day as the scale says it ("Mar 5" / "5 mar"), on the UTC calendar. */
 export const formatDay = (t: number): string => formatShortDate(Math.floor(t / DAY));
 
 export interface PlacedTask extends TimelineRow {
@@ -248,7 +246,6 @@ export function taskAt(l: GanttLayout, p: { x: number; y: number }): number | nu
   return row >= 0 ? row : null;
 }
 
-/** The Gantt of `tl`, with day `origin` at x = 0 when given (a drag keeps the axis still). */
 export function ganttLayout(tl: Timeline, origin?: number): GanttLayout {
   const first = tl.tasks.length ? Math.min(...tl.tasks.map((t) => t.start)) : 0;
   const lastEnd = tl.tasks.length ? Math.max(...tl.tasks.map((t) => t.end)) : first + 14;

@@ -2,14 +2,10 @@ import { readSceneMessage, SCENE_MESSAGE_LIMIT } from '../messages';
 import { scenePage, veilAlpha } from '../page';
 import { PAGE_DEFAULTS, runPage } from '../testing/sceneHarness';
 
-/** A rect moving right at 100 px a second: the same shape every frame. */
 const SLIDES = "SCENES.x = { draw(g, t) { g.rect(t * 100, 10, 10, 10, '#ffffff'); } };";
-/** One more rect each frame: never the same shapes. */
 const GROWS = "let k = 0; SCENES.x = { draw(g, t) { k++; for (let i = 0; i < k % 5 + 1; i++) g.rect(i, 0, 1, 1, '#ffffff'); } };";
 
-/** How many times the page painted the canvas. */
 const paints = (page: ReturnType<typeof runPage>) => page.fake.calls.filter((c) => c.call === 'clearRect').length;
-/** The x of every rect painted, in order. */
 const xs = (page: ReturnType<typeof runPage>) => page.fake.calls.filter((c) => c.call === 'fillRect').map((c) => c.args[0] as number);
 
 describe('the tween policy (mod.rs Motion::tween)', () => {
@@ -33,12 +29,10 @@ describe('tweening two frames (scene.rs tween)', () => {
   const frame = (cmds: number[], pts: number[] = [], h = 100) => ({ cmds: Float64Array.from(cmds), n: cmds.length / 10, pts: Float64Array.from(pts), pairs: pts.length / 2, w: 100, h, follows: true, at: 0 });
 
   it('moves what moves smoothly and takes what changes in steps (colors, glyphs, bold, path ranges) from the later frame', () => {
-    // rect: x, y, w, h, radius, color, alpha
     const a = frame([1, 0, 0, 10, 10, 0, 0xff0000, 0.25, 0, 0]);
     const b = frame([1, 100, 50, 30, 10, 4, 0x00ff00, 0.75, 0, 0]);
     const half = parts.tweenFrame(a, b, 0.5, false);
     expect(Array.from(half.cmds)).toEqual([1, 50, 25, 20, 10, 2, 0x00ff00, 0.5, 0, 0]);
-    // glyph: x, y, size, code point, color, alpha, bold
     const g = parts.tweenFrame(frame([3, 0, 0, 10, 65, 0xffffff, 0, 0, 0, 0]), frame([3, 10, 10, 20, 66, 0x000000, 1, 1, 0, 0]), 0.25, false);
     expect(Array.from(g.cmds)).toEqual([3, 2.5, 2.5, 12.5, 66, 0x000000, 0.25, 1, 0, 0]);
     expect(parts.steps(7, 1)).toBe(true);
@@ -53,7 +47,6 @@ describe('tweening two frames (scene.rs tween)', () => {
     expect(plain.slice(0, 4)).toEqual([5, 5, 15, 15]);
     expect(Number.isNaN(plain[4])).toBe(true);
     expect(plain.slice(5)).toEqual([1, 45, 45]);
-    // Rosefall: a path whose every point rose more than half the window wrapped; it is not swept back up.
     const rose = Array.from(parts.tweenFrame(a, b, 0.5, true).pts);
     expect(rose.slice(0, 4)).toEqual([5, 5, 15, 15]);
     expect(rose.slice(6)).toEqual([0, 0]);
@@ -83,9 +76,7 @@ describe('the page between frames', () => {
   it('at Fluid computes a following scene 15 times a second and draws it 60 times, moving the shape in between', () => {
     const page = runPage(SLIDES, { cost: () => 1, motion: 'fluid' });
     page.load();
-    // Stats come with the first frame, then every 5 s.
     page.advance(6000);
-    // Painted positions fall between the computed ones: the rect moves at every paint.
     const painted = xs(page).slice(10, 100);
     const computed = new Set(page.times.map((t) => t * 100));
     expect(painted.filter((x) => !computed.has(x)).length).toBeGreaterThan(50);
@@ -94,7 +85,6 @@ describe('the page between frames', () => {
   });
 
   it('draws a frame and a half behind the scene: each paint shows where the scene was 1.5 intervals before it', () => {
-    // Wall time of every computed frame, and of every paint with the x it drew.
     const computedAt: { at: number; x: number }[] = [];
     let page: ReturnType<typeof runPage> | null = null;
     page = runPage(SLIDES, { cost: (t) => (computedAt.push({ at: page!.now(), x: t * 100 }), 20) });
@@ -108,7 +98,6 @@ describe('the page between frames', () => {
       if (rects.length > seen) painted.push({ at: page.now(), x: rects[rects.length - 1].args[0] as number });
       seen = rects.length;
     }
-    // Where the scene's rect was at wall time `at`, between the frames computed around it.
     const sceneAt = (at: number) => {
       for (let i = 1; i < computedAt.length; i++) {
         const [a, b] = [computedAt[i - 1], computedAt[i]];
@@ -117,11 +106,9 @@ describe('the page between frames', () => {
       return null;
     };
     const interval = 80;
-    // After the ten frames too slow in a row that start the tween (page.ts SLOW_FRAMES), and two more to follow.
     const checked = painted.filter((p) => p.at > start + 1500 && sceneAt(p.at - interval * 1.5) !== null);
     expect(checked.length).toBeGreaterThan(40);
     for (const p of checked) expect(p.x).toBeCloseTo(sceneAt(p.at - interval * 1.5)!, 0);
-    // Not one interval behind, nor none.
     expect(checked.filter((p) => Math.abs(p.x - sceneAt(p.at - interval)!) < 1).length).toBeLessThan(checked.length / 4);
   });
 
@@ -139,9 +126,7 @@ describe('the page between frames', () => {
     const page = runPage(SLIDES, { cost: () => 50 });
     page.load();
     page.advance(10_000);
-    // 50 ms ÷ 0.25 = 200 ms a frame, drawn 20 times a second between them.
     expect(page.posted.filter((m) => m.type === 'stats').pop()).toMatchObject({ interval: 200 });
-    // Once ten frames in a row were too slow (2 s at 200 ms), and the next two follow one another.
     expect(paints(page)).toBeGreaterThanOrEqual(150);
   });
 

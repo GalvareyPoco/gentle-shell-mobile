@@ -9,7 +9,6 @@ import { UsageView } from '../UsageView';
 
 const NOW = Date.UTC(2026, 11, 18, 12, 0, 0);
 
-/** A reader that never loads: the entry is already there. */
 const reader = { load: async () => undefined, loadStats: async () => undefined } as unknown as StatsReader;
 
 afterEach(() => resetLanguageForTest());
@@ -45,7 +44,6 @@ describe('Usage after a live language switch', () => {
     expect(screen.getByTestId('usage-card-pending')).toBeTruthy();
 
     await act(async () => setLanguageForTest('es'));
-    // The cached card still says "pending"; the spinner follows its status.
     expect(screen.getByText('pending')).toBeTruthy();
     expect(screen.getByTestId('usage-card-pending')).toBeTruthy();
   });
@@ -81,7 +79,6 @@ describe('Usage after a live language switch', () => {
   it('goes by the id, whatever words the label holds', async () => {
     const data = entry();
     const [card] = data.usage!;
-    // A pending card whose label reads like another status, and a stale card labelled "pending".
     const usage = [
       { ...card, id: 'a', title: 'A', status: { ...card.status!, label: 'error' } },
       { ...card, id: 'b', title: 'B', status: { id: 'stale' as const, label: 'pending', tone: 'warning' as const } },
@@ -91,7 +88,6 @@ describe('Usage after a live language switch', () => {
     expect(within(screen.getByLabelText('A usage')).getByTestId('usage-card-pending')).toBeTruthy();
     await screen.unmount();
 
-    // The Tokens tile labelled "Cost" is not coloured; the Cost tile labelled "Tokens" is.
     const tiles = [
       { id: 'tokens' as const, label: 'Cost', value: '111' },
       { id: 'cost' as const, label: 'Tokens', value: '222' },

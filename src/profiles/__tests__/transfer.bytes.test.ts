@@ -1,6 +1,6 @@
 import { IMPORT_MAX_BYTES, parseProfileExport, utf8Length } from '../transfer';
 declare const Buffer: { from(s: string, encoding: 'utf8'): { length: number } };
-const ref = (s: string) => Buffer.from(s, 'utf8').length; // Buffer maps lone surrogates to U+FFFD (3 bytes)
+const ref = (s: string) => Buffer.from(s, 'utf8').length;
 describe('import byte limit', () => {
   it('matches Buffer incl lone surrogates and astral', () => {
     for (const s of ['', 'a', 'é', '€', '😀', '\ud800', '\udc00', 'a\ud800b', '\ud83d', '😀\ud83d', '\udc00😀', '\ud83d\ud83d\ude00']) expect(utf8Length(s)).toBe(ref(s));
@@ -14,11 +14,10 @@ describe('import byte limit', () => {
       let m = ''; try { parseProfileExport(ok); } catch (e) { m = String((e as Error).message); }
       expect(m).not.toMatch(/bytes as UTF-8|65537/);
       expect(() => parseProfileExport(over)).toThrow(/65537 bytes/);
-      // all-multibyte, exactly at the limit / one char over
     });
   }
   it('lone surrogates at the limit', () => {
-    const s = '\ud800'.repeat(21845) + 'a'; // 65535+1 = 65536
+    const s = '\ud800'.repeat(21845) + 'a';
     expect(ref(s)).toBe(65536); expect(() => parseProfileExport(s)).not.toThrow(/bytes as UTF-8/);
     expect(() => parseProfileExport(s + 'a')).toThrow(/65537 bytes/);
   });

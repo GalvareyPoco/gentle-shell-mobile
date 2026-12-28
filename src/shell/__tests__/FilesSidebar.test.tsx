@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, within, waitFor } from '@testing-library/react-native';
 import * as Clipboard from 'expo-clipboard';
+import { StyleSheet } from 'react-native';
 
 import { FleetProvider } from '../../state/FleetContext';
 import { toolsFleet } from '../../testing/toolsHost';
 import type { ScreenRoute } from '../routes';
+import { GitReader } from '../../git/repo';
 import { FilesSidebar, type FilesTab } from '../FilesSidebar';
 import { pump } from '../../testing/relayHarness';
 
@@ -31,6 +33,12 @@ async function sidebar(tab?: FilesTab) {
 }
 
 describe('Files', () => {
+  it('gives its search field a line height of its own on iOS, where a reused field keeps the last one’s', async () => {
+    await sidebar();
+    const { fontSize, lineHeight } = StyleSheet.flatten(screen.getByLabelText('Search files').props.style);
+    expect(lineHeight).toBeCloseTo(fontSize * 1.2);
+  });
+
   it('has no “Memory here”, “Terminal here” or “Git here” in its header: the activity rail picks the section', async () => {
     const { screens } = await sidebar();
     for (const tool of ['Memory here', 'Terminal here', 'Git here']) expect(screen.queryByLabelText(tool)).toBeNull();
@@ -76,15 +84,27 @@ describe('Files', () => {
 });
 
 describe('Changes', () => {
+  it('says neither clean nor a count while git status could not be read', async () => {
+    const status = jest.spyOn(GitReader.prototype, 'status').mockRejectedValue(new Error('no git there'));
+    await sidebar();
+    status.mockRestore();
+    expect(screen.getByTestId('files-changed').props.accessibilityLabel).toBe('Changes: —');
+  });
+
+  it('says clean once git status answers with no change', async () => {
+    const status = jest.spyOn(GitReader.prototype, 'status').mockResolvedValue({ staged: [], unstaged: [], untracked: [] });
+    await sidebar();
+    status.mockRestore();
+    expect(screen.getByTestId('files-changed').props.accessibilityLabel).toBe('Changes: clean');
+  });
+
   it('groups Staged, Unstaged and Untracked with counts, the name before its folder, and shows a file’s diff', async () => {
     await sidebar();
-    // No section row of its own on Files: the footer's ±N opens Changes.
     await fireEvent.press(screen.getByTestId('files-changed'));
     await waitFor(() => expect(screen.getAllByTestId('changes-group').map((g) => g.props.accessibilityLabel)).toEqual(['Staged, 1', 'Unstaged, 1', 'Untracked, 1']));
     expect(screen.getAllByTestId('change-row').map((r) => r.props.accessibilityLabel)).toEqual(['src/b file.ts, renamed, staged', 'README.md, modified', 'notes/ñandú.txt, untracked']);
     await fireEvent.press(screen.getByLabelText('README.md, modified'));
     expect(await screen.findByText(/A new line/)).toBeTruthy();
-    // A group folds.
     await fireEvent.press(screen.getByLabelText('Untracked, 1'));
     expect(screen.queryByLabelText('notes/ñandú.txt, untracked')).toBeNull();
   });
@@ -93,7 +113,6 @@ describe('Changes', () => {
 describe('Branches', () => {
   it('falls back to the local branches when the machine can’t list refs', async () => {
     await sidebar();
-    // The footer's branch opens Branches (no Files tab row).
     await fireEvent.press(screen.getByTestId('files-branch'));
     await waitFor(() => expect(screen.getAllByTestId('branch-row').map((r) => r.props.accessibilityLabel)).toEqual(['main, current', 'feature/checkout']));
   });
@@ -101,7 +120,6 @@ describe('Branches', () => {
 
 describe('History', () => {
   it('lists the commits: subject, short hash, author and when', async () => {
-    // History is the rail's Git History: the shell hands it the section.
     await sidebar('history');
     await pump();
     const rows = screen.getAllByTestId('commit-row').map((r) => r.props.accessibilityLabel);

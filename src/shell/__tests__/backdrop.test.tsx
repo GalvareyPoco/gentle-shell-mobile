@@ -114,7 +114,6 @@ describe('a scene that fails', () => {
     expect(screen.queryByTestId('scene-backdrop', HIDDEN)).toBeNull();
     expect(flat(screen.getByTestId('shell')).backgroundColor).toBe(colors.bg);
     f.stop();
-    // The shell made again in the same session doesn't start it again.
     const again = await shell({ theme: 'Koi Pond' });
     expect(screen.queryByTestId('scene-backdrop', HIDDEN)).toBeNull();
     expect(flat(screen.getByTestId('shell')).backgroundColor).toBe(colors.bg);

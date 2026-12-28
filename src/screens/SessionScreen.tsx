@@ -6,7 +6,7 @@ import { titleOf } from '../inbox/grouping';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { tabKey } from '../state/tabs';
 import { EmptyState } from '../ui/common';
-import { sessionSurface } from './sessionSurface';
+import { surface } from './sessionSurface';
 import { useTheme } from '../theme/store';
 
 export interface SessionScreenProps {
@@ -14,9 +14,12 @@ export interface SessionScreenProps {
   sessionId: string;
   title: string;
   onBack: () => void;
+  onCloseTab?: () => void;
+  covered?: boolean;
+  obscured?: boolean;
 }
 
-export function SessionScreen({ machineId, sessionId, title, onBack }: SessionScreenProps) {
+export function SessionScreen({ machineId, sessionId, title, onBack, onCloseTab, covered, obscured }: SessionScreenProps) {
   useTheme();
   const t = useT();
   const fleet = useFleet();
@@ -25,7 +28,7 @@ export function SessionScreen({ machineId, sessionId, title, onBack }: SessionSc
   const client = fleet.client(machineId);
   if (!view || !client) {
     return (
-      <View style={sessionSurface}>
+      <View style={surface.session}>
         <EmptyState icon="server" title={t('native.shell.machine_gone_title')} body={t('native.shell.machine_removed')} />
       </View>
     );
@@ -36,6 +39,9 @@ export function SessionScreen({ machineId, sessionId, title, onBack }: SessionSc
       key={`${machineId}/${sessionId}`}
       relay={client}
       sessionId={sessionId}
+      onCloseTab={onCloseTab}
+      covered={covered}
+      obscured={obscured}
       title={session ? titleOf(session) : title}
       machineName={view.machine.name}
       cwd={session?.cwd}

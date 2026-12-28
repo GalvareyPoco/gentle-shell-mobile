@@ -130,9 +130,12 @@ const ENTRIES: { entry: string; setup: Omit<Setup, 'sessions'>; go(): Promise<vo
     },
   },
   {
-    entry: 'the home’s Agent',
+    entry: 'the home’s “Choose a folder”',
     setup: { width: FOLDED },
-    go: () => press(within(screen.getByTestId('home')).getByLabelText(t('workspace.pane_kind.agent'))),
+    go: async () => {
+      await press(screen.getByTestId('center-target'));
+      await press(screen.getByRole('button', { name: t('native.center.choose_folder') }));
+    },
   },
   {
     entry: 'the tab strip’s +',

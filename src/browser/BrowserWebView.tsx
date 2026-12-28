@@ -1,5 +1,3 @@
-// The page's WebView, with the app's hardened WebView settings (ui/SandboxedHtml.tsx).
-
 import { forwardRef, useImperativeHandle, useRef, type ComponentType, type Ref } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { WebView as NativeWebView } from 'react-native-webview';
@@ -23,7 +21,6 @@ export interface BrowserViewHandle {
   reload(): void;
 }
 
-/** http(s) in the page and its frames; a blank frame; nothing else. */
 export function browserGuard(request: LoadRequest): boolean {
   if (isWebUrl(request.url)) return true;
   return request.isTopFrame === false && (request.url === 'about:blank' || request.url === 'about:srcdoc');
@@ -39,7 +36,6 @@ interface PageProps extends Omit<HardenedProps, 'onShouldStartLoadWithRequest'> 
   ref?: Ref<BrowserViewHandle>;
 }
 
-/** react-native-webview 14's props reduce to `never` under RN 0.88's types (SandboxedHtml.tsx). */
 const WebView = NativeWebView as unknown as ComponentType<PageProps>;
 
 export interface BrowserWebViewProps {

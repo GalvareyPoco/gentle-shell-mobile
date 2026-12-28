@@ -101,7 +101,6 @@ describe('attaching images in the composer', () => {
     expect(screen.getByLabelText('Remove image 1')).toBeTruthy();
     expect(screen.getByLabelText('Remove image 2')).toBeTruthy();
 
-    // An image alone is something to send.
     await fireEvent.press(screen.getByLabelText('Send'));
     await pump();
     expect(relay.actions()).toEqual([

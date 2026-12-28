@@ -188,7 +188,7 @@ All paths are under `src`.
 | --- | --- |
 | Frame: title bar, tab strip, drawers, palette, notices, Back | `shell/` (`Shell.tsx`, `TopBar.tsx`, `TabStrip.tsx`, `Drawer.tsx`, `PaletteSheet.tsx`, `back.ts`), `state/tabs.ts` |
 | Wide layout: docked sidebars, compact sidebar rail, activity rail, layout and workspace menus, floating terminal, shortcuts | `shell/` (`layout.ts`, `Docked.tsx`, `CompactSidebar.tsx`, `ActivityRail.tsx`, `LayoutMenu.tsx`, `WorkspaceMenu.tsx`, `SidebarMenus.tsx`, `FloatingTerminal.tsx`, `keys.ts`) |
-| Home (no tab open): search, workspaces with recent sessions, Agent / Terminal | `home/` |
+| Command center (no tab open): one field for every session, who needs you and their questions answered in place, a box per machine; what the chosen session was last asked, did and said, its tasks and its subagents; Later and finished unseen | `center/`, framed by `home/` (Terminal, Add a machine) |
 | Sheets drawn at the app root, above drawers (one host, a stack; Back closes the top one) | `ui/SheetHost.tsx`, `ui/BottomSheet.tsx` |
 | How much of a view the soft keyboard covers (`useKeyboardLift`) | `ui/keyboard.ts` |
 | Screens: session, new session, Settings, machines, usage | `screens/` |

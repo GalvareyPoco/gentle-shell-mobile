@@ -1,8 +1,3 @@
-// Agent HTML loads inline with scripts on and nothing else: no files, storage, cookies, permissions
-// or second window, and no navigation after the first load. react-native-webview hands URLs outside
-// `originWhitelist` to `Linking.openURL`, so every origin is let through to
-// `onShouldStartLoadWithRequest`, which refuses them.
-
 import { useMemo, useRef, useState, type ComponentType } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { WebView as NativeWebView } from 'react-native-webview';
@@ -18,7 +13,6 @@ export interface LoadRequest {
   isTopFrame?: boolean;
 }
 
-/** The props both of the app's WebViews pass, all explicit (not left to a platform default). */
 export const HARDENED_WEBVIEW = {
   originWhitelist: ['*'],
   domStorageEnabled: false,
@@ -36,8 +30,6 @@ export const HARDENED_WEBVIEW = {
   useSharedProcessPool: false,
   geolocationEnabled: false,
   mediaPlaybackRequiresUserAction: true,
-  // iOS denies camera and microphone requests without asking; react-native-webview 14.0.1 has no
-  // Android prop for it, so a patch denies them there (patches/README.md).
   mediaCapturePermissionGrantType: 'deny',
 } as const;
 
@@ -66,7 +58,6 @@ export interface HardenedProps {
   onRenderProcessGone?: () => void;
 }
 
-/** One WebView instance's navigation rule. */
 export function firstLoadGuard() {
   let used = false;
   const close = () => {
@@ -83,16 +74,10 @@ export function firstLoadGuard() {
   };
 }
 
-/** How many times a page's renderer may die and be remounted before it is given up. */
 export const RENDERER_RESTARTS = 3;
 
-/**
- * A dead renderer (iOS content process, Android render process) leaves a blank view whose reload
- * the guard would refuse; instead the view is remounted (`key={generation}`) with a fresh `guard`.
- */
 export function useRendererRestarts() {
   const [mount, setMount] = useState(() => ({ generation: 0, guard: firstLoadGuard() }));
-  // Updated at once (not on the next render) so a burst of events sees it.
   const current = useRef(0);
   const { generation } = mount;
   const onDeath = useMemo(
@@ -107,7 +92,6 @@ export function useRendererRestarts() {
   return { generation, guard: mount.guard, gaveUp: generation > RENDERER_RESTARTS, onDeath };
 }
 
-/** What the html web view gets; typed here (react-native-webview 14's props reduce to `never` under RN 0.88's types). */
 interface SandboxProps extends HardenedProps {
   source: { html: string };
   javaScriptEnabled: boolean;

@@ -70,7 +70,6 @@ export function TimelineView({ surface, onEvent, onAsk, full }: KindProps<'timel
   const [today] = useState(() => Math.floor(Date.now() / MS_DAY));
   const editable = edits.editable;
 
-  // A bar drag previews its dates on the axis it started on.
   const shown = useMemo<Timeline>(() => {
     if (drag?.kind !== 'bar') return tl;
     const at = taskIndex(tl, drag.id);
@@ -123,7 +122,6 @@ export function TimelineView({ surface, onEvent, onAsk, full }: KindProps<'timel
   const oy = AXIS_ROOM;
   const place = (r: Rect) => ({ left: r.x + ox, top: r.y + oy, width: r.w, height: r.h });
 
-  // Day lines at 100 %: a day is 26 px, so every day is drawn.
   const ticks: { day: number }[] = [];
   const weekends: number[] = [];
   for (let day = l.origin; day <= l.last; day++) {

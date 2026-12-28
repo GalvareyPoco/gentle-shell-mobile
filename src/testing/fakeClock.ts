@@ -6,7 +6,6 @@ interface Timer {
   fn: () => void;
 }
 
-/** A manual clock: time moves only when a test calls `advance`. */
 export class FakeClock implements Clock {
   private time = 0;
   private nextId = 1;
@@ -16,7 +15,6 @@ export class FakeClock implements Clock {
     return this.time;
   }
 
-  /** How many timers are set and not yet run or cleared. */
   get pending(): number {
     return this.timers.length;
   }
@@ -31,7 +29,6 @@ export class FakeClock implements Clock {
     this.timers = this.timers.filter((timer) => timer.id !== handle);
   }
 
-  /** Move time forward, running every timer that falls due, in order. */
   advance(ms: number): void {
     const end = this.time + ms;
     for (;;) {

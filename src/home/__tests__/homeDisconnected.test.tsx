@@ -21,23 +21,19 @@ afterEach(async () => {
 });
 
 const home = () => screen.getByTestId('home');
-const resultTitles = () => within(home()).queryAllByTestId('home-result').map((r) => r.props.accessibilityLabel as string);
 
-describe('the home’s search with a machine that is not connected', () => {
-  it('lists the open tabs of the connected machines only', async () => {
+describe('the home’s search with a machine that never connected', () => {
+  it('finds the sessions its machines list, and leaves the open tabs as they are', async () => {
     const env = await marksFleet();
     stop = env.stop;
     const tabs = await TabStore.load(new MemoryStorage());
-    tabs.open({ machineId: env.machineId, sessionId: 'here-1', title: 'Zebra here', cwd: '/home/me/shop' });
-    // Old desk never connects.
-    tabs.open({ machineId: env.deskId, sessionId: 'desk-1', title: 'Zebra on the desk', cwd: '/home/me/desk' });
+    tabs.open({ machineId: env.machineId, sessionId: 'i1', title: 'Quiet one', cwd: '/home/me/docs' });
+    tabs.open({ machineId: env.deskId, sessionId: 'desk-1', title: 'Quiet on the desk', cwd: '/home/me/desk' });
     tabs.activate(null);
     await mountShell(env.fleet, tabs);
     await pump();
-    await fireEvent.changeText(within(home()).getByLabelText('Search sessions and tabs'), 'zebra');
-    expect(resultTitles()).toEqual(['Zebra here']);
-    expect(within(home()).getByText('TABS')).toBeTruthy();
-    // Nothing else changed: the desk's tab is still open.
-    expect(tabs.snapshot().tabs.map((t) => t.title)).toEqual(['Zebra here', 'Zebra on the desk']);
+    await fireEvent.changeText(within(home()).getByLabelText('Find a session'), 'quiet');
+    expect(within(home()).getAllByTestId('center-card').map((c) => c.props.accessibilityLabel)).toEqual([expect.stringMatching(/^Quiet one, docs, idle/)]);
+    expect(tabs.snapshot().tabs.map((t) => t.title)).toEqual(['Quiet one', 'Quiet on the desk']);
   });
 });

@@ -5,6 +5,7 @@ import type { RelayMessage } from '../relay/protocol';
 import { FakeClock } from '../testing/fakeClock';
 import { fakeRelay, flush } from '../testing/relayHarness';
 import { followConversation } from './follow';
+import { LinkDownError } from './liveWait';
 import { ConversationSession, SHELL_ATTACHMENTS } from './session';
 import { event, PNG, SESSION, snapshot } from './testFixtures';
 
@@ -31,7 +32,6 @@ describe('one attachment per session per connection (pi-rpc remote/session.rs: o
     expect(env.sent('attach')).toHaveLength(1);
     expect(tab.session.view.status).toBe('live');
 
-    // Leaving Usage & stats leaves the tab attached: no detach while it follows.
     stats.stop();
     await flush();
     expect(env.sent('detach')).toEqual([]);
@@ -73,7 +73,6 @@ describe('one attachment per session per connection (pi-rpc remote/session.rs: o
     b.release();
     await flush();
     expect(env.sent('detach')).toHaveLength(1);
-    // Followed again later: a fresh attach.
     const c = followConversation(env.client, 's-1');
     await flush();
     expect(c.session.view.status).toBe('live');
@@ -83,7 +82,6 @@ describe('one attachment per session per connection (pi-rpc remote/session.rs: o
 
   it('an attach the host refuses as already attached (an attachment left on this connection) detaches and attaches again instead of ending', async () => {
     const env = await host();
-    // What an earlier follower on this connection left behind.
     await env.client.attach('s-1', { historyPaging: true });
     const conv = new ConversationSession({ relay: env.client, session: 's-1' });
     conv.start();
@@ -151,6 +149,96 @@ describe('! commands', () => {
     conv.stop();
   });
 
+  describe('whether the machine has it, before it ends', () => {
+    async function ready(live = true) {
+      const clock = new FakeClock();
+      const transport = new FakeTransport({ unknownHosts: 'pending' });
+      const client = new RelayClient({ transport, host: 'box', port: 47471, clock });
+      client.start();
+      const conn = transport.connections[0]!;
+      conn.accept({ type: 'hello', version: 1 });
+      const conv = new ConversationSession({ relay: client, session: SESSION, clock });
+      conv.start();
+      if (live) conn.deliver(snapshot({ messages: [] }) as RelayMessage);
+      await flush();
+      const { taken, ended } = conv.shell('!sleep 9000');
+      const said: string[] = [];
+      taken.then(() => said.push('taken'), (error: Error) => said.push(error.message));
+      void ended.then(() => said.push('ended'));
+      await flush();
+      const requests = () => conn.sent.filter((m) => m.type === 'request');
+      const pass = async (ms: number) => {
+        clock.advance(ms);
+        await flush();
+      };
+      const respond = async (at: number, record: Record<string, unknown>) => {
+        conn.deliver({ type: 'response', session: SESSION, id: requests()[at]!.id, record: { type: 'response', success: true, ...record } });
+        await flush();
+        await pass(0);
+      };
+      return { conn, conv, said, requests, respond, pass };
+    }
+
+    it('has it once it answers what was asked right behind it', async () => {
+      const { conv, said, requests, respond } = await ready();
+      expect(requests().map((m) => (m.command as RelayMessage).type)).toEqual(['bash', 'get_state']);
+      expect(said).toEqual([]);
+      await respond(1, { command: 'get_state', data: {} });
+      expect(said).toEqual(['taken']);
+      await respond(0, { command: 'bash', data: { output: '', exitCode: 0 } });
+      expect(said).toEqual(['taken', 'ended']);
+      conv.stop();
+    });
+
+    it('a refusal says it did not run', async () => {
+      const { conv, said, respond } = await ready();
+      await respond(0, { command: 'bash', success: false, error: 'Bash is disabled' });
+      await respond(1, { command: 'get_state', data: {} });
+      expect(said).toEqual(['Bash is disabled', 'ended']);
+      conv.stop();
+    });
+
+    it('a refusal that comes in one go with the answer behind it is still a refusal', async () => {
+      const { conn, conv, said, requests, pass } = await ready();
+      const [bash, state] = requests();
+      conn.deliver({ type: 'response', session: SESSION, id: bash!.id, record: { type: 'response', command: 'bash', success: false, error: 'Bash is disabled' } });
+      conn.deliver({ type: 'response', session: SESSION, id: state!.id, record: { type: 'response', command: 'get_state', success: true, data: {} } });
+      await flush();
+      await pass(0);
+      expect(said).toEqual(['Bash is disabled', 'ended']);
+      conv.stop();
+    });
+
+    it('a command that fails as it goes out, with what goes behind it, was not taken', async () => {
+      const { conv, pass } = await ready();
+      jest.spyOn(conv, 'command').mockImplementation(() => Promise.reject(new LinkDownError('the link is down')));
+      const { taken } = conv.shell('!ls');
+      const said = taken.then(() => 'taken', (error: Error) => error.message);
+      await flush();
+      await pass(0);
+      await expect(said).resolves.toBe('the link is down');
+      conv.stop();
+    });
+
+    it('a session that is not live in time says nothing was sent', async () => {
+      const { conv, said, requests, pass } = await ready(false);
+      await pass(5000);
+      expect(requests()).toEqual([]);
+      expect(said).toEqual([expect.stringContaining('5'), 'ended']);
+      conv.stop();
+    });
+
+    it.each([
+      ['a machine that answers nothing', async ({ pass }: Awaited<ReturnType<typeof ready>>) => (await pass(15_000), pass(0)), ['taken']],
+      ['a connection lost after it went out', async ({ conn }: Awaited<ReturnType<typeof ready>>) => (conn.drop('lost'), flush()), ['taken', 'ended']],
+    ])('%s: it went out, so it counts as taken', async (_what, happens, expected) => {
+      const env = await ready();
+      await happens(env);
+      expect(env.said).toEqual(expected);
+      env.conv.stop();
+    });
+  });
+
   it('compact waits past 15 s too (rpc.rs `compact`: no timer on the desktop)', async () => {
     const clock = new FakeClock();
     const transport = new FakeTransport({ unknownHosts: 'pending' });
@@ -170,7 +258,6 @@ describe('! commands', () => {
   });
 });
 
-// Keep the fake host's own rule pinned: the server refuses a second attach.
 it('the fake host refuses a second attach of one session on one connection, as the server does', async () => {
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
   transport.addHost('box', 47471, new FakeHost({ sessions: SESSIONS }));

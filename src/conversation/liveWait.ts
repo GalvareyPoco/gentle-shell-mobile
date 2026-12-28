@@ -10,7 +10,6 @@ export class LinkDownError extends Error {
   }
 }
 
-/** A write that was not sent: the session was not live within `WRITE_LIVE_LIMIT_MS`. Certain: nothing went out. */
 export class LinkNotLiveError extends LinkDownError {
   constructor(readonly limitMs: number) {
     super(t('native.write.not_live', { seconds: Math.round(limitMs / 1000) }));
@@ -25,7 +24,6 @@ export class WriteCancelledError extends LinkDownError {
   }
 }
 
-/** A cancel for the writes of one sheet or screen: once cancelled, a write still waiting is never sent. */
 export class WriteCancel {
   private done = false;
   private readonly listeners = new Set<() => void>();

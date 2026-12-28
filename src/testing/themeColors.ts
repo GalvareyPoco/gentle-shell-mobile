@@ -16,7 +16,6 @@ export const rgbOf = (value: string): string | null => {
   return rgba ? `${rgba[1]},${rgba[2]},${rgba[3]}` : null;
 };
 
-/** Every color the applied theme's tokens have, plus black, white and clear. */
 function allowed(): Set<string> {
   const set = new Set(['0,0,0', '255,255,255', 'transparent']);
   const add = (v: unknown) => {
@@ -32,7 +31,6 @@ function allowed(): Set<string> {
 
 type Node = { type: string; props: Record<string, unknown>; children: (Node | string)[] | null };
 
-/** The colors drawn on screen: style colors and svg strokes and fills (a theme's own preview aside). */
 export function drawnColors(): { where: string; value: string }[] {
   const out: { where: string; value: string }[] = [];
   const walk = (node: Node | Node[] | string | null) => {
@@ -51,7 +49,6 @@ export function drawnColors(): { where: string; value: string }[] {
   return out;
 }
 
-/** The drawn colors that are not the applied theme's. */
 export function foreignColors(): { where: string; value: string }[] {
   const ok = allowed();
   return drawnColors().filter((c) => !ok.has(rgbOf(c.value) ?? c.value));

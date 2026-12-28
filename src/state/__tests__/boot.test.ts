@@ -6,7 +6,6 @@ import { boot } from '../boot';
 import { getPhoneNotifications, setPhoneNotifications } from '../../notifications';
 import { flush } from '../../testing/relayHarness';
 
-/** A native transport whose dials never answer: boot must not need them. */
 const nativeTransport = (): RelayTransport =>
   fromNative({ connectTailnet: () => ({ send: () => undefined, close: () => undefined }) });
 
@@ -58,7 +57,6 @@ describe('boot', () => {
     await flush();
     expect(getPhoneNotifications()).toBe(ready.notifications);
     expect(ready.notifications.state()).toMatchObject({ enabled: false });
-    // Off: the notification module isn't even loaded (no tap listener, no permission).
     expect(calls).toEqual([]);
     ready.fleet.stop();
     setPhoneNotifications(null);

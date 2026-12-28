@@ -84,7 +84,6 @@ fn run(args: &Args) -> Result<()> {
     };
     let session = client.open(folder, WAIT)?;
     println!("opened: {session}");
-    // Whatever happens next, the session this probe started is closed.
     let watched = watch(&mut client, &session, args.watch);
     client.close(&session)?;
     println!("closed: {session}");
@@ -109,7 +108,6 @@ fn watch(client: &mut Client, session: &str, time: Duration) -> Result<()> {
             break;
         };
         seen += 1;
-        // Only what kind of message it is: a record may hold the conversation.
         let kind = message["type"].as_str().unwrap_or("?");
         match message["record"]["type"].as_str() {
             Some(record) => println!("  {kind}: {record}"),

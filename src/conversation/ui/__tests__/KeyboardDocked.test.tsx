@@ -12,7 +12,6 @@ type ReactTestInstance = ReturnType<typeof screen.getByTestId>;
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
-// Reanimated's keyboard frame: 0 by default, as it stays on the iPad.
 let mockKeyboardHeight = 0;
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
@@ -34,10 +33,6 @@ async function open(questions: Record<string, unknown>[] = []) {
 }
 
 const style = (node: ReactTestInstance) => StyleSheet.flatten(node.props.style) as Record<string, unknown>;
-/**
- * The column's padding now: its animated style's current values (Jest keeps them in
- * `jestAnimatedStyle`, updated once the frame runs) over its plain style.
- */
 const padding = async () => {
   await act(async () => {
     jest.advanceTimersByTime(50);
@@ -49,7 +44,6 @@ const padding = async () => {
 const KEYBOARD = 320;
 const WINDOWS = {
   phone: { window: { width: 390, height: 844 }, box: { y: 0, height: 844 } },
-  // The docked frame: a thin title bar above, the row of cards 6 dp above the window's bottom.
   'iPad docked wide layout': { window: { width: 1180, height: 820 }, box: { y: 44, height: 820 - 44 - 6 } },
 } as const;
 const SHOWS: Record<'ios' | 'android', KeyboardEventName[]> = {
@@ -91,7 +85,7 @@ describe.each(['ios', 'android'] as const)('%s', (os) => {
     });
 
     it.each(SHOWS[os])('after a background/foreground trip the lift comes back on %s', async (event) => {
-      mockKeyboardHeight = KEYBOARD; // Reanimated's frame keeps its old height after the return (stale)
+      mockKeyboardHeight = KEYBOARD;
       await open();
       await keyboard.show(KEYBOARD);
       await app.set('background');
@@ -124,11 +118,9 @@ describe.each(['ios', 'android'] as const)('%s', (os) => {
       const dialog = within(column).getByLabelText('Question from the agent');
       const field = within(dialog).getByLabelText(label);
       expect(within(dialog).getByLabelText('Submit the answer')).toBeTruthy();
-      // Not inside the dialog's scroll: when the room is short the scroll shrinks, the field and Submit stay shown.
       for (let node: ReactTestInstance | null = field.parent; node && node !== dialog; node = node.parent) {
         expect(String(node.type)).not.toMatch(/ScrollView/);
       }
-      // The dialog, its place and the composer's column give way when the keyboard leaves little room.
       expect(style(dialog).flexShrink).toBe(1);
       expect(style(screen.getByTestId('question-place')).flexShrink).toBe(1);
       expect(style(screen.getByTestId('composer-column')).flexShrink).toBe(1);

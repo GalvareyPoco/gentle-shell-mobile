@@ -208,17 +208,6 @@ export function pointAlong(points: Point[], t: number): Point {
   return points[points.length - 1];
 }
 
-export function distanceTo(points: Point[], p: Point): number {
-  let best = Infinity;
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1], points[i]];
-    const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
-    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2)) : 0;
-    best = Math.min(best, Math.hypot(p.x - (a.x + t * (b.x - a.x)), p.y - (a.y + t * (b.y - a.y))));
-  }
-  return best;
-}
-
 export function labelSize(text: string, caption = false): { w: number; h: number } {
   const natural = [...text].length * LABEL_CHAR + LABEL_PADDING;
   const lines = natural > LABEL_MAX_W ? 2 : 1;
@@ -270,7 +259,6 @@ export function routeEdges(boxes: Map<string, Area>, edges: readonly { from: str
     if (a.x >= b.x + b.w) return { index, a, b, kind: 'across', out: 'left', into: 'right' };
     return { index, a, b, kind: 'straight', out: 'right', into: 'left' };
   });
-  // Ports: the ends sharing a box's side spread along it, ordered by where the other end is.
   const ports = new Map<string, { plan: Plan; end: 'out' | 'into'; key: number }[]>();
   const boxKey = (a: Area) => `${a.x},${a.y},${a.w},${a.h}`;
   for (const plan of plans) {
@@ -307,7 +295,6 @@ export function routeEdges(boxes: Map<string, Area>, edges: readonly { from: str
         return { x: box.x + box.w, y: box.y + box.h / 2 + o };
     }
   };
-  // Lanes: the edges that turn in one gap each get their own run across it.
   const gaps = new Map<string, Plan[]>();
   for (const plan of plans) {
     if (!plan) continue;
@@ -349,7 +336,6 @@ export function routeEdges(boxes: Map<string, Area>, edges: readonly { from: str
             : plan.b.y + plan.b.h + Math.min(gapBelow(plan.b, all), plan.a.y - (plan.b.y + plan.b.h)) / 2;
         const y = mid + (lane.get(plan.index) ?? 0);
         points = [s, { x: s.x, y }, { x: t.x, y }, t];
-        // A run through another box goes around it, on the right of everything it would cross.
         if (crosses(points, all, plan)) {
           const y1 = s.y + (plan.kind === 'down' ? 16 : -16);
           const y2 = t.y + (plan.kind === 'down' ? -16 : 16);

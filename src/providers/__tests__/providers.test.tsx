@@ -50,14 +50,12 @@ let appStateListeners: ((state: string) => void)[] = [];
 let sendSpy: jest.SpyInstance;
 
 beforeEach(() => {
-  // Every machine's limit on new helpers lives for the app's life: no test inherits another's.
   resetHelperLimits();
   jest.clearAllMocks();
   mockStored.length = 0;
   mockCopied.length = 0;
   mockCapture.length = 0;
   mockClipboard.text = '';
-  // What really went over the wire (the fake's own history keeps only a redacted marker for an answer).
   sendSpy = jest.spyOn(FakeConnection.prototype, 'send');
   consoleSpies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => undefined));
   appStateListeners = [];
@@ -74,13 +72,10 @@ afterEach(() => {
 
 function setup(login = true) {
   const relay = fakeRelay({ hello: { type: 'hello', version: 1, login }, sessions: [] });
-  /** Every message the phone sent as the fake recorded it, as JSON text. */
   const wire = () => relay.transport.connections.flatMap((c) => c.sent).map((m) => JSON.stringify(m));
-  /** Every message the phone sent as it went out, as JSON text. */
   const sent = () => sendSpy.mock.calls.map((call) => JSON.stringify(call[0]));
   const inputs = () => relay.sent('login_input').map((m) => m.request as Rec);
   const loginId = () => String(relay.sent('login_open').slice(-1)[0]?.id);
-  /** The machine sends `message` to the phone. */
   const deliver = async (message: RelayMessage) => {
     await act(async () => relay.conn().deliver(message));
     await pump();
@@ -88,7 +83,6 @@ function setup(login = true) {
   return { relay, wire, sent, inputs, loginId, deliver };
 }
 
-/** Exactly one `login_input` carried `secret` out; nothing kept it: not the fakes' histories, storage, logs or the screen. */
 function expectSecretOnlyInOne(env: ReturnType<typeof setup>, secret: string) {
   expect(env.sent().filter((m) => m.includes(secret))).toHaveLength(1);
   expect(env.sent().find((m) => m.includes(secret))).toMatch(/^\{"type":"login_input"/);
@@ -142,7 +136,6 @@ describe('ProvidersPanel: the list', () => {
     expect(screen.getByText('SIGNED IN')).toBeTruthy();
     expect(screen.getByText('SUBSCRIPTIONS')).toBeTruthy();
     expect(screen.getByText('API KEYS')).toBeTruthy();
-    // The groups' names in Spanish (en.json `providers.group.*`), from the same list.
     await act(async () => setLanguageForTest('es'));
     expect(screen.getByText('CON SESIÓN INICIADA')).toBeTruthy();
     expect(screen.getByText('SUSCRIPCIONES')).toBeTruthy();
@@ -199,11 +192,9 @@ describe('ProvidersPanel: an API key', () => {
   it('sends it once, only in login_input, clears it, and keeps it out of storage, logs and the screen', async () => {
     const { env } = await askKey();
     await act(async () => fireEvent.changeText(screen.getByLabelText('Enter your OpenAI API key'), KEY));
-    // Typed, not sent: nothing carried it yet.
     expect(env.wire().some((m) => m.includes(KEY))).toBe(false);
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Continue' })));
     await pump();
-    // What went out (the fake's own history keeps a redacted marker instead).
     const out = sendSpy.mock.calls.map((call) => call[0] as RelayMessage).filter((m) => m.type === 'login_input' && (m.request as Rec).type === 'response');
     expect(out.map((m) => m.request)).toEqual([{ type: 'response', id: expect.any(Number), value: KEY }]);
     expect(env.inputs().filter((r) => r.type === 'response')).toEqual([{ type: 'response', id: expect.any(Number), value: '[redacted]' }]);
@@ -266,10 +257,8 @@ describe('ProvidersPanel: an account (a sign-in page, then a code)', () => {
     await act(async () => fireEvent.press(within(screen.getByTestId('provider-anthropic')).getByRole('button', { name: 'Sign in' })));
     await pump();
     expect(env.inputs()[1]).toEqual({ type: 'login', provider: 'anthropic', authType: 'oauth' });
-    // Nothing opened by itself.
     expect(open).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Goes to claude.ai')).toBeTruthy();
-    // The full address, as the terminal's link sheet shows it, before anything opens.
     expect(screen.getByText(env.relay.host.login.authUrl)).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Open the sign-in page' })));
     expect(open).toHaveBeenCalledTimes(1);
@@ -281,7 +270,6 @@ describe('ProvidersPanel: an account (a sign-in page, then a code)', () => {
     await pump();
     expect(screen.getByText(/^Signed in\./)).toBeTruthy();
     expectSecretOnlyInOne(env, CODE);
-    // Back to the list: the machine lists it as signed in now.
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Back' })));
     await pump();
     expect(within(screen.getByTestId('provider-anthropic')).getByText('signed in')).toBeTruthy();
@@ -363,7 +351,6 @@ describe('ProvidersScreen: the machine asked for (P1)', () => {
       </FleetProvider>,
     );
     await pump();
-    // Workstation's fake server here has no sign-in helper: the panel names it, so it is the one shown.
     expect(screen.getByText(/^Workstation’s Gentle Shell server is older/)).toBeTruthy();
     expect(screen.queryByText(/isn’t connected/)).toBeNull();
   });
@@ -398,7 +385,6 @@ describe('ProvidersPanel: screen capture (P2)', () => {
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Cancel' })));
     await pump();
     expect(mockCapture).toEqual(['prevent:provider-sign-in', 'allow:provider-sign-in']);
-    // The fresh helper starts once the limit on new helpers allows.
     await act(async () => time.fire(MIN_HELPER_GAP_MS));
     await pump();
     await act(async () => fireEvent.press(within(screen.getByTestId('provider-anthropic')).getByRole('button', { name: 'Sign in' })));
@@ -454,7 +440,6 @@ describe('LoginSession: every message belongs to the flow that asked (P4)', () =
     const second = session.id;
     deliver({ type: 'login_opened', id: second });
     session.begin(openai, false);
-    // Late, from the cancelled flow's helper.
     deliver({ type: 'login_message', id: first, message: { type: 'event', event: { type: 'auth_url', url: 'https://claude.ai/late' } } });
     deliver({ type: 'login_message', id: first, message: { type: 'prompt', id: 2, prompt: { type: 'manual_code', message: 'Paste the code again' } } });
     deliver({ type: 'login_message', id: first, message: { type: 'error', message: 'Login cancelled' } });
@@ -462,7 +447,6 @@ describe('LoginSession: every message belongs to the flow that asked (P4)', () =
     expect(session.snapshot().flow?.authUrl).toBeNull();
     expect(session.snapshot().flow?.prompt).toBeNull();
     expect(session.snapshot().flow?.finished).toBeNull();
-    // Now the new flow's own prompt.
     deliver({ type: 'login_message', id: second, message: { type: 'prompt', id: 3, prompt: { type: 'secret', message: 'Enter your OpenAI API key' } } });
     expect(session.snapshot().flow?.prompt?.id).toBe(3);
     deliver({ type: 'login_message', id: second, message: { type: 'done', provider: 'openai' } });
@@ -596,7 +580,6 @@ describe('ProvidersPanel: Paste (P7)', () => {
 });
 
 
-/** Timers fired by their length; firing one moves the time on by it. */
 function manualClock() {
   const timers: ({ fn: () => void; ms: number } | null)[] = [];
   let now = 0;
@@ -644,11 +627,9 @@ describe('LoginSession: after a cancel, a fresh helper for the next flow (PS1, P
     say(first, { type: 'prompt', id: 1, prompt: { type: 'manual_code', message: 'Paste the code' } });
     session.cancel();
     expect(session.snapshot().stopping).toBe(true);
-    // Nothing can start on the helper that is stopping.
     session.begin(openai, false);
     expect(session.snapshot().flow).toBeNull();
     expect(out.filter((m) => m.type === 'login_input' && (m.request as Rec).type === 'login')).toHaveLength(1);
-    // The end never comes; the bound passes.
     time.fire(CANCEL_DRAIN_MS);
     expect(out.filter((m) => m.type === 'login_close')).toEqual([{ type: 'login_close', id: first }]);
     const second = session.id;
@@ -657,7 +638,6 @@ describe('LoginSession: after a cancel, a fresh helper for the next flow (PS1, P
     ready(second);
     expect(session.snapshot().stopping).toBe(false);
     session.begin(openai, false);
-    // A late prompt of the old helper never reaches the new flow; the new helper's does (its global counter goes on).
     say(first, { type: 'prompt', id: 2, prompt: { type: 'secret', message: 'Old helper' } });
     expect(session.snapshot().flow?.prompt).toBeNull();
     say(second, { type: 'prompt', id: 3, prompt: { type: 'secret', message: 'Enter your OpenAI API key' } });
@@ -773,7 +753,6 @@ describe('ProvidersPanel: an answer that can’t be sent (PS5)', () => {
   });
 });
 
-/** Every host node's label, hint, test id, placeholder and text, while it is on screen. */
 function visibleStrings(): string[] {
   const found: string[] = [];
   const walk = (node: unknown) => {

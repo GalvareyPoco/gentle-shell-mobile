@@ -1,6 +1,3 @@
-// The pixel rose braille art, copied unchanged from gentle-shell-gpui so icons build without a
-// desktop checkout.
-
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -26,7 +23,6 @@ export const ROSE = [
   "                    ⣿⢄",
 ];
 
-/** generate.py `DOTS`: braille bits 0-2 and 6 are the left column (rows 0-3), 3-5 and 7 the right. */
 const DOTS = [
   [0, 0],
   [0, 1],

@@ -6,6 +6,7 @@ import { themed, useTheme } from '../theme/store';
 import type { TerminalScreenProps } from '../terminal/ui/TerminalScreen';
 import { Ico } from '../ui/Lucide';
 import { Scrim } from '../ui/Scrim';
+import type { OpenScreen } from './routes';
 
 export interface FloatingShell {
   id: number;
@@ -22,9 +23,10 @@ export interface FloatingTerminalCardProps {
   onHide(): void;
   onTerminal(terminal: string): void;
   onEnded(): void;
+  onOpen?: OpenScreen;
 }
 
-export function FloatingTerminalCard({ shell, onHide, onTerminal, onEnded }: FloatingTerminalCardProps) {
+export function FloatingTerminalCard({ shell, onHide, onTerminal, onEnded, onOpen }: FloatingTerminalCardProps) {
   useTheme();
   return (
     <View style={styles.layer} pointerEvents="box-none">
@@ -36,6 +38,7 @@ export function FloatingTerminalCard({ shell, onHide, onTerminal, onEnded }: Flo
           cwd={shell.terminal ? undefined : shell.cwd}
           terminal={shell.terminal ?? undefined}
           floating={{ slot: `floating-${shell.id}`, title: shell.title, onHide, onTerminal, onEnded }}
+          onOpen={onOpen}
         />
       </View>
     </View>

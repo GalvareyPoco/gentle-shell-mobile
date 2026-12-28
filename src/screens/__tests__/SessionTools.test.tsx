@@ -7,8 +7,6 @@ import { SessionScreen } from '../SessionScreen';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
-// The shown tab's session.
-
 let stop: (() => void) | null = null;
 afterEach(async () => {
   await act(async () => stop?.());
@@ -26,7 +24,6 @@ describe('SessionScreen', () => {
     );
     await pump();
     expect(screen.getByPlaceholderText('What are we cooking?')).toBeTruthy();
-    // The shell's tab strip carries the title, machine and state.
     expect(screen.queryByText('Fix the form')).toBeNull();
     expect(screen.queryByLabelText('State: Open')).toBeNull();
     expect(screen.queryByLabelText('Tools for this folder')).toBeNull();

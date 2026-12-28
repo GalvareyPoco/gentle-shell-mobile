@@ -9,7 +9,7 @@ import { toolsFleet } from '../../testing/toolsHost';
 import { lastWebView, pageMessage } from '../../testing/webviewMock';
 import { PageChannel } from '../pageChannel';
 import { RESIZE_DEBOUNCE_MS } from '../resize';
-import { PAGE_INPUT_LIMIT, PAGE_LINK_LIMIT, TerminalScreen, type FloatingTerminalProps } from '../ui/TerminalScreen';
+import { PAGE_INPUT_LIMIT, PAGE_LINK_LIMIT, PAGE_PATH_LIMIT, TerminalScreen, type FloatingTerminalProps } from '../ui/TerminalScreen';
 import { TerminalsScreen } from '../ui/TerminalsScreen';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
@@ -30,9 +30,9 @@ describe('TerminalScreen', () => {
       </FleetProvider>,
     );
     await pump();
-    expect(env.sent('terminal_open')).toEqual([]); // waits for the page to measure itself
+    expect(env.sent('terminal_open')).toEqual([]);
     const view = lastWebView();
-    expect(view.props.source.html).toContain('xterm'); // the bundled page, no network
+    expect(view.props.source.html).toContain('xterm');
     expect(view.props.source.html).not.toMatch(/https?:\/\/(cdn|unpkg|jsdelivr)/);
 
     await act(async () => pageMessage({ type: 'ready', rows: 33, cols: 72 }));
@@ -295,7 +295,6 @@ describe('TerminalScreen sandbox', () => {
     await fireEvent.press(screen.getByLabelText('Open link'));
     expect(openURL).toHaveBeenCalledTimes(1);
     expect(openURL).toHaveBeenCalledWith('https://first.example/');
-    // Closed: the next link shows.
     await act(async () => pageMessage({ type: 'link', url: 'https://third.example/' }));
     expect(screen.getByText('https://third.example/')).toBeTruthy();
   });
@@ -428,7 +427,7 @@ describe('TerminalScreen page messages', () => {
     for (const grid of bad) await act(async () => pageMessage({ type: 'ready', ...grid }));
     await pump();
     expect(env.sent('terminal_open')).toEqual([]);
-    expect(lastWebView().injected).toEqual([]); // the page was not treated as ready
+    expect(lastWebView().injected).toEqual([]);
 
     await act(async () => pageMessage({ type: 'ready', rows: 1000, cols: 1 }));
     await pump();
@@ -454,7 +453,7 @@ describe('TerminalScreen page messages', () => {
     const env = await openPage();
     await act(async () => pageMessage({ type: 'ready', rows: 24, cols: 80 }));
     await pump();
-    await fireEvent.press(screen.getByLabelText('Ctrl')); // a dropped message must not use the latch either
+    await fireEvent.press(screen.getByLabelText('Ctrl'));
     for (const data of [42, null, ['ls'], { toString: 'x' }, undefined, true, 'x'.repeat(PAGE_INPUT_LIMIT + 1)]) {
       await act(async () => pageMessage({ type: 'input', data }));
     }
@@ -477,7 +476,7 @@ describe('TerminalScreen page messages', () => {
     await act(async () => pageMessage({ type: 'modes' }));
     expect(env.sent('terminal_input')).toEqual([]);
     await fireEvent.press(screen.getByLabelText('Up arrow'));
-    expect(env.sent('terminal_input').map((m) => m.data)).toEqual(['G1tB']); // still normal cursor keys
+    expect(env.sent('terminal_input').map((m) => m.data)).toEqual(['G1tB']);
     await act(async () => pageMessage({ type: 'modes', applicationCursor: true }));
     await fireEvent.press(screen.getByLabelText('Up arrow'));
     expect(env.sent('terminal_input').at(-1)?.data).toBe('G09B');
@@ -516,6 +515,15 @@ describe('the strip of the full-screen terminal', () => {
     await pump();
     expect(screen.getByText('The shell ended.')).toBeTruthy();
     expect(screen.queryByLabelText('shop · Workstation')).toBeNull();
+  });
+
+  it('has the key bar while there is a shell to type in, and not once it ended', async () => {
+    await show({ cwd: '/home/me/shop' });
+    await ready();
+    expect(screen.getByLabelText('Ctrl')).toBeTruthy();
+    await act(async () => pageMessage({ type: 'input', data: 'exit\r' }));
+    await pump();
+    expect(screen.queryByLabelText('Ctrl')).toBeNull();
   });
 
   it('names the home folder ~, given as such, not given, or by its path', async () => {
@@ -576,5 +584,126 @@ describe('TerminalsScreen', () => {
     await pump();
     expect(env.sent('terminal_close')).toEqual([{ type: 'terminal_close', id: expect.any(String), terminal: 't-1' }]);
     expect(screen.getByText('No terminals running on Workstation.')).toBeTruthy();
+  });
+});
+
+describe('a path tapped in the terminal', () => {
+  const show = async (off: Parameters<typeof toolsFleet>[0] = {}) => {
+    const env = await toolsFleet(off);
+    stop = env.stop;
+    const onOpen = jest.fn();
+    await render(
+      <FleetProvider fleet={env.fleet}>
+        <TerminalScreen machineId={env.machineId} cwd="/home/me/shop" onOpen={onOpen} />
+      </FleetProvider>,
+    );
+    await pump();
+    await act(async () => pageMessage({ type: 'ready', rows: 24, cols: 80 }));
+    await pump();
+    const tap = async (message: Record<string, unknown>) => {
+      await act(async () => pageMessage({ type: 'path', ...message }));
+      await pump();
+    };
+    return { env, onOpen, tap };
+  };
+
+  it('shows the full path it resolved to and its line, and opens the file only after Open', async () => {
+    const { env, onOpen, tap } = await show();
+    await tap({ path: 'src/main.ts', line: 2, column: 7 });
+    expect(screen.getByText('Open this file?')).toBeTruthy();
+    expect(screen.getByText('/home/me/shop/src/main.ts')).toBeTruthy();
+    expect(screen.getByText('Line 2, column 7')).toBeTruthy();
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(env.sent('fs_read').map((m) => m.limit)).toEqual([0]);
+    await fireEvent.press(screen.getByLabelText('Open'));
+    expect(onOpen.mock.calls).toEqual([[{ name: 'File', machineId: env.machineId, path: '/home/me/shop/src/main.ts', line: 2 }]]);
+    expect(screen.queryByText('Open this file?')).toBeNull();
+  });
+
+  it('follows the shell after a cd', async () => {
+    const { tap } = await show();
+    await act(async () => pageMessage({ type: 'input', data: 'cd src\r' }));
+    await tap({ path: 'main.ts' });
+    expect(screen.getByText('/home/me/shop/src/main.ts')).toBeTruthy();
+  });
+
+  it('opens a folder in Files', async () => {
+    const { env, onOpen, tap } = await show();
+    await tap({ path: 'src/', line: 4 });
+    expect(screen.getByText('Open this folder?')).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText('Open'));
+    expect(onOpen.mock.calls).toEqual([[{ name: 'Files', machineId: env.machineId, path: '/home/me/shop/src' }]]);
+  });
+
+  it('says it was not found and where it looked, with nothing to open', async () => {
+    const { onOpen, tap } = await show();
+    await tap({ path: 'src/no.ts' });
+    expect(screen.getByText('Path not found')).toBeTruthy();
+    expect(screen.getByText('/home/me/shop/src/no.ts')).toBeTruthy();
+    expect(screen.queryByLabelText('Open')).toBeNull();
+    await fireEvent.press(screen.getByLabelText('OK'));
+    expect(screen.queryByText('Path not found')).toBeNull();
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('asks the machine nothing when it does not share its files', async () => {
+    const { env, tap } = await show({ files: false });
+    await tap({ path: 'src/main.ts' });
+    expect(screen.getByText('Files aren’t available on this machine')).toBeTruthy();
+    expect(screen.queryByLabelText('Open')).toBeNull();
+    expect(env.sent('fs_read')).toEqual([]);
+    expect(env.sent('terminal_list')).toEqual([]);
+  });
+
+  it('says why it could not look, and tries again', async () => {
+    const { env, tap } = await show();
+    const list = jest.spyOn(env.host.tools.shell, 'list').mockReturnValue([]);
+    await tap({ path: 'src/main.ts' });
+    expect(screen.getByText('Couldn’t look for it: The folder of this shell isn’t known.')).toBeTruthy();
+    list.mockRestore();
+    await fireEvent.press(screen.getByLabelText('Try again'));
+    await pump();
+    expect(screen.getByText('/home/me/shop/src/main.ts')).toBeTruthy();
+  });
+
+  it('gives the terminal its focus back after Cancel, not after Open', async () => {
+    const visible = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+    const focused = () => lastWebView().injected.filter((code) => code.includes('"type":"focus"')).length;
+    const { tap } = await show();
+    await tap({ path: 'src/main.ts' });
+    await fireEvent.press(screen.getByLabelText('Open'));
+    expect(focused()).toBe(0);
+    await tap({ path: 'src/main.ts' });
+    await fireEvent.press(screen.getByLabelText('Cancel'));
+    expect(focused()).toBe(1);
+    visible.mockRestore();
+  });
+
+  it('drops a path message that is not one the page sends', async () => {
+    const { env, tap } = await show();
+    const bad = [
+      {},
+      { path: 7 },
+      { path: '' },
+      { path: 'a'.repeat(PAGE_PATH_LIMIT + 1) },
+      { path: 'src/\u202Egnp.ts' },
+      { path: 'src/a\u0000.ts' },
+      { path: 'src/main.ts', line: 0 },
+      { path: 'src/main.ts', line: 1.5 },
+      { path: 'src/main.ts', line: '2' },
+      { path: 'src/main.ts', line: 1e9 },
+      { path: 'src/main.ts', line: 1, column: -1 },
+    ];
+    for (const message of bad) await tap(message);
+    expect(screen.queryByLabelText('Cancel')).toBeNull();
+    expect(env.sent('terminal_list')).toEqual([]);
+  });
+
+  it('does not replace a sheet that is open', async () => {
+    const { tap } = await show();
+    await act(async () => pageMessage({ type: 'link', url: 'https://first.example/' }));
+    await tap({ path: 'src/main.ts' });
+    expect(screen.getByText('https://first.example/')).toBeTruthy();
+    expect(screen.queryByText('Open this file?')).toBeNull();
   });
 });

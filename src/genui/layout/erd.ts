@@ -74,7 +74,6 @@ export function erdCanvas(e: Erd): ErdCanvas {
     const side = (t: Area, d: number) => (d > 0 ? t.x + t.w : t.x);
     return { from: { x: side(a, da), y: ya }, to: { x: side(b, db), y: yb }, da, db };
   });
-  // Facing relations that turn, by the gap they turn in, each in its own lane.
   const gaps = new Map<string, { lo: number; hi: number; list: { i: number; enter: number }[] }>();
   ends.forEach((end, i) => {
     if (!end || end.da === end.db || Math.abs(end.from.y - end.to.y) < 1) return;
@@ -163,7 +162,6 @@ export function erdLayout(spec: ErdSpec): ErdLayout | null {
   const raw = arr<Record<string, unknown>>(spec.tables).filter((t) => isObject(t) && t.id != null);
   if (!raw.length) return null;
   const ids = raw.map((t) => String(t.id));
-  // "table.column": a known table id followed by "." wins over the last dot.
   const split = (ref: string): { table: string; column: string } | null => {
     const known = ids.filter((id) => ref.startsWith(`${id}.`)).sort((a, b) => b.length - a.length)[0];
     if (known) return { table: known, column: ref.slice(known.length + 1) };
@@ -238,7 +236,6 @@ export function erdLayout(spec: ErdSpec): ErdLayout | null {
     }
   }
 
-  // Rank the "one" side first: an n-1 relation points from its "many" side.
   const edges = relations.map((r) =>
     r.cardinality === 'n-1' ? { from: r.to.table, to: r.from.table } : { from: r.from.table, to: r.to.table },
   );

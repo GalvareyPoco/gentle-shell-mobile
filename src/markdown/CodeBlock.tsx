@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
 import { codeSize, colors, palette, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
+import { Copyable, HeldText } from '../ui/Copyable';
 import { highlight, type TokenKind } from './highlight';
 import { themed, useTheme } from '../theme/store';
 
@@ -65,7 +66,7 @@ export function CodeBlock({ code, lang, clock }: { code: string; lang: string; c
   useTheme();
   const lines = useMemo(() => highlight(code, lang), [code, lang]);
   return (
-    <View testID="code-card" style={codeStyles.code}>
+    <Copyable testID="code-card" text={code} mono style={codeStyles.code}>
       <View style={codeStyles.head}>
         {lang ? (
           <Text style={codeStyles.lang} numberOfLines={1}>
@@ -77,7 +78,7 @@ export function CodeBlock({ code, lang, clock }: { code: string; lang: string; c
         <CopyButton code={code} clock={clock} />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={codeStyles.scroll}>
-        <Text testID="code-body" selectable style={codeStyles.body}>
+        <HeldText testID="code-body" style={codeStyles.body}>
           {lines
             ? lines.map((tokens, i) => (
                 <Text key={i}>
@@ -90,13 +91,12 @@ export function CodeBlock({ code, lang, clock }: { code: string; lang: string; c
                 </Text>
               ))
             : code}
-        </Text>
+        </HeldText>
       </ScrollView>
-    </View>
+    </Copyable>
   );
 }
 
-/** The code text's size (read when the styles are made: it follows Appearance). */
 const codeText = () => codeSize(12.5);
 
 export const codeStyles = themed(() => StyleSheet.create({

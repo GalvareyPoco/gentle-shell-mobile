@@ -5,27 +5,21 @@ import { GitReader } from '../git/repo';
 import type { RelayClient } from '../relay/client';
 import type { PaletteFolder } from './palette';
 
-/** A machine's connection, as far as the folder's reads go. */
 export type FolderClient = Pick<RelayClient, 'fsList' | 'exec'>;
 
-/** The machines' connections (the fleet). */
 export interface FolderSource {
   client(machineId: string): FolderClient | undefined;
 }
 
-/** The folder to read, or null while the palette is not open on one. */
 export interface FolderAt {
   machineId: string;
   cwd: string;
-  /** The machine lists folders (`files`). */
   files: boolean;
-  /** The machine runs commands (`exec`): git's branches. */
   branches: boolean;
 }
 
 type Read = { key: string; files?: string[]; branches?: PaletteFolder['branches'] };
 
-/** The folder as far as it was read (its root and machine at once, its files and branches as they arrive), or undefined with none asked for. */
 export function useFolderRead(source: FolderSource, at: FolderAt | null): PaletteFolder | undefined {
   const key = at ? `${at.machineId}:${at.cwd}` : null;
   const machineId = at?.machineId ?? null;

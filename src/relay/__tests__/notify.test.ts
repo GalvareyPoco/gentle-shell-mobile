@@ -11,7 +11,6 @@ function connected(notify: FakeNotifyOptions = {}, clock?: FakeClock) {
   return connectedRelay({ sessions: [], notify }, { clock });
 }
 
-/** Every console call's arguments, as text. */
 function watchConsole() {
   const seen: string[] = [];
   const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((name) =>
@@ -22,7 +21,6 @@ function watchConsole() {
   return { seen, restore: () => spies.forEach((s) => s.mockRestore()) };
 }
 
-/** The error a call threw, synchronously. */
 function thrown(call: () => unknown): unknown {
   try {
     call();
@@ -77,7 +75,6 @@ describe('ntfy settings (relay.rs NtfySetting::parse, is_ntfy_url)', () => {
   });
 });
 
-// Every shape the server takes, and every malformed one.
 describe('the notify barrier', () => {
   it.each([
     ['a status read', { type: 'notify' }],

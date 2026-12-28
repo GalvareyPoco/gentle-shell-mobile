@@ -1,5 +1,3 @@
-// Local Live Activities only; cards left from an earlier run are ended as stale.
-
 import ExpoModulesCore
 import Foundation
 
@@ -67,8 +65,6 @@ public class GentleLiveActivityModule: Module {
       throw LiveActivitiesUnsupportedException()
     }
 
-    // Ended cards stay on the Lock Screen until `dismissAfterSeconds` (the final state for up to 15
-    // minutes); 0 dismisses at once.
     AsyncFunction("end") { (id: String, content: [String: Any]?, dismissAfterSeconds: Double) async throws in
       #if canImport(ActivityKit)
       if #available(iOS 16.2, *) {
@@ -98,8 +94,6 @@ public class GentleLiveActivityModule: Module {
       return []
     }
 
-    // On launch and when the app comes back: a card this run doesn't hold (an earlier run's, or one
-    // iOS ended and left frozen) goes at once.
     AsyncFunction("endStale") { (keep: [String]) async -> Int in
       #if canImport(ActivityKit)
       if #available(iOS 16.2, *) {
@@ -152,7 +146,6 @@ public class GentleLiveActivityModule: Module {
     let done = (raw["done"] as? NSNumber)?.intValue ?? 0
     let total = (raw["total"] as? NSNumber)?.intValue ?? 0
     let ms = (raw["updatedAt"] as? NSNumber)?.doubleValue ?? Date().timeIntervalSince1970 * 1000
-    // The combined card's rows, at most a handful: ActivityKit keeps a card's state small.
     let lines = (raw["lines"] as? [[String: Any]])?.prefix(8).compactMap { line -> GentleLiveActivityAttributes.Line? in
       guard let state = line["state"] as? String else { return nil }
       let project = (line["project"] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(40)) }

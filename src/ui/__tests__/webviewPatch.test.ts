@@ -8,7 +8,6 @@ const root = join(__dirname, '..', '..', '..');
 const PATCH = 'patches/react-native-webview@14.0.1.patch';
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 
-/** The patch's hunks for one file. */
 function fileDiff(patch: string, file: string): string {
   const parts = patch.split(/^diff --git /m);
   const part = parts.find((p) => p.split('\n')[0].includes(file));
@@ -23,7 +22,6 @@ describe('react-native-webview patch', () => {
 
   it('makes Android refuse a navigation the JS handler did not answer in time (fail closed)', () => {
     const diff = fileDiff(patch, 'RNCWebViewClient.java');
-    // The timeout branch: the old log and `return false` go, a refusal comes in.
     expect(removed(diff).join('\n')).toMatch(/defaulting to allow loading/);
     const plus = added(diff);
     expect(plus.some((l) => /defaulting to refuse loading/.test(l))).toBe(true);
@@ -31,7 +29,6 @@ describe('react-native-webview patch', () => {
     const branch = timeout.slice(0, timeout.indexOf('lockObject.wait'));
     expect(branch).toMatch(/^\+\s*return true;/m);
     expect(branch).not.toMatch(/^[ +]\s*return false;/m);
-    // Interrupted while waiting: refused as well.
     const interrupted = diff.slice(diff.indexOf('catch (InterruptedException e)'));
     expect(interrupted.slice(0, interrupted.indexOf('}'))).toMatch(/^\+\s*return true;/m);
   });
@@ -45,8 +42,6 @@ describe('react-native-webview patch', () => {
 
   it('makes every Android WebView deny camera, microphone and other permission requests', () => {
     const diff = fileDiff(patch, 'RNCWebChromeClient.java');
-    // onPermissionRequest now only denies; the upstream body (which granted camera or microphone
-    // when the app held the permission) is never called.
     const head = 'public void onPermissionRequest(final PermissionRequest request) {';
     const start = diff.indexOf(head);
     expect(start).toBeGreaterThan(-1);
@@ -65,15 +60,12 @@ describe('react-native-webview patch', () => {
     const head = 'public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {';
     const start = diff.indexOf(head);
     expect(start).toBeGreaterThan(-1);
-    // The method as the patched file has it: up to the next method declaration.
     const body = diff.slice(start + head.length);
     const end = body.search(/^[ +]\s*(public|private|protected) [^\n]*\(/m);
     expect(end).toBeGreaterThan(-1);
     const method = body.slice(0, end);
     expect(method).toMatch(/^\+\s*callback\.invoke\(origin, false, false\);/m);
-    // Nothing in it grants, remembers the callback or asks the system.
     expect(method).not.toMatch(/^[ +].*(invoke\(origin, true|requestPermissions|geolocationPermissionCallback\s*=|checkSelfPermission)/m);
-    // The upstream body is only renamed away, never called.
     expect(diff).toMatch(/^\+\s*private void upstreamOnGeolocationPermissionsShowPrompt\(String origin, GeolocationPermissions\.Callback callback\) \{/m);
     expect(added(diff).some((l) => /invoke\(origin, true/.test(l))).toBe(false);
     expect(removed(diff)).toEqual([]);

@@ -1,5 +1,3 @@
-// The Live Activity's Lock Screen and Dynamic Island views.
-
 import ActivityKit
 import SwiftUI
 import WidgetKit

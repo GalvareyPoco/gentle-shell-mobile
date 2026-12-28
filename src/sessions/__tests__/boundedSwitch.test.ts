@@ -1,5 +1,8 @@
 import { DesktopLink, WRITE_LIVE_LIMIT_MS, WriteCancel } from '../../controls/desktopLink';
+import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { Clock } from '../../relay/clock';
+import { DesktopRequestError } from '../../relay/desktop';
+import { RelayRequestError } from '../../relay/errors';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { SessionsBrowser } from '../browser';
 import type { SavedSession } from '../sessions';
@@ -22,13 +25,13 @@ function manualClock() {
       }
     }
   };
-  /** Timers still alive. */
   const alive = () => timers.filter(Boolean).length;
   return { clock, fire, alive };
 }
 
 const live: { stop(): void }[] = [];
 afterEach(() => {
+  resetLanguageForTest();
   for (const item of live.splice(0)) item.stop();
 });
 
@@ -38,7 +41,6 @@ async function setup() {
   const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }] });
   await pump();
   const time = manualClock();
-  // The link is made now and the session is still attaching: nothing is live yet.
   const link = new DesktopLink(relay.client, 's1', { clock: time.clock });
   live.push(link, { stop: () => relay.client.close() });
   const cancel = new WriteCancel();
@@ -92,6 +94,88 @@ describe('switch_session is bounded and cancellable', () => {
   });
 });
 
+describe('a switch whose answer is lost', () => {
+  async function switching() {
+    const t = await setup();
+    await t.browser.load();
+    const reload = jest.spyOn(t.link, 'reload');
+    const attaches = () => t.relay.sent('attach').length;
+    const before = attaches();
+    return { ...t, reload, reattached: () => attaches() - before };
+  }
+
+  it('is unknown: the session is read again once connected, and the sheet stays with why', async () => {
+    const t = await switching();
+    t.browser.open(OTHER);
+    expect(t.desktop('switch_session')).toHaveLength(1);
+    t.relay.conn().drop('gone');
+    await pump();
+    expect(t.browser.state).toMatchObject({
+      opening: null,
+      error: 'The outcome is unknown (connection closed): this tab’s conversation may or may not have changed; it is being read again.',
+    });
+    expect(t.reload).toHaveBeenCalledTimes(1);
+    expect(t.closed).toEqual([]);
+    t.relay.client.reconnectNow();
+    await pump();
+    expect(t.reattached()).toBe(1);
+  });
+
+  it('while still connected: the session is attached again at once', async () => {
+    const t = await switching();
+    jest.spyOn(t.link, 'write').mockRejectedValue(new RelayRequestError('switch_session timed out', 'timeout'));
+    t.browser.open(OTHER);
+    await pump();
+    expect(t.reattached()).toBe(1);
+    expect(t.closed).toEqual([]);
+  });
+
+  it('a new_session unanswered while still connected attaches it again too', async () => {
+    const t = await switching();
+    jest.spyOn(t.link, 'commandWrite').mockRejectedValue(new RelayRequestError('request timed out', 'timeout'));
+    await t.browser.newSession();
+    await pump();
+    expect(t.reattached()).toBe(1);
+  });
+
+  it('a refusal, or a request never sent, reads nothing again', async () => {
+    const t = await switching();
+    const write = jest.spyOn(t.link, 'write');
+    for (const error of [new DesktopRequestError('No such session', 'not_found'), new RelayRequestError('not connected', 'not-connected')]) {
+      write.mockRejectedValueOnce(error);
+      t.browser.open(OTHER);
+      await pump();
+      expect(t.browser.state.error).toBeTruthy();
+    }
+    jest.spyOn(t.link, 'commandWrite').mockRejectedValue(new RelayRequestError('no', 'host'));
+    await t.browser.newSession();
+    expect(t.reload).not.toHaveBeenCalled();
+    expect(t.reattached()).toBe(0);
+  });
+});
+
+describe('another switch under way', () => {
+  const SWITCHING = new DesktopRequestError('A session switch is in progress; retry after it answers', 'session_switching');
+
+  it.each([
+    ['en', 'This session is changing its conversation. Try again once it shows.'],
+    ['es', 'Esta sesión está cambiando de conversación. Inténtalo de nuevo cuando aparezca.'],
+  ] as const)('says so in %s for a switch and for the list, and nothing is read again', async (language, text) => {
+    const t = await setup();
+    await pump();
+    setLanguageForTest(language);
+    const reload = jest.spyOn(t.link, 'reload');
+    jest.spyOn(t.link, 'write').mockRejectedValue(SWITCHING);
+    t.browser.open(OTHER);
+    await pump();
+    expect(t.browser.state).toMatchObject({ opening: null, error: text });
+    jest.spyOn(t.link, 'request').mockRejectedValue(SWITCHING);
+    await t.browser.load();
+    expect(t.browser.state.error).toBe(text);
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
 describe('new_session is bounded and cancellable', () => {
   it('not live within the limit: not sent, then or later; it says nothing changed; no timer left', async () => {
     const t = await setup();
@@ -120,12 +204,10 @@ describe('new_session is bounded and cancellable', () => {
 
   it('sent, and the connection drops before the answer: the outcome is unknown and the tab is read again', async () => {
     const t = await setup();
-    // A list read makes the session live.
     await t.browser.load();
     expect(t.link.conversation.view.status).toBe('live');
     const reload = jest.spyOn(t.link, 'reload');
     const done = t.browser.newSession();
-    // Sent at once (the session is live); the answer never comes.
     expect(t.newSessions()).toHaveLength(1);
     t.relay.conn().drop('gone');
     await done;
@@ -156,7 +238,6 @@ describe('new_session is bounded and cancellable', () => {
     expect(t.browser.state.error).toBe(NOT_LIVE);
     expect(t.newSessions()).toEqual([]);
     expect(t.time.alive()).toBe(0);
-    // The guard is released: a later call goes out once the session is live.
     await pump();
     await t.browser.newSession();
     await pump();

@@ -13,11 +13,11 @@ describe('the palette, derived as the desktop derives it (ui.rs Palette::new)', 
       muted: '#A78E9B',
       faint: '#76616B',
       accent: '#F095C8',
-      accentActive: '#FFB1DD', // borderAccent → activePink
-      raised: '#2A1523', // userMessageBg
+      accentActive: '#FFB1DD',
+      raised: '#2A1523',
       border: '#563040',
-      heading: '#E0C27A', // toolTitle → champagne
-      info: '#A9C7EE', // no `blue` var: syntaxFunction → powderBlue
+      heading: '#E0C27A',
+      info: '#A9C7EE',
       success: '#B4E7C7',
       danger: '#FF718F',
       warning: '#F2B86D',
@@ -51,12 +51,9 @@ describe('the palette, derived as the desktop derives it (ui.rs Palette::new)', 
     expect(palette.panel).toBe('#110C10');
     expect(palette.surface).toBe('#1B141A');
     expect(palette.border).toBe('rgba(53,40,49,0.69)');
-    // Teal and purple: info turned to 172° and 275°, its saturation and lightness kept.
     expect(palette.teal).toBe(withHue('#A9C7EE', 172));
     expect(palette.purple).toBe(withHue('#A9C7EE', 275));
-    // Inline code: the teal on the popover color mixed 14 % toward it.
     expect(palette.codeBacking).toBe(blend(palette.popover, palette.teal, 0.14));
-    // The syntax colors the theme names.
     expect(palette.syntax).toEqual({
       comment: '#A78E9B',
       keyword: '#F095C8',
@@ -71,7 +68,6 @@ describe('the palette, derived as the desktop derives it (ui.rs Palette::new)', 
   });
 
   it('nudges a role that would not read on its backings, as contrast.rs readable does', () => {
-    // dim (#76616B) is under 3:1 on the pressed surface (#291F27): faint moves just far enough.
     const backings = [palette.popover, palette.screen, palette.panel, palette.surface, palette.surfaceHover, palette.raised, palette.well];
     const worst = (c: string) => Math.min(...backings.map((b) => contrast(c, b)));
     expect(worst('#76616B')).toBeLessThan(3);

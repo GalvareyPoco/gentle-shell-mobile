@@ -16,7 +16,6 @@ describe('parseMachineLink: tailnet addresses', () => {
     ['  tailscale://box:1234 \n', 'box', 1234],
     ['studio.tail1234.ts.net', 'studio.tail1234.ts.net', 47471],
     ['studio.tail1234.ts.net:8080', 'studio.tail1234.ts.net', 8080],
-    // A bare Tailscale IPv4 address (100.64.0.0/10), as `tailscale ip -4` prints it.
     ['100.64.0.1:47471', '100.64.0.1', 47471],
     ['100.64.0.7', '100.64.0.7', 47471],
   ])('%j is a tailnet address', (text, host, port) => {
@@ -100,10 +99,8 @@ describe('parseMachineLink: anything else', () => {
     'hello',
     'build-box',
     'build-box:47471',
-    // Bare IPv4 outside Tailscale's 100.64.0.0/10.
     '100.63.255.255',
     '100.128.0.1:47471',
-    // The first octet must be 100; other spellings and ports are refused.
     '101.64.0.1',
     '99.100.0.1',
     '100.64.0.1@evil.com',
