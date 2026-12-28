@@ -2,7 +2,6 @@ import { FAKE_ASCENT, FAKE_DESCENT, fakeContext, kitFrame, runPage, type FakeGra
 
 const parts = runPage("SCENES.x = { draw() {} };").parts;
 
-/** Draw `body` (a draw(g) body) through the kit, then paint it. */
 function drawn(body: string, family = 'monospace') {
   const frame = kitFrame(`SCENES.x = { draw(g) { ${body} } };`);
   const fake = fakeContext();
@@ -24,7 +23,6 @@ describe('kit op codes', () => {
     `);
     expect(ops).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(commands.every((c) => c.length === 10)).toBe(true);
-    // rect: x, y, w, h, radius, color, alpha
     expect(commands[0].slice(1, 8)).toEqual([10, 20, 30, 40, 4, 0xff0000, 0.5]);
   });
 });
@@ -57,8 +55,6 @@ describe('painting each op', () => {
 
   it('3 glyph: centered on its cell, its size clamped to 4–200, bold, in the code font', () => {
     const { drawn: d } = drawn(`g.text(100, 100, 'AB', '#123456', 1, 20, true); g.text(5, 5, 'z', '#ffffff', 1, 400); g.text(5, 5, 'q', '#ffffff', 0.009);`, '"Fira Code", monospace');
-    // paint_run: the baseline at y + (ascent − descent) / 2 of the font's box (here 3/4 and 1/4 of
-    // the size).
     const baseline = (y: number, size: number) => y + (size * FAKE_ASCENT - size * FAKE_DESCENT) / 2;
     expect(d.map((c) => [c.args, c.font, c.fillStyle, c.textBaseline])).toEqual([
       [['A', 94, baseline(100, 20)], 'bold 20px "Fira Code", monospace', 'rgba(18,52,86,1)', 'alphabetic'],
@@ -73,7 +69,6 @@ describe('painting each op', () => {
     const g = d[0].fillStyle as FakeGradient;
     expect(g.kind).toBe('radial');
     expect(g.args).toEqual([70, 80, 0, 70, 80, 16]);
-    // glow_picture: 1 − (1 − 0.085)^discs, 28 discs at the middle, 1 at the edge.
     expect(g.stops[0]).toEqual([0, `rgba(255,255,255,${1 - (1 - 0.085) ** 28})`]);
     expect(g.stops[g.stops.length - 1][0]).toBe(1);
     expect(g.stops[g.stops.length - 1][1]).toBe(`rgba(255,255,255,${1 - (1 - 0.085) ** 1})`);
@@ -114,7 +109,6 @@ describe('painting each op', () => {
       ['stroke', [], 'rgba(255,0,255,1)', 'rgba(0,255,255,1)', 3],
       ['stroke', [], 'rgba(255,0,255,1)', 'rgba(255,255,0,1)', 2],
     ]);
-    // Closed: the polygon and the closed path; the polyline stays open.
     const segments = calls.map((c) => c.call).join(' ').split('beginPath').slice(1);
     expect(segments.map((s) => s.includes('closePath'))).toEqual([true, false, true]);
   });
@@ -129,7 +123,6 @@ describe('painting each op', () => {
     const { drawn: d } = drawn(`path().rect(20, 20, 10, 10).fillGradient(90, '#ff0000', '#0000ff', 0.5);`);
     expect(d.map((c) => [c.call, c.args])).toEqual([['fill', ['evenodd']]]);
     const g = d[0].fillStyle as FakeGradient;
-    // 90°: left to right across the bounds 20–30.
     expect(g.args.map((v) => Math.round(v * 1000) / 1000 + 0)).toEqual([20, 25, 30, 25]);
     expect(g.stops).toEqual([
       [0, 'rgba(255,0,0,0.5)'],
@@ -155,14 +148,12 @@ describe('painting each op', () => {
 describe('ASCII scenes', () => {
   it('replay the cell and sprite engine through the same buffer: grid lines, cell squares and glyphs', () => {
     const frame = kitFrame(`SCENES.x = { cell: (x, y) => (x === 1 && y === 1 ? { bg: '#102030', fg: '#ffffff', ch: '#', a: 1 } : undefined) };`, 44, 44);
-    // 3 + 3 grid lines (op 1, alpha 0.05), the cell's square (op 1, radius 3) and its glyph (op 3).
     expect(frame.commands.map((c) => c[0])).toEqual([1, 1, 1, 1, 1, 1, 1, 3]);
     const fake = fakeContext();
     parts.paint(fake.ctx, frame.api.out(), frame.n, frame.points, frame.pairs, 'monospace');
     const d = fake.drawn();
     expect(d.slice(0, 6).every((c) => c.call === 'fillRect' && c.fillStyle === 'rgba(160,180,255,0.05)')).toBe(true);
     expect([d[6].call, d[6].fillStyle]).toEqual(['fill', 'rgba(16,32,48,1)']);
-    // kit.js `__put` sets the glyph's bold flag (its eighth number) to 1.
     expect([d[7].call, d[7].args, d[7].font]).toEqual(['fillText', ['#', 33, 34 + (13 * FAKE_ASCENT - 13 * FAKE_DESCENT) / 2], 'bold 13px monospace']);
   });
 });

@@ -40,7 +40,6 @@ async function show(items: Item[]) {
   return { view, list, grow };
 }
 
-/** The scrolls that brought the list back to its end. */
 const toEnd = () => scrolls.filter((s) => s.offset === 0);
 
 describe('following the end (transcript_list.rs FollowMode::Tail)', () => {
@@ -60,12 +59,10 @@ describe('following the end (transcript_list.rs FollowMode::Tail)', () => {
   it('near the end, a layout change that is not an append (the question card closing after Allow, the keyboard) brings it back to the end', async () => {
     const { list } = await show([user('hello'), reply('hi')]);
     await act(async () => fireEvent.scroll(list(), at(25)));
-    // The question card above the composer went away: the list got taller.
     await act(async () => fireEvent(list(), 'layout', layout(820)));
     expect(toEnd()).toHaveLength(1);
     scrolls = [];
     await act(async () => fireEvent.scroll(list(), at(15)));
-    // The keyboard came up: the list got shorter.
     await act(async () => fireEvent(list(), 'layout', layout(420)));
     expect(toEnd()).toHaveLength(1);
   });
@@ -73,7 +70,6 @@ describe('following the end (transcript_list.rs FollowMode::Tail)', () => {
   it('already at the end, growth and layout changes call no scroll: the inverted list stays at offset 0 by itself', async () => {
     const first = [user('hello'), reply('hi')];
     const { list, grow } = await show(first);
-    // At first, and after the reader comes back to exactly the end.
     await grow([...first, user('more')], 1400);
     await act(async () => fireEvent(list(), 'layout', layout(600)));
     await act(async () => fireEvent.scroll(list(), at(300)));
@@ -129,7 +125,6 @@ describe('following the end (transcript_list.rs FollowMode::Tail)', () => {
     await act(async () => fireEvent(list(), 'layout', layout(820)));
     expect(scrolls).toEqual([]);
     expect(screen.getByLabelText('Jump to latest')).toBeTruthy();
-    // Away, the list keeps the reader's place as rows arrive at the end, and never jumps on its own.
     expect(list().props.maintainVisibleContentPosition).toMatchObject({ minIndexForVisible: 0 });
     expect(list().props.maintainVisibleContentPosition?.autoscrollToTopThreshold).toBeUndefined();
   });
@@ -235,7 +230,6 @@ describe('momentum after the finger lifts', () => {
   it('a momentum scroll that began away from the end is not pulled back while it runs, even passing near the end', async () => {
     const first = [user('a'), reply('b')];
     const { list, grow } = await show(first);
-    // The finger lifts 30 px from the end, flinging up.
     await act(async () => fireEvent(list(), 'scrollBeginDrag', at(10)));
     await act(async () => fireEvent(list(), 'scrollEndDrag', at(30)));
     await act(async () => fireEvent(list(), 'momentumScrollBegin', at(30)));
@@ -243,12 +237,10 @@ describe('momentum after the finger lifts', () => {
     await grow([...first, user('c')], 1500);
     await act(async () => fireEvent(list(), 'layout', layout(600)));
     expect(scrolls).toEqual([]);
-    // Coasting back through the threshold: still the reader's scroll.
     await act(async () => fireEvent.scroll(list(), at(200)));
     await act(async () => fireEvent.scroll(list(), at(20)));
     await grow([...first, user('c'), user('d')], 1700);
     expect(scrolls).toEqual([]);
-    // It stopped near the end: following again.
     await act(async () => fireEvent(list(), 'momentumScrollEnd', at(20)));
     await grow([...first, user('c'), user('d'), user('e')], 1900);
     expect(scrolls).toEqual([{ offset: 0, animated: false }]);

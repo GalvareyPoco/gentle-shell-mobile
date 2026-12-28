@@ -24,7 +24,6 @@ export interface LoadableModel {
 
 export interface SpeechSession {
   readonly ready: Promise<void>;
-  /** The text, or null when it was stopped. */
   transcribe(audioUri: string, language: string): Promise<string | null>;
   end(): void;
 }
@@ -45,7 +44,6 @@ function primaryLanguage(tag: string): string {
   return tag.split(/[-_]/)[0]!.toLowerCase();
 }
 
-/** Keeps one model in memory. Every load, transcription and release waits for the one before it. */
 export class Transcriber {
   private loaded: { id: string; context: SpeechContext } | null = null;
   private readonly sessions = new Map<AbortController, string>();
@@ -65,12 +63,21 @@ export class Transcriber {
     ready.catch(ignore);
     return {
       ready,
-      transcribe: (audioUri, language) =>
-        this.enqueue(async () => {
+      transcribe: (audioUri, language) => {
+        let begun = false;
+        const text = this.enqueue(async () => {
           if (signal.aborted) return null;
+          begun = true;
           const context = await this.contextOf(model);
           return signal.aborted ? null : this.run(context, model.engine, audioUri, language, signal);
-        }),
+        });
+        return new Promise((resolve, reject) => {
+          text.then(resolve, reject);
+          signal.addEventListener('abort', () => {
+            if (!begun) resolve(null);
+          });
+        });
+      },
       end: () => {
         this.sessions.delete(controller);
         controller.abort();
@@ -143,7 +150,6 @@ export class Transcriber {
     });
     const stop = () => void job.stop().catch(ignore);
     let again: ReturnType<typeof setInterval> | undefined;
-    // whisper.rn registers a job on its worker thread and drops a stop that arrives before that.
     const onAbort = () => {
       stop();
       again = setInterval(stop, STOP_AGAIN_MS);

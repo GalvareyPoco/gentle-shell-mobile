@@ -1,4 +1,4 @@
-import { Component, type ReactNode, useContext, useMemo, useState } from 'react';
+import { Component, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -33,6 +33,7 @@ export interface SurfaceProps {
   status?: SurfaceSendState;
   onRetry?: () => void;
   onAsk?: (text: string) => void;
+  onFull?(full: boolean): void;
 }
 
 interface KindViewProps {
@@ -73,7 +74,6 @@ function KindView({ surface: s, onEvent, onAsk, full, renderHtml }: KindViewProp
   }
 }
 
-/** A view that throws while drawing reads as a line, as the reference's `try`. */
 class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() {
@@ -118,11 +118,16 @@ function SendFooter({ status, onRetry }: { status: SurfaceSendState; onRetry?: (
   }
 }
 
-export function Surface({ surface, onEvent, renderHtml: ownHtml, status, onRetry, onAsk }: SurfaceProps) {
+export function Surface({ surface, onEvent, renderHtml: ownHtml, status, onRetry, onAsk, onFull }: SurfaceProps) {
   useTheme();
   const t = useT();
   const parsed = useMemo(() => parseSurface(surface), [surface]);
   const [full, setFull] = useState(false);
+  useEffect(() => {
+    if (!full || !onFull) return;
+    onFull(true);
+    return () => onFull(false);
+  }, [full, onFull]);
   const provided = useHtmlRenderer();
   const renderHtml = ownHtml ?? provided;
   const insets = useContext(SafeAreaInsetsContext);
@@ -141,8 +146,6 @@ export function Surface({ surface, onEvent, renderHtml: ownHtml, status, onRetry
         onAsk(askText(s.kind, { title: s.title, id: s.id }, subject));
       }
     : undefined;
-  // A new version is a new view: local edits, a submitted form's lock and a pending send all start
-  // over from the agent's spec.
   const key = `${s.id}:${s.version}`;
   const safe = { paddingTop: insets?.top ?? 0, paddingBottom: insets?.bottom ?? 0, paddingLeft: insets?.left ?? 0, paddingRight: insets?.right ?? 0 };
   return (

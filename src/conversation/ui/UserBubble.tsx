@@ -5,7 +5,9 @@ import { useT } from '../../i18n';
 import { Markdown } from '../../markdown/Markdown';
 import { colors, radius } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
+import { Copyable } from '../../ui/Copyable';
 import { foldMessage } from '../display';
+import { cleanName, splitFiles } from '../files';
 import type { TranscriptImage, UserItem } from '../types';
 import { useExpanded } from './hooks';
 import { TranscriptPicture } from './RefImage';
@@ -16,21 +18,40 @@ export function UserBubble({ item }: { item: UserItem }) {
   useTheme();
   const t = useT();
   const [open, toggle] = useExpanded(`${item.key}/fold`);
-  const folded = useMemo(() => foldMessage(item.text), [item.text]);
-  const shown = folded && !open ? folded.head : item.text;
+  const { text, files } = useMemo(() => splitFiles(item.text, item.images.length), [item.text, item.images.length]);
+  const folded = useMemo(() => foldMessage(text), [text]);
+  const shown = folded && !open ? folded.head : text;
   const toggleLabel = folded ? (open ? t('session.cards.show_less') : `${folded.hidden} ${t('session.cards.more_lines')}`) : '';
   return (
     <View style={styles.line}>
-      <View style={styles.bubble}>
+      <Copyable text={text} style={styles.bubble}>
         {item.images.length ? <Tiles images={item.images} /> : null}
         {shown.trim() ? <Markdown text={shown} /> : null}
+        {files.length ? <Files names={files.map(cleanName)} /> : null}
         {folded ? (
           <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel} accessibilityState={{ expanded: open }} onPress={toggle} hitSlop={8} style={styles.toggle}>
             <Text style={styles.toggleText}>{toggleLabel}</Text>
             <Glyph name={open ? 'chevron-up' : 'chevron-down'} color={colors.muted} size={12} />
           </Pressable>
         ) : null}
-      </View>
+      </Copyable>
+    </View>
+  );
+}
+
+function Files({ names }: { names: string[] }) {
+  useTheme();
+  const t = useT();
+  return (
+    <View accessible accessibilityLabel={`${t('phone.ui.sent_files')}: ${names.join(', ')}`} style={styles.files}>
+      {names.map((name, i) => (
+        <View key={i} style={styles.file}>
+          <Glyph name="file-text" color={colors.muted} size={12} />
+          <Text style={styles.fileName} numberOfLines={1} ellipsizeMode="middle">
+            {name}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -55,6 +76,9 @@ const styles = themed(() => StyleSheet.create({
   bubble: { maxWidth: '85%', minWidth: 0, gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderRadius: radius.card, backgroundColor: colors.raised },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: -4, paddingVertical: 2 },
   toggleText: { color: colors.muted, fontSize: 11 },
+  files: { gap: 4 },
+  file: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  fileName: { flexShrink: 1, color: colors.muted, fontSize: 12 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { width: 160, height: 120 },
   image: { width: 160, height: 120, borderRadius: 8, backgroundColor: colors.well, borderWidth: 1, borderColor: colors.borderStrong, resizeMode: 'cover' },

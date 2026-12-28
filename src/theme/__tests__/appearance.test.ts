@@ -49,7 +49,6 @@ describe('the defaults', () => {
       animateWhileWorking: true,
       transparency: 0.6,
       opacity: 0,
-      // The phone's own; the app icon follows the theme unless it is `false`.
       matchAppIcon: true,
     });
   });

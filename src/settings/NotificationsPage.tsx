@@ -143,7 +143,6 @@ function pushErrorText(t: Translate, error: PushError, address: string): string 
   }
 }
 
-/** The host of an endpoint, never the whole URL (whoever knows it can push to this phone). */
 const endpointHost = (endpoint: string | null) => (endpoint ? (/^https:\/\/([^/?#]+)/i.exec(endpoint)?.[1] ?? '') : '');
 
 function PushSection({ machines }: { machines: MachineView[] }) {
@@ -287,7 +286,6 @@ function NtfySection({ client, machine }: { client: RelayClient; machine: string
     }
     setRefused(null);
     setSaved({ kind: 'pending' });
-    // A token typed goes once: the field is cleared at once, whatever the answer.
     setToken('');
     client.setNtfy(read.setting).then(took, failed);
   };

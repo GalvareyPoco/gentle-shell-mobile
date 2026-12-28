@@ -22,7 +22,6 @@ import {
 
 type Tools = Pick<ToolCore, 'tool'>;
 
-/** `bot_create`: only the name, instructions and folder go. */
 export async function createBot(relay: Tools, bot: BotSpec): Promise<Bot> {
   const answer = await relay.tool('bot_create', { bot: { name: bot.name, instructions: bot.instructions, cwd: bot.cwd } });
   const created = parseBot(answer.bot);
@@ -38,7 +37,6 @@ export async function deleteBot(relay: Tools, botId: string): Promise<void> {
   await relay.tool('bot_delete', { botId });
 }
 
-/** Queue work for a bot; a retry passes the same `submissionId` and gets the original back (a fresh one by default). */
 export async function submitAssignment(relay: Pick<ToolCore, 'tool' | 'freshId'>, botId: string, text: string, submissionId: string = relay.freshId('submission')): Promise<BotAssignment> {
   const answer = await relay.tool('bot_assignment_submit', { botId, submissionId, text });
   const assignment = parseAssignment(answer.assignment);
@@ -57,7 +55,6 @@ export async function assignmentRun(relay: Tools, botId: string, assignmentId: s
   return run;
 }
 
-/** `bot_assignment_reply_append`; a retry passes the same `replyId` (a fresh one by default). */
 export async function appendReply(
   relay: Pick<ToolCore, 'tool' | 'freshId'>,
   botId: string,

@@ -5,11 +5,6 @@ import { startWithLanguage } from './src/i18n/store';
 import { appStorage } from './src/machines/asyncStorage';
 import { startWithTheme } from './src/theme/appearance';
 
-/**
- * The stored interface language and appearance are read first, so the
- * first screen draws in them. Both apply live afterwards: a change redraws
- * what is open (src/theme/store.ts), with no reload.
- */
 export default function App() {
   const [ready, setReady] = useState(false);
   useEffect(() => {

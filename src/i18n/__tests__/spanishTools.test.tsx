@@ -13,6 +13,7 @@ import { marksFleet } from '../../shell/testShell';
 import { FleetProvider } from '../../state/FleetContext';
 import { TerminalScreen } from '../../terminal/ui/TerminalScreen';
 import { TerminalsScreen } from '../../terminal/ui/TerminalsScreen';
+import { restoreWindow, setWindow } from '../../shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { pageMessage } from '../../testing/webviewMock';
@@ -41,6 +42,9 @@ async function tools(node: (machineId: string) => React.ReactElement, flags = {}
 }
 
 describe('the Profiles editor in Spanish', () => {
+  beforeEach(() => setWindow(1000));
+  afterEach(() => restoreWindow());
+
   async function open(prepare?: (fake: ReturnType<typeof fakeRelay>['host']['desktop']) => void) {
     const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }] });
     await pump();
@@ -61,14 +65,14 @@ describe('the Profiles editor in Spanish', () => {
     expect(screen.getByText(ES['profiles.header.hint'])).toBeTruthy();
     expect(screen.getByText('Gentle Shell en Workstation')).toBeTruthy();
     expect(screen.getByRole('button', { name: `balanced, ${ES['profiles.chip.default']}` })).toBeTruthy();
-    for (const key of ['profiles.list.new', 'profiles.list.duplicate', 'profiles.list.delete', 'profiles.footer.save', 'profiles.footer.make_default', 'profiles.footer.use_session', 'profiles.footer.pin_repo', 'profiles.footer.publish', 'profiles.footer.clear_session', 'profiles.table.all_fast']) {
+    for (const key of ['profiles.header.new', 'profiles.list.duplicate', 'profiles.list.delete', 'profiles.footer.save', 'profiles.footer.make_default', 'profiles.footer.use_session', 'profiles.footer.pin_repo', 'profiles.footer.publish', 'profiles.footer.clear_session']) {
       expect(screen.getByRole('button', { name: ES[key] })).toBeTruthy();
     }
     expect(screen.getAllByText(ES['profiles.mode.label']).length).toBeGreaterThan(0);
     expect(screen.getAllByText(ES['profiles.controlled.label']).length).toBeGreaterThan(0);
-    expect(screen.getByText(ES['profiles.row.every_agent'])).toBeTruthy();
-    expect(screen.getByText(ES['profiles.row.sets_all'])).toBeTruthy();
-    // A test id stays the same in every language.
+    for (const key of ['profiles.table.models_by_job', 'profiles.row.all', 'profiles.row.all_hint', 'profiles.job.orchestrator', 'profiles.job.other', 'profiles.list.in_use']) expect(screen.getByText(ES[key])).toBeTruthy();
+    expect(screen.getByLabelText(ES['profiles.list.search'])).toBeTruthy();
+    expect(screen.getByRole('button', { name: ES['profiles.list.compact'] })).toBeTruthy();
     expect(screen.getByTestId('route-every agent')).toBeTruthy();
     expect(screen.getByText(fill('native.profiles.pins_for', { folder: '/home/me/shop' }))).toBeTruthy();
     expect(screen.queryByText('Profiles')).toBeNull();
@@ -120,7 +124,6 @@ describe('the terminal in Spanish', () => {
     for (const key of ['up', 'down', 'left', 'right', 'pipe', 'slash', 'dash', 'tilde']) {
       expect(screen.getByLabelText(ES[`native.terminal.key.${key}`])).toBeTruthy();
     }
-    // Key names stay as they are.
     expect(screen.getByLabelText('Esc')).toBeTruthy();
     expect(screen.getByLabelText('Ctrl')).toBeTruthy();
     expect(screen.queryByLabelText('Up arrow')).toBeNull();

@@ -7,8 +7,6 @@ use std::thread::JoinHandle;
 
 const WAIT: Duration = Duration::from_secs(5);
 
-/// A relay host on loopback that answers each message it receives with what `answer` returns for
-/// it, and hands back every message it received once the client leaves.
 fn fake_host(
     answer: impl Fn(&Value) -> Vec<Value> + Send + 'static,
 ) -> (Client, JoinHandle<Vec<Value>>) {
@@ -20,7 +18,6 @@ fn fake_host(
         let mut received = Vec::new();
         for line in BufReader::new(socket).lines() {
             let Ok(line) = line else { break };
-            // An empty line is the connection's keepalive.
             if line.is_empty() {
                 continue;
             }
@@ -77,8 +74,6 @@ fn list_returns_the_sessions_the_host_lists() {
 
 #[test]
 fn open_returns_the_session_answered_to_its_own_request() {
-    // The host lists the new session before `opened`, and may answer another request first: neither
-    // is this open's answer.
     let (mut client, host) = fake_host(|message| match message["type"].as_str() {
         Some("open") => vec![
             json!({"type": "sessions", "sessions": [{"id": "new", "title": ""}]}),
@@ -127,7 +122,6 @@ fn attach_returns_the_snapshot_and_keeps_the_records_after_it() {
     let snapshot = client.attach("a1", WAIT).unwrap();
 
     assert_eq!(snapshot["messages"], json!([1, 2]));
-    // What came before the snapshot was not lost, and order is kept.
     let first = client.next_message(WAIT).unwrap().unwrap();
     assert_eq!(first["record"]["type"], "stray");
     let second = client.next_message(WAIT).unwrap().unwrap();

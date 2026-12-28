@@ -96,7 +96,6 @@ export interface Question {
   options: QuestionOption[];
   placeholder: string;
   prefill: string;
-  /** The agent's own timeout in ms, after which it answers by itself. */
   timeout: number | null;
   state: 'open' | 'sending' | 'answered';
   error: string;
@@ -121,6 +120,7 @@ export interface AgentState {
 export interface QueuedMessage {
   kind: 'steering' | 'followUp';
   text: string;
+  images?: readonly OutgoingImage[];
 }
 
 export interface Usage {

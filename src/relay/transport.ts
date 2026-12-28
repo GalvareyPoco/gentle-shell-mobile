@@ -15,7 +15,6 @@ export interface PairedHost {
 }
 
 export interface PairingListener extends RelayListener {
-  /** Six digits as `123 456`: the owner confirms this phone when that machine shows the same. */
   onPairingCode(code: string): void;
 }
 
@@ -26,7 +25,6 @@ export interface Pairing {
 
 export type PairingStartErrorKind = 'link' | 'name' | 'identity' | 'unsupported';
 
-/** Thrown by `pair` before anything is dialed. Its message never repeats the link. */
 export class PairingStartError extends Error {
   constructor(
     readonly kind: PairingStartErrorKind,

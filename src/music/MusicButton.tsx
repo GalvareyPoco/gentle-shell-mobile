@@ -4,7 +4,7 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useReducedMotion, 
 
 import { useT } from '../i18n';
 import type { Clock } from '../relay/clock';
-import { alpha, colors, field, island, ISLAND_ROW, space, touch, type } from '../theme';
+import { alpha, colors, field, island, ISLAND_ROW, lineText, space, touch, type } from '../theme';
 import { useStyle } from '../theme/appearance';
 import { eased, usePower } from '../theme/power';
 import { themed, useTheme } from '../theme/store';
@@ -295,7 +295,7 @@ const styles = themed(() =>
     off: { opacity: 0.5 },
     moodBlock: { gap: 6 },
     field: { ...field(), flexDirection: 'row', alignItems: 'center', gap: space.gap },
-    input: { flex: 1, minWidth: 0, color: colors.fg, fontSize: type.body, paddingVertical: 0 },
+    input: { ...lineText(type.body), flex: 1, minWidth: 0 },
     key: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 6, borderWidth: 1, borderColor: colors.border },
     status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     statusText: { color: colors.muted, fontSize: type.meta + 1 },

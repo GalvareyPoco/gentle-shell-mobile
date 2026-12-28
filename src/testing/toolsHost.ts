@@ -7,10 +7,6 @@ import { pump } from './relayHarness';
 
 export { SAMPLE_BOT, TOOLS_HELLO, sampleTools };
 
-/**
- * A fleet with one machine, Workstation (`box`), connected to a fake host with every remote tool
- * and the sample data, less the `off` flags.
- */
 export async function toolsFleet(off: Partial<Record<keyof Capabilities, false>> = {}) {
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
   const host = transport.addHost(
@@ -20,7 +16,6 @@ export async function toolsFleet(off: Partial<Record<keyof Capabilities, false>>
       hello: { ...TOOLS_HELLO, ...off },
       sessions: [
         { id: 'ws-1', title: 'Fix the form', cwd: '/home/me/shop', state: 'idle', since: 1 },
-        // The session the sample bot's first assignment was delivered to.
         { id: '00000000000000aa', title: 'Write the 1.4 changelog', cwd: '/home/me/shop', state: 'working', since: 2 },
       ],
       folders: {

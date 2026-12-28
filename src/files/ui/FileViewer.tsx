@@ -15,17 +15,19 @@ import { useAsync } from '../../ui/useAsync';
 import { MAX_LINES, READ_LIMIT, classifyFile, formatSize, gutterWidth, isMarkdown } from '../view';
 import { themed, useTheme } from '../../theme/store';
 
-export function FileViewer({ machineId, path }: { machineId: string; path: string }) {
+export function FileViewer({ machineId, path, line }: { machineId: string; path: string; line?: number }) {
   useTheme();
   const t = useT();
   return (
     <MachineGate machineId={machineId} needs="files" unavailable={t('native.files.files_unavailable')} icon="file">
-      {(client) => <Viewer client={client} path={path} />}
+      {(client) => <Viewer client={client} path={path} line={line} />}
     </MachineGate>
   );
 }
 
 const lineHeight = () => type.mono * 1.5;
+
+const LINES_ABOVE = 3;
 
 const SYNTAX: Record<TokenKind, string> = themed(() => ({
   plain: palette.syntax.variable,
@@ -45,13 +47,13 @@ const extensionOf = (path: string) => {
   return at > 0 ? name.slice(at + 1) : '';
 };
 
-function Viewer({ client, path }: { client: RelayClient; path: string }) {
+function Viewer({ client, path, line }: { client: RelayClient; path: string; line?: number }) {
   useTheme();
   const t = useT();
   const file = useAsync(() => client.fsRead(path, READ_LIMIT), [client, path]);
   const shown = useMemo(() => (file.data ? classifyFile(file.data) : null), [file.data]);
   const markdown = isMarkdown(path);
-  const [source, setSource] = useState(false);
+  const [source, setSource] = useState(line !== undefined);
   const tokens = useMemo(() => (shown?.kind === 'text' && !shown.cutLines ? highlight(shown.lines.join('\n'), extensionOf(path)) : null), [shown, path]);
 
   if (file.error) {
@@ -80,16 +82,18 @@ function Viewer({ client, path }: { client: RelayClient; path: string }) {
   if (shown.kind === 'empty') {
     return (
       <View style={common.screen}>
+        {line ? <Text style={[styles.muted, styles.note]}>{t('native.files.line_past_end', { line: formatCount(line) })}</Text> : null}
         <EmptyState icon="file" title={t('native.files.empty_file')} body={t('native.files.empty_body', { name: basename(path) })} />
       </View>
     );
   }
 
+  const past = line !== undefined && line > shown.lines.length;
   const notes = [
+    past ? t(shown.truncated || shown.cutLines ? 'native.files.line_not_shown' : 'native.files.line_past_end', { line: formatCount(line) }) : '',
     shown.truncated ? t('native.files.first_bytes', { shown: formatSize(file.data.data.length), all: formatSize(file.data.len) }) : '',
     shown.cutLines ? t('native.files.first_lines', { n: formatCount(MAX_LINES) }) : '',
   ].filter(Boolean);
-  // Sized from the last line's number, clear of the screen's edge.
   const gutter = gutterWidth(shown.lines.length, type.mono, { left: space.inset, right: space.gap });
 
   return (
@@ -118,12 +122,14 @@ function Viewer({ client, path }: { client: RelayClient; path: string }) {
       ) : (
         <ScrollView horizontal style={styles.well} contentContainerStyle={styles.wide}>
           <FlatList
+            testID="file-lines"
             data={shown.lines}
+            initialScrollIndex={line && !past ? Math.max(0, line - 1 - LINES_ABOVE) : 0}
             keyExtractor={(_, i) => String(i)}
             initialNumToRender={60}
             getItemLayout={(_, index) => ({ length: lineHeight(), offset: lineHeight() * index, index })}
             renderItem={({ item, index }) => (
-              <View style={styles.line}>
+              <View testID={index + 1 === line ? 'marked-line' : undefined} style={[styles.line, index + 1 === line && styles.marked]}>
                 <Text testID="line-number" style={[styles.number, { width: gutter }]}>
                   {String(index + 1)}
                 </Text>
@@ -156,6 +162,7 @@ const styles = themed(() => StyleSheet.create({
   well: { flex: 1, backgroundColor: colors.well },
   wide: { minWidth: '100%', paddingVertical: space.gutter },
   line: { flexDirection: 'row', height: lineHeight(), alignItems: 'center' },
+  marked: { backgroundColor: colors.selection },
   number: { color: colors.faint, fontFamily: type.monoFamily, fontSize: type.mono, textAlign: 'right', paddingLeft: space.inset, paddingRight: space.gap },
   code: { color: colors.fg, fontFamily: type.monoFamily, fontSize: type.mono, paddingRight: space.section },
 }));

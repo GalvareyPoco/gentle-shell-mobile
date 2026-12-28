@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useFinished } from '../center/context';
 import { useT } from '../i18n';
 import { useFleetSnapshot } from '../state/FleetContext';
 import { useTabsSnapshot } from '../state/TabsContext';
@@ -8,9 +9,12 @@ import { useRememberedHere } from '../state/workspaces';
 import { alpha, colors, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico } from '../ui/Lucide';
+import { CenterEntry } from './CenterEntry';
 import { initials, markHue } from './mark';
-import { lastUnopened, sessionTitle, sidebarWorkspaces, type SessionRowData, type WorkspaceData } from './sidebar';
+import { lastUnopened, sameRow, sessionTitle, sidebarWorkspaces, type SessionRowData, type WorkspaceData } from './sidebar';
 import { WorkspaceAddMenu } from './SidebarMenus';
+import { markValue, RowMark } from './StateMark';
+import { useSteady } from './steady';
 import { deletable } from './WorkspaceMenu';
 import { useWorkspaceNamesHere } from './workspaceNames';
 import { WorkspaceRowMenu } from './WorkspaceRowMenu';
@@ -21,6 +25,7 @@ const GROUP_GAP = 6;
 const RAIL_INSET = 2;
 
 export interface CompactSidebarProps {
+  center: { shown: boolean; onShow(): void };
   onExpand(): void;
   onSwitch(workspace: WorkspaceData): void;
   onOpen(row: SessionRowData): void;
@@ -35,18 +40,23 @@ export interface CompactSidebarProps {
 function tone(row: SessionRowData): string {
   if (row.mark === 'needs') return colors.warning;
   if (row.mark === 'working') return colors.accent;
+  if (row.mark === 'failed') return colors.danger;
+  if (row.mark === 'finished') return colors.success;
   if (row.mark === 'detached') return colors.faint;
   return row.active ? colors.fg : colors.muted;
 }
 
-export function CompactSidebar({ onExpand, onSwitch, onOpen, onTabMenu, onNewIn, onTerminalIn, onNotice, onNewWorkspace, onDeleteWorkspace }: CompactSidebarProps) {
+export function CompactSidebar({ center, onExpand, onSwitch, onOpen, onTabMenu, onNewIn, onTerminalIn, onNotice, onNewWorkspace, onDeleteWorkspace }: CompactSidebarProps) {
   useTheme();
   const t = useT();
   const { machines } = useFleetSnapshot();
   const tabs = useTabsSnapshot();
   const names = useWorkspaceNamesHere();
   const remembered = useRememberedHere();
-  const { workspaces } = useMemo(() => sidebarWorkspaces(machines, tabs, names, remembered), [machines, tabs, names, remembered]);
+  const finished = useFinished();
+  const { workspaces } = useMemo(() => sidebarWorkspaces(machines, tabs, names, remembered, finished), [machines, tabs, names, remembered, finished]);
+  const openRow = useSteady(onOpen);
+  const tabMenu = useSteady(onTabMenu);
   const [menu, setMenu] = useState<WorkspaceData | null>(null);
   const [tileMenu, setTileMenu] = useState<WorkspaceData | null>(null);
   const canTerminal = (machineId: string) => machines.some((v) => v.machine.id === machineId && v.state === 'connected' && v.capabilities.terminalSessions);
@@ -70,6 +80,7 @@ export function CompactSidebar({ onExpand, onSwitch, onOpen, onTabMenu, onNewIn,
       >
         <Ico name="panel-left-open" color={colors.muted} size={16} />
       </Pressable>
+      <CenterEntry tile shown={center.shown} onPress={center.onShow} />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
         {workspaces.map((w, index) => {
           const hue = markHue(w.name);
@@ -92,27 +103,9 @@ export function CompactSidebar({ onExpand, onSwitch, onOpen, onTabMenu, onNewIn,
               >
                 <Text style={[styles.glyph, { color: hue }]}>{initials(w.name, 2)}</Text>
               </Pressable>
-              {open.map((row, i) => {
-                const title = sessionTitle(row.session);
-                const color = tone(row);
-                return (
-                  <Pressable
-                    key={row.key}
-                    testID={`compact-tab-${row.key}`}
-                    accessibilityRole="tab"
-                    accessibilityLabel={title}
-                    accessibilityState={{ selected: row.active }}
-                    onPress={() => onOpen(row)}
-                    onLongPress={() => onTabMenu(row.key)}
-                    hitSlop={{ left: 6, right: 6 }}
-                    style={({ pressed }) => [styles.session, row.active && styles.raised, pressed && !row.active && styles.pressed]}
-                  >
-                    <Ico name="bot" color={color} size={12} />
-                    <Text style={[styles.number, { color }]}>{String(i + 1)}</Text>
-                  </Pressable>
-                );
-              })}
-              {/* An empty workspace keeps its button, or there would be nothing to open in it. */}
+              {open.map((row, i) => (
+                <CompactTab key={row.key} row={row} number={i + 1} onOpen={openRow} onMenu={tabMenu} />
+              ))}
               {w.active || open.length === 0 ? (
                 <Pressable
                   accessibilityRole="button"
@@ -163,6 +156,38 @@ export function CompactSidebar({ onExpand, onSwitch, onOpen, onTabMenu, onNewIn,
     </View>
   );
 }
+
+interface CompactTabProps {
+  row: SessionRowData;
+  number: number;
+  onOpen(row: SessionRowData): void;
+  onMenu(key: string): void;
+}
+
+const CompactTab = memo(
+  function CompactTab({ row, number, onOpen, onMenu }: CompactTabProps) {
+    useTheme();
+    const t = useT();
+    const color = tone(row);
+    return (
+      <Pressable
+        testID={`compact-tab-${row.key}`}
+        accessibilityRole="tab"
+        accessibilityLabel={sessionTitle(row.session)}
+        accessibilityValue={markValue(row.mark, false, t)}
+        accessibilityState={{ selected: row.active }}
+        onPress={() => onOpen(row)}
+        onLongPress={() => onMenu(row.key)}
+        hitSlop={{ left: 6, right: 6 }}
+        style={({ pressed }) => [styles.session, row.active && styles.raised, pressed && !row.active && styles.pressed]}
+      >
+        {row.mark === 'idle' ? <Ico name="bot" color={color} size={12} /> : <RowMark mark={row.mark} />}
+        <Text style={[styles.number, { color }]}>{String(number)}</Text>
+      </Pressable>
+    );
+  },
+  (a, b) => a.number === b.number && a.onOpen === b.onOpen && a.onMenu === b.onMenu && sameRow(a.row, b.row),
+);
 
 const styles = themed(() => StyleSheet.create({
   column: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 8 },

@@ -10,7 +10,6 @@ function openingOf(client: RelayClient): Map<string, { session: TerminalSession;
   return map;
 }
 
-/** Hold a shell still opening under `slot`, its screen gone. */
 export function holdOpening(client: RelayClient, slot: string, session: TerminalSession, onTerminal: (terminal: string) => void): void {
   const map = openingOf(client);
   const settle = () => {
@@ -29,7 +28,6 @@ export function holdOpening(client: RelayClient, slot: string, session: Terminal
   map.set(slot, { session, stop });
 }
 
-/** The shell held under `slot` while it opens, taken back by a screen shown again. */
 export function takeOpening(client: RelayClient, slot: string): TerminalSession | undefined {
   const map = openingOf(client);
   const held = map.get(slot);
@@ -45,7 +43,6 @@ function of(client: RelayClient): Map<string, TerminalSession> {
   return map;
 }
 
-/** A followed shell still worth showing (attached, or waiting to re-attach). */
 export function followedSession(client: RelayClient, terminal: string): TerminalSession | undefined {
   const session = of(client).get(terminal);
   if (session && (session.state === 'attached' || session.state === 'detached' || session.state === 'attaching')) return session;
@@ -57,7 +54,6 @@ export function follow(client: RelayClient, session: TerminalSession): void {
   if (session.terminal) of(client).set(session.terminal, session);
 }
 
-/** Stop following a shell (it ended, or was closed). */
 export function forget(client: RelayClient, terminal: string): void {
   const session = of(client).get(terminal);
   session?.dispose();

@@ -2,7 +2,7 @@ import type { MachineView } from '../../machines/fleet';
 import { NO_CAPABILITIES, parseCapabilities } from '../../relay/capabilities';
 import type { SessionEntry } from '../../relay/protocol';
 import { tabKey, type TabsState } from '../../state/tabs';
-import { botGroups, placeSessions, searchSidebar, sessionMark, sessionTitle, sidebarMachines, sidebarWorkspaces } from '../sidebar';
+import { botGroups, listedNone, mostUrgent, placeSessions, searchSidebar, sessionMark, sessionTitle, sidebarMachines, sidebarWorkspaces } from '../sidebar';
 
 function machine(id: string, name: string, sessions: SessionEntry[], over: Partial<MachineView> = {}): MachineView {
   return {
@@ -101,7 +101,6 @@ describe('sidebarWorkspaces', () => {
     expect(shop.active).toBe(true);
     expect(shop.activity).toEqual({ needsYou: 1, working: 0 });
     expect(workspaces[1].activity).toEqual({ needsYou: 0, working: 1 });
-    // "Other folders": sessions whose server didn't say where they run.
     expect(other.map((r) => r.session.id)).toEqual(['s4']);
     expect(other[0].mark).toBe('failed');
   });
@@ -123,7 +122,6 @@ describe('sidebarWorkspaces', () => {
       ['m1:/', '/', '/', [], false, { needsYou: 0, working: 0 }],
     ]);
     expect(other).toEqual([]);
-    // Only that machine’s.
     expect(sidebarWorkspaces([laptop], none, undefined, { m1: ['/home/x/webapp'] }).workspaces.map((w) => w.root)).toEqual(['/home/me/shop']);
   });
 
@@ -174,7 +172,6 @@ describe('sidebarWorkspaces', () => {
       ['m1:/home/me/shop', 'me/shop'],
       ['m1:/srv/shop', 'Store'],
     ]);
-    // The same parent too: as many folders up as it takes.
     expect(names(['/a/x/shop', '/b/x/shop', '/shop']).slice(0, 3).map(([, name]) => name)).toEqual(['a/x/shop', 'b/x/shop', 'shop']);
   });
 
@@ -207,6 +204,77 @@ describe('sessionMark', () => {
   it('shows the moon for a session its server says is asleep (relay.rs `hibernated`), once the entry carries it', () => {
     expect(sessionMark('connected', { id: 'x', title: '', state: 'idle', hibernated: true } as never)).toBe('detached');
     expect(sessionMark('connected', { id: 'x', title: '', state: 'idle', hibernated: false } as never)).toBe('idle');
+  });
+});
+
+describe('a session that finished unseen', () => {
+  const entry = (over: Partial<SessionEntry>): SessionEntry => ({ id: 'x', title: '', ...over });
+
+  it('is marked over idle and asleep, never over what is going on now or a machine out of reach', () => {
+    expect(sessionMark('connected', entry({ state: 'idle' }), true)).toBe('finished');
+    expect(sessionMark('connected', entry({ state: 'idle', hibernated: true }), true)).toBe('finished');
+    expect(sessionMark('connected', entry({ state: 'working' }), true)).toBe('working');
+    expect(sessionMark('connected', entry({ state: 'waiting' }), true)).toBe('needs');
+    expect(sessionMark('connected', entry({ state: 'error' }), true)).toBe('failed');
+    expect(sessionMark('unreachable', entry({ state: 'idle' }), true)).toBe('detached');
+  });
+
+  it('is not one whose last turn failed, as the Command center has it', () => {
+    expect(sessionMark('connected', entry({ state: 'idle', failed: 'overloaded' }), true)).toBe('failed');
+    expect(sessionMark('connected', entry({ state: 'waiting', failed: 'overloaded' }))).toBe('needs');
+  });
+
+  it('is marked in its workspace’s row', () => {
+    const { workspaces } = sidebarWorkspaces([laptop], none, undefined, undefined, [tabKey('m2', 'l1')]);
+    expect(workspaces[0].rows.map((r) => r.mark)).toEqual(['finished']);
+  });
+});
+
+describe('the most urgent state of what is folded (remote_machines.rs `folder_tone`, tab_attention.rs)', () => {
+  it('is a failure, then someone waiting, then work, then finished unseen, then asleep', () => {
+    expect(mostUrgent(['idle', 'detached', 'finished', 'working', 'needs', 'failed'])).toBe('failed');
+    expect(mostUrgent(['idle', 'detached', 'finished', 'working', 'needs'])).toBe('needs');
+    expect(mostUrgent(['idle', 'detached', 'finished', 'working'])).toBe('working');
+    expect(mostUrgent(['idle', 'detached', 'finished'])).toBe('finished');
+    expect(mostUrgent(['idle', 'detached'])).toBe('detached');
+    expect(mostUrgent(['idle'])).toBe('idle');
+    expect(mostUrgent([])).toBe('idle');
+  });
+
+  it('is told of a workspace and of a machine, and not claimed of one out of reach', () => {
+    expect(sidebarWorkspaces([ws], none).workspaces.map((w) => [w.name, w.mark])).toEqual([
+      ['shop', 'needs'],
+      ['docs', 'working'],
+    ]);
+    expect(sidebarMachines([ws, laptop], [tabKey('m2', 'l1')]).map((m) => m.mark)).toEqual(['failed', 'finished']);
+    const away = { ...ws, state: 'unreachable' as const };
+    expect(sidebarWorkspaces([away], none).workspaces.map((w) => w.mark)).toEqual(['idle', 'idle']);
+    expect(sidebarMachines([away])[0].mark).toBe('idle');
+  });
+});
+
+describe('a machine that listed no sessions', () => {
+  const empty = machine('m3', 'Desk', []);
+
+  it('is known only once it is connected and its list came', () => {
+    expect(listedNone({ ...empty, listed: true })).toBe(true);
+    expect(listedNone({ ...empty, listed: false })).toBe(false);
+    expect(listedNone({ ...empty, listed: true, state: 'unreachable' })).toBe(false);
+    expect(listedNone({ ...laptop, listed: true })).toBe(false);
+    expect(sidebarMachines([{ ...empty, listed: true }, { ...empty, listed: false }]).map((m) => m.empty)).toEqual([true, false]);
+  });
+
+  it('is told of its remembered workspaces with nothing in them too', () => {
+    const remembered = { m2: ['/home/me/old'] };
+    const bare = (over: Partial<MachineView>) => sidebarWorkspaces([{ ...laptop, ...over }], none, undefined, remembered).workspaces.map((w) => [w.name, w.empty]);
+    expect(bare({ listed: true })).toEqual([
+      ['shop', false],
+      ['old', true],
+    ]);
+    expect(bare({ listed: false })).toEqual([
+      ['shop', false],
+      ['old', false],
+    ]);
   });
 });
 

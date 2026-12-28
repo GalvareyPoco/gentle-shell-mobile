@@ -67,7 +67,7 @@ describe('SandboxedHtml', () => {
       expect(ask(url, false)).toBe(false);
     }
     await render(<SandboxedHtml page={page} />);
-    expect(asker(lastWebView().props)('about:blank', false)).toBe(false); // a sub-frame is never the first load
+    expect(asker(lastWebView().props)('about:blank', false)).toBe(false);
   });
 
   it('closes the first-load allowance once the inline document started loading (Android never asks for it)', async () => {
@@ -92,7 +92,7 @@ describe('SandboxedHtml', () => {
     expect(ask('about:blank')).toBe(true);
     expect(ask('about:blank')).toBe(false);
     expect(ask('https://example.com/')).toBe(false);
-    expect(asker(first.props)('about:blank')).toBe(false); // the dead view's allowance stays spent
+    expect(asker(first.props)('about:blank')).toBe(false);
   });
 
   it.each(['onContentProcessDidTerminate', 'onRenderProcessGone'])(
@@ -103,12 +103,10 @@ describe('SandboxedHtml', () => {
       await act(async () => first.props[event]({ nativeEvent: {} }));
       const second = lastWebView();
       expect(second).not.toBe(first);
-      // The removed first view reports its death again, many times: nothing changes.
       for (let i = 0; i < 5; i++) await act(async () => first.props[event]({ nativeEvent: {} }));
       expect(lastWebView()).toBe(second);
       expect(screen.queryByText('This page stopped working.')).toBeNull();
       expect(asker(second.props)('about:blank')).toBe(true);
-      // The current view dies (and reports it twice): one remount.
       await act(async () => second.props[event]({ nativeEvent: {} }));
       const third = lastWebView();
       expect(third).not.toBe(second);

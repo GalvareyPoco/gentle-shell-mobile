@@ -1,6 +1,3 @@
-// Android blocks cleartext HTTP from API 28; agent pages are plain http over Tailscale, so the
-// browser needs it allowed.
-
 const { withAndroidManifest } = require('expo/config-plugins');
 
 function allowCleartext(manifest) {

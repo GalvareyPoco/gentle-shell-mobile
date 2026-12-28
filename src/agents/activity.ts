@@ -30,12 +30,8 @@ export function cleanLabel(value: string): string | null {
   return text ? Array.from(text).slice(0, LABEL_LIMIT).join('') : null;
 }
 
-const isActive = (status: string) => status === 'running' || status === 'queued' || status === 'waiting';
+export const isActiveStatus = (status: string): boolean => status === 'running' || status === 'queued' || status === 'waiting';
 
-/**
- * A record's `gentle-agents` document: its tasks; `null` for a cleared widget or another schema;
- * `undefined` when the record is not that widget.
- */
 export function activityFromWidget(record: unknown): ActivityTask[] | null | undefined {
   if (!isRec(record) || record.type !== 'extension_ui_request' || record.method !== 'setWidget' || record.widgetKey !== AGENTS_WIDGET) return undefined;
   const lines = Array.isArray(record.widgetLines) ? record.widgetLines.filter((l): l is string => typeof l === 'string' && l !== '') : [];
@@ -62,12 +58,11 @@ export function activityFromWidget(record: unknown): ActivityTask[] | null | und
     }));
 }
 
-/** Gentle Agents forgets finished helpers, so tasks a new document drops stay as last seen. */
 export function retainFinished(previous: readonly ActivityTask[] | null, next: readonly ActivityTask[] | null): ActivityTask[] {
   const tasks = [...(next ?? [])];
   for (const task of previous ?? []) {
     if (tasks.some((t) => t.id === task.id)) continue;
-    tasks.push(isActive(task.status) ? { ...task, status: 'completed', endedAt: task.endedAt ?? task.lastActivityAt } : task);
+    tasks.push(isActiveStatus(task.status) ? { ...task, status: 'completed', endedAt: task.endedAt ?? task.lastActivityAt } : task);
   }
   return tasks.slice(0, 50);
 }

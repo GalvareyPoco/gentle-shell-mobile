@@ -14,6 +14,7 @@ export interface Capabilities {
   botActivations: boolean;
   host: boolean;
   login: boolean;
+  restartIfIdle: boolean;
 }
 
 export type Capability = keyof Capabilities;
@@ -31,6 +32,7 @@ const FLAGS: Capability[] = [
   'botActivations',
   'host',
   'login',
+  'restartIfIdle',
 ];
 
 export function parseCapabilities(hello: RelayMessage | null | undefined): Capabilities {
@@ -54,4 +56,5 @@ export const OFFERS: Record<Capability, TextKey> = {
   botActivations: 'native.relay.offer.bot_activations',
   host: 'native.relay.offer.host',
   login: 'native.relay.offer.login',
+  restartIfIdle: 'native.relay.offer.restart',
 };

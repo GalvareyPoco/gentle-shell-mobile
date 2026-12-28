@@ -1,7 +1,5 @@
-// One follower per session per relay connection: the host refuses a second attach on the same
-// connection.
-
 import type { ConversationRelay } from './relayPort';
+import { QueuedPhotos } from './queuedPhotos';
 import { ConversationSession } from './session';
 
 interface Entry {
@@ -10,6 +8,16 @@ interface Entry {
 }
 
 const followed = new WeakMap<ConversationRelay, Map<string, Entry>>();
+
+const photos = new WeakMap<ConversationRelay, Map<string, QueuedPhotos>>();
+
+function photosOf(relay: ConversationRelay, id: string): QueuedPhotos {
+  let map = photos.get(relay);
+  if (!map) photos.set(relay, (map = new Map()));
+  let kept = map.get(id);
+  if (!kept) map.set(id, (kept = new QueuedPhotos()));
+  return kept;
+}
 
 function entries(relay: ConversationRelay): Map<string, Entry> {
   let map = followed.get(relay);
@@ -20,14 +28,10 @@ function entries(relay: ConversationRelay): Map<string, Entry> {
 export function sharedConversation(relay: ConversationRelay, id: string): ConversationSession {
   const map = entries(relay);
   let entry = map.get(id);
-  if (!entry) map.set(id, (entry = { session: new ConversationSession({ relay, session: id }), users: 0 }));
+  if (!entry) map.set(id, (entry = { session: new ConversationSession({ relay, session: id, photos: photosOf(relay, id) }), users: 0 }));
   return entry.session;
 }
 
-/**
- * Follow `session` (from `sharedConversation`): it starts with its first follower; `release` stops
- * it (detaches) once the last one leaves.
- */
 export function retainConversation(relay: ConversationRelay, session: ConversationSession): () => void {
   const map = entries(relay);
   let entry = map.get(session.session);

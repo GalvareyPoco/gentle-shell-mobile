@@ -16,7 +16,6 @@ describe('planImport', () => {
     expect(plan.reachable).toEqual([
       { name: 'Laptop', host: 'laptop', port: 47471 },
       { name: 'Build box', host: 'build.tail1.ts.net', port: 47999 },
-      // Paired, but at a tailnet address: reached there on the relay's tailnet port.
       { name: 'Mini', host: '100.64.0.3', port: 47471 },
     ]);
     expect(plan.unreachable).toEqual([

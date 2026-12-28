@@ -1,5 +1,3 @@
-// The decrypted server message; parsed strictly, anything unexpected is dropped.
-
 package com.gentlemobile.unifiedpush
 
 import java.nio.ByteBuffer
@@ -14,12 +12,10 @@ class PushPayload(
   val state: String?,
   val machine: String?,
   val session: String?,
-  /** The yes/no question Approve and Deny answer, when the server named one (`confirm` true). */
   val question: String? = null,
   val done: Int? = null,
   val total: Int? = null,
 ) {
-  /** The key the local notifications share (`<session>|<state>`), for a session's change. */
   val dedupeKey: String? get() = if (session != null && state != null && state != "test") "$session|$state" else null
 
   companion object {

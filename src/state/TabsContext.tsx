@@ -19,5 +19,4 @@ export function useTabsSnapshot(): TabsState {
   return useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
 }
 
-/** Whether the app runs on the demo relay. */
 export const DemoContext = createContext(false);

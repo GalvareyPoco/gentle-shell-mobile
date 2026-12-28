@@ -6,7 +6,6 @@ import { GitReader } from '../repo';
 const isTop = (argv: string[]) => argv.includes('rev-parse') && argv.includes('--show-toplevel');
 const ok = (stdout: string, code = 0): ExecResult => ({ code, stdout, stderr: '', truncated: false });
 
-/** The sample fake host, whose scripted repositories are each at their top level. */
 async function setup(cwd = '/home/me/shop') {
   const relay = fakeRelay({ hello: TOOLS_HELLO, tools: sampleTools() });
   await pump();
@@ -51,7 +50,6 @@ describe('GitReader', () => {
     expect(await git.diff('untracked', status.untracked[0])).toContain('+remember the milk');
   });
 
-  // Each side's numstat at the top level; an untracked file has none.
   it('reads each side’s line counts at the top level through exec', async () => {
     const { git, runs } = await setup();
     expect(await git.lineCounts()).toEqual({
@@ -95,7 +93,6 @@ describe('GitReader', () => {
 });
 
 describe('GitReader in a subdirectory of a repository', () => {
-  // A repository at /home/me/mono opened at /home/me/mono/apps/mobile.
   const TOP = '/home/me/mono';
   const SUB = `${TOP}/apps/mobile`;
   const DIFFS: Record<string, string> = {

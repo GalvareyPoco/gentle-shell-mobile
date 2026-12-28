@@ -86,7 +86,6 @@ class AgentsWidget : AppWidgetProvider() {
         else -> R.drawable.gentle_widget_chip_working
       }
 
-    /** The app's link (only this app's, as the live updates built it), else the app. */
     private fun open(context: Context, link: String?, slot: Int): PendingIntent? {
       val intent =
         if (link != null && link.length <= LINK_LIMIT) {

@@ -91,7 +91,6 @@ describe('table selection', () => {
   it('filters the rows, counts them, and the header box takes only the shown ones', async () => {
     const onEvent = jest.fn();
     await render(<Surface surface={tableDetails} onEvent={onEvent} />);
-    // "3 rows" / "1 of 3 rows" (genui.table.rows, genui.table.of).
     expect(screen.getByTestId('genui-table-count').props.children).toMatch(/^3 \S+$/);
     await fireEvent.changeText(screen.getByTestId('genui-table-filter'), 'alp');
     expect(names()).toEqual(['Alpha']);
@@ -195,7 +194,6 @@ describe('the table in the card', () => {
     const extras = 2 + 12 + 30 + 30 + 4 * (keys.length + 1);
     expect(sum(after) + extras).toBeCloseTo(1100, 0);
     expect(sum(after)).toBeGreaterThan(sum(before));
-    // Narrow again: back to the columns' own widths.
     await fireEvent.layout(screen.getByTestId('genui-table-scroll'), { width: 200, height: 300 });
     expect(keys.map(width)).toEqual(before);
   });

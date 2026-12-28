@@ -1,11 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../theme/appearance';
 import { alpha, colors } from '../../theme/colors';
 import { TabStrip, type StripTab } from '../TabStrip';
 
-// The close X must sit inside its tab.
 describe('a tab’s body and its close X', () => {
   const LONG = 'híbrido: análisis del handoff entre el escritorio y el teléfono, con todos sus detalles';
   const tabs: StripTab[] = [
@@ -32,7 +31,6 @@ describe('a tab’s body and its close X', () => {
       expect(within(open).getByText(tab.title)).toBeTruthy();
       const close = within(body).getByLabelText(`Close tab "${tab.title}"`);
       expect(close.props.accessibilityRole).toBe('button');
-      // The X is its own action, not nested in the tab's open action.
       expect(within(open).queryByLabelText(`Close tab "${tab.title}"`)).toBeNull();
       const style = flat(body);
       expect(style.backgroundColor).toEqual(expect.any(String));
@@ -40,7 +38,6 @@ describe('a tab’s body and its close X', () => {
       expect(style.borderWidth).toBe(1);
       expect(style.borderColor).not.toBe('transparent');
     }
-    // The shown tab stands out from the others.
     expect(flat(screen.getByTestId('tab-body-m/a')).backgroundColor).not.toBe(flat(screen.getByTestId('tab-body-m/b')).backgroundColor);
   });
 
@@ -55,7 +52,6 @@ describe('a tab’s body and its close X', () => {
       const slop = (close.props.hitSlop ?? {}) as { top?: number; bottom?: number; left?: number; right?: number };
       expect(typeof style.width).toBe('number');
       expect(typeof style.height).toBe('number');
-      // No sideways slop: the hit never reaches the neighbour or the title.
       expect(slop.left ?? 0).toBe(0);
       expect(slop.right ?? 0).toBe(0);
       expect((style.width as number) + (slop.left ?? 0) + (slop.right ?? 0)).toBeGreaterThanOrEqual(44);
@@ -103,7 +99,6 @@ describe('a tab’s body and its close X', () => {
   });
 });
 
-// The tab bodies follow a theme changed with the app open.
 describe('the tab strip under a new theme', () => {
   afterEach(() => applyAppearance(DEFAULT_APPEARANCE));
   const flat = (node: { props: { style?: unknown } }) => (StyleSheet.flatten(node.props.style as object) ?? {}) as Record<string, unknown>;
@@ -125,5 +120,60 @@ describe('the tab strip under a new theme', () => {
       expect(flat(screen.getByText('Quiet one')).color).toBe(colors.muted);
       expect(flat(screen.getByText('Shown one')).color).toBe(colors.fg);
     }
+  });
+});
+
+describe('the selected tab', () => {
+  const tabs: StripTab[] = ['a', 'b', 'c', 'd'].map((key) => ({ key, title: `Tab ${key}`, mark: 'idle' }));
+  const WIDTH = 150;
+  let to: jest.SpyInstance;
+  beforeEach(() => {
+    to = jest.spyOn(ScrollView.prototype as unknown as { scrollTo(o?: object): void }, 'scrollTo').mockImplementation(() => undefined);
+  });
+  afterEach(() => to.mockRestore());
+  const strip = (active: string | null, shown = tabs) => <TabStrip tabs={shown} active={active} onShow={jest.fn()} onClose={jest.fn()} onMenu={jest.fn()} onNew={jest.fn()} />;
+  const lay = async (key: string, x: number) => fireEvent(screen.getByTestId(`tab-place-${key}`), 'layout', { nativeEvent: { layout: { x, y: 0, width: WIDTH, height: 34 } } });
+  const mount = async (active: string | null) => {
+    const view = await render(strip(active));
+    await fireEvent(screen.getByTestId('tab-scroll'), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 44 } } });
+    for (const [i, { key }] of tabs.entries()) await lay(key, i * 152);
+    return view;
+  };
+  const at = () => (to.mock.lastCall?.[0] as { x: number } | undefined)?.x;
+  const inSight = (key: string) => {
+    const x = tabs.findIndex((tab) => tab.key === key) * 152;
+    expect(at()).toBeLessThanOrEqual(x);
+    expect(at()! + 300).toBeGreaterThanOrEqual(x + WIDTH);
+  };
+
+  it('is in sight from the start', async () => {
+    await mount('d');
+    inSight('d');
+  });
+
+  it('comes into sight when it changes, either way, and one in sight moves nothing', async () => {
+    const view = await mount('a');
+    expect(to).not.toHaveBeenCalled();
+    await view.rerender(strip('b'));
+    await view.rerender(strip('c'));
+    inSight('c');
+    await fireEvent.scroll(screen.getByTestId('tab-scroll'), { nativeEvent: { contentOffset: { x: at()!, y: 0 } } });
+    to.mockClear();
+    await view.rerender(strip('b'));
+    expect(to).toHaveBeenCalledTimes(1);
+    inSight('b');
+    await view.rerender(strip(null));
+    expect(to).toHaveBeenCalledTimes(1);
+  });
+
+  it('is found again when titles move it, but not once the person scrolled away', async () => {
+    await mount('d');
+    to.mockClear();
+    await lay('d', 700);
+    expect(at()! + 300).toBeGreaterThanOrEqual(850);
+    to.mockClear();
+    await fireEvent(screen.getByTestId('tab-scroll'), 'scrollBeginDrag', { nativeEvent: { contentOffset: { x: 500, y: 0 } } });
+    await lay('d', 760);
+    expect(to).not.toHaveBeenCalled();
   });
 });

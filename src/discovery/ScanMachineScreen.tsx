@@ -56,7 +56,6 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
 
   const request = useRef(requestPermission);
 
-  // Asked once, when the screen opens; never before.
   useEffect(() => {
     let live = true;
     request
@@ -100,7 +99,6 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
         setShown({ kind: 'confirm', link });
         return false;
       case 'pairing':
-        // Only the host: the code is a credential and is never shown.
         paused.current = true;
         pairLink.current = text.trim();
         setShown({ kind: 'pairing', host: link.host, name: defaultDeviceName() });
@@ -161,7 +159,6 @@ export function ScanMachineScreen({ onFound, onClose, error, onPair }: ScanMachi
 
   const usePasted = () => {
     paused.current = false;
-    // A pairing link is a credential: it does not stay in view.
     if (take(pasted)) setPasted('');
   };
 

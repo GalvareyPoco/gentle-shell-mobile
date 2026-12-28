@@ -27,14 +27,11 @@ describe('the effort card (effort.rs)', () => {
     await fireEvent.press(screen.getByLabelText('Effort: medium. Change it'));
     await pump();
     const card = screen.getByLabelText('Effort sheet');
-    // The header: the level's icon, EFFORT, and its name in mono.
     expect(within(card).getByText('EFFORT')).toBeTruthy();
     expect(within(card).getByTestId('effort-level').props.children).toBe('medium');
-    // effort_copy: the headline in petal, what it costs in muted.
     expect(color(within(card).getByText('Balanced'))).toBe(colors.petal);
     expect(within(card).getByText('Thinks it through without dragging')).toBeTruthy();
     expect(within(card).getByTestId('effort-track')).toBeTruthy();
-    // effort_labels: the short names under the stops, the current one in petal.
     expect(within(card).getByText('min')).toBeTruthy();
     expect(color(within(card).getByText('med'))).toBe(colors.petal);
     expect(color(within(card).getByText('high'))).toBe(colors.faint);
@@ -66,7 +63,6 @@ describe('the effort card (effort.rs)', () => {
     const levels = ['off', 'low', 'medium', 'high', 'xhigh', 'max'];
     const track = 286;
     const low = effortGeometry(levels, 'off', track);
-    // EFFORT_INSET 3, EFFORT_KNOB 34.
     expect(low.knobLeft).toBe(3);
     expect(low.fill).toBe(40);
     expect(low.stops[0]).toBe(3 + 17);
@@ -74,7 +70,6 @@ describe('the effort card (effort.rs)', () => {
     expect(max.fill).toBe(track);
     expect(max.knobLeft).toBe(track - 3 - 34);
     expect(max.stops.at(-1)).toBe(track - 3 - 17);
-    // An unknown level sits at the start.
     expect(effortGeometry(levels, 'ultra', track).fraction).toBe(0);
   });
 });
@@ -90,10 +85,8 @@ describe('the model picker (model_picker.rs)', () => {
     expect(within(picker).getByText('ANTHROPIC')).toBeTruthy();
     expect(color(within(picker).getByText('Claude Sonnet 4.5'))).toBe(colors.accent);
     expect(color(within(picker).getByText('GPT-5'))).toBe(colors.fg);
-    // ui::chip: the context window as format_tokens says it, and "reasoning" in petal.
     expect(within(picker).getAllByText('200k').length).toBeGreaterThan(0);
     expect(within(picker).getAllByText('reasoning').length).toBeGreaterThan(0);
-    // In Spanish, the desktop's word (en.json `session.picker.reasoning`).
     await act(async () => setLanguageForTest('es'));
     expect(screen.getAllByText('razonamiento').length).toBeGreaterThan(0);
     expect(screen.queryAllByText('reasoning')).toEqual([]);

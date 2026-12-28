@@ -1,6 +1,3 @@
-// plugins/withLiveActivity.js copies this file into the widget extension: ActivityKit matches the
-// two by type name and shape.
-
 import Foundation
 
 #if canImport(ActivityKit)
@@ -12,7 +9,6 @@ public struct GentleLiveActivityAttributes: ActivityAttributes {
     public var title: String
     public var machine: String
     public var state: String
-    /// Its project, as the live module groups it: the workspace's folder name, else the machine's.
     public var project: String?
 
     public init(title: String, machine: String, state: String, project: String? = nil) {
@@ -24,14 +20,11 @@ public struct GentleLiveActivityAttributes: ActivityAttributes {
   }
 
   public struct ContentState: Codable, Hashable {
-    /// working | needsApproval | needsInput | done | failed (an unknown one draws as stale).
     public var state: String
     public var detail: String
     public var done: Int
     public var total: Int
     public var updatedAt: Date
-    /// The combined card of several sessions: its title, a row per session, how many more, and the
-    /// link of the one needing you.
     public var title: String?
     public var lines: [Line]?
     public var more: Int?

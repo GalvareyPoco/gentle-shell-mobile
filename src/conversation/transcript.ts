@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { wholePage } from './history';
 import { queueOn, queueOnSnapshot } from './queue';
 import type {
   CommandOutputItem,
@@ -18,7 +19,6 @@ import type {
 type Rec = Record<string, unknown>;
 
 const DIALOGS = new Set<string>(['confirm', 'select', 'input', 'editor']);
-/** The prompt Gentle Agents sends to wake an idle parent; never shown. */
 const AGENT_WAKE =
   '[System-generated Gentle Agents notification, not written by the user] Subagent output was delivered to this session above. Review it and continue.';
 const WAKE_NONCE = /^ \[gentle-agents wake: [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\]$/;
@@ -81,7 +81,7 @@ export function isAgentWake(text: string): boolean {
   return rest === '' || WAKE_NONCE.test(rest);
 }
 
-function userOf(message: Rec): { text: string; images: TranscriptImage[] } | null {
+export function userOf(message: Rec): { text: string; images: TranscriptImage[] } | null {
   const content = message.content;
   const text = typeof content === 'string' ? content : Array.isArray(content) ? textOf(content) : '';
   const images = imagesOf(content);
@@ -145,11 +145,12 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
   const streaming = state.isStreaming === true;
   const page = rec(snapshot.historyPage);
   const paged = snapshot.historyPage != null && typeof snapshot.historyPage === 'object';
-  const items = loadWindow(messages, paged, paged ? (num(page.start) ?? 0) : null, streaming);
+  const whole = wholePage(snapshot) !== null;
+  const items = loadWindow(messages, paged || whole, paged ? (num(page.start) ?? 0) : whole ? 0 : null, streaming);
   let seq = items.length;
 
   const omitted = num(snapshot.omittedMessages) ?? 0;
-  const note = snapshot.historyError === 'paging_unavailable' ? t('session.history.unavailable') : !paged && omitted > 0 ? t('session.history.omitted') : null;
+  const note = snapshot.historyError === 'paging_unavailable' ? t('session.history.unavailable') : !paged && omitted > 0 && typeof snapshot.historyBefore !== 'string' ? t('session.history.omitted') : null;
   if (note) items.push({ kind: 'notice', key: `notice-${seq++}`, tone: 'warn', text: note });
 
   const kept = new Map(previous.questions.map((q) => [q.id, q]));
@@ -223,7 +224,6 @@ export function windowOf(
     }
   }
   const paired = new Set<string>();
-  // The open turn's assistant message: the newest, unless a user message follows it or it ended in an error or abort.
   let open = -1;
   if (working) {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -296,6 +296,11 @@ export function windowOf(
         items.push({ kind: 'shell', key: key('shell'), command: str(m.command), output: str(m.output), exitCode, status: exitCode === 0 ? 'done' : 'failed' });
         break;
       }
+      case 'compactionSummary': {
+        const before = num(m.tokensBefore);
+        items.push({ kind: 'notice', key: key('compaction'), tone: 'info', text: before === null ? t('native.transcript.compacted_here') : t('native.transcript.compacted', { before: formatTokens(before) }) });
+        break;
+      }
       case 'custom':
         if (m.display !== false && textOf(m.content).trim()) {
           items.push({ kind: 'custom', key: key('custom'), customType: str(m.customType), text: textOf(m.content), details: m.details ?? null });
@@ -366,7 +371,6 @@ class Draft {
     this.streamKey = null;
   }
 
-  /** Pi ends every tool, even on abort; one left running would spin for ever. */
   settleTools(): void {
     this.items.forEach((item, ix) => {
       if (item.kind === 'tool' && item.status === 'running') this.replace(ix, { ...item, status: 'failed' });
@@ -433,7 +437,6 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       agent = { ...agent, working: true, startedAt: agent.startedAt ?? now };
       break;
     case 'agent_end':
-      // The desktop keeps running until agent_settled: retries and compaction may still follow.
       break;
     case 'agent_settled':
       d.closeStream();
@@ -454,8 +457,6 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       break;
     }
     case 'message_update': {
-      // Streaming updates often carry an empty usage: keep the previous numbers until one reports
-      // output.
       const usage = usageOf(r.usage);
       if (usage && usage.output > 0) lastUsage = usage;
       const ix = d.stream();
@@ -482,8 +483,6 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       break;
     }
     case 'tool_execution_start': {
-      // Always a new step, also for a call the snapshot holds, except the snapshot's open step,
-      // still running: the start continues it.
       const callId = str(r.toolCallId);
       const ix = d.tool(callId);
       const held = d.items[ix];
@@ -523,8 +522,6 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       break;
     }
     case 'extension_ui_request': {
-      // Dialogs open a question; a `notify` is the session's to gather, never a transcript item
-      // here.
       const q = questionOf(r);
       if (q && !questions.some((x) => x.id === q.id)) questions = [...questions, q];
       break;
@@ -587,6 +584,11 @@ function trimShellOutput(output: string): string {
 export function startShell(state: TranscriptState, command: string): { state: TranscriptState; key: string } {
   const key = `shell-${state.seq}`;
   return { key, state: { ...state, items: [...state.items, { kind: 'shell', key, command, output: '', exitCode: null, status: 'running' }], seq: state.seq + 1 } };
+}
+
+export function keepShell(before: TranscriptState, next: TranscriptState, key: string): TranscriptState {
+  const shell = before.items.find((item) => item.key === key);
+  return shell ? { ...next, items: [...next.items, shell], seq: Math.max(before.seq, next.seq) } : next;
 }
 
 function mapShell(state: TranscriptState, key: string, change: (item: Extract<Item, { kind: 'shell' }>) => Item): TranscriptState {

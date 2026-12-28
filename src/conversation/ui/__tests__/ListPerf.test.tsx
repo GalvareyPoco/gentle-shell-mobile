@@ -71,7 +71,6 @@ const ANSWER = (i: number) =>
     '- one\n- two\n- three',
   ].join('\n');
 
-/** A long session: 40 turns of a prompt, a thought, 6 steps (a folded run), an answer. */
 function session(): Item[] {
   const items: Item[] = [];
   for (let t = 0; t < 44; t++) {
@@ -83,7 +82,6 @@ function session(): Item[] {
     items.push({ kind: 'assistant', key: `assistant-m${t}b`, blocks: [{ type: 'text', text: ANSWER(t) }], streaming: false, error: null } satisfies AssistantItem);
     if (t % 10 === 9) items.push({ kind: 'notice', key: `notice-${t}`, tone: 'warn', text: 'Retrying…' } as Item);
   }
-  // A few single steps between turns, not in runs, so step rows render on their own.
   items.push({ kind: 'tool', key: 'tool-last', callId: 'last', name: 'bash', args: { command: 'pnpm test' }, status: 'failed', output: 'FAIL', images: [], details: null, durationMs: 900 });
   return items;
 }
@@ -106,13 +104,10 @@ it('measures first mount, a streamed delta, a thought toggled and a scroll on a 
   const started = Date.now();
   const view = await render(tree(items));
   const mount = { ...mockCounts, ms: Date.now() - started };
-  // Past the 300 ms entrance window: rows render once more as they stop animating; measure after
-  // it.
   const now = Date.now() + 1000;
   const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
   await view.rerender(tree(items));
 
-  // A streamed delta: the live answer at the end grows; every other item stays `===`.
   const live: AssistantItem = { kind: 'assistant', key: 'assistant-live', blocks: [{ type: 'text', text: 'Work' }], streaming: true, error: null };
   await view.rerender(tree([...items, live]));
   reset();
@@ -129,8 +124,6 @@ it('measures first mount, a streamed delta, a thought toggled and a scroll on a 
   });
   const scrolled = { ...mockCounts };
 
-  // A new theme with the list open redraws each mounted row once, parses and highlights nothing
-  // again, and keeps every row (no remount).
   const rows = screen.getAllByTestId(/.*/).length;
   reset();
   await act(async () => applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Studio Light' }));
@@ -147,7 +140,6 @@ it('measures first mount, a streamed delta, a thought toggled and a scroll on a 
   expect(themed.parse + themed.highlight).toBe(0);
   expect(afterTheme.user + afterTheme.step + afterTheme.parse + afterTheme.highlight).toBe(0);
   expect(screen.getAllByTestId(/.*/).length).toBe(rows);
-  // A delta or a toggle renders no unchanged row again and parses or highlights nothing again.
   expect(streamed.user + streamed.step).toBe(0);
   expect(streamed.parse + streamed.highlight).toBe(0);
   expect(toggled.user + toggled.step).toBe(0);

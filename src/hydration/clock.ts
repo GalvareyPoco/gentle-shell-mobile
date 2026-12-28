@@ -9,10 +9,6 @@ import { DEFAULT_REMINDER, labelKey, parseReminder, reminderJson, untilNext, typ
 
 export const HYDRATION_KEY = 'gentle-shell-mobile/hydration/v1';
 export const REMINDER_NOTIFICATION_ID = 'water-reminder';
-/**
- * After a reminder shows, the next wait is measured from this much later, so a timer that wakes a
- * hair early can't count the same one twice.
- */
 const SETTLE = 1000;
 
 export interface WaterPlay {
@@ -137,7 +133,6 @@ export class HydrationClock {
     if (!notifier) return;
     this.setNotice({ busy: true });
     try {
-      // The channel first: Android 13 shows the permission dialog only once the app has one.
       await notifier.prepareReminders();
       const permission = await notifier.request();
       this.setNotice({ permission, busy: false });
@@ -178,7 +173,6 @@ export class HydrationClock {
         this.setNotice({ permission });
         if (permission !== 'granted') return;
         await notifier.prepareReminders();
-        // Cancelled first: the repeat starts again from now on every platform.
         await notifier.cancelScheduled(REMINDER_NOTIFICATION_ID);
         await notifier.scheduleRepeating({
           id: REMINDER_NOTIFICATION_ID,

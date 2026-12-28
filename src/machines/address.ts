@@ -19,10 +19,6 @@ function validPort(text: string): number | null {
   return port >= 1 && port <= 65535 ? port : null;
 }
 
-/**
- * A machine's address as typed: `tailscale://host`, `ts://host`, `host`, or `host:port` (a scheme
- * may carry a port too; an IPv6 address goes in brackets).
- */
 export function parseAddress(input: string): Address | null {
   let rest = input.trim().toLowerCase();
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//.exec(rest);

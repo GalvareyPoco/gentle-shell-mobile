@@ -51,7 +51,6 @@ describe('left drawer', () => {
     expect(within(sidebar).getByText('MACHINES')).toBeTruthy();
     await fireEvent.press(within(sidebar).getByLabelText('Asks a question'));
     await pump();
-    // The drawer closes on the session, now a tab and shown.
     expect(screen.queryByLabelText('Sidebar')).toBeNull();
     expect(screen.getByTestId(`session-tab-${env.machineId}/n1`).props.accessibilityState).toMatchObject({ selected: true });
   });
@@ -69,7 +68,6 @@ describe('left drawer', () => {
     expect(swipeDecision('left', true, -60, 4)).toBe('close');
     expect(swipeDecision('right', false, -60, 4)).toBe('open');
     expect(swipeDecision('right', true, 60, 4)).toBe('close');
-    // A vertical scroll is never a swipe.
     expect(swipeDecision('left', false, 60, 90)).toBeNull();
   });
 
@@ -86,6 +84,15 @@ describe('left drawer', () => {
     await fireEvent.changeText(within(sidebar).getByLabelText('Search tabs'), 'zzz');
     expect(within(sidebar).getByText('No matching workspaces or sessions')).toBeTruthy();
     expect(within(sidebar).queryAllByTestId('workspace-row')).toEqual([]);
+  });
+
+  it('gives its search field a line height of its own on iOS, where a reused field keeps the last one’s', async () => {
+    const env = await marksFleet();
+    stop = env.stop;
+    await mountShell(env.fleet);
+    await fireEvent.press(screen.getByTestId('workspace-chip'));
+    const { fontSize, lineHeight } = StyleSheet.flatten(screen.getByLabelText('Search tabs').props.style);
+    expect(lineHeight).toBeCloseTo(fontSize * 1.2);
   });
 
   it('lists each machine with its state and session count, its host’s machines and the unreachable ones', async () => {
@@ -170,7 +177,6 @@ describe('right drawer', () => {
       'package.json, file',
       'README.md, file',
     ]);
-    // The search field filters the tree.
     await fireEvent.changeText(within(side).getByLabelText('Search files'), 'read');
     expect(within(side).getAllByTestId('tree-entry').map((e) => e.props.accessibilityLabel)).toEqual(['README.md, file']);
     await fireEvent.press(within(side).getByLabelText('README.md, file'));
@@ -188,7 +194,6 @@ describe('right drawer', () => {
     const side = await screen.findByLabelText('Files sidebar');
     expect(within(side).getByTestId('files-branch').props.accessibilityLabel).toBe('Branches: main');
     expect(within(side).getByTestId('files-changed').props.accessibilityLabel).toBe('Changes: ±3');
-    // Git from the rail, the drawer's one switcher; Git keeps its Changes / Branches.
     await fireEvent.press(within(side).getByRole('tab', { name: 'Git' }));
     expect(await within(side).findByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
     expect(within(side).getAllByTestId('change-row').map((r) => r.props.accessibilityLabel)).toEqual([
@@ -218,7 +223,6 @@ describe('right drawer', () => {
     await fireEvent.press(within(screen.getByLabelText('Activity rail')).getByRole('tab', { name: 'Sessions' }));
     expect(await screen.findByLabelText('Sessions screen')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
-    // Configuration, Profiles and Providers are the desktop's overlays, not pushed screens.
     for (const [tool, title] of [
       ['Configuration', 'Settings'],
       ['Profiles', 'Profiles'],
@@ -247,10 +251,8 @@ describe('right drawer', () => {
     expect(within(side).getByRole('tab', { name: 'Engram', selected: true })).toBeTruthy();
     expect(within(side).getByLabelText('Memory')).toBeTruthy();
     expect(within(side).getByLabelText('Search memories')).toBeTruthy();
-    // It reads the shown session's folder's project.
     expect(env.sent('engram')[0]).toMatchObject({ read: { kind: 'project', cwd: '/home/me/shop' } });
     expect(screens).toEqual([]);
-    // Back to Files from the rail.
     await fireEvent.press(within(side).getByRole('tab', { name: 'Files' }));
     await pump();
     expect(within(screen.getByLabelText('Files sidebar')).queryByLabelText('Memory')).toBeNull();
@@ -278,7 +280,6 @@ describe('right drawer', () => {
     let side = await run('memory', 'Memory');
     expect(within(side).getByRole('tab', { name: 'Engram', selected: true })).toBeTruthy();
     side = await run('files', 'Files');
-    // The rail's Files lit, the drawer's one switcher.
     expect(within(side).getAllByRole('tab', { name: 'Files', selected: true })).toHaveLength(1);
     side = await run('git changes', 'Git changes');
     expect(within(side).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
@@ -301,7 +302,6 @@ describe('right drawer', () => {
   });
 
   it('falls back to Files, lit in the rail, when the shown tab moves to a machine without Engram', async () => {
-    // Workstation offers Engram; Laptop doesn't.
     const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
     const folders = { '/home/me/shop': [{ name: 'src', dir: true, repo: false }], '/home/me/blog': [{ name: 'posts', dir: true, repo: false }] };
     transport.addHost('box', 47471, new FakeHost({ hello: { ...TOOLS_HELLO }, sessions: [{ id: 'ws-1', title: 'Fix the form', cwd: '/home/me/shop', state: 'idle', since: 1 }], folders, tools: sampleTools() }));
@@ -322,17 +322,14 @@ describe('right drawer', () => {
     await pump();
     await fireEvent.press(within(screen.getByLabelText('Activity rail')).getByRole('tab', { name: 'Engram' }));
     expect(await within(screen.getByLabelText('Files sidebar')).findByLabelText('Memory')).toBeTruthy();
-    // The Laptop's tab comes forward.
     await act(async () => store.activate(`${lap.id}/lp-1`));
     const side = await screen.findByLabelText('Files sidebar');
     const rail = within(side).getByLabelText('Activity rail');
     expect(within(rail).queryByRole('tab', { name: 'Engram' })).toBeNull();
     expect(within(rail).getByRole('tab', { name: 'Files', selected: true })).toBeTruthy();
-    // The Files sidebar of the Laptop's folder, on its Files tab.
     expect(within(side).getByText('blog')).toBeTruthy();
     expect(within(side).getAllByRole('tab', { name: 'Files', selected: true })).toHaveLength(1);
     expect(within(side).queryByLabelText('Memory')).toBeNull();
-    // Back on Workstation, the drawer stays on Files: the fallback is a choice, not a mask.
     await act(async () => store.activate(`${ws.id}/ws-1`));
     expect(await within(screen.getByLabelText('Activity rail')).findByRole('tab', { name: 'Files', selected: true })).toBeTruthy();
   });
@@ -342,10 +339,6 @@ const style = (testID: string) => StyleSheet.flatten(screen.getByTestId(testID).
 const widthOf = (testID: string) => style(testID).width;
 const saved = async (storage: MemoryStorage) => JSON.parse((await storage.getItem(LAYOUT_KEY)) ?? 'null');
 
-/**
- * Workstation with its two sessions in `shop`, and an open tab in `blog` (a folder of its own: a
- * second workspace); the `shop` tab shown.
- */
 async function shellAt(width: number, storage = new MemoryStorage()) {
   await setWindow(width);
   const env = await toolsFleet();
@@ -375,7 +368,6 @@ describe('the title bar’s workspace chip on a wide window', () => {
     await openMenu();
     expect(screen.getByTestId('docked-left')).toBeTruthy();
     expect(screen.getByTestId('workspace-chip').props.accessibilityState).toMatchObject({ expanded: true });
-    // Under the chip: below the thin title bar, from the left.
     expect(style('workspace-menu-place')).toMatchObject({ position: 'absolute', top: 36 + 4, left: 8 });
     await act(async () => expect(back.press()).toBe(true));
     expect(screen.queryByTestId('workspace-menu')).toBeNull();
@@ -394,6 +386,7 @@ describe('the title bar’s workspace chip on a wide window', () => {
       .map((b) => b.props.accessibilityLabel as string);
     expect(labels).toEqual([
       'New session on Workstation…',
+      'Command center',
       'shop',
       'blog',
       'Search workspaces…',
@@ -402,7 +395,6 @@ describe('the title bar’s workspace chip on a wide window', () => {
       'Fix the form',
       'Write the 1.4 changelog · Working',
       'Bots · Workstation',
-      // The machines Workstation lists that this phone has not reached: no sessions, no new one.
       'Laptop',
       'Build box',
       'Horizontal tabs',
@@ -416,7 +408,6 @@ describe('the title bar’s workspace chip on a wide window', () => {
     expect(item('Vertical tabs').props.accessibilityState).toMatchObject({ checked: true });
     expect(item('Horizontal tabs').props.accessibilityState).toMatchObject({ checked: false });
     expect(item('Compact sidebar').props.accessibilityState).toMatchObject({ checked: false });
-    // No keyboard hints on a phone.
     expect(within(menu()).queryByText(/Ctrl|⌘|Alt/)).toBeNull();
   });
 
@@ -501,10 +492,8 @@ describe('vertical and horizontal tabs', () => {
     const side = screen.getByTestId('docked-left');
     expect(within(side).queryByTestId(`sidebar-tab-${shop}`)).toBeNull();
     expect(within(side).queryByText('Fix the form')).toBeNull();
-    // A session no tab holds still lists under its workspace.
     expect(within(side).getByText('Write the 1.4 changelog')).toBeTruthy();
     expect(await saved(storage)).toMatchObject({ tabs: 'horizontal' });
-    // No compact rail with horizontal tabs: neither the menu’s entry nor the toggle.
     await openMenu();
     expect(within(menu()).queryByRole('menuitem', { name: 'Compact sidebar' })).toBeNull();
     expect(item('Horizontal tabs').props.accessibilityState).toMatchObject({ checked: true });
@@ -535,18 +524,16 @@ describe('the compact sidebar (sidebars/compact.rs)', () => {
     const buttons = within(rail)
       .getAllByRole(/button|tab/)
       .map((b) => b.props.accessibilityLabel as string);
-    expect(buttons).toEqual(['Expand workspace sidebar', 'shop', 'Fix the form', 'New agent or terminal', 'blog', 'Blog post', 'New workspace']);
+    expect(buttons).toEqual(['Expand workspace sidebar', 'Command center', 'shop', 'Fix the form', 'New agent or terminal', 'blog', 'Blog post', 'New workspace']);
     const shopTile = within(rail).getByRole('button', { name: 'shop' });
     expect(shopTile.props.accessibilityState).toMatchObject({ selected: true });
     expect(within(rail).getByRole('button', { name: 'blog' }).props.accessibilityState).toMatchObject({ selected: false });
     expect(within(shopTile).getByText('Sh')).toBeTruthy();
     expect(within(within(rail).getByRole('button', { name: 'blog' })).getByText('Bl')).toBeTruthy();
-    // 28 × 28, rounded, the current one outlined.
     const tileStyle = StyleSheet.flatten(within(rail).getByTestId('compact-workspace-0').props.style);
     expect(tileStyle).toMatchObject({ width: 28, height: 28, borderRadius: 6, borderWidth: 1 });
     expect(tileStyle.borderColor).not.toBe('transparent');
     expect(StyleSheet.flatten(within(rail).getByTestId('compact-workspace-1').props.style).borderColor).toBe('transparent');
-    // A tab: its kind icon and its number, the shown one raised.
     const tab = within(rail).getByTestId(`compact-tab-${shop}`);
     expect(within(tab).getByText('1')).toBeTruthy();
     expect(tab.props.accessibilityState).toMatchObject({ selected: true });
@@ -563,7 +550,6 @@ describe('the compact sidebar (sidebars/compact.rs)', () => {
     expect(within(rail()).getByRole('button', { name: 'blog' }).props.accessibilityState).toMatchObject({ selected: true });
     await fireEvent.press(within(rail()).getByTestId(`compact-tab-${shop}`));
     expect(tabs.snapshot().active).toBe(shop);
-    // The "+" opens the desktop's workspace menu, not a session at once.
     await fireEvent.press(within(rail()).getByLabelText('New agent or terminal'));
     await pump();
     expect(env.sent('open')).toEqual([]);
@@ -607,7 +593,6 @@ describe('the compact sidebar (sidebars/compact.rs)', () => {
   });
 });
 
-/** Workstation, connected, listing `sessions`; the shell over it with `remembered` folders and `tabs`. */
 async function shellWith({ sessions = [], remembered = [], tabs: open = [] }: { sessions?: SessionEntry[]; remembered?: string[]; tabs?: { sessionId: string; title: string; cwd: string }[] }) {
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
   transport.addHost('box', 47471, new FakeHost({ hello: TOOLS_HELLO, sessions: sessions.map((s) => ({ ...s })) }));
@@ -634,20 +619,23 @@ async function shellWith({ sessions = [], remembered = [], tabs: open = [] }: { 
   return { machineId: machine.id, tabs, workspaces, storage, sent };
 }
 
-const homeWorkspaces = () => within(screen.getByTestId('home')).queryAllByTestId('home-workspace').map((w) => w.props.accessibilityLabel as string);
+const homeWorkspaces = async () => {
+  await fireEvent.press(screen.getByTestId('center-target'));
+  const names = screen.queryAllByTestId('center-recipient').map((w) => (w.props.accessibilityLabel as string).replace('New session in ', ''));
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+  return names.filter((name) => !name.includes(','));
+};
 
 describe('workspaces with no live session', () => {
-  it('lists the remembered folders on the home with no session and no tab, instead of "No sessions yet"', async () => {
+  it('offers the remembered folders on the home with no session and no tab', async () => {
     await shellWith({ remembered: ['/home/x/webapp', '/'] });
-    expect(homeWorkspaces()).toEqual(['webapp', '/']);
-    expect(within(screen.getByTestId('home')).queryAllByTestId('home-session')).toEqual([]);
-    expect(screen.queryByText('No sessions yet')).toBeNull();
+    expect(await homeWorkspaces()).toEqual(['webapp', '/']);
   });
 
   it('remembers the folders of the listed sessions', async () => {
     const env = await shellWith({ sessions: [{ id: 'a1', title: 'Api work', cwd: '/srv/api', state: 'idle' }] });
     expect(env.workspaces.snapshot()[env.machineId]).toEqual(['/srv/api']);
-    expect(homeWorkspaces()).toEqual(['api']);
+    expect(await homeWorkspaces()).toEqual(['api']);
   });
 
   it('keeps the folder when its last tab closes, saved for the next launch', async () => {
@@ -655,7 +643,7 @@ describe('workspaces with no live session', () => {
     expect(screen.queryByTestId('home')).toBeNull();
     await act(async () => env.tabs.close(tabKey(env.machineId, 'gone')));
     await pump();
-    expect(homeWorkspaces()).toEqual(['webapp']);
+    expect(await homeWorkspaces()).toEqual(['webapp']);
     await pump();
     const reloaded = await WorkspaceStore.load(env.storage);
     expect(reloaded.snapshot()[env.machineId]).toEqual(['/home/x/webapp']);
@@ -684,7 +672,7 @@ describe('workspaces with no live session', () => {
     const names = within(menu)
       .getAllByRole('menuitem')
       .map((i) => i.props.accessibilityLabel as string);
-    expect(names.slice(1, 4)).toEqual(['shop', 'webapp', '/']);
+    expect(names.slice(2, 5)).toEqual(['shop', 'webapp', '/']);
     await fireEvent.press(within(menu).getByRole('menuitem', { name: 'webapp' }));
     await pump();
     expect(env.tabs.snapshot().active).toBeNull();
@@ -693,8 +681,6 @@ describe('workspaces with no live session', () => {
   });
 });
 
-// The desktop's Delete: asked first, its tabs close (a server's agent keeps running), the folder
-// goes.
 describe('deleting a workspace', () => {
   const DELETE = () => t('workspace.menu.delete' as TextKey);
   const confirmDelete = async () => {
@@ -711,12 +697,10 @@ describe('deleting a workspace', () => {
       tabs: [{ sessionId: 'ws-1', title: 'Fix the form', cwd: '/home/me/shop' }],
     });
     await fireEvent.press(screen.getByTestId('workspace-chip'));
-    // Offered for the empty ones only: shop has a live session.
     expect(screen.queryByTestId(`workspace-menu-delete:${env.machineId}:/home/me/shop`)).toBeNull();
     expect(screen.getByTestId(`workspace-menu-delete:${env.machineId}:/`)).toBeTruthy();
     await fireEvent.press(screen.getByTestId(`workspace-menu-delete:${env.machineId}:/home/x/webapp`));
     await pump();
-    // The menu closed; the question names the workspace and nothing changed yet.
     expect(screen.queryByTestId('workspace-menu')).toBeNull();
     expect(screen.getByText(t('native.workspace.delete.title' as TextKey, 'webapp'))).toBeTruthy();
     expect(env.workspaces.snapshot()[env.machineId]).toContain('/home/x/webapp');
@@ -726,7 +710,7 @@ describe('deleting a workspace', () => {
     const names = within(screen.getByTestId('workspace-menu'))
       .getAllByRole('menuitem')
       .map((i) => i.props.accessibilityLabel as string);
-    expect(names.slice(1, 3)).toEqual(['shop', '/']);
+    expect(names.slice(2, 4)).toEqual(['shop', '/']);
     expect(names).not.toContain('webapp');
     expect(env.tabs.snapshot().tabs).toHaveLength(1);
     expect(env.sent('close')).toEqual([]);
@@ -758,7 +742,7 @@ describe('deleting a workspace', () => {
     expect(env.tabs.snapshot().tabs).toEqual([]);
     expect(env.workspaces.snapshot()[env.machineId]).toEqual(['/']);
     await pump();
-    expect(homeWorkspaces()).toEqual(['/']);
+    expect(await homeWorkspaces()).toEqual(['/']);
     expect(env.sent('close')).toEqual([]);
   });
 
@@ -778,7 +762,6 @@ describe('deleting a workspace', () => {
   });
 });
 
-/** Workstation listing `sessions`, on a wide window with the compact sidebar, `remembered` folders and `tabs` open. */
 async function compactShell({ sessions = [], remembered = [], tabs: open = [] }: { sessions?: SessionEntry[]; remembered?: string[]; tabs?: { sessionId: string; title: string; cwd: string }[] }) {
   await setWindow(1200);
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
@@ -820,7 +803,6 @@ describe('Delete from the compact sidebar', () => {
     expect(item.props.accessibilityLabel).toBe(DELETE());
     await fireEvent.press(item);
     await pump();
-    // The question names it and its tab; nothing changed yet.
     expect(screen.getByText(t('native.workspace.delete.title' as TextKey, 'webapp'))).toBeTruthy();
     expect(screen.getByText(t('native.workspace.delete.tabs.one' as TextKey), { exact: false })).toBeTruthy();
     expect(env.workspaces.snapshot()[env.machineId]).toEqual(['/home/x/webapp', '/']);
@@ -884,7 +866,6 @@ const items = (sheet: string) => within(screen.getByLabelText(`${sheet} sheet`))
 const names = (sheet: string) => items(sheet).map((i) => i.props.accessibilityLabel);
 const plusItem = (sheet: string, name: string) => within(screen.getByLabelText(`${sheet} sheet`)).getByRole('menuitem', { name });
 const machineRow = (root: ReturnType<typeof leftDrawer>) => within(root).getAllByTestId('machine-row').find((r) => String(r.props.accessibilityLabel).startsWith('Workstation,'))!;
-/** A machine row’s “+”: its own button beside the row, not inside it (an accessible row would swallow it on Android). */
 const machinePlus = (root: ReturnType<typeof leftDrawer>) => within(root).getByTestId('machine-plus-Workstation');
 const workspacePlus = () => within(leftDrawer()).getByTestId('workspace-plus-shop');
 
@@ -910,7 +891,6 @@ describe('a workspace row’s “+”', () => {
     await phone();
     await fireEvent.press(workspacePlus());
     expect(names('shop')).toEqual(['New agent', 'New terminal', 'Continue last session']);
-    // The row itself still folds and unfolds; the "+" does not.
     expect(within(leftDrawer()).getByTestId('workspace-row').props.accessibilityState).toMatchObject({ expanded: true });
   });
 
@@ -978,7 +958,6 @@ describe('a machine row’s “+”', () => {
     const sheet = screen.getByLabelText('Workstation sheet');
     expect(within(sheet).getByText('Terminal in ~')).toBeTruthy();
     expect(within(sheet).getByText('Choose a folder for the agent')).toBeTruthy();
-    // The row stays folded: the "+" is its own button.
     expect(machineRow(leftDrawer()).props.accessibilityState).toMatchObject({ expanded: false });
   });
 
@@ -1087,7 +1066,6 @@ describe('the phone’s Files drawer', () => {
     await filesDrawer();
     expect(within(filesSide()).getAllByRole('tab').map((t) => t.props.accessibilityLabel)).toEqual(RAIL);
     expect(within(filesSide()).getAllByRole('tab', { name: 'Files', selected: true })).toHaveLength(1);
-    // The rail's row is the only tab list (role queries skip a plain View: by its label).
     expect(within(filesSide()).getByLabelText('Activity rail')).toBeTruthy();
     expect(within(filesSide()).queryByLabelText('Sidebar views')).toBeNull();
     for (const gone of ['Terminal here', 'Git here', 'Memory here']) expect(within(filesSide()).queryByLabelText(gone)).toBeNull();
@@ -1166,7 +1144,6 @@ describe('docked in a wide window', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Git' }));
     expect(await screen.findByRole('tab', { name: 'Git', selected: true })).toBeTruthy();
     expect(within(within(card()).getByLabelText('Sidebar views')).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
-    // Git's header: the folder's name alone (⋯ is the tree's, on Files).
     expect(headerButtons()).toEqual([]);
     await fireEvent.press(screen.getByRole('tab', { name: 'Engram' }));
     expect(await screen.findByRole('tab', { name: 'Engram', selected: true })).toBeTruthy();
@@ -1214,7 +1191,6 @@ describe('on its own (no rail)', () => {
   });
 });
 
-/** A live session with a folder, at `width`, the sidebars' choices on `storage`. */
 async function liveShell(width: number, storage: KeyValueStorage = new MemoryStorage()) {
   await setWindow(width);
   const env = await toolsFleet();
@@ -1246,11 +1222,21 @@ describe('the machine the palette opens in the left sidebar', () => {
     await pickMachine();
     expect(layout.snapshot().left).toBe(true);
     expect(machineRow().props.accessibilityState).toEqual({ expanded: true });
-    // Compacted from its toggle, then expanded again: the machine is not opened a second time.
     await fireEvent.press(screen.getByLabelText('Compact workspace sidebar'));
     expect(screen.queryByLabelText('Search tabs')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Expand workspace sidebar'));
     expect(machineRow().props.accessibilityState).toEqual({ expanded: false });
+  });
+
+  it('folds with a tap, and showing it is not remembered as a choice of the person', async () => {
+    const { layout } = await liveShell(1200);
+    await pickMachine();
+    expect(machineRow().props.accessibilityState).toEqual({ expanded: true });
+    expect(layout.folds().machines).toEqual([]);
+    await fireEvent.press(machineRow());
+    expect(machineRow().props.accessibilityState).toEqual({ expanded: false });
+    await fireEvent.press(machineRow());
+    expect(layout.folds().machines).toHaveLength(1);
   });
 
   it('is forgotten when the window narrows and the docked sidebar becomes a closed drawer', async () => {

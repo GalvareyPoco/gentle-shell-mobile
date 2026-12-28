@@ -32,13 +32,11 @@ export function BottomSheet({ title, label, closeLabel, onClose, children }: Bot
   );
 }
 
-/** The sheet itself, where it is drawn (the host's layer, or in place): its keyboard lift is measured there. */
 function SheetFrame({ title, label, closeLabel, onClose, children }: BottomSheetProps) {
   useTheme();
   const t = useT();
   const { lift: overlap, ref, onLayout } = useKeyboardLift();
   const { height } = useWindowDimensions();
-  // Over the keyboard: as tall as the room above it allows (85 % of the window at most).
   const lift = overlap > 0 ? { bottom: overlap, maxHeight: Math.max(160, Math.min(height * 0.85, height - overlap - TOP_ROOM)) } : null;
   return (
     <View ref={ref} onLayout={onLayout} style={StyleSheet.absoluteFill} pointerEvents="box-none">

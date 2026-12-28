@@ -36,7 +36,6 @@ export const USAGE_TEXT: Readonly<Record<keyof typeof USAGE_KEYS, string>> = Obj
   Object.fromEntries(Object.entries(USAGE_KEYS).map(([name, key]) => [name, { enumerable: true, get: () => t(key) }])),
 );
 
-/** The session Usage asks on a machine when no tab is shown: a working one, else the first. */
 export function pickSession(sessions: readonly SessionEntry[]): SessionEntry | null {
   return sessions.find((s) => s.state === 'working') ?? sessions[0] ?? null;
 }
@@ -78,7 +77,6 @@ export function providerTitle(id: string): string {
   }
 }
 
-/** One account behind several provider ids. */
 function alias(provider: string): string | null {
   if (provider === 'codex' || provider === 'openai-codex') return 'codex';
   if (provider === 'claude' || provider === 'anthropic' || provider === 'claude-bridge') return 'claude';
@@ -211,7 +209,6 @@ export interface StatsSummary {
   tiles: { id: TileId; label: string; value: string }[];
   details: { label: string; value: string }[];
   days: { day: string; tokens: number; cost: number }[];
-  /** Every day carries its cost (Gentle Shell 5.0.0 on): the Cost metric is offered. */
   dayCost: boolean;
   models: StatsRow[];
   providers: StatsRow[] | null;

@@ -126,20 +126,17 @@ export function rowLabel(row: Row, columns: Column[]): string {
 export const selectable = (spec: TableSpec): boolean => spec.selectable !== false;
 export const editable = (spec: TableSpec): boolean => spec.editable === true;
 
-/** The agent's selection, kept to rows that exist, in table order. */
 export function selectionOf(spec: TableSpec, rows = rowsOf(spec)): string[] {
   if (!selectable(spec)) return [];
   const wanted = new Set(arr(spec.selection).map(str));
   return rows.filter((r) => wanted.has(r.id)).map((r) => r.id);
 }
 
-/** A row toggled in or out of `selection`, kept in table order. */
 export function toggleRow(rows: Row[], selection: string[], id: string): string[] {
   const next = selection.includes(id) ? selection.filter((x) => x !== id) : [...selection, id];
   return rows.filter((r) => next.includes(r.id)).map((r) => r.id);
 }
 
-/** The header box: every shown row in, or (all in already) out. */
 export function toggleAll(rows: Row[], selection: string[], shown: string[]): string[] {
   const all = shown.length > 0 && shown.every((id) => selection.includes(id));
   const next = all ? selection.filter((id) => !shown.includes(id)) : [...selection, ...shown.filter((id) => !selection.includes(id))];
@@ -169,13 +166,11 @@ export function setCell(rows: Row[], row: string, column: string, value: unknown
 const cell = (rows: Row[], row: string, column: string): unknown => rows.find((r) => r.id === row)?.cells[column] ?? null;
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** The working copy: the rows with the user's cell edits, and the selection. */
 export interface TableWork {
   rows: Row[];
   selection: string[];
 }
 
-/** Cell edits in row and column order, then the selection. */
 export function tableChanges(columns: Column[], base: TableWork, work: TableWork): Change[] {
   const changes: Change[] = [];
   for (const r of work.rows) {
@@ -233,7 +228,6 @@ export function tableEvent(surface: Table, base: TableWork, work: TableWork): Ge
   return makeEvent(surface, changes, summary, specWith(surface.spec, columns, base, work));
 }
 
-/** The selection alone, sent whether or not it changed, in table order. */
 export function selectEvent(surface: Table, ids: string[]): GenUiEvent {
   const columns = columnsOf(surface.spec);
   const rows = rowsOf(surface.spec, columns);

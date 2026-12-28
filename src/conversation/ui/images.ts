@@ -1,9 +1,13 @@
-import { File } from 'expo-file-system';
+import { CameraView } from 'expo-camera';
+import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { Alert, Platform } from 'react-native';
 
 import { t } from '../../i18n';
+import type { ReadPicked } from '../picks';
 import type { OutgoingImage } from '../types';
+import { appDrafts, appStorage } from './appDrafts';
 
 export const IMAGE_SIDE = 1600;
 export const IMAGE_BYTES = 1.5e6;
@@ -12,6 +16,10 @@ const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif
 
 export interface PickedImage extends OutgoingImage {
   uri: string;
+}
+
+export function pickedAgain(image: OutgoingImage): PickedImage {
+  return 'uri' in image ? (image as PickedImage) : { ...image, uri: `data:${image.mimeType};base64,${image.data}` };
 }
 
 function typeOf(asset: ImagePicker.ImagePickerAsset): string {
@@ -42,17 +50,166 @@ export async function readPickedImage(asset: ImagePicker.ImagePickerAsset): Prom
   }
 }
 
-export async function pickImages(): Promise<{ images: PickedImage[]; errors: string[] }> {
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 1, exif: false });
-  if (result.canceled) return { images: [], errors: [] };
-  const images: PickedImage[] = [];
-  const errors: string[] = [];
-  for (const asset of result.assets ?? []) {
-    try {
-      images.push(await readPickedImage(asset));
-    } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error));
-    }
+function drop(entry: () => File | Directory): void {
+  try {
+    entry().delete();
+  } catch {
   }
-  return { images, errors };
+}
+
+let opened = false;
+let recovering: Promise<void> = Promise.resolve();
+
+async function dropLeftovers(): Promise<void> {
+  await recovering;
+  if (opened) return;
+  opened = true;
+  for (const folder of ['ImagePicker', 'ImageManipulator']) drop(() => new Directory(Paths.cache, folder));
+}
+
+export async function pickImages(): Promise<ReadPicked<PickedImage> | null> {
+  await dropLeftovers();
+  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, quality: 1, exif: false });
+  if (result.canceled) return null;
+  return async () => {
+    const images: PickedImage[] = [];
+    const errors: string[] = [];
+    for (const asset of result.assets ?? []) {
+      try {
+        images.push(await readPickedImage(asset));
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+    return { images, files: [], errors };
+  };
+}
+
+export type PhotoTaker = () => Promise<ReadPicked<PickedImage> | null>;
+
+export class CameraRefused extends Error {}
+
+async function readPhoto(asset: ImagePicker.ImagePickerAsset): Promise<PickedImage> {
+  try {
+    const { type, mimeType, data, uri } = await readPickedImage(asset);
+    if (uri !== asset.uri) drop(() => new File(uri));
+    return pickedAgain({ type, mimeType, data });
+  } finally {
+    drop(() => new File(asset.uri));
+  }
+}
+
+const CAMERA_KEY = 'gentle-shell-mobile/camera/v1';
+
+interface TakenFor {
+  chat: string;
+  machine: string;
+  before: string[];
+  tried: boolean;
+}
+
+function pickerFiles(): File[] {
+  try {
+    return new Directory(Paths.cache, 'ImagePicker').list().filter((entry): entry is File => entry instanceof File);
+  } catch {
+    return [];
+  }
+}
+
+const store = (value: string): Promise<boolean> =>
+  appStorage()
+    .setItem(CAMERA_KEY, value)
+    .then(
+      () => true,
+      () => false,
+    );
+
+let taking = 0;
+
+async function remember(chat: string | undefined): Promise<() => void> {
+  if (Platform.OS !== 'android' || !chat) return () => undefined;
+  const mine = ++taking;
+  await store(JSON.stringify({ chat, before: pickerFiles().map((file) => file.uri) }));
+  return () => {
+    if (mine === taking) void store('');
+  };
+}
+
+function readTakenFor(raw: string | null): TakenFor | null {
+  try {
+    const { chat, before, tried } = JSON.parse(raw ?? '') as { chat: string; before: string[]; tried?: boolean };
+    const [machine] = JSON.parse(chat) as string[];
+    return Array.isArray(before) ? { chat, machine, before, tried: tried === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function measured(file: File): Promise<ImagePicker.ImagePickerAsset> {
+  const image = await ImageManipulator.manipulate(file.uri).renderAsync();
+  const { width, height } = image;
+  image.release();
+  return { uri: file.uri, width, height, mimeType: 'image/jpeg', fileSize: file.size };
+}
+
+async function recover(isKnown: (machine: string) => boolean): Promise<void> {
+  const taken = readTakenFor(await appStorage().getItem(CAMERA_KEY));
+  if (!taken) return;
+  const files = pickerFiles().filter((file) => !taken.before.includes(file.uri));
+  const [photo] = files.filter((file) => file.size > 0).sort((a, b) => b.size - a.size);
+  try {
+    if (!photo && !taken.tried) return;
+    if (!isKnown(taken.machine)) return Alert.alert(t('native.composer.photo_lost'));
+    const drafts = appDrafts();
+    await drafts.load();
+    const safe = !taken.tried && (await store(JSON.stringify({ ...taken, tried: true })));
+    await drafts.picks(taken.chat).add(async () => {
+      const image = photo && safe ? await measured(photo).then(readPhoto).catch(() => null) : null;
+      return image ? { images: [image], files: [], errors: [] } : { images: [], files: [], errors: [t('native.composer.photo_lost')] };
+    });
+  } finally {
+    files.forEach((file) => drop(() => file));
+    await store('');
+  }
+}
+
+export function recoverPhoto(isKnown: (machine: string) => boolean): Promise<void> {
+  if (Platform.OS === 'android') recovering = recovering.then(() => recover(isKnown)).catch(() => undefined);
+  return recovering;
+}
+
+let noCameraApp = false;
+
+async function takePhoto(chat?: string): Promise<ReadPicked<PickedImage> | null> {
+  if (!(await ImagePicker.requestCameraPermissionsAsync()).granted) throw new CameraRefused(t('native.composer.camera_refused'));
+  await dropLeftovers();
+  const forget = await remember(chat);
+  let result: ImagePicker.ImagePickerResult;
+  try {
+    result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 1, exif: false });
+  } catch (error) {
+    forget();
+    noCameraApp = /resolve activity/i.test(String(error));
+    throw new Error(t(noCameraApp ? 'native.composer.no_camera' : 'native.composer.camera_failed'));
+  }
+  const [asset] = result.assets ?? [];
+  if (result.canceled || !asset) {
+    forget();
+    return null;
+  }
+  return async () => {
+    try {
+      return { images: [await readPhoto(asset)], files: [], errors: [] };
+    } finally {
+      forget();
+    }
+  };
+}
+
+const ANDROID_10 = 29;
+
+export function systemCamera(chat?: string): PhotoTaker | null {
+  if (typeof ImagePicker.launchCameraAsync !== 'function') return null;
+  const has = Platform.OS === 'ios' ? CameraView?.isDocumentScannerAvailable === true : Platform.OS === 'android' && Number(Platform.Version) >= ANDROID_10 && !noCameraApp;
+  return has ? () => takePhoto(chat) : null;
 }

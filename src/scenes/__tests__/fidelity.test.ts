@@ -11,22 +11,17 @@ const { join } = require('path') as { join(...parts: string[]): string };
 /* eslint-enable @typescript-eslint/no-require-imports */
 declare const __dirname: string;
 
-// Every other frame draws one more rect: no frame follows the one before it, so each is painted as computed.
 const DRAWS = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(0, 0, 10, 10, '#ffffff'); if (k % 2) g.rect(0, 0, 1, 1, '#ffffff'); } };";
-/** An ASCII scene: one glyph in every cell. */
 const CELLS = "SCENES.x = { cell: () => ({ fg: '#ffffff', ch: '#', a: 1 }) };";
 
 describe('frame cost (scene.rs run: the engine’s frame; the pace with the painting, which shares the page thread)', () => {
   it('reports the scene’s frame as the desktop times it, and paces by it plus the painting', () => {
-    // Calm (12 a second, 4 %): 2 ms of scene work and 40 ms of painting take 42 ms of the page thread, so one frame every 1050 ms.
     const page = runPage(DRAWS, { motion: 'calm', cost: () => 2, paintCost: 40 });
     page.load();
     page.advance(10_000);
     const stats = page.posted.filter((m) => m.type === 'stats');
-    // average and worst: the scene's frame as the desktop times it; the totals: with its painting.
     expect(stats[0]).toEqual({ type: 'stats', frames: 1, average: 2, worst: 2, totalAverage: 42, totalWorst: 42, interval: 1050 });
     const gaps = page.times.slice(3).map((t, i) => Math.round((t - page.times[i + 2]) * 1000));
-    // Each frame starts 5 ms early (the slack) after the 1050 ms gap.
     expect(new Set(gaps)).toEqual(new Set([1045]));
   });
 
@@ -40,7 +35,6 @@ describe('frame cost (scene.rs run: the engine’s frame; the pace with the pain
   it('keeps the 500 ms budget on the scene’s frame, not on the painting', () => {
     const slowPaint = runPage(DRAWS, { cost: () => 1, paintCost: 600 });
     slowPaint.load();
-    // 601 ms of page-thread work a frame: one frame in 4 s (the slowest pace).
     slowPaint.advance(30_000);
     expect(slowPaint.posted.filter((m) => m.type === 'error')).toEqual([]);
     expect(slowPaint.times.length).toBeGreaterThan(3);
@@ -139,7 +133,6 @@ describe('the glyph baseline (mod.rs paint_run: y + (ascent − descent) / 2)', 
     page.load();
     page.advance(100);
     const glyph = page.fake.drawn().find((c) => c.call === 'fillText')!;
-    // kit.js `__put`: the glyph's middle at the cell's middle + 1, size 13 at a 22 px cell.
     expect(glyph.textBaseline).toBe('alphabetic');
     expect(glyph.args).toEqual(['#', 11, 12 + (13 * FAKE_ASCENT - 13 * FAKE_DESCENT) / 2]);
   });
@@ -156,7 +149,6 @@ describe('cell scale (the kit’s cell from the screen width)', () => {
 
   it('desktop: the desktop’s composition (1440 px at the theme’s cell, about 65 columns), never below 8 or above 22', () => {
     expect(at('desktop')).toEqual([8, 8, 9, 12, 20]);
-    // About 65 columns once the cell is above the kit's minimum.
     expect(Math.round(1280 / parts.cellFor('desktop', 1280, 22))).toBe(64);
     expect(Math.round(800 / parts.cellFor('desktop', 800, 22))).toBe(67);
   });
@@ -192,7 +184,6 @@ describe('cell scale (the kit’s cell from the screen width)', () => {
     page.load();
     page.advance(300);
     expect(page.cells[0]).toBe(13);
-    // A foldable opening: the next frame gets the wider screen's cell.
     page.resize(600, 900);
     page.advance(300);
     expect(page.cells[page.cells.length - 1]).toBe(19);

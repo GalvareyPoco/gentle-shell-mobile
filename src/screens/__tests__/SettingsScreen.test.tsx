@@ -22,7 +22,6 @@ beforeEach(() => {
 });
 afterEach(() => applyAppearance(DEFAULT_APPEARANCE));
 
-/** What the page saved (the v2 record). */
 const saved = () => JSON.parse(mockStored.get('gentle-shell-mobile/appearance/v2')!) as Record<string, unknown>;
 
 let stop: (() => void) | null = null;
@@ -233,7 +232,6 @@ describe('Appearance', () => {
     await appearance();
     const headers = screen.getAllByRole('header').map((h) => h.props.children);
     expect(headers).toEqual(['Workspace', 'Composer', 'Task list', 'Typography', 'Fonts', 'Themes', 'Theme library', 'Visual effects', 'Window & interface']);
-    // Desktop only: none of these rows (Blur and Background need a picture, which no bundled theme has).
     for (const left of ['Blur', 'Background', 'Conversation width', 'Animate in the background', 'Tool placement']) expect(screen.queryByText(left)).toBeNull();
   });
 
@@ -266,7 +264,6 @@ describe('Appearance', () => {
     await appearance();
     const radios = screen.getAllByRole('radio');
     expect(radios.length).toBeGreaterThan(40);
-    // Three of the desktop's, and "Match the app icon to the theme".
     expect(screen.getAllByRole('switch')).toHaveLength(4);
     expect(screen.getAllByRole('adjustable')).toHaveLength(2);
     expect(screen.queryAllByRole('radio', { includeHiddenElements: false })).toHaveLength(radios.length);
@@ -354,7 +351,6 @@ describe('Appearance', () => {
     expect(radios.map((r) => r.props.accessibilityLabel)).toEqual(['Middle', 'Desktop', 'Fixed 22 px']);
     expect(within(scale).getByRole('radio', { name: 'Middle' }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
     expect(screen.getByText('Figures you can recognise: about 32 columns on a phone, more on a wider screen.')).toBeTruthy();
-    // In Visual effects, right after scene motion.
     expect(screen.getAllByLabelText(/^(Scene motion|Scene scale|Typing kisses)$/).map((g) => g.props.accessibilityLabel)).toEqual(['Scene motion', 'Scene scale', 'Typing kisses']);
     await fireEvent.press(within(scale).getByRole('radio', { name: 'Desktop' }));
     expect(screen.getByText('The desktop’s composition: fine figures, small dots on a phone.')).toBeTruthy();
@@ -411,7 +407,6 @@ describe('Appearance', () => {
     expect(screen.getByText('Write the color as # and six hex digits, like #3c3e3a.')).toBeTruthy();
     expect(colors.panelEdge).toBe('#3c3e3a');
     await waitFor(() => expect(saved()).toMatchObject({ panelBorders: 'custom', panelBorderColor: '#3c3e3a' }));
-    // Away from Custom the error goes; what is saved is the last color written right.
     await fireEvent.press(within(borders).getByRole('radio', { name: 'Neutral' }));
     await waitFor(() => expect(saved()).toMatchObject({ panelBorders: 'neutral', panelBorderColor: '#3c3e3a' }));
   });

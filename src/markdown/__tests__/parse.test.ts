@@ -32,9 +32,18 @@ describe('parseInline', () => {
       { type: 'link', url: 'http://z.dev/p', children: [t('http://z.dev/p')] },
       t('.'),
     ]);
-    expect(parseInline('[run](javascript:alert(1))')).toEqual([{ type: 'link', url: null, children: [t('run')] }, t(')')]);
+    expect(parseInline('[run](javascript:alert(1))')).toEqual([{ type: 'link', url: null, address: 'javascript:alert(1', children: [t('run')] }, t(')')]);
     expect(safeUrl('mailto:me@x.dev')).toBe('mailto:me@x.dev');
     expect(safeUrl('file:///etc')).toBeNull();
+  });
+
+  it('tells an image from a link', () => {
+    expect(parseInline('![cat](https://x.dev/c.png)')).toEqual([{ type: 'link', url: 'https://x.dev/c.png', image: true, children: [t('cat')] }]);
+  });
+
+  it('reads an escaped mark as its character, and keeps every other backslash', () => {
+    expect(parseInline('\\*a\\* \\# `\\*`')).toEqual([t('*a* # '), { type: 'code', text: '\\*' }]);
+    expect(parseInline('1\\. C:\\.app \\\\srv \\d')).toEqual([t('1. C:\\.app \\\\srv \\d')]);
   });
 
   it('does not read snake_case words as italics', () => {

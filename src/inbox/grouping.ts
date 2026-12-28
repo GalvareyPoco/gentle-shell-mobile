@@ -3,19 +3,6 @@ import type { SessionEntry } from '../relay/protocol';
 
 export type GroupId = 'need' | 'error' | 'working' | 'offline' | 'open';
 
-const TAGS = {
-  need: 'bots.status.waiting',
-  error: 'settings.notifications.tone_error',
-  working: 'bots.status.working',
-  offline: 'phone.ui.tag_offline',
-  open: 'native.status.open',
-} as const satisfies Record<GroupId, string>;
-
-export function tagOf(group: GroupId): string {
-  const key = TAGS[group];
-  return key ? t(key) : '';
-}
-
 export interface SessionStatus {
   short: string;
   detail: string;
@@ -29,10 +16,6 @@ const localDay = (ms: number, offsetSecs: number) => Math.floor((Math.floor(ms /
 
 const dayLabel = (day: number) => formatShortDate(day);
 
-/**
- * The status of a session its server lists (`state`, `since`, `error`, `restored`, `hibernated`);
- * `lastSeen` (Unix ms) is when its machine became unreachable, if it is.
- */
 export function sessionStatus(
   session: Pick<SessionEntry, 'state' | 'since' | 'error' | 'restored'> & { hibernated?: boolean },
   lastSeen: number | null,

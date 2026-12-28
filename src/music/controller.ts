@@ -3,7 +3,6 @@ import { CONTROL_TIMEOUT_MS, SLOW_TIMEOUT_MS, clampVolume, sanitizeMood, type Ct
 import type { MusicState } from './envelope';
 
 export const INACTIVE_POLL_MS = 2000;
-/** After the user moves the volume, the player's value is ignored this long. */
 export const VOLUME_SETTLE_MS = 1500;
 
 export type MusicJob = { kind: 'starting' } | { kind: 'composing'; mood: string };
@@ -111,10 +110,6 @@ export class MusicController {
     this.runJob({ kind: 'starting' }, [{ command: { action: 'start' }, timeoutMs: SLOW_TIMEOUT_MS }], false);
   }
 
-  /**
-   * Recompose to `text` at the next bar, starting the player first when nothing plays (`ctl mood`
-   * only attaches to a running one).
-   */
   submitMood(text: string): boolean {
     const mood = sanitizeMood(text);
     if (mood === null || this._view.job !== null) return false;

@@ -54,7 +54,6 @@ function Handle({ side, width, edge, label, resize, onLive }: ResizeHandleProps)
   const drag = useRef<{ x: number; width: number; moved: boolean; last: number | null } | null>(null);
   const lastTap = useRef(0);
   const [active, setActive] = useState(false);
-  // The left sidebar's outer edge is the window's left, so rightward widens it; the right one's the window's right, so leftward does.
   const fit = (pointer: number) => Math.max(SIDEBAR_MIN_WIDTH, Math.min(dragSidebarWidth(pointer, resize.window), resize.room));
   const commit = (next: number) => {
     onLive(null);
@@ -86,7 +85,6 @@ function Handle({ side, width, edge, label, resize, onLive }: ResizeHandleProps)
     const now = Date.now();
     if (now - lastTap.current < DOUBLE_TAP) {
       lastTap.current = 0;
-      // The default itself is kept; the layout fits it to the room it has now (layout.ts), so a wider window shows it whole.
       commit(SIDEBAR_DEFAULT_WIDTH);
     } else lastTap.current = now;
   };
@@ -128,7 +126,6 @@ const styles = themed(() => StyleSheet.create({
     borderColor: colors.panelEdge,
     overflow: 'hidden',
   },
-  // In the row (so Android routes touches on both halves), centered on the panel's inner edge; the row's last child, so above the cards beside it, and no z-index, so under what is drawn after the row.
   handle: { position: 'absolute', top: 0, bottom: 0, width: HANDLE, alignItems: 'center', justifyContent: 'center' },
   pill: { width: 2, height: 40, borderRadius: 1, backgroundColor: colors.petal, opacity: 0.35 },
   pillActive: { opacity: 1 },

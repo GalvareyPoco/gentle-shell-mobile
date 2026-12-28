@@ -7,6 +7,7 @@ import { pump } from '../../testing/relayHarness';
 import { TabStrip } from '../../shell/TabStrip';
 import { foreignColors } from '../../testing/themeColors';
 import { APPEARANCE_KEY, applyAppearance, current, DEFAULT_APPEARANCE, loadAppearance, setAppearance, setStyle, statusBarStyle, type Appearance } from '../appearance';
+import { surface } from '../../screens/sessionSurface';
 import { colors } from '../colors';
 import { fontChoices } from '../fonts';
 
@@ -23,10 +24,8 @@ jest.mock('expo-status-bar', () => ({
     return null;
   },
 }));
-// The app root waits for its fleet forever here: only its frame and status bar draw.
 jest.mock('../../state/boot', () => ({ boot: () => new Promise(() => undefined) }));
 jest.mock('../../relay/index', () => ({ getTransport: () => ({}) }));
-// Under Jest the provider waits for insets that never come: its children draw at once here.
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
   SafeAreaProvider: ({ children }: { children: unknown }) => children,
@@ -43,7 +42,6 @@ afterEach(async () => {
   await act(async () => applyAppearance(DEFAULT_APPEARANCE));
 });
 
-/** Apply `patch` with the app open, as Appearance does. */
 async function change(patch: Partial<Appearance>, storage = new MemoryStorage()) {
   await act(async () => setAppearance(storage, patch));
   return storage;
@@ -68,7 +66,6 @@ describe('a new theme, with the app open', () => {
     expect(foreignColors()).toEqual([]);
     await change({ theme: 'Studio Light' });
     expect(current.theme).toBe('Studio Light');
-    // Nothing remounted: the drawer opened before is still open.
     expect(screen.getByLabelText('Sidebar')).toBeTruthy();
     expect(foreignColors()).toEqual([]);
     await change({ theme: 'Gentleman-Cute' });
@@ -192,4 +189,14 @@ describe('saved as it applies', () => {
     expect(current.appearance).toEqual(DEFAULT_APPEARANCE);
     expect(await storage.getItem(APPEARANCE_KEY)).toBeNull();
   });
+});
+
+it('gives the session and Command center background a new style on a theme change: the same object is never drawn again', async () => {
+  await act(async () => applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Studio' }));
+  const before = surface.session;
+  const dark = before.backgroundColor;
+  await act(async () => applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Studio Light' }));
+  expect(surface.session).not.toBe(before);
+  expect(surface.session.backgroundColor).not.toBe(dark);
+  await act(async () => applyAppearance(DEFAULT_APPEARANCE));
 });

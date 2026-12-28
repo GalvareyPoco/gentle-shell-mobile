@@ -9,7 +9,6 @@ async function drawn(appearance: Record<string, unknown>, element: (modules: { R
   await jest.isolateModulesAsync(async () => {
     const { applyAppearance, DEFAULT_APPEARANCE } = require('../../../theme/appearance') as typeof import('../../../theme/appearance');
     applyAppearance({ ...DEFAULT_APPEARANCE, ...appearance });
-    // `pure`: no hooks of its own registered from inside a test.
     const { render, cleanup } = require('@testing-library/react-native/pure') as typeof import('@testing-library/react-native');
     const { StyleSheet } = require('react-native') as typeof import('react-native');
     const React = require('react') as typeof import('react');

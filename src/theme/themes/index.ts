@@ -10,7 +10,6 @@ import studio from './Studio.json';
 
 export const GENTLE_THEMES: readonly PiTheme[] = [gentlemanCute, gentlemanSexy, gentle, studio, studioLight, clay, clayLight] as PiTheme[];
 
-/** Every theme the phone offers: the seven, then the animated examples. */
 export const THEMES: readonly PiTheme[] = [...GENTLE_THEMES, ...EXAMPLE_THEMES];
 
 export const DEFAULT_THEME = 'Gentleman-Cute';

@@ -19,10 +19,8 @@ export type PushError =
   | { kind: 'denied' }
   | { kind: 'no-address' }
   | { kind: 'no-endpoint' }
-  /** The distributor's endpoint isn't https, which the machine refuses. */
   | { kind: 'not-https' }
   | { kind: 'unregistered' }
-  /** Turned off, but the machine couldn't be told: it drops the endpoint at its next send (the push service says it is gone). */
   | { kind: 'left-subscribed' };
 
 export interface PushState {
@@ -102,7 +100,6 @@ export class PhonePush {
   private readonly listeners = new Set<() => void>();
   private stops: (() => void)[] = [];
   private waiting: ((endpoint: string | null) => void) | null = null;
-  /** Turning on or off now: the native events are this app's own doing. */
   private changing = false;
   private queue: Promise<void> = Promise.resolve();
 
@@ -237,7 +234,6 @@ export class PhonePush {
     try {
       this.options.native.markShown(key);
     } catch {
-      // Without the record, the other side may show it too.
     }
   }
 
@@ -278,7 +274,6 @@ export class PhonePush {
     return this.queue;
   }
 
-  /** A new endpoint: the old one unsubscribed (when the machine can be told), the new one subscribed. Kept only once taken. */
   private async replace(endpoint: string): Promise<void> {
     const { native } = this.options;
     const { address, endpoint: old } = this.kept;

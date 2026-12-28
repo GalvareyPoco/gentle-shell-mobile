@@ -25,7 +25,6 @@ const DRAWER_TUCK = 14;
 const MAX_BODY = 288;
 const ROW = 24;
 const ROW_NOTE = 38;
-/** The board's body before it scrolls (420 on the desktop; a phone's screen is shorter). */
 const STEP_ROWS = 6;
 const BOARD_BODY = 280;
 export const NOTICE_MS = 4000;
@@ -526,7 +525,6 @@ export function TodoNotices({ items }: { items: readonly Item[] }) {
   return (
     <View pointerEvents="box-none" style={styles.noticeLayer}>
       <Appear>
-        {/* Announced as it shows (the alert); pressable, so a button that dismisses it. */}
         <View testID="task-notice" accessibilityRole="alert" accessibilityLiveRegion="polite">
           <Pressable accessibilityRole="button" accessibilityHint={t('files.viewer.banner.dismiss_why')} onPress={() => setNotice(null)} style={[island(), styles.notice]}>
             <Glyph name="check" color={colors.success} size={14} />

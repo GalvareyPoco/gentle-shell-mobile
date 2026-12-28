@@ -22,9 +22,8 @@ const NOTICE_TEXT: Record<DictationNotice, TextKey> = {
   failed: 'native.voice.failed',
 };
 
-/** Esc from a hardware keyboard cancels: the keys module catches it only while dictating. */
-export function useEscapeCancels(dictation: DictationControl): void {
-  const dictating = dictation.state !== 'idle';
+export function useEscapeCancels(dictation: DictationControl, shown: boolean): void {
+  const dictating = shown && dictation.state !== 'idle';
   useNativeKeys(
     (e) => {
       if (!dictating || baseKey(e.nativeEvent) !== 'escape') return;

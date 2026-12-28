@@ -1,19 +1,26 @@
-import { useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { useT } from '../../i18n';
-import { insertion, slashMatches, slashQuery, type SlashCommand } from '../../controls/slash';
+import { closesTab, insertion, menuCommands, reloads, slashMatches, slashQuery, type SlashCommand } from '../../controls/slash';
 import { SlashMenu } from '../../controls/SlashMenu';
 import { OpenVoiceModelsContext } from '../../shell/VoiceModelsContext';
 import { colors, motion, radius, type, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { useStyle } from '../../theme/appearance';
+import type { Arrived } from '../drafts';
+import { FILES_LIMIT, fitting, type AttachedFile } from '../files';
+import { discardPicked, Picks, type ReadPicked } from '../picks';
+import { joinTexts, type PutBack } from '../queue';
 import { Orbit } from '../../theme/live';
 import { Ico } from '../../ui/Lucide';
-import { pickImages, type PickedImage } from './images';
+import { systemFilePicker, type FilePicker } from './files';
+import { CameraRefused, pickedAgain, pickImages, systemCamera, type PhotoTaker, type PickedImage } from './images';
 import { themed, useTheme } from '../../theme/store';
+import type { DictationHome } from '../../voice/dictations';
 import { useDictation } from '../../voice/useDictation';
+import { AttachMenu, CameraRefusedLine, FileTiles, ImagesUnseenLine } from './composer/Attachments';
 import { DictationLine, DictationNoticeLine, MicButton, useEscapeCancels } from './composer/DictationControls';
 import { type ComposerDraft, useComposerDraft } from './composer/draft';
 import { useTypingKisses } from './composer/TypingKisses';
@@ -26,26 +33,38 @@ const ACTION = 32;
 export interface ComposerProps {
   disabled: boolean;
   working: boolean;
-  waits: boolean;
-  onSend(text: string, images: PickedImage[]): Promise<unknown>;
+  onSend(text: string, images: PickedImage[], files?: AttachedFile[]): Promise<unknown>;
   onStop(): Promise<unknown>;
+  onCloseTab?(): void;
+  onReload?(message: string): Promise<unknown>;
+  canReload?: boolean;
+  filePicker?: FilePicker | null;
+  chat?: string;
+  camera?: PhotoTaker | null;
+  unseenBy?: string | null;
+  onWantModels?(): () => void;
+  onChangeModel?(): void;
   commands?: readonly SlashCommand[] | null;
   onWantCommands?(): void;
   initialText?: string;
   initialImages?: readonly PickedImage[];
-  onDraft?(text: string, images: PickedImage[]): void;
+  initialFiles?: readonly AttachedFile[];
+  onDraft?(text: string, images: PickedImage[], files: AttachedFile[], dictated?: boolean): void;
+  watchArrived?(listener: (arrived: Arrived<PickedImage>) => void): () => void;
   controls?: { model: ReactNode; effort: ReactNode; context: ReactNode; cost: ReactNode };
-  /**
-   * An edit of a queued message waits for `clear_queue`: Send does nothing and the draft stays, so
-   * nothing lands ahead of what the edit queues again.
-   */
   holding?: boolean;
-  prepend?: { id: number; text: string } | null;
+  initialNotes?: readonly string[];
+  onNotesSaid?(): void;
+  picks?: Picks<PickedImage>;
+  prepend?: { id: number } | null;
+  onPrepend?(): PutBack | null;
   inputRef?: RefObject<ComposerInput | null>;
   draftRef?: RefObject<ComposerDraft | null>;
   todoChip?: ReactNode;
   behind?: ReactNode;
   shown?: boolean;
+  inSight?: boolean;
+  dictationHome?: DictationHome;
 }
 
 function pulseOffset(t: number): number {
@@ -57,22 +76,38 @@ function pulseOffset(t: number): number {
 export function Composer({
   disabled,
   working,
-  waits,
   onSend,
   onStop,
+  onCloseTab,
+  onReload,
+  canReload = false,
+  filePicker = systemFilePicker(),
+  chat,
+  camera = systemCamera(chat),
+  unseenBy = null,
+  onWantModels,
+  onChangeModel,
   commands = null,
   onWantCommands,
   initialText = '',
   initialImages,
+  initialFiles,
   onDraft,
+  watchArrived,
   controls,
+  initialNotes,
+  onNotesSaid,
+  picks: draftPicks,
   prepend,
+  onPrepend,
   holding = false,
   inputRef,
   draftRef,
   todoChip,
   behind,
   shown = true,
+  inSight = shown,
+  dictationHome,
 }: ComposerProps) {
   useTheme();
   const t = useT();
@@ -90,29 +125,83 @@ export function Composer({
   useEffect(() => {
     if (slashing && commands === null) onWantCommands?.();
   }, [slashing, commands, onWantCommands]);
-  const matches = disabled ? [] : slashMatches(text, commands ?? []);
+  const matches = disabled ? [] : slashMatches(text, menuCommands(commands ?? [], !!onCloseTab, canReload));
   const [images, setImages] = useState<PickedImage[]>(() => [...(initialImages ?? [])]);
-  const reported = useRef({ text, images });
+  const hasImages = images.length > 0;
   useEffect(() => {
-    if (reported.current.text === text && reported.current.images === images) return;
-    reported.current = { text, images };
-    onDraft?.(text, images);
-  }, [text, images, onDraft]);
-  const placed = useRef<number | null>(null);
+    if (hasImages) return onWantModels?.();
+  }, [hasImages, onWantModels]);
+  const [files, showFiles] = useState<AttachedFile[]>(() => [...(initialFiles ?? [])]);
+  const held = useRef(files);
+  const setFiles = useCallback((change: (now: AttachedFile[]) => AttachedFile[]) => {
+    held.current = change(held.current);
+    showFiles(held.current);
+  }, []);
+  const [attaching, setAttaching] = useState(false);
+  const reported = useRef({ text, images, files });
   useEffect(() => {
-    if (!prepend || placed.current === prepend.id) return;
-    placed.current = prepend.id;
-    draft.edit((now) => [prepend.text, now].filter((part) => part.trim()).join('\n\n'));
-  }, [prepend, draft]);
+    if (reported.current.text === text && reported.current.images === images && reported.current.files === files) return;
+    reported.current = { text, images, files };
+    onDraft?.(text, images, files);
+  }, [text, images, files, onDraft]);
+  useLayoutEffect(
+    () =>
+      watchArrived?.((arrived) => {
+        draft.edit(arrived.text);
+        setImages((now) => now.filter((x) => !arrived.images.includes(x)));
+        setFiles((now) => now.filter((x) => !arrived.files.includes(x)));
+      }),
+    [watchArrived, draft, setFiles],
+  );
   const [sending, setSending] = useState(false);
+  const going = useRef<string | null>(null);
   const [stopping, setStopping] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => initialNotes?.join(' ') ?? '');
+  const [cameraRefused, setCameraRefused] = useState(false);
+  useEffect(() => {
+    const back = prepend && onPrepend?.();
+    if (!back) return;
+    draft.edit((now) => joinTexts(back.text, now));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- taking it out of the queue is the side effect: it happens once
+    if (back.images.length) setImages((now) => [...back.images.map(pickedAgain), ...now]);
+    if (back.notes.length) setError(back.notes.join(' '));
+  }, [prepend, onPrepend, draft]);
+  useEffect(() => {
+    if (initialNotes?.length) onNotesSaid?.();
+  }, [initialNotes, onNotesSaid]);
+  const [picks] = useState(() => draftPicks ?? new Picks<PickedImage>(discardPicked));
+  const [preparing, setPreparing] = useState(picks.pending);
+  useLayoutEffect(() => {
+    const offs = [
+      picks.subscribe(() => setPreparing(picks.pending())),
+      picks.attach((picked) => {
+        if (picked.images.length) setImages((now) => [...now, ...picked.images]);
+        const fits = fitting(held.current, picked.files);
+        if (fits.files.length) setFiles((now) => [...now, ...fits.files]);
+        const errors = [...picked.errors, ...fits.errors];
+        if (errors.length) setError((now) => [now, ...errors].filter(Boolean).join(' '));
+      }),
+    ];
+    return () => offs.forEach((off) => off());
+  }, [picks, setFiles]);
   const [focused, setFocused] = useState(false);
 
   const openVoiceModels = useContext(OpenVoiceModelsContext);
-  const dictation = useDictation(draft, { shortcut: shown && !disabled, onNoModel: () => openVoiceModels?.() });
+  const dictation = useDictation({
+    home: dictationHome,
+    shown,
+    inSight,
+    shortcut: shown && !disabled,
+    write: (words) => {
+      const end = draft.text.length;
+      if (draft.text.trim() === going.current) draft.select({ start: end, end });
+      draft.dictate(words);
+      onDraft?.(draft.text, reported.current.images, reported.current.files, true);
+    },
+    onNoModel: () => openVoiceModels?.(),
+  });
   const dictating = dictation.state !== 'idle';
-  useEscapeCancels(dictation);
+  useEscapeCancels(dictation, shown);
 
   const reduced = useReducedMotion();
   const pulse = useSharedValue(1);
@@ -131,24 +220,39 @@ export function Composer({
     setFocuses((n) => n + 1);
   };
 
-  const empty = !text.trim() && !images.length;
-  const mode = working && empty && !waits && !disabled ? 'stop' : 'send';
+  const empty = !text.trim() && !images.length && !files.length;
+  const mode = working && empty && !disabled ? 'stop' : 'send';
   const label = mode === 'stop' ? t('session.composer.stop_agent') : working ? t('session.composer.steer') : t('session.composer.send');
-  const blocked = mode === 'send' ? disabled || sending || empty || dictating : stopping;
+  const blocked = mode === 'send' ? disabled || sending || empty || dictating || preparing : stopping;
 
   const send = async () => {
     const message = text.trim();
-    if ((!message && !images.length) || sending || disabled || holding || dictating) return;
+    if (empty || sending || disabled || holding || dictating || preparing || picks.pending()) return;
+    setAttaching(false);
+    if (closesTab(message)) {
+      if (!onCloseTab) return setError(t('native.composer.no_tab_to_close'));
+      draft.edit('');
+      onDraft?.('', images, files);
+      return onCloseTab();
+    }
+    const restart = !images.length && !files.length && reloads(message) ? onReload : undefined;
     const sent = images;
+    const sentFiles = files;
     setSending(true);
+    going.current = message;
     setError('');
+    setCameraRefused(false);
     try {
-      await onSend(message, sent);
-      draft.edit((now) => (now.trim() === message ? '' : now));
-      setImages((now) => now.filter((x) => !sent.includes(x)));
+      await (restart ? restart(message) : sentFiles.length ? onSend(message, sent, sentFiles) : onSend(message, sent));
+      if (!watchArrived) {
+        draft.edit((now) => (now.trim() === message ? '' : now));
+        setImages((now) => now.filter((x) => !sent.includes(x)));
+        setFiles((now) => now.filter((x) => !sentFiles.includes(x)));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
+    going.current = null;
     setSending(false);
   };
 
@@ -163,15 +267,23 @@ export function Composer({
     setStopping(false);
   };
 
-  const attach = async () => {
+  const attach = async (pick: () => Promise<ReadPicked<PickedImage> | null>) => {
+    setAttaching(false);
     setError('');
+    setCameraRefused(false);
     try {
-      const picked = await pickImages();
-      if (picked.images.length) setImages((now) => [...now, ...picked.images]);
-      if (picked.errors.length) setError(picked.errors.join(' '));
+      const read = await pick();
+      if (read) await picks.add(read);
     } catch (e) {
+      if (e instanceof CameraRefused) return setCameraRefused(true);
       setError(e instanceof Error ? e.message : String(e));
     }
+  };
+  const attachImages = () => attach(pickImages);
+  const attachFiles = (pick: FilePicker) => attach(() => pick(FILES_LIMIT - files.reduce((sum, file) => sum + file.size, 0)));
+  const removeFile = (file: AttachedFile) => {
+    file.remove();
+    setFiles((now) => now.filter((x) => x !== file));
   };
 
   const { inputStyle: look } = useStyle();
@@ -183,10 +295,10 @@ export function Composer({
 
   const edge = (rest: string) => (focused ? withAlpha(colors.accent, 0.45) : rest);
 
-  const thumbs = images.length ? (
+  const pictures = images.length ? (
     <View style={styles.thumbs} accessibilityLabel={t('native.composer.images_to_send')}>
       {images.map((img, i) => (
-        <View key={img.uri + i} style={styles.thumbBox}>
+        <View key={i} style={styles.thumbBox}>
           <Image source={{ uri: img.uri }} accessibilityLabel={t('native.conversation.image_n', { n: i + 1 })} style={styles.thumb} />
           <Text style={styles.badge}>{`#${i + 1}`}</Text>
           <Pressable
@@ -202,6 +314,17 @@ export function Composer({
       ))}
     </View>
   ) : null;
+
+  const unseen = hasImages ? unseenBy : null;
+
+  const thumbs = files.length ? (
+    <>
+      {pictures}
+      <FileTiles files={files} onRemove={removeFile} />
+    </>
+  ) : (
+    pictures
+  );
 
   const field = (
     <View style={styles.field}>
@@ -228,13 +351,14 @@ export function Composer({
     </View>
   );
 
+  const choices = !!(camera || filePicker);
   const attachButton = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t('native.composer.attach_images')}
-      accessibilityState={{ disabled }}
+      accessibilityLabel={t(choices ? 'session.submit.attach_prompt' : 'native.composer.attach_images')}
+      accessibilityState={choices ? { disabled, expanded: attaching } : { disabled }}
       disabled={disabled}
-      onPress={attach}
+      onPress={choices ? () => setAttaching((now) => !now) : attachImages}
       hitSlop={10}
       style={({ pressed }) => [styles.attach, pressed && styles.pressed, disabled && styles.off]}
     >
@@ -248,7 +372,7 @@ export function Composer({
       {todoChip}
     </>
   );
-  const onAction = mode === 'stop' ? stop : send;
+  const onAction = () => void (mode === 'stop' ? stop() : send());
 
   const mic = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
   const voiceLine = dictating ? <DictationLine state={dictation.state} levels={dictation.levels} onCancel={dictation.cancel} /> : null;
@@ -414,14 +538,29 @@ export function Composer({
 
   return (
     <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
+      {attaching && choices && !disabled ? (
+        <AttachMenu onPhoto={camera ? () => void attach(camera) : undefined} onImages={() => void attachImages()} onFiles={filePicker ? () => void attachFiles(filePicker) : undefined} />
+      ) : null}
       {matches.length ? <SlashMenu matches={matches} onPick={(name) => draft.edit(insertion(name))} /> : null}
-      {error || voiceNotice ? (
+      {error || cameraRefused || unseen || voiceNotice || preparing ? (
         <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
           {error ? (
             <Text accessibilityRole="alert" style={styles.error}>
               {error}
             </Text>
           ) : null}
+          {preparing ? (
+            <View style={styles.preparing}>
+              <Text accessibilityLiveRegion="polite" style={styles.preparingText}>
+                {t('native.composer.attaching')}
+              </Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('native.composer.attaching_cancel')} onPress={picks.cancel} hitSlop={14}>
+                <Text style={styles.preparingCancel}>{t('session.dialogs.cancel')}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+          {cameraRefused ? <CameraRefusedLine /> : null}
+          {unseen ? <ImagesUnseenLine model={unseen} onChange={onChangeModel} /> : null}
           {voiceNotice}
         </View>
       ) : null}
@@ -508,8 +647,6 @@ const styles = themed(() => StyleSheet.create({
   barStopText: { color: colors.fg, fontSize: 12, fontWeight: '500' },
   keycap: { height: 26, minWidth: 30, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 6, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.borderStrong },
   keycapText: { color: colors.muted, fontSize: 12 },
-  // Prompt: the framed line (pl 12, pr 4, py 2, radius 6, well) and the strip (h 26, well, mono 12
-  // faint).
   prompt: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingLeft: 12, paddingRight: 4, paddingVertical: 8, borderRadius: 6, borderWidth: 1, backgroundColor: colors.well },
   chevron: { color: colors.accent, fontSize: type.body, lineHeight: type.body * 1.5, fontFamily: type.monoFamily },
   promptText: { flex: 1, minWidth: 0, gap: 8 },
@@ -524,7 +661,6 @@ const styles = themed(() => StyleSheet.create({
   console: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   consoleKey: { color: colors.muted, fontFamily: type.monoFamily, fontSize: 12 },
   consoleWord: { color: colors.faint, fontFamily: type.monoFamily, fontSize: 12 },
-  // Pill: radius 22, px 6, the controls on the text's line; a quiet row px 8 below.
   pill: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 6, borderRadius: 22, borderWidth: 1, backgroundColor: colors.surface },
   pillText: { flex: 1, minWidth: 0, gap: 8, paddingVertical: 8 },
   onLine: { paddingVertical: 4, minHeight: type.body * 1.5 + 16, justifyContent: 'center' },
@@ -536,5 +672,8 @@ const styles = themed(() => StyleSheet.create({
   softBox: { width: SOFT_ACTION, height: SOFT_ACTION, flexShrink: 0 },
   softAction: { width: SOFT_ACTION, height: SOFT_ACTION, borderRadius: SOFT_ACTION / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fg },
   softBlocked: { opacity: 0.3 },
+  preparing: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4 },
+  preparingText: { flexShrink: 1, color: colors.muted, fontSize: 12 },
+  preparingCancel: { color: colors.accent, fontSize: 12, fontWeight: '600' },
   error: { color: colors.danger, fontSize: 12, paddingHorizontal: 4 },
 }));

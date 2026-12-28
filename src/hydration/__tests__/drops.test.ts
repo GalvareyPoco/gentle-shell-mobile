@@ -1,6 +1,5 @@
 import { between, cardRise, cardShown, CARD_IN, DROP, DROPS, dropAt, DURATION, FADE, filledRows, GLASS_COLS, GLASS_DOT, GLASS_ROWS, level, noise, splashAt, timing, waterColors } from '../drops';
 
-/** On u32 arithmetic, written with BigInt as a second reading. */
 function rustNoise(i: number, salt: number): number {
   const M = 0xffffffffn;
   let x = ((BigInt(i) * 0x9e3779b9n) & M) ^ ((BigInt(salt) * 0x85ebca6bn) & M);
@@ -65,7 +64,6 @@ describe('a drop’s fall and splash (drops.rs `rain`)', () => {
     const floor = 800 - 24 - 90 * noise(0, 4);
     const half = dropAt(0, start + fall / 2, 400, 800)!;
     expect(half.y).toBeCloseTo(-30 + (floor + 30) * 0.25, 6);
-    // Landed: no drop, a splash for 10 % of the show.
     expect(dropAt(0, start + fall + 1e-6, 400, 800)).toBeNull();
     const splash = splashAt(0, start + fall + 0.05, 400, 800)!;
     expect(splash.s).toBeCloseTo(0.5, 6);
@@ -88,9 +86,7 @@ describe('the card (drops.rs `card`)', () => {
 
 describe('the water’s colours (drops.rs `water`)', () => {
   it('are the info colour and a lighter glint of its hue', () => {
-    // hsl(240°, 60%, 50%) → glint hsl(240°, 30%, 80%).
     expect(waterColors('#3333cc')).toEqual({ body: '#3333cc', glint: '#bdbddb' });
-    // hsl(240°, 100%, 90%): the glint's lightness stops at 0.95 (hsl(240°, 50%, 95%)).
     expect(waterColors('#ccccff').glint).toBe('#ececf9');
   });
 });

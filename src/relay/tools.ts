@@ -9,7 +9,6 @@ export interface TerminalEntry {
 
 export interface ExecRequest {
   cwd: string;
-  /** The program first, then its arguments; run directly, never through a shell. */
   argv: string[];
   env?: Record<string, string>;
   timeoutMs?: number;

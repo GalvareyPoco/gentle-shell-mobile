@@ -2,19 +2,15 @@ import type { KeyValueStorage } from '../machines/store';
 
 export const TABS_KEY = 'gentle-shell-mobile/tabs/v1';
 
-/** One open tab: the session it shows and what it was called when last seen. */
 export interface TabRef {
   machineId: string;
   sessionId: string;
-  /** The title last seen, shown while its machine doesn't list it. */
   title: string;
-  /** The session's folder, when known (where it lists in the drawer). */
   cwd?: string;
 }
 
 export interface TabsState {
   tabs: TabRef[];
-  /** The shown tab's key; `null` is the new tab (the welcome screen). */
   active: string | null;
 }
 
@@ -24,7 +20,6 @@ export const tabKey = (machineId: string, sessionId: string): string => `${machi
 
 export const keyOf = (tab: TabRef): string => tabKey(tab.machineId, tab.sessionId);
 
-/** Open `ref` and show it; a session already open keeps its tab and place. */
 export function openTab(state: TabsState, ref: TabRef): TabsState {
   const key = keyOf(ref);
   const at = state.tabs.findIndex((t) => keyOf(t) === key);
@@ -55,7 +50,6 @@ export function activate(state: TabsState, key: string | null): TabsState {
   return state.active === key ? state : { tabs: state.tabs, active: key };
 }
 
-/** Keep an open tab's title and folder as its machine last listed them, without showing it. */
 export function updateTab(state: TabsState, ref: TabRef): TabsState {
   const key = keyOf(ref);
   const at = state.tabs.findIndex((t) => keyOf(t) === key);
@@ -67,7 +61,6 @@ export function updateTab(state: TabsState, ref: TabRef): TabsState {
   return { tabs: state.tabs.map((t, i) => (i === at ? { ...known, title, cwd } : t)), active: state.active };
 }
 
-/** Drop the tabs of machines no longer on this phone. */
 export function pruneMachines(state: TabsState, machineIds: readonly string[]): TabsState {
   const known = new Set(machineIds);
   const tabs = state.tabs.filter((t) => known.has(t.machineId));
@@ -99,7 +92,6 @@ export function readTabs(raw: string | null): TabsState {
   }
 }
 
-/** The tabs, saved after every change, one write after another. */
 export class TabStore {
   private current: TabsState;
   private readonly listeners = new Set<() => void>();
@@ -116,7 +108,6 @@ export class TabStore {
     return new TabStore(storage, readTabs(await storage.getItem(TABS_KEY)));
   }
 
-  /** The current tabs; a new object after each change (for `useSyncExternalStore`). */
   snapshot = (): TabsState => this.current;
 
   subscribe = (listener: () => void): (() => void) => {
@@ -148,7 +139,6 @@ export class TabStore {
     this.set(pruneMachines(this.current, machineIds));
   }
 
-  /** Resolves once every change so far is saved. */
   flush(): Promise<unknown> {
     return this.saving;
   }

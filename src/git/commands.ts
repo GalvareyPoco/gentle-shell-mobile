@@ -1,7 +1,3 @@
-// Read-only git argv run directly through `exec`, never a shell. The repository may be untrusted
-// and its config can name programs git runs, so every read disables them (fsmonitor, external diff,
-// textconv, signature checks).
-
 import type { FileChange } from './parse';
 
 export type ChangeGroup = 'staged' | 'unstaged' | 'untracked';
@@ -24,7 +20,6 @@ export function branchesArgv(): string[] {
   return [...GIT, 'branch', '--list', '--no-color', '--no-column', '--format=%(HEAD)%00%(refname:short)%00%(objectname:short)%00%(upstream:short)'];
 }
 
-/** No field runs a program. */
 const REF_FORMAT = '--format=%(HEAD)%00%(refname)%00%(upstream:short)%00%(upstream:track)%00%(objectname:short)%00%(subject)';
 
 export function refsArgv(): string[] {

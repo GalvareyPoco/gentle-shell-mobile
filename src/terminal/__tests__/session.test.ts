@@ -32,7 +32,6 @@ async function setup() {
   return { clock, transport, host, client, screen, session, sent };
 }
 
-/** The host runs `terminal_open` at once, but its answers wait for `release`. */
 function holdOpen(transport: FakeTransport) {
   const conn = transport.connections.at(-1)!;
   const answer = conn.onSend!;
@@ -82,24 +81,22 @@ describe('TerminalSession', () => {
     host.dropAll('network lost');
     await flush();
     expect(session.state).toBe('detached');
-    session.input('lost\r'); // nothing to send it to
+    session.input('lost\r');
     expect(sent('terminal_input')).toHaveLength(1);
 
-    clock.advance(RETRY_MS); // the client's retry wait
+    clock.advance(RETRY_MS);
     await flush();
     expect(sent('terminal_attach')).toEqual([{ type: 'terminal_attach', id: expect.any(String), terminal: 't-1' }]);
     expect(session.state).toBe('attached');
     const last = screen.events.lastIndexOf('reset');
     expect(last).toBeGreaterThan(0);
     expect(screen.events.slice(last + 1)).toContain('write');
-    expect(screen.text).toBe(before); // replayed, not doubled
-    // The size goes again, at once, to the new controller.
+    expect(screen.text).toBe(before);
     expect(sent('terminal_resize').at(-1)).toMatchObject({ terminal: 't-1', rows: 24, cols: 80 });
   });
 
   it('attaches to a shell another connection left running and shows what it printed', async () => {
     const env = await setup();
-    // Another connection (the app before a restart) opens one and goes away.
     const other = new RelayClient({ transport: env.transport, host: 'box', port: 47471, clock: env.clock });
     other.start();
     await flush();

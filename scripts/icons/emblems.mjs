@@ -57,7 +57,6 @@ export class Grid {
     }, color, a);
   }
 
-  /** A stroke `w` cells wide (as a distance from the segment). */
   line(x0, y0, x1, y1, color, w = 0.5, a = 1) {
     this.fill((x, y) => {
       const dx = x1 - x0;
@@ -88,7 +87,6 @@ export class Grid {
   }
 }
 
-/** A point `along` the axis at `deg` from (cx, cy) and `across` it. */
 const frame = (cx, cy, deg) => {
   const t = (deg * Math.PI) / 180;
   return (along, across) => [cx + Math.cos(t) * along - Math.sin(t) * across, cy + Math.sin(t) * along + Math.cos(t) * across];
@@ -115,10 +113,6 @@ function panda(g, hood, rose) {
   }
 }
 
-/**
- * Each scene's emblem: `draw(grid, colors)` with the theme's `accent`, `text`, `bg` and `sky` (top
- * to bottom) as `[r, g, b]`.
- */
 export const EMBLEMS = {
   aurora(g, { accent, bg }) {
     const purple = rgb('#8a6cf0');

@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useT, type TextKey } from '../../i18n';
 import { colors, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
+import { Copyable, HeldText } from '../../ui/Copyable';
 import { IslandSheet } from '../IslandSheet';
 import { useWriteCancel } from '../useWriteCancel';
 import { isLiveJob, jobElapsed, jobLabel, jobOutcome, jobRows, jobStatus, type Job, type JobOutcome, type JobOutput, type OutputFailure, type SessionControls } from '../controls';
@@ -132,16 +133,18 @@ function OutputWell({ read }: { read: Shown['read'] }) {
   else if (!read.output.trim()) body = note(t('session.agents.job_output.empty'));
   else
     body = (
-      <ScrollView horizontal showsHorizontalScrollIndicator>
-        <View>
-          {read.truncated ? note(t('session.agents.job_output.earlier_not_shown')) : null}
-          {read.output.replace(/\n$/, '').split('\n').map((line, i) => (
-            <Text key={i} selectable style={styles.out}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      </ScrollView>
+      <Copyable text={read.output} mono>
+        <ScrollView horizontal showsHorizontalScrollIndicator>
+          <View>
+            {read.truncated ? note(t('session.agents.job_output.earlier_not_shown')) : null}
+            {read.output.replace(/\n$/, '').split('\n').map((line, i) => (
+              <HeldText key={i} style={styles.out}>
+                {line}
+              </HeldText>
+            ))}
+          </View>
+        </ScrollView>
+      </Copyable>
     );
   return (
     <View testID="job-output" style={styles.well}>

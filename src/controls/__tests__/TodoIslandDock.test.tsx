@@ -4,7 +4,6 @@ import { StyleSheet } from 'react-native';
 import type { ToolItem } from '../../conversation/types';
 import { TodoIsland } from '../TodoIsland';
 
-// The agent's plan: its latest `todo` call's tasks (conversation/plan.ts `selectPlan`).
 const tasks = [
   { title: 'Plan', status: 'done' },
   { title: 'Build', status: 'in_progress' },

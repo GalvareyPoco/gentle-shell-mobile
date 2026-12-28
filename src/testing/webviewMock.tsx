@@ -14,7 +14,6 @@ export function lastWebView(): MockWebView {
   return view;
 }
 
-/** The page posted `message` (as `window.ReactNativeWebView.postMessage`). */
 export function pageMessage(message: unknown): void {
   lastWebView().props.onMessage?.({ nativeEvent: { data: JSON.stringify(message) } });
 }

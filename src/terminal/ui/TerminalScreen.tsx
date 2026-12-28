@@ -1,5 +1,6 @@
-import { useContext, useEffect, useMemo, useReducer, useRef, useState, type ComponentType, type Ref } from 'react';
-import { Keyboard, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ComponentType, type Ref } from 'react';
+import { AccessibilityInfo, Keyboard, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { WebView as NativeWebView, type WebViewMessageEvent } from 'react-native-webview';
@@ -9,10 +10,12 @@ import type { RelayClient } from '../../relay/client';
 import type { Clock } from '../../relay/clock';
 import { alpha, colors, space, type } from '../../theme';
 import { ConfirmSheet } from '../../ui/ConfirmSheet';
+import type { OpenScreen } from '../../shell/routes';
 import { useKeyboardLift } from '../../ui/keyboard';
 import { MachineGate } from '../../ui/MachineGate';
 import { HARDENED_WEBVIEW, useRendererRestarts, type HardenedProps } from '../../ui/SandboxedHtml';
 import { Ico } from '../../ui/Lucide';
+import { plainText } from '../../ui/plainText';
 import { Spinner } from '../../ui/motion';
 import { CtrlLatch, keySequence, type AccessoryKey } from '../input';
 import { pageCall, terminalPage, TERMINAL_THEME } from '../page';
@@ -21,16 +24,16 @@ import { follow, followedSession, forget, holdOpening, takeOpening } from '../re
 import { validGridSide } from '../resize';
 import { TerminalSession, type TerminalSink, type TerminalState } from '../session';
 import { AccessoryBar } from './AccessoryBar';
+import { hasHiddenCharacters } from '../shownPath';
 import { LinkSheet } from './LinkSheet';
+import { PathSheet, type TappedPath } from './PathSheet';
+import { SelectionBar } from './SelectionBar';
 import { useFolderLabel } from './useFolderLabel';
 import { themed, useTheme } from '../../theme/store';
 
-/** The floating card's part: its header, and what the shell learns. */
 export interface FloatingTerminalProps {
-  /** The card's own key: its shell is held under it while it opens with the card hidden. */
   slot: string;
   title: string;
-  /** Minimise: the card goes, the shell keeps running. */
   onHide(): void;
   onTerminal(terminal: string): void;
   onEnded(): void;
@@ -38,22 +41,19 @@ export interface FloatingTerminalProps {
 
 export interface TerminalScreenProps {
   machineId: string;
-  /** Where a new shell starts, or a listed one runs (`~` when none). */
   cwd?: string;
-  /** A listed shell to show instead of opening one. */
   terminal?: string;
-  /** Shown in the floating card of a wide window, under its header. */
   floating?: FloatingTerminalProps;
-  /** A new shell's resize wait (default the system's). */
   clock?: Clock;
+  onOpen?: OpenScreen;
 }
 
-export function TerminalScreen({ machineId, cwd, terminal, floating, clock }: TerminalScreenProps) {
+export function TerminalScreen({ machineId, cwd, terminal, floating, clock, onOpen }: TerminalScreenProps) {
   useTheme();
   const t = useT();
   return (
     <MachineGate machineId={machineId} needs="terminalSessions" unavailable={t('native.terminal.unavailable')} icon="jobs">
-      {(client, name) => <TerminalPane client={client} machineName={name} cwd={cwd} terminal={terminal} floating={floating} clock={clock} />}
+      {(client, name) => <TerminalPane client={client} machineName={name} cwd={cwd} terminal={terminal} floating={floating} clock={clock} onOpen={(found, line) => onOpen?.(found.kind === 'file' ? { name: 'File', machineId, path: found.path, ...(line ? { line } : {}) } : { name: 'Files', machineId, path: found.path })} />}
     </MachineGate>
   );
 }
@@ -90,15 +90,31 @@ type PageEvent =
   | { type: 'size'; rows: number; cols: number }
   | { type: 'input'; data: string }
   | { type: 'modes'; applicationCursor: boolean }
-  | { type: 'link'; url: string };
+  | { type: 'link'; url: string }
+  | { type: 'selection'; on: boolean }
+  | { type: 'copy'; id: number; text: string | null }
+  | ({ type: 'path' } & TappedPath);
 
-/** The longest `input` the page may send at once (characters). */
 export const PAGE_INPUT_LIMIT = 64 * 1024;
 
-/** The longest `link` the page may post (characters). */
 export const PAGE_LINK_LIMIT = 4096;
 
-/** What the page posted, if it is one of its messages with the right fields; anything else is ignored. */
+export const PAGE_PATH_LIMIT = 1024;
+
+function withoutEndBlanks(line: string): string {
+  let end = line.length;
+  while (end > 0 && (line[end - 1] === ' ' || line[end - 1] === '\t')) end--;
+  return line.slice(0, end);
+}
+
+export const PAGE_COPY_LIMIT = 256 * 1024;
+
+export const NOTE_MS = 1600;
+
+const MAX_LINE = 9_999_999;
+
+const validPlace = (value: unknown): value is number | undefined => value === undefined || (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_LINE);
+
 function readPageEvent(data: string): PageEvent | null {
   let value: unknown;
   try {
@@ -117,8 +133,17 @@ function readPageEvent(data: string): PageEvent | null {
     case 'modes':
       return typeof m.applicationCursor === 'boolean' ? { type: 'modes', applicationCursor: m.applicationCursor } : null;
     case 'link':
-      // Its content is judged (and refused with a reason) by LinkSheet.
       return typeof m.url === 'string' && m.url.length <= PAGE_LINK_LIMIT ? { type: 'link', url: m.url } : null;
+    case 'selection':
+      return typeof m.on === 'boolean' ? { type: 'selection', on: m.on } : null;
+    case 'copy':
+      if (!Number.isInteger(m.id)) return null;
+      if (m.tooLong === true) return { type: 'copy', id: m.id as number, text: null };
+      return typeof m.text === 'string' && m.text.length <= PAGE_COPY_LIMIT ? { type: 'copy', id: m.id as number, text: m.text } : null;
+    case 'path':
+      return typeof m.path === 'string' && m.path !== '' && m.path.length <= PAGE_PATH_LIMIT && !hasHiddenCharacters(m.path) && validPlace(m.line) && validPlace(m.column)
+        ? { type: 'path', path: m.path, line: m.line, column: m.column }
+        : null;
     default:
       return null;
   }
@@ -131,6 +156,7 @@ function TerminalPane({
   terminal,
   floating,
   clock,
+  onOpen,
 }: {
   client: RelayClient;
   machineName: string;
@@ -138,6 +164,7 @@ function TerminalPane({
   terminal?: string;
   floating?: FloatingTerminalProps;
   clock?: Clock;
+  onOpen(found: { kind: 'file' | 'folder'; path: string }, line?: number): void;
 }) {
   const t = useT();
   const webview = useRef<PageViewHandle>(null);
@@ -153,35 +180,32 @@ function TerminalPane({
   const [ending, setEnding] = useState(false);
   const [endError, setEndError] = useState('');
   const [link, setLink] = useState<string | null>(null);
-  // A sheet (link or End) is up: one at a time, and what it shows stays.
+  const [tapped, setTapped] = useState<TappedPath | null>(null);
   const sheetUp = useRef(false);
-  // Whether the keyboard was up when a sheet took it down: it comes back when the sheet closes.
   const refocus = useRef(false);
-  // Each mounted page gets a fresh first-load allowance (`guard`).
   const renderer = useRendererRestarts();
   const { guard } = renderer;
   const appCursor = useRef(false);
+  const [selecting, setSelecting] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const copies = useRef<{ last: number; asked: number | null }>({ last: 0, asked: null });
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  // Made again for a new theme, font or size: the page reloads in it, as after a renderer restart.
   const { version } = useTheme();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const html = useMemo(() => terminalPage(), [version]);
   const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
-  // No box measured: the keyboard's whole height over the window's bottom, never less than the bottom inset.
   const { style: lift } = useKeyboardLift({ animate: { padding: bottom } });
 
   useEffect(() => {
     channel.setPost((json) => webview.current?.injectJavaScript(pageCall(json)));
   }, [channel]);
 
-  // The floating card's part as last rendered (its shell's id and end go there).
   const floatingNow = useRef(floating);
   useEffect(() => {
     floatingNow.current = floating;
   });
 
   useEffect(() => {
-    // A followed shell shows again from what it showed (queued until the page is ready).
     if (session.state !== 'idle') session.setSink(channel);
     const stop = session.onChange(rerender);
     return () => {
@@ -194,7 +218,6 @@ function TerminalPane({
       } else if (session.terminal) {
         forget(client, session.terminal);
       } else if (session.state === 'opening' && card) {
-        // A hidden card's shell still opening: held until its id comes, which the card then learns.
         session.setSink(silent);
         holdOpening(client, card.slot, session, (id) => card.onTerminal(id));
       } else {
@@ -203,7 +226,6 @@ function TerminalPane({
     };
   }, [client, session, channel]);
 
-  // The floating card's shell: its id once known, and its end.
   const shellId = session.terminal;
   const ended = session.state === 'exited' || session.state === 'closed';
   useEffect(() => {
@@ -213,7 +235,6 @@ function TerminalPane({
     if (ended) floatingNow.current?.onEnded();
   }, [ended]);
 
-  // Given up: nothing is shown any more, so nothing is kept for the page.
   useEffect(() => {
     if (!renderer.gaveUp) return;
     session.setSink(silent);
@@ -225,11 +246,52 @@ function TerminalPane({
     setCtrl(latch.active);
   };
 
-  const pageAsk = (type: 'focus' | 'blur') => {
-    if (channel.isReady) webview.current?.injectJavaScript(pageCall(JSON.stringify({ type })));
+  const pageAsk = (type: 'focus' | 'blur' | 'copy' | 'selectAll' | 'unselect', id?: number) => {
+    if (channel.isReady) webview.current?.injectJavaScript(pageCall(JSON.stringify({ type, id })));
   };
 
-  // A sheet opens over the screen's bottom, where the soft keyboard is.
+  const tellKeyboard = useCallback(
+    (up: boolean) => {
+      if (channel.isReady) webview.current?.injectJavaScript(pageCall(JSON.stringify({ type: 'keyboard', up })));
+    },
+    [channel],
+  );
+  useEffect(() => {
+    const listening = [Keyboard.addListener('keyboardDidShow', () => tellKeyboard(true)), Keyboard.addListener('keyboardDidHide', () => tellKeyboard(false))];
+    return () => listening.forEach((one) => one.remove());
+  }, [tellKeyboard]);
+
+  useEffect(() => {
+    if (!note) return;
+    const timer = setTimeout(() => setNote(null), NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [note]);
+  const say = (text: string) => {
+    setNote(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
+  const askCopy = () => {
+    copies.current.asked = ++copies.current.last;
+    pageAsk('copy', copies.current.asked);
+  };
+  const copy = async (selected: string | null) => {
+    if (selected === null) return say(t('native.terminal.copy_too_long'));
+    const text = plainText(selected).split('\n').map(withoutEndBlanks).join('\n');
+    if (text.trim()) {
+      try {
+        await Clipboard.setStringAsync(text);
+      } catch {
+        return say(t('native.text.copy_failed'));
+      }
+      say(t('session.view.copied'));
+    }
+    pageAsk('unselect');
+  };
+  const selectionGone = () => {
+    setSelecting(false);
+    copies.current.asked = null;
+  };
+
   const makeRoom = (): boolean => {
     if (sheetUp.current) return false;
     sheetUp.current = true;
@@ -247,6 +309,10 @@ function TerminalPane({
     setLink(null);
     giveBack();
   };
+  const closePath = () => {
+    setTapped(null);
+    giveBack();
+  };
   const closeEnding = () => {
     setEnding(false);
     giveBack();
@@ -257,6 +323,7 @@ function TerminalPane({
     if (!message) return;
     if (message.type === 'ready') {
       channel.ready();
+      tellKeyboard(Keyboard.isVisible());
       if (session.state === 'idle') {
         if (terminal) void session.attach(terminal);
         else void session.open(cwd ?? '~', message.rows, message.cols);
@@ -269,10 +336,19 @@ function TerminalPane({
       send(message.data);
     } else if (message.type === 'modes') {
       appCursor.current = message.applicationCursor;
+    } else if (message.type === 'selection') {
+      setSelecting(message.on);
+      if (message.on) setNote(null);
+    } else if (message.type === 'copy') {
+      if (message.id !== copies.current.asked) return;
+      copies.current.asked = null;
+      void copy(message.text);
     } else if (message.type === 'link') {
-      // An open sheet keeps its link: a later one never replaces what the user is reading.
       if (!makeRoom()) return;
       setLink(message.url);
+    } else if (message.type === 'path') {
+      if (!session.terminal || !makeRoom()) return;
+      setTapped(message);
     }
   };
 
@@ -297,11 +373,11 @@ function TerminalPane({
     }
   };
 
-  // This mounted page's death (`renderer.onDeath` belongs to it): a repeat, or one from a page
-  // already replaced, changes nothing.
   const { onDeath } = renderer;
   const pageDied = () => {
-    if (onDeath()) channel.unready();
+    if (!onDeath()) return;
+    channel.unready();
+    selectionGone();
   };
 
   const folder = useFolderLabel(client, floating ? undefined : cwd);
@@ -371,6 +447,7 @@ function TerminalPane({
           onLoadStart={() => {
             guard.onLoadStart();
             channel.unready();
+            selectionGone();
           }}
           onLoadEnd={guard.onLoadEnd}
           onContentProcessDidTerminate={pageDied}
@@ -382,7 +459,11 @@ function TerminalPane({
           containerStyle={styles.page}
         />
       )}
-      <AccessoryBar ctrl={ctrl} onKey={onKey} />
+      {selecting || note ? (
+        <SelectionBar note={note} onCopy={askCopy} onSelectAll={() => pageAsk('selectAll')} onCancel={() => pageAsk('unselect')} />
+      ) : ended ? null : (
+        <AccessoryBar ctrl={ctrl} onKey={onKey} />
+      )}
       {ending ? (
         <ConfirmSheet
           title={t('native.terminal.end_title')}
@@ -394,6 +475,20 @@ function TerminalPane({
         />
       ) : null}
       {link !== null ? <LinkSheet url={link} onClose={closeLink} /> : null}
+      {tapped && shellId ? (
+        <PathSheet
+          client={client}
+          machineName={machineName}
+          terminal={shellId}
+          tapped={tapped}
+          onClose={closePath}
+          onOpen={(found) => {
+            refocus.current = false;
+            closePath();
+            onOpen(found, tapped.line);
+          }}
+        />
+      ) : null}
     </Animated.View>
   );
 }

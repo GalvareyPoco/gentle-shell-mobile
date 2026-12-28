@@ -177,7 +177,6 @@ export class FakeDesktop {
       deep: { orchestrator: ['anthropic/claude-sonnet-4-5', 'openai/gpt-5'] },
     },
   };
-  /** A store's value as raw JSON text, sent exactly so in the answer line (numbers JavaScript can't hold, key order). */
   private readonly raw: Record<string, string> = {};
   readonly readFailures: Record<string, Failure> = {};
   readonly storeFailures: Record<string, Failure> = {};
@@ -455,7 +454,6 @@ export class FakeDesktop {
       case 'get_background_subagents':
         return ok(this.background);
       case 'set_background_subagents': {
-        // The first call answers a confirmation and writes nothing; a resend with its token writes.
         const policy = params.policy === 'on' ? 'on' : params.policy === 'off' ? 'off' : null;
         if (!policy) return fail('invalid_params', 'policy must be on or off');
         if (typeof params.confirmationToken !== 'string' || params.confirmationToken !== `bg-tok-${this.backgroundTokens}` || this.backgroundTokens === 0) {

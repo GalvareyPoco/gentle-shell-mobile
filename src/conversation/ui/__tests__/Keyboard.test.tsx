@@ -8,7 +8,6 @@ import { ConversationView } from '../ConversationView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
-// The keyboard's frame, as Reanimated reports it on a device: 300 px up.
 let mockKeyboardHeight = 0;
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
@@ -97,7 +96,7 @@ describe('sheets opened from the composer with the keyboard up', () => {
       await keyboard.show(300);
       expect(await column()).toBe(300);
       await app.set('background');
-      keyboard.behind(shownOnReturn); // Reanimated's frame stays at 300 either way (stale on resume)
+      keyboard.behind(shownOnReturn);
       await app.set('active');
       return { keyboard, app };
     };

@@ -47,7 +47,6 @@ describe('the allow-list (isUpdateArgv)', () => {
     for (const other of ['upgrade --rollback', 'update --extensions', 'rollback', 'install', '', ' upgrade', 'UPGRADE', null, { command: 'upgrade' }, ['upgrade']]) {
       expect(updateArgv(other)).toBeNull();
     }
-    // A fresh copy each time: a caller can't change the list.
     const argv = updateArgv('upgrade')!;
     argv.push('--rollback');
     expect(updateArgv('upgrade')).toEqual(['gentle-shell', 'upgrade']);
@@ -72,7 +71,6 @@ describe('runUpdate', () => {
     expect(outcome).toEqual({ ok: true, text: 'Upgraded to Gentle Shell 5.4.0 with Pi 1.6.0 (from 5.3.0-1.6.0).\n' });
     expect(host.calls).toEqual([{ cwd: '/home/me', argv: ['gentle-shell', 'upgrade'], timeoutMs: UPDATE_TIMEOUT_MS }]);
     expect(UPDATE_TIMEOUT_MS).toBe(600000);
-    // A confirmation is good for one run.
     await expect(runUpdate(host, confirmation)).resolves.toMatchObject({ ok: false, refused: true });
     expect(host.calls).toHaveLength(1);
   });

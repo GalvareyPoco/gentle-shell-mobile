@@ -48,7 +48,6 @@ describe('parseCtl', () => {
       code: 'unavailable',
       message: 'the player is unavailable',
     });
-    // An unknown code is the player being unable to do it; a missing message gets the desktop's words.
     expect(parseCtl('{"ok": false, "error": {"code": "weird"}}')).toEqual({
       kind: 'error',
       code: 'unavailable',

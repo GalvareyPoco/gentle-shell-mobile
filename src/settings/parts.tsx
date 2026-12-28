@@ -54,7 +54,7 @@ export function Switch({ label, value, pending, disabled, onChange }: { label: s
         accessibilityState={{ checked: value, disabled: !!off, busy: !!pending }}
         disabled={off}
         onPress={() => onChange(!value)}
-        hitSlop={8}
+        hitSlop={10}
         style={[styles.track, value && styles.trackOn, off && styles.dim]}
       >
         <View style={[styles.knob, value && styles.knobOn]} />
@@ -80,6 +80,7 @@ export function Choice<T extends string>({ label, options, value, pending, disab
               accessibilityState={{ selected: chosen, disabled: !!off }}
               disabled={off}
               onPress={() => !chosen && onChange(o.value)}
+              hitSlop={{ top: 6, bottom: 6 }}
               style={[styles.segment, chosen && styles.chosen]}
             >
               <Text style={[styles.segmentText, chosen && styles.chosenText]}>{o.label}</Text>

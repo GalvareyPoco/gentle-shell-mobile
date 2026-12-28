@@ -13,7 +13,6 @@ const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.i
 
 export interface SurfaceEntry {
   id: string;
-  /** The key of the item its card is drawn at: its latest call (or inserted template's message). */
   anchor: string;
   version: number;
   closed: boolean;
@@ -120,7 +119,6 @@ interface Pending {
 
 export const SURFACE_ANSWER_LIMIT_MS = 15000;
 
-/** The send state of each surface, by id, outside the rows (a virtualized row keeps it). */
 export class SurfaceSends {
   private readonly pending = new Map<string, Pending>();
   private readonly limits = new Map<string, TimerHandle>();
@@ -160,7 +158,6 @@ export class SurfaceSends {
     this.emit();
   }
 
-  /** The surfaces' latest versions: a newer version than the one edited ends its wait. */
   versions(latest: ReadonlyMap<string, number>): void {
     let changed = false;
     for (const [id, known] of this.pending) {
@@ -173,7 +170,6 @@ export class SurfaceSends {
     if (changed) this.emit();
   }
 
-  /** The attachment ended: the host gives an outcome only to the attachment that sent the edit. */
   detached(): void {
     const waiting = [...this.pending].filter(([, known]) => known.status.state === 'waiting');
     for (const [id, known] of waiting) this.unanswered(id, known);
@@ -212,7 +208,7 @@ export class SurfaceSends {
     this.emit();
     try {
       await this.prompt(next.text);
-      if (this.pending.get(id) !== next) return; // answered, or a newer version, meanwhile
+      if (this.pending.get(id) !== next) return;
       this.put(id, { ...next, status: { state: 'waiting' } });
     } catch (err) {
       if (this.pending.get(id) !== next) return;

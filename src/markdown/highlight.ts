@@ -184,7 +184,6 @@ export function highlight(code: string, lang: string): Token[][] | null {
       push(PUNCT.test(rest) ? 'punctuation' : 'plain', rest[0]);
       i += 1;
     }
-    // A string that is not a template literal or a Python triple quote ends with its line.
     if (inString && inString !== '`') inString = null;
     out.push(tokens);
   }

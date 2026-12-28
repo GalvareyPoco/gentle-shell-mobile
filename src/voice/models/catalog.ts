@@ -43,7 +43,6 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
       'bg', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'fi', 'fr', 'hr', 'hu', 'it',
       'lt', 'lv', 'mt', 'nl', 'pl', 'pt', 'ro', 'ru', 'sk', 'sl', 'sv', 'uk',
     ],
-    // The GGUF repository is tagged MIT, but the weights keep the license of nvidia/parakeet-tdt-0.6b-v3.
     license: 'CC-BY-4.0',
   },
   whisper(

@@ -1,6 +1,3 @@
-// Live-update state in private preferences, readable by the receiver and the widget while the app
-// is closed.
-
 package com.gentlemobile.unifiedpush
 
 import android.content.Context
@@ -64,7 +61,6 @@ class LiveStore(context: Context) {
   fun entries(now: Long = System.currentTimeMillis()): List<LiveEntry> =
     all().filter { !LiveModel.expired(it, now) }
 
-  /** Keep `entries` (at most [LIMIT], the newest) and the widget's view of them, with each one's link. */
   fun save(entries: List<LiveEntry>, link: (LiveEntry) -> String?) {
     val kept = entries.sortedByDescending { it.at }.take(LIMIT)
     val all = JSONArray()
@@ -90,7 +86,6 @@ class LiveStore(context: Context) {
     prefs.edit().putString("entries", all.toString()).putString("widget", widget.toString()).commit()
   }
 
-  /** Those due to go too. */
   fun all(): List<LiveEntry> {
     val array =
       try {

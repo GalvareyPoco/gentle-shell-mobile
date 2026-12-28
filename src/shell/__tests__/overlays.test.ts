@@ -3,7 +3,6 @@ import { act, renderHook } from '@testing-library/react-native';
 import type { LeaveGuard } from '../../profiles/ProfilesEditor';
 import { configPage, useOverlays } from '../overlays';
 
-/** A guard that takes over every time and keeps the `go` it was handed (the editor's question, unanswered). */
 function holdingGuard() {
   const held: (() => void)[] = [];
   const guard: LeaveGuard = (go) => (held.push(go), true);
@@ -29,10 +28,8 @@ describe('useOverlays', () => {
     await act(async () => result.current.open({ kind: 'usage' }));
     expect(result.current.overlay).toEqual({ kind: 'config', pages: [{ kind: 'profiles', machineId: 'box' }] });
     expect(editor.held).toHaveLength(2);
-    // "Discard" on the second question: the usage overlay shows.
     await act(async () => editor.held[1]());
     expect(result.current.overlay).toEqual({ kind: 'usage' });
-    // The editor gone, nothing asks any more.
     await act(async () => result.current.registerGuard(null));
     await act(async () => result.current.close());
     expect(result.current.overlay).toBeNull();

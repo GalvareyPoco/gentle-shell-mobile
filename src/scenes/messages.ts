@@ -9,7 +9,6 @@ export interface SceneStats {
 
 export type SceneMessage = { type: 'ready'; scene: string } | ({ type: 'stats' } & SceneStats) | { type: 'error'; message: string };
 
-/** The longest message the page may post (characters); longer is ignored unread. */
 export const SCENE_MESSAGE_LIMIT = 2048;
 export const SCENE_ERROR_LIMIT = 500;
 const MAX_MS = 60_000;

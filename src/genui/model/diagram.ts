@@ -4,9 +4,7 @@ import type { GenUiSurface } from '../types';
 import { arr, isObject } from '../util';
 
 export interface Editable<S, C> {
-  /** Changes turning `old` into `new`, in an order `apply` accepts. */
   diff(old: S, next: S): C[];
-  /** `spec` with `change`, or the reason it is refused (the spec is never changed in place). */
   apply(spec: S, change: C): S | string;
   changeValue(change: C): WireChange;
   describe(change: C, before: S, after: S): string;
@@ -255,7 +253,6 @@ export const freshNodeId = (d: Diagram, base: string) => freshId(base, 'node', (
 export const freshGroupId = (d: Diagram, base: string) => freshId(base, 'group', (id) => !!groupOf(d, id));
 export const freshEdgeId = (d: Diagram, from: string, to: string) => freshArrowId(from, to, (id) => !!edgeOf(d, id));
 
-/** A node's fields to change: undefined = unchanged, null = cleared. */
 export interface NodePatch {
   label?: string;
   kind?: NodeKind;
@@ -310,7 +307,6 @@ function diff(old: Diagram, next: Diagram): DiagramChange[] {
   for (const n of next.nodes) {
     const o = nodeOf(old, n.id);
     if (!o) continue;
-    // Removing a group already took its members out.
     const oldGroup = o.group && !removedGroups.has(o.group) ? o.group : undefined;
     const patch: NodePatch = {};
     if (o.label !== n.label) patch.label = n.label;
@@ -320,7 +316,6 @@ function diff(old: Diagram, next: Diagram): DiagramChange[] {
     if (o.tech !== n.tech) patch.tech = n.tech ?? null;
     if (o.status !== n.status) patch.status = n.status ?? null;
     if (!patchEmpty(patch)) out.push({ op: 'update_node', node: n.id, patch });
-    // Unpinning can't be expressed; the UI only ever pins.
     if (n.x !== undefined && n.y !== undefined && (o.x !== n.x || o.y !== n.y)) moves.push({ op: 'move', node: n.id, x: n.x, y: n.y });
   }
   out.push(...moves);

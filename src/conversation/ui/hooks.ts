@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { NavigationContext } from '@react-navigation/native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import type { ConnectionState } from '../../relay/client';
@@ -7,13 +8,23 @@ import type { DraftStore } from '../drafts';
 import type { ConversationRelay } from '../relayPort';
 import { retainConversation, sharedConversation } from '../follow';
 import { PromptQueue, type QueueState } from '../queue';
+import { pickedAgain, type PickedImage } from './images';
 import type { ConversationSession, ConversationView } from '../session';
+import type { AssistantItem, Item } from '../types';
 
-export function usePromptQueue(session: ConversationSession): QueueState & Pick<PromptQueue, 'edit' | 'sendNow' | 'stop' | 'dismissGone'> {
+export function usePromptQueue(session: ConversationSession, drafts: DraftStore<PickedImage>, key: string): QueueState & Pick<PromptQueue, 'edit' | 'sendNow' | 'stop' | 'dismissGone' | 'take'> {
   const queue = useMemo(() => new PromptQueue(session), [session]);
-  useEffect(() => () => queue.dispose(), [queue]);
+  useEffect(() => {
+    queue.enter();
+    const off = drafts.onReturned(key, queue.giveBack);
+    return () => {
+      off();
+      queue.leave((back) => drafts.giveBack(key, { ...back, images: back.images.map(pickedAgain) }));
+      queue.dispose();
+    };
+  }, [queue, drafts, key]);
   const state = useSyncExternalStore(queue.subscribe, queue.getState);
-  return { ...state, edit: queue.edit, sendNow: queue.sendNow, stop: queue.stop, dismissGone: queue.dismissGone };
+  return { ...state, edit: queue.edit, sendNow: queue.sendNow, stop: queue.stop, dismissGone: queue.dismissGone, take: queue.take };
 }
 
 export function useConversation(relay: ConversationRelay, sessionId: string): { session: ConversationSession; view: ConversationView } {
@@ -22,7 +33,10 @@ export function useConversation(relay: ConversationRelay, sessionId: string): { 
     const release = retainConversation(relay, session);
     const watch = AppState.addEventListener?.('change', (state) => {
       if (state === 'background') session.suspend();
-      else if (state === 'active') session.resume();
+      else if (state === 'active') {
+        relay.reconnectNow?.();
+        session.resume();
+      }
     });
     return () => {
       watch?.remove();
@@ -75,6 +89,25 @@ export function useDraftsLoaded<I>(store: DraftStore<I>): boolean {
   return loaded || store.loaded;
 }
 
+export const HidesChatContext = createContext<() => () => void>(() => () => undefined);
+
+export function useHidesChat(): void {
+  const hide = useContext(HidesChatContext);
+  useEffect(() => hide(), [hide]);
+}
+
+export function useScreenFocused(): boolean {
+  const navigation = useContext(NavigationContext);
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const offs = navigation ? [navigation.addListener('focus', onChange), navigation.addListener('blur', onChange)] : [];
+      return () => offs.forEach((off) => off());
+    },
+    [navigation],
+  );
+  return useSyncExternalStore(subscribe, () => navigation?.isFocused() ?? true);
+}
+
 export function useNow(ms: number, active = true): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -98,6 +131,15 @@ export class Expanded {
     for (const listener of [...this.listeners]) listener();
   };
 
+  setAll = (keys: readonly string[], open: boolean): void => {
+    for (const key of keys) {
+      if (open) this.open.add(key);
+      else this.open.delete(key);
+    }
+    this.version++;
+    for (const listener of [...this.listeners]) listener();
+  };
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -112,7 +154,6 @@ export function useExpanded(key: string): [boolean, () => void] {
   return [open, () => store.toggle(key)];
 }
 
-/** The fold store, re-rendering the caller on every toggle (the list's layout depends on runs' folds). */
 export function useExpandedStore(): Expanded {
   const store = useContext(ExpandedContext);
   const [, setVersion] = useState(0);
@@ -142,14 +183,34 @@ export class ThoughtClock {
 
 export const ThoughtClockContext = createContext<ThoughtClock>(new ThoughtClock());
 
+export const thoughtId = (item: AssistantItem, block: number) => `${item.key}/thinking-${block}`;
+
+export function liveBlock(item: AssistantItem): number {
+  if (!item.streaming) return -1;
+  let at = item.blocks.length - 1;
+  while (at >= 0 && item.blocks[at].type === 'pending') at--;
+  return at;
+}
+
+export function useThoughtTimes(items: readonly Item[]): void {
+  const clock = useContext(ThoughtClockContext);
+  useEffect(() => {
+    const now = Date.now();
+    for (let i = items.length - 1; i >= 0 && items[i].kind !== 'user'; i--) {
+      const item = items[i];
+      if (item.kind !== 'assistant') continue;
+      const live = liveBlock(item);
+      item.blocks.forEach((block, b) => {
+        if (block.type === 'thinking' && block.text.trim()) clock.mark(thoughtId(item, b), b === live, now);
+      });
+    }
+  }, [clock, items]);
+}
+
 export const TurnContext = createContext<{ startedAt: number | null }>({ startedAt: null });
 
 export const ThinkingContext = createContext(true);
 
-/**
- * A row fades in only within `APPEAR_WINDOW` (300 ms) of first showing, never again when it scrolls
- * back into view.
- */
 export function bornClock(windowMs = 300): (key: string) => boolean {
   const born = new Map<string, number>();
   return (key: string) => {

@@ -2,6 +2,7 @@ import { AppState } from 'react-native';
 
 import { loadRecorder } from '../../../modules/gentle-recorder';
 import { MemoryStorage, type KeyValueStorage } from '../../machines/store';
+import { Dictations } from '../dictations';
 import type { Hardware } from '../models/recommend';
 import { ModelStore } from '../models/store';
 import { dictationRecorder, type DictationRecorder } from './recorder';
@@ -9,10 +10,10 @@ import { Transcriber, type TranscriberOptions } from './transcriber';
 import { hasWhisper, loadSpeechContext } from './whisper';
 
 export interface LocalVoice {
-  /** Without `remove`: `removeModel` unloads the model before its file goes. */
   readonly store: Omit<ModelStore, 'remove'>;
   readonly recorder: DictationRecorder;
   readonly transcriber: Transcriber;
+  readonly dictations: Dictations;
   hardware(): Hardware;
   freeBytes(): number | null;
   removeModel(id: string): Promise<void>;
@@ -52,6 +53,7 @@ export function createLocalVoice({ store, recorder, load, hardware, freeBytes }:
     store,
     recorder,
     transcriber,
+    dictations: new Dictations({ recorder, transcriber, models: store }),
     hardware: () => orElse(hardware, UNKNOWN_HARDWARE),
     freeBytes: () => orElse(freeBytes, null),
     removeModel: (id) => transcriber.evict(id, () => store.remove(id)),
@@ -87,6 +89,10 @@ let app: LocalVoice | null | undefined;
 export function appLocalVoice(): LocalVoice | null {
   if (app === undefined) app = build();
   return app;
+}
+
+export async function cleanLeftRecordings(): Promise<void> {
+  await appLocalVoice()?.recorder.clean();
 }
 
 export function setAppLocalVoice(voice: LocalVoice | null | undefined): void {

@@ -5,7 +5,6 @@ export interface DiffRow {
   text: string;
 }
 
-/** At most this many rows are drawn: a phone's bound, the desktop virtualizes its review. */
 export const DIFF_ROWS = 3000;
 
 export function unifiedRows(text: string): DiffRow[] {

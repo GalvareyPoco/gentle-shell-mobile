@@ -1,6 +1,3 @@
-// A sign-in answer (API key, code) lives only in this component's state: sent once, then cleared;
-// never logged or stored.
-
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -19,7 +16,6 @@ export function AnswerField({ message, placeholder, masked, onSubmit }: { messag
   const sent = useRef(false);
   const live = useRef(true);
   const active = useRef(true);
-  /** Bumped each time the field is cleared: a Paste begun before it is stale. */
   const clears = useRef(0);
 
   useEffect(() => {

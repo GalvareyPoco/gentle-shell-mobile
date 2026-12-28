@@ -162,13 +162,11 @@ describe('withLiveActivity', () => {
       expect(unquote(settings.APPLICATION_EXTENSION_API_ONLY)).toBe('YES');
       expect(unquote(settings.TARGETED_DEVICE_FAMILY)).toBe('1,2');
       expect(unquote(settings.MARKETING_VERSION)).toBe('0.1.0');
-      // Local Live Activities need no entitlement (no push, no app group).
       expect(settings.CODE_SIGN_ENTITLEMENTS).toBeUndefined();
     }
 
     const [, app] = targetNamed(objects, 'GentleShell')!;
     const embed = list(app.buildPhases).find((p) => p.comment === 'Embed Foundation Extensions')!;
-    // Before the app's script phases, after its resources (no build cycle).
     expect(list(app.buildPhases).map((p) => p.comment)).toEqual(['Sources', 'Frameworks', 'Resources', 'Embed Foundation Extensions']);
     const copy = objects.PBXCopyFilesBuildPhase[embed.value] as { dstSubfolderSpec: number; files: { value: string }[] };
     expect(copy.dstSubfolderSpec).toBe(13);

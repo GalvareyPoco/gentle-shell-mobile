@@ -30,8 +30,6 @@ export function dragTo(start: Point, delta: Delta, grid: number = GRID): Point {
 
 export const DragScaleContext = createContext<() => number>(() => 1);
 
-// The drags in progress, app-wide: the transcript and the boards hold their scroll while one is
-// (`useDragging`).
 let holds = 0;
 const watchers = new Set<() => void>();
 const tell = () => watchers.forEach((watcher) => watcher());
@@ -116,7 +114,6 @@ function dragger(first: DragOptions, firstScale: () => number, setDragging: (on:
         if (!e.canceled && release) last = place(e);
         finish(!e.canceled);
       },
-      // Every touch ends here (lifted, failed or cancelled): nothing stays held.
       onFinalize: () => finish(false),
     },
     update(next: DragOptions, scale: () => number) {
@@ -142,7 +139,6 @@ export function useDrag(options: DragOptions): { gesture: PanGesture; dragging: 
       enabled,
       testID: options.testID,
       ...(ms > 0 ? { activateAfterLongPress: ms } : { minDistance: 0 }),
-      // The callbacks set React state and call the kinds: on the JS thread.
       runOnJS: true,
       disableReanimated: true,
       ...drag.callbacks,

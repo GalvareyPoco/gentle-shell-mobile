@@ -1,9 +1,10 @@
-import { useContext, useEffect, useSyncExternalStore } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import { colors, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
+import { Copyable, HeldText } from '../../ui/Copyable';
 import { formatDuration } from '../display';
 import { ThoughtClockContext, useExpanded, useNow } from './hooks';
 import { themed, useTheme } from '../../theme/store';
@@ -16,7 +17,6 @@ export function ThoughtRow({ id, text, live }: { id: string; text: string; live:
   const open = live !== flipped;
   const clock = useContext(ThoughtClockContext);
   const now = useNow(1000, live);
-  useEffect(() => clock.mark(id, live, Date.now()), [clock, id, live]);
   const span = useSyncExternalStore(clock.subscribe, () => clock.span(id));
   const elapsed = span ? Math.max(0, (span.end ?? now) - span.start) : null;
   const label = live ? t('session.view.thinking') : t('session.view.thought');
@@ -36,9 +36,9 @@ export function ThoughtRow({ id, text, live }: { id: string; text: string; live:
         <Glyph name={open ? 'chevron-up' : 'chevron-down'} color={colors.faint} size={12} />
       </Pressable>
       {open && text.trim() ? (
-        <Text selectable style={styles.thought}>
-          {text.trim()}
-        </Text>
+        <Copyable text={text.trim()}>
+          <HeldText style={styles.thought}>{text.trim()}</HeldText>
+        </Copyable>
       ) : null}
     </View>
   );

@@ -147,7 +147,6 @@ export class FakeLogin {
         if (!prompt || prompt.id !== request.id) return this.say(conn, id, { type: 'error', message: 'No such prompt' });
         helper.prompt = null;
         const value = typeof request.value === 'string' ? request.value : '';
-        // As a provider would: the error never repeats the value.
         if (prompt.kind === 'key' && !value.startsWith('sk-')) return this.say(conn, id, { type: 'error', message: 'Invalid API key' });
         if (prompt.kind === 'code' && !value) return this.say(conn, id, { type: 'error', message: 'No authorization code' });
         return this.signIn(helper, prompt.provider, prompt.kind === 'code' ? 'oauth' : 'api_key');

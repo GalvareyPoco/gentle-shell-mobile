@@ -28,7 +28,6 @@ import { restoreWindow, setWindow } from '../testWindow';
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
-/** The native module as JS sees it: an event emitter with `setPaletteKeys` and, on a build that has it, `setReviewKeys`. */
 const mockNative = {
   present: true,
   withReview: true,
@@ -52,7 +51,6 @@ jest.mock('../../../modules/gentle-keys', () => ({
 }));
 
 const KEY: NativeKeyEvent = { key: '', code: '', meta: false, ctrl: false, alt: false, shift: false, repeat: false };
-/** The module sends a key. */
 const send = (e: Partial<NativeKeyEvent>) =>
   act(async () => {
     for (const listener of [...mockNative.listeners]) listener({ ...KEY, ...e });
@@ -90,7 +88,6 @@ describe('the desktop’s command chords', () => {
   it.each(chords)('%s: ⌘ on an iPad, Ctrl on Android', (_, mac, other, want) => {
     expect(one('mac', mac)).toEqual(want);
     expect(one('other', other)).toEqual(want);
-    // The other system's command key is not this one's.
     expect(one('mac', other)).not.toEqual(want);
     expect(one('other', mac)).not.toEqual(want);
   });
@@ -114,7 +111,6 @@ describe('the same keys on every system', () => {
   it('plain typing is never a shortcut', () => {
     for (const key of ['k', 't', 'b', '1', 'Tab', 'Enter', 'ArrowUp', ' ']) expect(one('other', { key })).toBeNull();
     expect(one('other', { key: 'k', shiftKey: true })).toBeNull();
-    // A modifier pressed alone.
     expect(one('other', { key: 'Control', ctrlKey: true })).toBeNull();
   });
 });
@@ -159,11 +155,9 @@ describe('the Ctrl+Space leader', () => {
     expect(router.leading).toBe(false);
     press(router, { key: ' ', code: 'Space', ctrlKey: true });
     expect(press(router, { key: 'Tab', ctrlKey: true })).toEqual({ kind: 'nextTab' });
-    // The leader again starts it again.
     press(router, { key: ' ', code: 'Space', ctrlKey: true });
     expect(press(router, { key: ' ', code: 'Space', ctrlKey: true })).toBeNull();
     expect(router.leading).toBe(true);
-    // Escape cancels it, closing nothing.
     expect(press(router, { key: 'Escape' })).toBeNull();
     expect(router.leading).toBe(false);
   });
@@ -179,7 +173,6 @@ describe('the Ctrl+Space leader', () => {
     press(router, { key: ' ', code: 'Space', ctrlKey: true });
     now += LEADER_TIMEOUT;
     expect(router.leading).toBe(false);
-    // Plain B is typing again.
     expect(press(router, { key: 'b' })).toBeNull();
     press(router, { key: ' ', code: 'Space', ctrlKey: true });
     now += LEADER_TIMEOUT + 5;
@@ -191,7 +184,6 @@ describe('Ctrl+Shift+Space: voice dictation (app/mod.rs 658, `session::ToggleVoi
   it('toggles dictation, the same chord on both systems (⌃⇧Space on an iPad, Ctrl+Shift+Space on Android)', () => {
     for (const platform of ['mac', 'other'] as const) {
       expect(one(platform, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true })).toEqual({ kind: 'dictate' });
-      // iOS's key commands send the key without a `code` sometimes; the key alone is enough.
       expect(one(platform, { key: ' ', ctrlKey: true, shiftKey: true })).toEqual({ kind: 'dictate' });
     }
   });
@@ -200,9 +192,7 @@ describe('Ctrl+Shift+Space: voice dictation (app/mod.rs 658, `session::ToggleVoi
     const router = new KeyRouter('other');
     expect(press(router, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true })).toEqual({ kind: 'dictate' });
     expect(router.leading).toBe(false);
-    // Plain B after it is typing, not the leader's entry.
     expect(press(router, { key: 'b' })).toBeNull();
-    // Ctrl+Space still leads.
     expect(press(router, { key: ' ', code: 'Space', ctrlKey: true })).toBeNull();
     expect(router.leading).toBe(true);
     expect(press(router, { key: 'b' })).toEqual({ kind: 'toggleFiles' });

@@ -12,7 +12,7 @@ import { readRefs, type RefEntry } from '../git/ui/refs';
 import type { RelayClient } from '../relay/client';
 import type { Capabilities } from '../relay/capabilities';
 import type { FsEntry } from '../relay/tools';
-import { colors, field, space, touch, type } from '../theme';
+import { colors, field, lineText, space, touch, type } from '../theme';
 import { BottomSheet } from '../ui/BottomSheet';
 import { styles as common } from '../ui/common';
 import { Ico, type IcoName } from '../ui/Lucide';
@@ -66,6 +66,7 @@ export function FilesSidebar({ top, machineId, machineName, client, capabilities
   const status = useAsync(async () => (git ? git.status() : null), [git]);
   const branches = useAsync(async () => (git ? git.branches() : null), [git]);
   const count = changeCount(status.data);
+  const changed = count > 0 ? `±${count}` : !status.data || status.error ? '—' : t('files.tree.clean');
   const branch = branches.data ? (branches.data.current ?? t('files.tree.detached')) : null;
 
   const railed = !!rail || docked;
@@ -112,8 +113,8 @@ export function FilesSidebar({ top, machineId, machineName, client, capabilities
               {branch}
             </Text>
           </Pressable>
-          <Pressable testID="files-changed" accessibilityRole="button" accessibilityLabel={`${t('files.tree.tab.changes')}: ${count > 0 ? `±${count}` : t('files.tree.clean')}`} onPress={() => setTab('changes')} hitSlop={8}>
-            <Text style={[styles.footCount, { color: count > 0 ? colors.warning : colors.faint }]}>{count > 0 ? `±${count}` : t('files.tree.clean')}</Text>
+          <Pressable testID="files-changed" accessibilityRole="button" accessibilityLabel={`${t('files.tree.tab.changes')}: ${changed}`} onPress={() => setTab('changes')} hitSlop={8}>
+            <Text style={[styles.footCount, { color: count > 0 ? colors.warning : colors.faint }]}>{changed}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -574,7 +575,7 @@ const styles = themed(() => StyleSheet.create({
   commitMeta: { color: colors.faint, fontSize: 11.5 },
   hash: { color: colors.info, fontFamily: type.monoFamily, fontSize: 11 },
 
-  searchInput: { flex: 1, color: colors.fg, fontSize: type.tab, paddingVertical: 0 },
+  searchInput: { ...lineText(type.tab), flex: 1 },
   tree: { paddingHorizontal: space.gap, paddingBottom: space.gap, gap: 1 },
   treeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingRight: space.gap, paddingLeft: 6, borderRadius: 6 },
   chevronSpace: { width: 12 },

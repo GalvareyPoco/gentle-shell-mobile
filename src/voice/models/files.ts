@@ -37,7 +37,6 @@ function download(url: string, partUri: string, { signal, onProgress }: Download
       sessionType: 'foreground',
       onProgress: ({ bytesWritten }) => onProgress(bytesWritten),
     });
-    // On Android a cancelled task may never settle, or may still write its file, so the abort ends the wait itself.
     const abort = () => {
       reject(new Error('cancelled'));
       task.cancel();

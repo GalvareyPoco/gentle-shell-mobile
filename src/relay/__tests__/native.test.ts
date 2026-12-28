@@ -23,12 +23,10 @@ function listening(): { listener: PairingListener; heard: Heard[] } {
 
 type NativeListener = Parameters<NativeRelayModule['connectTailnet']>[2];
 
-/** A thrown `RelayError` as the generated bindings make it: an `Error` with a `tag`, and `inner` for data. */
 function relayError(tag: 'InvalidMessage' | 'NotConnected' | 'Closed', inner?: { reason: string }): Error {
   return Object.assign(new Error(`RelayError.${tag}`), { tag, ...(inner ? { inner } : {}) });
 }
 
-/** A stand-in for `gentle-shell-mobile-relay`: `connectTailnet` and a connection object with `send` and `close`. */
 function standIn(sendError: Error | null = null) {
   const sent: string[] = [];
   const calls: { host: string; port: number }[] = [];
@@ -239,9 +237,7 @@ describe('pairing through the native module', () => {
   });
 
   it('keeps the identity in a private folder the platform does not back up, as a plain path', () => {
-    // Android: no_backup beside the app's cache (Context.getNoBackupFilesDir), never backed up.
     expect(identityDir('file:///data/user/0/com.gentlemobile/cache/', 'android')).toBe('/data/user/0/com.gentlemobile/no_backup/remote-identity');
-    // iOS: Library/Application Support beside Library/Caches; the Rust core marks it excluded from backup.
     expect(identityDir('file:///var/mobile/Containers/Data/Application/A%20B/Library/Caches/', 'ios')).toBe(
       '/var/mobile/Containers/Data/Application/A B/Library/Application Support/remote-identity',
     );

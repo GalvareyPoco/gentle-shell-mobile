@@ -4,7 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LiveModelTest {
-  // The app's numbers (src/notifications/live/model.ts), sent with its labels.
   private val keep = 15L * 60 * 1000
   private val replyTtl = 5L * 60 * 1000
   private val labels = LiveLabels(keepMs = keep, replyTtlMs = replyTtl, summaryLines = 9)
@@ -28,7 +27,6 @@ class LiveModelTest {
       "state" to state,
       "chip" to "Working",
       "ongoing" to (state == "working" || state == "needs"),
-      // The JS bridge hands numbers over as doubles.
       "at" to at.toDouble(),
       "keepMs" to keepMs.toDouble(),
       "done" to done.toDouble(),
@@ -64,17 +62,14 @@ class LiveModelTest {
 
   @Test fun aNoticeWithoutItsProjectIsItsMachinesNamedByItsNameNeverItsId() {
     val e = LiveModel.fromApp(app() - "project" - "projectName")!!
-    // Grouped by the machine (its id is only the key), named by the machine's name.
     assertEquals("m1", LiveModel.projectOf(e))
     assertEquals("mac", e.machineName)
     assertEquals("mac", LiveModel.projectNameOf(e))
-    // A notice from before the machine's name came with it: the name its text gives ("Working · mac").
     val older = LiveModel.fromApp(app() - "project" - "projectName" - "machineName")!!
     assertEquals("mac", LiveModel.projectNameOf(older))
   }
 
   @Test fun anEntryKeptBeforeItsWorkspaceWasKnownIsNamedByItsMachineNeverItsId() {
-    // As older builds kept them; naming by id would make the header read "m-mxshkque-0 · 2 trabajando".
     val kept =
       LiveEntry(
         key = "m-mxshkque-0/h1", session = "h1", machine = "m-mxshkque-0", aliases = emptyList(), via = null, hub = null,
@@ -83,7 +78,6 @@ class LiveModelTest {
       )
     assertEquals("m-mxshkque-0", LiveModel.projectOf(kept))
     assertEquals("studio-laptop", LiveModel.projectNameOf(kept))
-    // Nothing to name it by: no name, never the id.
     assertEquals("", LiveModel.projectNameOf(kept.copy(text = "")))
     val s = LiveModel.summary(listOf(kept.copy(text = ""), kept.copy(key = "m-mxshkque-0/r1", session = "r1", text = "")), labels)!!
     assertEquals("2 working · 4/10", s.lines.first())
@@ -96,7 +90,6 @@ class LiveModelTest {
     val merged = LiveModel.merge(kept, next)!!
     assertEquals("mac", merged.machineName)
     assertEquals("gentlemobile", merged.projectName)
-    // A push for a session the app posted keeps its machine's name.
     assertEquals("mac", LiveModel.fromPush(push("working", body = "Working"), "m1", labels, listOf(kept), 3_000)!!.machineName)
   }
 
@@ -105,14 +98,11 @@ class LiveModelTest {
     val known = LiveModel.fromPush(push("waiting", question = "q1"), "m1", labels, listOf(kept), 2_000)!!
     assertEquals("m1:/home/me/gentlemobile", known.project)
     assertEquals("gentlemobile", known.projectName)
-    // Merged, the app's project stays.
     assertEquals("gentlemobile", LiveModel.merge(kept, known)!!.projectName)
-    // Never posted by the app: the machine the host names, by the name its body gives.
     val alone = LiveModel.fromPush(push("waiting", body = "Needs you · mac"), "m1", labels, emptyList(), 2_000)!!
     assertEquals("push:this", alone.project)
     assertEquals("mac", alone.projectName)
     assertEquals("mac", alone.machineName)
-    // A body without the machine's name: no name, never the host's id for it ("this", an address, a fingerprint).
     val bare = LiveModel.fromPush(push("waiting", body = "Needs you"), "m1", labels, emptyList(), 2_000)!!
     assertEquals("push:this", LiveModel.projectOf(bare))
     assertEquals("", LiveModel.projectNameOf(bare))
@@ -141,14 +131,11 @@ class LiveModelTest {
   }
 
   @Test fun aPushedStateGetsTheLeastActions() {
-    // The app's notice brings its actions; a pushed state the app never posted gets these.
     assertEquals(listOf(LiveAction.OPEN), LiveModel.pushActions(LiveState.WORKING, "q1"))
-    // Needing you with no question named offers Answer (it opens the session at its question).
     assertEquals(listOf(LiveAction.OPEN, LiveAction.ANSWER), LiveModel.pushActions(LiveState.NEEDS, null))
     assertEquals(listOf(LiveAction.OPEN, LiveAction.ANSWER), LiveModel.pushActions(LiveState.NEEDS, ""))
     assertEquals(listOf(LiveAction.OPEN, LiveAction.APPROVE, LiveAction.DENY), LiveModel.pushActions(LiveState.NEEDS, "q1"))
     assertEquals(listOf(LiveAction.OPEN), LiveModel.pushActions(LiveState.DONE, "q1"))
-    // The app's notice never carries a question but while it needs you.
     assertNull(LiveModel.fromApp(app(state = "working", question = "q1"))!!.question)
   }
 
@@ -176,7 +163,6 @@ class LiveModelTest {
     assertEquals(5_000 + keep, e.expiresAt)
     assertEquals(-1, e.total)
     assertEquals(emptyList<String>(), e.links)
-    // The app's own update takes it over.
     val mine = LiveModel.fromApp(app(state = "done", at = 6_000, keepMs = keep))!!
     assertEquals(listOf("push:this/s1"), LiveModel.takenOver(listOf(e), mine))
     assertEquals(emptyList<String>(), LiveModel.takenOver(listOf(e), mine.copy(aliases = listOf("tailscale://other:1"))))
@@ -217,23 +203,17 @@ class LiveModelTest {
     val pushed = LiveModel.fromPush(push("idle", body = "Finished · mac"), "m1", labels, listOf(first), 9_000)!!
     val merged = LiveModel.merge(first, pushed)!!
     assertEquals(1_000 + keep, merged.expiresAt)
-    // Done since it first was.
     assertEquals(first.since, merged.since)
     assertEquals("m1", merged.machine)
-    // Working again: ongoing, nothing to expire.
     assertEquals(0L, LiveModel.merge(merged, LiveModel.fromApp(app(at = 10_000))!!)!!.expiresAt)
   }
 
-  // Actions when an agent needs you, by what its question asks for.
-
   @Test fun theAppsActionsAndTheirLinksAreTakenAsTheAppNamedThem() {
-    // The actions rule is the app's (src/notifications/live/model.ts actionsOf); the notice brings them.
     val text = LiveModel.fromApp(app(state = "needs", question = "q1", actions = listOf("open", "reply")) + ("ask" to "text"))!!
     assertEquals(listOf(LiveAction.OPEN, LiveAction.REPLY), text.actions)
     assertEquals("gentlemobile://live?machine=m1&session=s1&title=Fix%20login&answer=reply&question=q1", text.links[1])
     val confirm = LiveModel.fromApp(app(state = "needs", question = "q1", actions = listOf("open", "approve", "deny")) + ("ask" to "confirm"))!!
     assertEquals(listOf(LiveAction.OPEN, LiveAction.APPROVE, LiveAction.DENY), confirm.actions)
-    // Unknown actions are dropped; none left is Open; links that don't match the actions are none.
     assertEquals(listOf(LiveAction.OPEN), LiveModel.fromApp(app() + ("actions" to listOf("dance")))!!.actions)
     assertEquals(emptyList<String>(), LiveModel.fromApp(app() + ("links" to listOf("a", "b")))!!.links)
     assertEquals(listOf("approve", "deny", "reply", null, null), listOf(LiveAction.APPROVE, LiveAction.DENY, LiveAction.REPLY, LiveAction.OPEN, LiveAction.ANSWER).map { it.answer })
@@ -247,7 +227,6 @@ class LiveModelTest {
     assertNull(LiveModel.fromApp(app(state = "working") + ("ask" to "text"))!!.ask)
     val pushed = LiveModel.fromPush(push("waiting", question = "q7"), "m1", labels, emptyList(), 1)!!
     assertEquals(LiveAsk.CONFIRM, pushed.ask)
-    // A push names no question for a choice or free text: Answer.
     val unnamed = LiveModel.fromPush(push("waiting"), "m1", labels, emptyList(), 1)!!
     assertEquals(listOf(LiveAction.OPEN, LiveAction.ANSWER), unnamed.actions)
   }
@@ -262,7 +241,6 @@ class LiveModelTest {
     val kept = LiveModel.merge(merged, unnamed)!!
     assertEquals("q2", kept.question)
     assertEquals(LiveAsk.TEXT, kept.ask)
-    // Its actions and their links go with it.
     assertEquals(listOf(LiveAction.OPEN, LiveAction.REPLY), kept.actions)
     assertEquals(appText.links, kept.links)
   }
@@ -272,16 +250,12 @@ class LiveModelTest {
     val appNeeds = LiveModel.fromApp(app(state = "needs", at = 3_000, actions = listOf("open", "answer")))!!
     val merged = LiveModel.merge(pushed, appNeeds)!!
     assertEquals(listOf(LiveAction.OPEN, LiveAction.APPROVE, LiveAction.DENY), merged.actions)
-    // The push's links: built here from its route.
     assertEquals(emptyList<String>(), merged.links)
     assertEquals("m1", merged.via)
-    // Working again: the app's own again.
     val working = LiveModel.merge(merged, LiveModel.fromApp(app(at = 4_000))!!)!!
     assertEquals(listOf(LiveAction.OPEN), working.actions)
     assertEquals(1, working.links.size)
   }
-
-  // Several sessions as one combined notification.
 
   private fun entry(key: String, state: LiveState, at: Long, title: String = key, done: Int = -1, total: Int = -1, question: String? = null, ask: String? = null) =
     LiveEntry(
@@ -321,7 +295,6 @@ class LiveModelTest {
     assertEquals("3 agents · 1 needs you · 1 working · 1 done", s.title)
     assertEquals(LiveState.NEEDS, s.state)
     assertEquals("Review", s.chip)
-    // No project named (an entry kept before projects were recorded): its machine's, by its name.
     assertEquals(listOf("mac · 1 needs you · 1 working · 1 done · 1/8", "• Review · Fix login", "• Working · Docs · 1/8", "• Done · Deploy"), s.lines)
     assertEquals("mac 1 needs you +2", s.text)
     assertEquals("m1/a", s.progress?.key)
@@ -354,13 +327,10 @@ class LiveModelTest {
       )
     val s = LiveModel.summary(many, es)!!
     assertEquals("12 agentes · 2 te necesitan · 10 trabajando", s.title)
-    // The app's lines (6): the project's header, four sessions, and the rest counted.
     assertEquals(listOf("mac · 2 te necesitan · 10 trabajando", "• Review · m1/s2", "• Review · m1/s1", "• Working · m1/s12", "• Working · m1/s11", "+8 más"), s.lines)
     assertEquals(8, s.more)
-    // Not set yet (first run after an update): the app's default of 9 lines.
     assertEquals(9, LiveModel.summary(many, LiveLabels())!!.lines.size)
     assertEquals("+5 more", LiveModel.summary(many, LiveLabels())!!.lines.last())
-    // The newest that needs you leads.
     assertEquals("m1/s2", s.target?.key)
   }
 
@@ -390,7 +360,6 @@ class LiveModelTest {
     assertTrue(plan.cancelSummary)
     assertNull(plan.summary)
     assertEquals(listOf("m1/a", "m1/b"), plan.post.map { it.key })
-    // A session gone while combined: nothing of it posted again.
     val gone = LiveModel.plan(true, listOf(entry("m1/a", LiveState.WORKING, 1)), null, listOf("m1/b"), labels)
     assertEquals(listOf("m1/b"), gone.cancel)
     assertEquals(listOf("m1/a"), gone.post.map { it.key })
@@ -403,7 +372,6 @@ class LiveModelTest {
     assertFalse(plan.cancelSummary)
     assertEquals(listOf("push:this/a"), plan.cancel)
     assertEquals(listOf("m1/a"), plan.post.map { it.key })
-    // Turned on: every one again, and never a summary left over.
     val all = LiveModel.plan(false, one, null, emptyList(), labels, everything = true)
     assertEquals(listOf("m1/a", "m1/b"), all.post.map { it.key })
     assertTrue(all.cancelSummary)
@@ -449,7 +417,6 @@ class LiveModelTest {
     assertEquals("1 done", l.summaryDoneOne)
     assertEquals("{count} done", l.summaryDoneMany)
     assertEquals("+{count} more", l.summaryMore)
-    // The app's numbers come with its words; unset, its defaults (15 min, 5 min, 9 lines).
     assertEquals(15 * 60 * 1000L, l.keepMs)
     assertEquals(5 * 60 * 1000L, l.replyTtlMs)
     assertEquals(9, l.summaryLines)
@@ -457,7 +424,6 @@ class LiveModelTest {
     assertEquals(900_000L, n.keepMs)
     assertEquals(300_000L, n.replyTtlMs)
     assertEquals(7, n.summaryLines)
-    // A bad number keeps the default.
     assertEquals(15 * 60 * 1000L, LiveLabels.of(mapOf("keepMs" to -1.0)).keepMs)
   }
 
@@ -467,9 +433,6 @@ class LiveModelTest {
     val s = LiveModel.summary(listOf(a, b), labels)!!
     assertEquals(listOf("mac · 2 working", "• Working · m1/b", "• Trabajando · Docs · 1/8"), s.lines)
   }
-
-  // A promoted Live Update is always expanded, can't be expanded further and is cut to the height
-  // the system gives it (two lines under the title and the bar on a phone).
 
   @Test fun bothOnesOwnOngoingUpdateAndTheCombinedOneArePromoted() {
     assertTrue(LiveModel.promotes(entry("m1/a", LiveState.WORKING, 1)))
@@ -484,7 +447,6 @@ class LiveModelTest {
     val s = LiveModel.summary((1..4).map { entry("m1/s$it", LiveState.WORKING, it.toLong(), "S$it") }, labels)!!
     assertEquals("mac 4", s.text)
     assertEquals("mac 4\nmac · 4 working\n• Working · S4\n• Working · S3\n• Working · S2\n• Working · S1", LiveModel.expandedText(s))
-    // The headers' places in it, after the compact text.
     assertEquals(setOf(0), s.headers)
   }
 
@@ -501,7 +463,6 @@ class LiveModelTest {
         e("m1/g", LiveState.WORKING, 4, "shop-landing"),
       )
     assertEquals("gentle-shell-gpui 2 te necesitan · gentlemobile 1 · relay-demo 1 · +2 más", LiveModel.summary(entries, es)!!.text)
-    // One project too long for the card is still named; the system ellipsizes it.
     val long = "x".repeat(100)
     assertEquals("$long 1 · +1 more", LiveModel.summary(listOf(e("m1/a", LiveState.WORKING, 2, long), e("m1/b", LiveState.WORKING, 1, "y")), labels)!!.text)
   }
@@ -524,8 +485,6 @@ class LiveModelTest {
     val swiped = LiveModel.repaint(true, both, emptySet(), labels)
     assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = null, cancelSummary = false), swiped)
   }
-
-  // An ongoing one the app no longer refreshes goes by itself.
 
   @Test fun anOngoingEntryNotRefreshedForThreeHoursIsGone() {
     val hours = 3L * 60 * 60 * 1000
@@ -561,8 +520,6 @@ class LiveModelTest {
     )
   }
 
-  // The promoted summary's card is its lead session's.
-
   @Test fun theCardsButtonsAreTheLeadsWithOpenLast() {
     fun actions(vararg entries: LiveEntry): List<LiveAction> = LiveModel.summary(entries.toList(), labels)!!.card.actions
     val working = entry("m1/w", LiveState.WORKING, 9)
@@ -576,7 +533,6 @@ class LiveModelTest {
     val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, "Docs"), entry("m1/b", LiveState.NEEDS, 2, "Fix login")), labels)!!
     assertEquals("m1/b", s.card.lead.key)
     assertEquals("mac · Review\nmac · Docs", s.card.expanded)
-    // Off the card, the state alone (the lock screen).
     val planned = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, done = 8, total = 10), entry("m1/b", LiveState.WORKING, 2)), labels)!!
     assertEquals("8/10", planned.card.chip)
     assertEquals("Working", planned.chip)

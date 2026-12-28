@@ -46,10 +46,8 @@ export type ColorName =
 
 export type Colors = { readonly [K in ColorName]: string };
 
-/** White over a dark theme, black over a light one. */
 const NEUTRAL_EDGE = 0.14;
 
-/** The panel edge each choice draws; Custom before a color is picked draws the neutral line. */
 export function panelEdge(choice: 'off' | 'theme' | 'neutral' | 'custom', p: Palette, light: boolean, custom: string | null = null): string {
   if (choice === 'off') return 'transparent';
   if (choice === 'theme') return p.borderStrong;
@@ -68,9 +66,7 @@ export function buildColors(file: PiTheme, t: ThemeRoles, p: Palette, edge: stri
     bg: t.bg,
     fg: p.fg,
     muted: p.muted,
-    /** The theme's `dim`, as written (the desktop's ink is `faint`). */
     dim: t.faint,
-    /** The theme's accent, the desktop's petal. */
     accent: p.accent,
     border: p.border,
     borderSubtle: resolve(file.colors?.borderMuted) ?? blend(t.bg, t.border, 0.5),
@@ -81,12 +77,8 @@ export function buildColors(file: PiTheme, t: ThemeRoles, p: Palette, edge: stri
     error: p.danger,
     info: p.info,
     champagne: p.champagne,
-    /** `--edge`: the hairline of cards (white over dark themes, black over light ones, at 0.14). */
     edge: panelEdge('neutral', p, t.light),
-    /** The window's panels' 1 px edge as chosen in Appearance. */
     panelEdge: edge,
-    // The web client's color-mix surfaces; window, panel, surface, hover and well equal the
-    // desktop's roles of the same names.
     tint: blend(t.fg, t.accent, 0.6),
     window: p.window,
     panel: p.panel,
@@ -95,13 +87,9 @@ export function buildColors(file: PiTheme, t: ThemeRoles, p: Palette, edge: stri
     line: blend(t.bg, t.fg, 0.45),
     well: p.well,
 
-    // Pressed and hovered rows.
     surfaceHover: p.surfaceHover,
-    /** Island outlines and the strong border (the theme's `border`). */
     borderStrong: p.borderStrong,
-    /** Text field borders. */
     input: p.input,
-    /** Secondary metadata (AA for UI on every backing). */
     faint: p.faint,
     petal: p.accent,
     accentActive: p.accentActive,
@@ -110,34 +98,27 @@ export function buildColors(file: PiTheme, t: ThemeRoles, p: Palette, edge: stri
     danger: p.danger,
     teal: p.teal,
     purple: p.purple,
-    /** Islands, menus and sheets: solid. */
     popover: p.popover,
     screen: p.screen,
     backdrop: p.backdrop,
-    /** Inline code: its text and backing. */
     codeTint: p.codeTint,
     codeBacking: p.codeBacking,
-    /** Screens pushed over the app: the panel, opaque even over a backdrop. */
     ground: p.ground,
   };
 }
 
-/** The chosen theme's colors (Gentleman-Cute until `appearance.ts` applies another). */
 export const colors: Colors = buildColors(gentlemanCute, parseTheme(gentlemanCute), palette, panelEdge('neutral', palette, false));
 
-/** `color` at alpha 1 (a glass role as the solid color it fades from), as `#RRGGBB`. */
 export function opaque(color: string): string {
   const [r, g, b] = channelsOf(color);
   return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 }
 
-/** `color-mix(in srgb, color pct, transparent)`; a glass role keeps its own alpha under it. */
 export function alpha(color: string, amount: number): string {
   const [r, g, b, a] = channelsOf(color);
   return `rgba(${r},${g},${b},${alphaText(a * amount)})`;
 }
 
-/** `color-mix(in srgb, a pct, b)`: hex for two opaque colors; with a glass role, its alpha mixes too. */
 export function mix(a: string, b: string, amount: number): string {
   const ca = channelsOf(a);
   const cb = channelsOf(b);

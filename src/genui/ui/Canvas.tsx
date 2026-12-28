@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useMemo, useReducer, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useReducer, useState } from 'react';
 import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   type ComposedGesture,
@@ -85,12 +85,10 @@ function FitView({ width, height, label, locked, children }: Omit<Props, 'full' 
   const s = inlineScale(width, available);
   const [scale] = useState(() => box(s));
   useEffect(() => scale.set(s), [scale, s]);
-  // The room inside the border: a drawing as wide as the card itself lost its right edge under it.
   const onLayout = (e: LayoutChangeEvent) => setAvailable(Math.max(0, e.nativeEvent.layout.width - 2 * CANVAS_BORDER));
   const w = width * s;
   const h = height * s;
   return (
-    // Its own gesture root (a no-op under the app's): a canvas also draws outside a surface card (Markdown's Mermaid).
     <GestureHandlerRootView style={styles.wrap} onLayout={onLayout} testID="genui-canvas">
       <GestureScrollView
         horizontal
@@ -284,8 +282,6 @@ function Tool({ label, text, onPress }: { label: string; text: string; onPress: 
     </Pressable>
   );
 }
-
-export const useCanvasScale = () => useContext(DragScaleContext);
 
 export interface TapDragOptions extends DragOptions {
   onTap?: () => void;

@@ -1,6 +1,3 @@
-// Approve and Deny on a notification never answer by themselves: they open the session with the
-// choice prefilled for the person to send.
-
 import { createHandoff } from '../state/handoff';
 import { ANSWER_TTL_MS } from './live/model';
 import type { TapAnswer } from './notifier';

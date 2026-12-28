@@ -47,7 +47,6 @@ export const systemTicker: Ticker = {
   },
 };
 
-/** The widget's entry for each helper, by id, while the dock is shown, and the time they are drawn at: read again each second while one's time runs. */
 function useActivity(link: Pick<DesktopLink, 'relay' | 'session'>, ids: readonly string[], ticker: Ticker): { byId: ReadonlyMap<string, ActivityTask>; now: number } {
   const [tasks, setTasks] = useState<readonly ActivityTask[]>([]);
   const [now, setNow] = useState(() => ticker.now());
@@ -85,7 +84,6 @@ export function AgentsDock({
       new SessionControls({
         command: (c) => link.command(c),
         desktopRequest: (m, p) => link.request(m, p),
-        // Writes are bounded (`DesktopLink.write`): never sent late, cancelled with the helper's view.
         desktopWrite: (m, p, o) => link.write(m, p, o),
         commandWrite: (c, o) => link.commandWrite(c, o),
       }),
@@ -175,7 +173,6 @@ function Figures({ helper, task, now }: { helper: Subagent; task: ActivityTask |
   );
 }
 
-/** A failed read keeps its kind, worded when drawn (a language switch rewords it). */
 type ThreadRead = { status: 'reading' } | { status: 'ok'; thread: SubagentThread } | { status: 'failed'; why: 'gone' | 'unavailable' | 'failed' };
 
 function Activity({ controls, helper, task, now, onBack }: { controls: SessionControls; helper: Subagent; task: ActivityTask | undefined; now: number; onBack(): void }) {
@@ -183,7 +180,6 @@ function Activity({ controls, helper, task, now, onBack }: { controls: SessionCo
   useLanguage();
   const [read, setRead] = useState<ThreadRead>({ status: 'reading' });
   const [stopping, setStopping] = useState(false);
-  // Leaving the helper's view cancels a stop still waiting for the session.
   const cancel = useWriteCancel();
   const running = isLiveAgent(helper);
   const load = useCallback(
@@ -211,7 +207,6 @@ function Activity({ controls, helper, task, now, onBack }: { controls: SessionCo
     try {
       await controls.cancelAgent(helper.id, cancel());
     } catch {
-      // The list read next says how it stands.
     }
     await controls.readAgents();
     setStopping(false);

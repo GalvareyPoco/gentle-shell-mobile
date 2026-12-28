@@ -6,18 +6,15 @@ import { encodeInput } from './input';
 import { OutputDecoder } from './output';
 import { ResizeDebouncer } from './resize';
 
-/** Where the output goes: the terminal page. */
 export interface TerminalSink {
   reset(): void;
   write(text: string): void;
 }
 
-/** The client's tool seam (`terminals.ts`) and what it hears and how it stands. */
 export type TerminalRelay = Pick<RelayClient, 'tool' | 'notice' | 'subscribe' | 'onState' | 'state'>;
 
 export type TerminalState = 'idle' | 'opening' | 'attaching' | 'attached' | 'detached' | 'exited' | 'closed' | 'failed';
 
-/** How much of what it showed a new screen gets back (characters). */
 export const LOCAL_REPLAY = 256 * 1024;
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -31,7 +28,6 @@ export class TerminalSession {
   private readonly decoder = new OutputDecoder();
   private readonly resizer: ResizeDebouncer;
   private shown = '';
-  /** Output of shells this session doesn't know yet, while an open is answered. */
   private early = new Map<string, string[]>();
   private opened: Promise<void> | null = null;
   private disposed = false;
@@ -46,7 +42,6 @@ export class TerminalSession {
       try {
         resizeTerminal(this.relay, this.terminal, rows, cols);
       } catch {
-        // Lost meanwhile: the size goes again on re-attach.
       }
     });
     this.stops = [relay.subscribe((m) => this.receive(m)), relay.onState((s) => this.connection(s))];
@@ -64,14 +59,12 @@ export class TerminalSession {
     return () => this.listeners.delete(listener);
   }
 
-  /** Show on another screen: it starts with what this one showed so far. */
   setSink(sink: TerminalSink): void {
     this.sink = sink;
     sink.reset();
     if (this.shown) sink.write(this.shown);
   }
 
-  /** Start a shell in `cwd` (`~` is home) at the screen's size. */
   async open(cwd: string, rows: number, cols: number): Promise<void> {
     if (this._state !== 'idle') return;
     this.set('opening');
@@ -88,7 +81,6 @@ export class TerminalSession {
       }
       this.terminal = terminal;
       this.resizer.sentAs({ rows, cols });
-      // The connection may drop between the answer and here: only a detached shell re-attaches.
       this.set(this.relay.state === 'connected' ? 'attached' : 'detached');
       for (const chunk of this.early.get(terminal) ?? []) this.show(chunk);
     } catch (error) {
@@ -98,7 +90,6 @@ export class TerminalSession {
     }
   }
 
-  /** Control a listed shell: the host resets the screen and replays its recent output. */
   async attach(terminal: string): Promise<void> {
     this.terminal = terminal;
     this.set('attaching');
@@ -114,7 +105,6 @@ export class TerminalSession {
     }
   }
 
-  /** Send typed text; false when nothing controls the shell now. */
   input(text: string): boolean {
     if (this._state !== 'attached' || !this.terminal || !text) return false;
     try {
@@ -125,12 +115,10 @@ export class TerminalSession {
     }
   }
 
-  /** The screen's size changed (sent once it settles). */
   resize(rows: number, cols: number): void {
     this.resizer.size(rows, cols);
   }
 
-  /** End the shell there; one still opening ends once it has opened. */
   async close(): Promise<void> {
     if (this._state === 'opening') await this.opened;
     if (!this.terminal) return;
@@ -143,7 +131,6 @@ export class TerminalSession {
     }
   }
 
-  /** Stop following it (leaving the screen); the shell keeps running, but one still opening ends once it has opened. */
   dispose(): void {
     this.disposed = true;
     this.resizer.cancel();

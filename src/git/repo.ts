@@ -42,7 +42,6 @@ export class GitReader {
   toplevel(): Promise<string> {
     if (!this.top) {
       this.top = this.exec(this.cwd, toplevelArgv(), [0]).then((result) => {
-        // Only git's line end goes: a folder's name may end in spaces.
         const top = result.stdout.replace(/\r?\n$/, '');
         if (!top) throw new GitError(t('native.git.no_toplevel'));
         return top;
@@ -79,7 +78,6 @@ export class GitReader {
     throw new GitError(failure(result));
   }
 
-  /** One file's diff; `git diff --no-index` exits 1 when there is a difference. */
   async diff(group: ChangeGroup, file: FileChange): Promise<string> {
     return (await this.run(diffArgv(group, file), group === 'untracked' ? [0, 1] : [0])).stdout;
   }

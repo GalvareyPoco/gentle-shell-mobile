@@ -1,15 +1,7 @@
-// Kept apart from desktop.ts so the relay client can check every `desktop` message without an
-// import cycle.
-
 import { t } from '../i18n';
 
 export const DESKTOP_SCHEMA = 'gentle-shell.desktop-rpc/v1';
 
-/**
- * The reads: they change no configuration on the machine (`refresh_subscription_usage` refetches a
- * cache; `get_update_status` with `refresh: true` looks the versions up once, which the desktop
- * does not count as a pure read; running an update stays the launcher's job).
- */
 export const DESKTOP_READS = [
   'get_config',
   'get_permission_mode',
@@ -32,7 +24,6 @@ export const DESKTOP_READS = [
   'get_update_status',
 ] as const;
 
-/** The named writes: each acts on the machine, none replaces a configuration store from the phone's data. */
 export const DESKTOP_WRITES = [
   'set_permission_mode',
   'set_review_mode',
@@ -85,17 +76,12 @@ export interface ConfigWriteCapability {
 const capability = Object.freeze({}) as ConfigWriteCapability;
 let claimed = false;
 
-/**
- * The store write capability, handed out once (`settings/desktopConfig.ts` claims it when it
- * loads); any later claim throws, sending nothing.
- */
 export function claimConfigWrite(): ConfigWriteCapability {
   if (claimed) throw new DesktopMethodRefused(STORE_WRITE, 'its capability is already held by the store write guard');
   claimed = true;
   return capability;
 }
 
-/** The `set_config` payloads built with the capability and not sent yet: the only ones `RelayClient.desktop` lets through. */
 const sanctioned = new Set<string>();
 
 export function configWritePayload(cap: ConfigWriteCapability, requestId: string, params: Record<string, unknown>): string {
@@ -117,7 +103,6 @@ export function checkDesktopPayload(payload: string): void {
     throw new DesktopMethodRefused('', 'its payload is not JSON');
   }
   const method = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).method : undefined;
-  // Only text as this app builds it: no repeated or escaped key another reader could take differently.
   if (JSON.stringify(parsed) !== payload) throw new DesktopMethodRefused(String(method ?? ''), 'its payload is not as this app builds it');
   if (typeof method !== 'string') throw new DesktopMethodRefused(String(method), 'its payload names no method');
   if (method === STORE_WRITE) {

@@ -31,7 +31,6 @@ describe('new tab', () => {
     const tabs = screen.queryAllByTestId(/^session-tab-/);
     expect(tabs).toHaveLength(1);
     expect(env.sent('open')).toEqual([{ type: 'open', id: expect.any(String), cwd: '/home/me/shop' }]);
-    // The first message waits in the session's composer.
     expect(screen.getByLabelText('Message to the agent').props.value).toBe('Add a footer');
   });
 });
@@ -79,7 +78,6 @@ describe('session tab strip', () => {
     expect(screen.getByLabelText('Leave running in background')).toBeTruthy();
     expect(screen.getByLabelText('Close other tabs')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('End it on Workstation'));
-    // Nothing is sent before the person confirms.
     expect(env.sent('close')).toEqual([]);
     expect(screen.getByText('Close “Quiet one”?')).toBeTruthy();
     expect(screen.getByText('End "Quiet one" on Workstation: its agent stops')).toBeTruthy();
@@ -116,9 +114,7 @@ describe('session tab strip', () => {
     expect(mark(`${env.machineId}/f1`)).toBe('Failed');
     expect(mark(`${env.machineId}/i1`)).toBe('Agent');
     expect(mark(`${env.deskId}/far`)).toBe('Detached');
-    // The working tab carries the orbit.
     expect(within(screen.getByTestId(`session-tab-${env.machineId}/w1`)).getByTestId('tab-orbit')).toBeTruthy();
-    // Titles come from the machine's list once it answers.
     expect(tabTitles()).toEqual(['Busy one', 'Asks a question', 'Broke the build', 'Quiet one', 'On the old desk']);
   });
 

@@ -22,7 +22,6 @@ type Json = { name: string; vars: Record<string, string>; colors: Record<string,
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const json = (file: string): Json => require(`../themes/${file}.json`) as Json;
 
-/** A `colors` entry of the file, resolved through its `vars`, upper case. */
 function role(file: Json, key: string): string {
   let value: string | undefined = file.colors[key];
   for (let i = 0; value && !value.startsWith('#') && i < 8; i++) value = file.vars[value];
@@ -49,11 +48,9 @@ describe('the bundled themes', () => {
     expect(roles.border).toBe(role(theme, 'border'));
     expect(roles.raised).toBe(role(theme, 'userMessageBg'));
     expect(roles.light).toBe(file.endsWith('Light'));
-    // The palette derives without throwing; the user bubble and the strong border are the file's.
     const derived = derivePalette(roles);
     expect(derived.raised).toBe(role(theme, 'userMessageBg'));
     expect(derived.borderStrong).toBe(role(theme, 'border'));
-    // Contrast nudging: the text reads on every backing at AA.
     for (const backing of [derived.panel, derived.surface, derived.popover, derived.raised, derived.well]) {
       expect(contrast(derived.fg, backing)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(derived.muted, backing)).toBeGreaterThanOrEqual(4.5);

@@ -1,6 +1,3 @@
-// One sign-in helper on a machine over the relay. Answers go out once in `login_input` and are
-// never kept, logged or stored.
-
 import { t } from '../i18n';
 import type { Capabilities } from '../relay/capabilities';
 import { systemClock, type Clock } from '../relay/clock';
@@ -40,7 +37,6 @@ export const CANCEL_DRAIN_MS = 3000;
 
 export const OPEN_LIMIT_MS = 10000;
 
-/** In English (the tests' reference); shown in the active language (`native.providers.open_timed_out`). */
 export const OPEN_TIMED_OUT = `The sign-in helper on the machine did not start within ${OPEN_LIMIT_MS / 1000} seconds, so it was stopped. Try again to start a new one.`;
 
 export const MIN_HELPER_GAP_MS = 1000;
@@ -59,7 +55,6 @@ interface HelperLimit {
   cancels: number;
 }
 
-/** Every machine's limit, by machine id, for the app's life: a new visit of the screen keeps it. */
 const limits = new Map<string, HelperLimit>();
 
 function limitOf(machineId: string | undefined): HelperLimit {
@@ -222,15 +217,10 @@ export class LoginSession {
     this.set({ flow: { seq: ++this.flows, providerId: provider.id, provider: provider.name, log: [], authUrl: null, device: null, prompt: null, finished: null } });
   }
 
-  /**
-   * The answer to prompt `prompt` of flow `flow`, in one `login_input`, only while that prompt of
-   * that flow is the one shown; kept nowhere.
-   */
   answer(flow: number, prompt: number, value: string): void {
     const current = this.state.flow;
     if (!current?.prompt || current.seq !== flow || current.prompt.id !== prompt) return;
     this.set({ flow: { ...current, prompt: null } });
-    // An answer that can't go out ends the flow, saying so (never the answer itself).
     if (!this.input({ type: 'response', id: prompt, value })) {
       this.set({ flow: { ...current, prompt: null, finished: { ok: false, error: t('native.providers.answer_not_sent') } }, error: null });
     }
@@ -281,7 +271,6 @@ export class LoginSession {
       this.port.send(message);
       return true;
     } catch {
-      // Never the message itself: it may carry an answer.
       this.set({ error: t('native.providers.machine_not_connected') });
       return false;
     }
@@ -303,7 +292,6 @@ export class LoginSession {
         this.set({ phase: 'closed', stopping: false, error: this.state.error ?? t('providers.error.helper_stopped') });
         return;
       case 'error': {
-        // The relay's refusal never repeats what it carried.
         const error = typeof message.message === 'string' ? message.message : t('native.providers.refused');
         if (this.state.phase === 'opening') {
           this.clearOpen();

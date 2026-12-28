@@ -3,7 +3,6 @@ import { base64ToBytes, decodeUtf8 } from '../relay/bytes';
 export class OutputDecoder {
   private held = new Uint8Array(0);
 
-  /** The text of one more chunk; what ends mid-character waits for the next. */
   push(base64: string): string {
     let bytes: Uint8Array;
     try {
@@ -22,7 +21,6 @@ export class OutputDecoder {
     return text;
   }
 
-  /** Forget a held partial character (the screen starts over). */
   reset(): void {
     this.held = new Uint8Array(0);
   }

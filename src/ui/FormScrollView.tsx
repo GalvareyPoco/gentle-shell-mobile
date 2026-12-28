@@ -5,10 +5,6 @@ import { useKeyboardLift } from './keyboard';
 
 const MARGIN = 16;
 
-/**
- * The scroll offset that shows a field (`top`, `height` in the content) inside the visible
- * `viewport` with `margin` around it, or null when it already shows.
- */
 export function revealOffset({ offset, viewport, top, height, margin }: { offset: number; viewport: number; top: number; height: number; margin: number }): number | null {
   if (!(viewport > 0)) return null;
   const start = Math.max(0, top - margin);
@@ -46,7 +42,6 @@ export function FormScrollView({ children, onLayout, onScroll, scrollEventThrott
     const field = TextInput.State.currentlyFocusedInput() as Measured | null;
     const inner = scroll?.getInnerViewRef?.();
     if (!scroll || !field?.measureLayout || !inner) return;
-    // Fails (and does nothing) for a field outside this form.
     field.measureLayout(
       inner,
       (_x, y, _width, fieldHeight) => {

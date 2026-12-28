@@ -1,5 +1,4 @@
 export interface FakeTimeOptions {
-  /** The wall clock's start (`Date.now`), when the test reads it. */
   now?: number | Date;
 }
 

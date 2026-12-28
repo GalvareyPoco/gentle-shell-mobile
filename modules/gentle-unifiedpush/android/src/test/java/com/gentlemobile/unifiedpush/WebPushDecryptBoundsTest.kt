@@ -20,7 +20,6 @@ class WebPushDecryptBoundsTest {
     val b = Mac.getInstance("HmacSHA256"); b.init(SecretKeySpec(prk, "HmacSHA256"))
     b.update(info); b.update(1.toByte()); return b.doFinal().copyOf(n)
   }
-  /** Re-seal `record` plaintext (already padded) under the RFC example's keys, header with rs. */
   private fun seal(plain: ByteArray, rs: Int = 4096, idLen: Int = 65): ByteArray {
     val salt = rfc.copyOfRange(0, 16); val keyId = rfc.copyOfRange(21, 86)
     val ikm = hk(auth, shared, "WebPush: info".toByteArray() + byteArrayOf(0) + uaPublic + keyId, 32)

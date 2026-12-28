@@ -1,6 +1,3 @@
-// React Native only sends key events to a focused view behind `enableKeyEvents`, so this wraps the
-// window callback and sees each key first.
-
 package com.gentlemobile.keys
 
 import android.app.Activity
@@ -30,7 +27,6 @@ private val CHORDS: Map<Int, Set<Int>> = buildMap {
   put(KeyEvent.KEYCODE_TAB, setOf(CTRL, CTRL or SHIFT))
   put(KeyEvent.KEYCODE_O, setOf(CTRL or SHIFT))
   put(KeyEvent.KEYCODE_A, setOf(CTRL or SHIFT))
-  // Ctrl+Space the leader; Ctrl+Shift+Space the composer's dictation.
   put(KeyEvent.KEYCODE_SPACE, setOf(CTRL, CTRL or SHIFT))
 }
 
@@ -47,10 +43,8 @@ private val PALETTE: Map<Int, Set<Int>> = mapOf(
   KeyEvent.KEYCODE_P to setOf(CTRL),
 )
 
-/** Sent to JS and left to the focused field as well (the caret moves with text in it). */
 private val SHARED = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
-/** The review's keys, while a review asks for them and no field has the focus. */
 private val REVIEW: Map<Int, Set<Int>> = mapOf(
   KeyEvent.KEYCODE_J to setOf(0),
   KeyEvent.KEYCODE_K to setOf(0),
@@ -60,7 +54,6 @@ private val REVIEW: Map<Int, Set<Int>> = mapOf(
   KeyEvent.KEYCODE_ESCAPE to setOf(0),
 )
 
-/** Keys the Ctrl+Space leader binds (keys.ts): taken from the field after the leader; others still type. */
 private val LEADER_KEYS: Set<Int> = setOf(
   KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_X,
   KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_SEMICOLON, KeyEvent.KEYCODE_ESCAPE,
@@ -83,7 +76,6 @@ private fun codeName(keyCode: Int): String? = when (keyCode) {
   else -> null
 }
 
-/** The W3C `key`: the named key's name, else the character with Shift only, else `Unidentified`. */
 private fun keyName(event: KeyEvent, code: String?): String {
   when (code) {
     "Tab", "Enter", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight" -> return code
@@ -98,7 +90,6 @@ class GentleKeysModule : Module() {
   @Volatile private var paletteKeys = false
   @Volatile private var reviewKeys = false
 
-  // Main thread only (dispatchKeyEvent).
   private var leading = false
   private val taken = HashSet<Int>()
   private var wrapped = WeakReference<Window>(null)
@@ -130,7 +121,6 @@ class GentleKeysModule : Module() {
     }
   }
 
-  /** Wraps the current Activity window's callback, once per window (a new Activity gets its own). */
   private fun attach() {
     val activity: Activity = appContext.currentActivity ?: return
     activity.runOnUiThread {
@@ -146,7 +136,6 @@ class GentleKeysModule : Module() {
   private fun mods(event: KeyEvent): Int =
     (if (event.isCtrlPressed) CTRL else 0) or (if (event.isShiftPressed) SHIFT else 0) or (if (event.isAltPressed) ALT else 0)
 
-  /** Whether the module takes the key (true: the focused view never sees it). Main thread. */
   internal fun intercept(event: KeyEvent): Boolean {
     val keyCode = event.keyCode
     if (event.action == KeyEvent.ACTION_UP) return taken.remove(keyCode)
@@ -156,8 +145,6 @@ class GentleKeysModule : Module() {
     val meta = event.isMetaPressed
     val mods = mods(event)
     if (leading) {
-      // The leader's next key goes to keys.ts; the field keeps it unless it is one of the leader's
-      // entries or a chord (a plain letter still types).
       leading = false
       send(event, code ?: "")
       val ownsIt = keyCode in LEADER_KEYS || (mods and CTRL) != 0

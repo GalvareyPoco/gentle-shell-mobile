@@ -7,7 +7,6 @@ import { clone, lastEvent, onlyPrompt } from '../testing/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const card = (id: string) => screen.getByTestId(`kanban-card-${id}`);
-/** The pending footer's Send to agent. */
 const sendAll = () => fireEvent.press(screen.getByTestId('genui-send'));
 const placed = (cards: { id: string; column: string }[]) => cards.map((c) => `${c.id}:${c.column}`);
 
@@ -53,7 +52,6 @@ describe('dragging a card (long press, then drag)', () => {
     await f.rest();
     await f.moveTo(124, 10);
     await f.moveTo(248, 20);
-    // While held: the card is lifted, the gap opens in Doing (its count is the preview's) and nothing is sent yet.
     expect(screen.getByTestId('kanban-lifted')).toBeTruthy();
     expect(screen.getByText('2/1')).toBeTruthy();
     expect(onEvent).not.toHaveBeenCalled();

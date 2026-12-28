@@ -33,7 +33,7 @@ describe('GitScreen', () => {
     expect(screen.getByText('← src/a file.ts')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('README.md, modified, show its diff'));
     await pump();
-    expect(screen.getByLabelText('Added: A new line')).toBeTruthy(); // the controls' DiffView
+    expect(screen.getByLabelText('Added: A new line')).toBeTruthy();
     expect(env.sent('exec').at(-1)).toMatchObject({
       cwd: '/home/me/shop',
       argv: [
@@ -52,11 +52,9 @@ describe('GitScreen', () => {
         'README.md',
       ],
     });
-    // The top level is found once for the screen, not once per read.
     expect(env.sent('exec').filter((m) => (m.argv as string[]).includes('rev-parse'))).toHaveLength(1);
   });
 
-  // A row's +N in green and −M in red, each only when there are any; none untracked.
   it('shows each row’s added and removed lines like the desktop’s Changes list', async () => {
     await show('/home/me/shop');
     const row = (id: string) => within(screen.getByTestId(`git-change-${id}`));
@@ -87,8 +85,6 @@ describe('GitScreen', () => {
   it('shows a cut read as an error instead of part of it', async () => {
     const env = await show('/home/me/shop');
     expect(screen.getByLabelText('Staged, 1 file')).toBeTruthy();
-    // Every later exec answers with its output cut, on the connection that carries the screen's
-    // reads (the fleet's other dials are closed).
     const live = env.transport.connections.filter((c) => !c.isClosed && c.sent.some((m) => m.type === 'exec'));
     expect(live).toHaveLength(1);
     const conn = live[0];
@@ -102,7 +98,6 @@ describe('GitScreen', () => {
     const before = env.sent('exec').length;
     await fireEvent.press(screen.getByLabelText('Branches'));
     await pump();
-    // The branch list was read after the patch, and its answer came cut.
     const after = env.sent('exec').slice(before);
     expect(after.map((m) => (m.argv as string[]).includes('branch'))).toEqual([true]);
     expect(cut).toBe(1);

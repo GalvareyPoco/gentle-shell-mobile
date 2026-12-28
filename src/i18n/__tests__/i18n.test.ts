@@ -44,13 +44,59 @@ describe('the catalogs', () => {
 
   it('pair every plural form with its other form', () => {
     const ones = enKeys.filter((k) => k.endsWith('.one'));
-    expect(ones.filter((k) => !(k.replace(/\.one$/, '.other') in en))).toEqual([]);
+    expect(ones.filter((k) => !(k.replace(/\.one$/, '.other') in en) && !(k.startsWith('command_center.') && k.replace(/\.one$/, '.many') in en))).toEqual([]);
   });
 
   it('keep the phone’s own text under native.* and the rest as the desktop words it', () => {
     expect(translate('en', 'workspace.tabs.search_placeholder')).toBe('Search tabs');
     expect(translate('es', 'workspace.tabs.search_placeholder')).toBe('Buscar pestañas');
     expect(translate('es', 'settings.language.title')).toBe('Idioma de la interfaz');
+  });
+});
+
+describe('the profile words the desktop reworded', () => {
+  it.each([
+    ['profiles.empty.none', 'No profiles left. Create one with New profile.', 'No queda ningún perfil. Crea uno con Nuevo perfil.'],
+    ['profiles.footer.pin_repo', 'Use in this repo (this clone only)', 'Usar en este repo (solo este clon)'],
+    ['profiles.footer.publish', 'Publish to repo (committed file)', 'Publicar en el repo (archivo versionado)'],
+    ['profiles.mode.label', 'Who writes code', 'Quién escribe el código'],
+    ['profiles.scope.no_parts', 'Not in use', 'Sin usar'],
+    ['profiles.scope.used_in_session', 'In this session', 'En esta sesión'],
+    ['settings.appearance.theme.panel_borders_neutral', 'Neutral', 'Neutral'],
+  ] as const)('%s', (key, english, spanish) => {
+    expect([translate('en', key), translate('es', key)]).toEqual([english, spanish]);
+  });
+});
+
+describe('the Command center’s words, as the desktop has them', () => {
+  it.each([
+    ['command_center.needs_you.none', 'No session needs you', 'Ninguna sesión te necesita'],
+    ['command_center.needs_you.many', '{} sessions need you', '{} sesiones te necesitan'],
+    ['command_center.state.done', 'finished', 'por revisar'],
+    ['command_center.open', 'Open session', 'Abrir la sesión'],
+    ['command_center.later', 'Later', 'Más tarde'],
+    ['command_center.hint.answer', 'Answer “{}” in your own words', 'Responde a “{}” con tus palabras'],
+    ['command_center.hint.subagent', 'Tell “{}” something about this subagent', 'Dile algo a “{}” sobre este subagente'],
+    ['command_center.hint.write', 'Write to “{}”', 'Escribe a “{}”'],
+    ['command_center.put_off', '“{}” waits for later.', '“{}” queda para más tarde.'],
+    ['command_center.see', 'See “{}”', 'Ver “{}”'],
+    ['command_center.sent', 'Sent to “{}”', 'Enviado a “{}”'],
+    ['command_center.sent_about', 'Sent to “{}”, about {}', 'Enviado a “{}”, sobre {}'],
+    ['command_center.sent_answer', 'Sent to “{}”: {}', 'Enviado a “{}”: {}'],
+    ['command_center.subagent.asked', 'What “{}” asked it to do', 'Qué le pidió “{}”'],
+    ['command_center.subagent.asks', 'It asked “{}” and waits for the answer:', 'Le preguntó a “{}” y espera la respuesta:'],
+    ['command_center.subagent.goes', 'It only listens to “{}”. What you write above goes there and names this subagent.', 'Solo escucha a “{}”. Lo que escribas arriba va ahí y nombra a este subagente.'],
+    ['command_center.subagent.not_answer', "It doesn't answer the question “{}” has for you.", 'No responde la pregunta que “{}” tiene para ti.'],
+    ['command_center.subagent.of', 'Subagent of “{}”', 'Subagente de “{}”'],
+    ['command_center.subagent.unlisted', '“{}” no longer lists this subagent. This is the last that was known.', '“{}” ya no muestra este subagente. Esto es lo último que se supo.'],
+    ['command_center.subagent.waits', 'It waits for an answer. “{}” knows which one.', 'Espera una respuesta. “{}” sabe cuál.'],
+  ] as const)('%s', (key, english, spanish) => {
+    expect([translate('en', key), translate('es', key)]).toEqual([english, spanish]);
+  });
+
+  it('have no em dash', () => {
+    const own = (catalog: Record<string, string>) => Object.entries(catalog).filter(([k, text]) => /^(command_center|native\.center)\./.test(k) && text.includes('\u2014'));
+    expect([own(en), own(es)]).toEqual([[], []]);
   });
 });
 
@@ -89,7 +135,6 @@ describe('plurals, with the desktop’s rule (1 is one, anything else other)', (
     expect(translatePlural('es', 'native.profiles.seed_body', 1, { machine: '{n}' })).toBe(
       'Escribe el profiles.json de {n} con un perfil, "current", que guarda el ruteo en efecto (1 ruta), y lo hace predeterminado para las sesiones nuevas.',
     );
-    // `{}` and `{n}` in the text itself still get the count.
     expect(translatePlural('es', 'native.machines.sessions', 3)).toBe('3 sesiones');
     expect(t.n('native.memory.count', 1)).toBe('1 memory');
   });
@@ -176,7 +221,6 @@ describe('the language choice', () => {
     expect(getLanguage()).toBe('es');
     expect(heard).toEqual(['es']);
     expect(storage.data.get(LANGUAGE_KEY)).toBe('es');
-    // Read back on the next start.
     resetLanguageForTest();
     expect(await startWithLanguage(storage, () => 'en-US')).toBe('es');
     await chooseLanguage(storage, 'system');

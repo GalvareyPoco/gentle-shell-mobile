@@ -5,7 +5,6 @@ import { FakeClock } from '../../testing/fakeClock';
 
 type Rec = Record<string, unknown>;
 
-// Every machine's limit on new helpers lives for the app's life: no test inherits another's.
 beforeEach(() => resetHelperLimits());
 
 const P = { id: 'p', name: 'P', configured: false, source: null, oauth: { label: 'P', subscription: false }, apiKey: { interactive: true } } as unknown as ProviderInfo;
@@ -26,7 +25,6 @@ function rig() {
   const s = new LoginSession(port, clock);
   const deliver = (m: RelayMessage) => listener?.(m);
   const say = (id: string, message: Rec) => deliver({ type: 'login_message', id, message });
-  /** The helper answers its open and lists the providers. */
   const ready = (id = s.id) => {
     deliver({ type: 'login_opened', id });
     say(id, PROVIDERS);
@@ -37,7 +35,6 @@ function rig() {
   return { s, sent, clock, deliver, say, ready, of, opens, closes, state: (x: string) => stateListener?.(x) };
 }
 
-/** Begin a sign-in and cancel it; the helper ends the flow at once. */
 function cancelFlow(r: ReturnType<typeof rig>) {
   const id = r.s.id;
   r.s.begin(P, true);
@@ -67,7 +64,6 @@ describe('every open is bounded', () => {
     r.clock.advance(1);
     expect(r.s.snapshot()).toMatchObject({ phase: 'closed', stopping: false, error: OPEN_TIMED_OUT, retryable: true, flow: null });
     expect(r.closes()).toEqual([first, second]);
-    // It answering late changes nothing.
     r.ready(second);
     expect(r.s.snapshot().phase).toBe('closed');
     r.s.retry();
@@ -130,7 +126,6 @@ describe('a modest limit on new helpers', () => {
     const r = rig();
     r.s.open();
     r.ready();
-    // The time from one open to the next, with each cancel a second after its helper opened.
     const gaps: number[] = [];
     let lastOpen = r.clock.now();
     for (let i = 0; i < 6; i++) {
@@ -143,7 +138,6 @@ describe('a modest limit on new helpers', () => {
       r.ready();
     }
     expect(gaps).toEqual([1000, 1000, 1000, 2000, 4000, 8000]);
-    // A sign-in that ends by itself (done) resets the count.
     const id = r.s.id;
     r.s.begin(P, true);
     r.say(id, { type: 'done', provider: 'p' });
@@ -243,7 +237,6 @@ describe('helper isolation after a cancel (the verifier’s probes)', () => {
     for (let i = 0; i < 20; i++) {
       const before = r.opens().length;
       cancelFlow(r);
-      // The new helper opens when the limit allows, and answers at once.
       while (r.opens().length === before) r.clock.advance(100);
       r.ready();
     }

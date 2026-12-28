@@ -1,6 +1,3 @@
-// Receives distributor broadcasts; Android starts the app's process for them even when it is
-// closed.
-
 package com.gentlemobile.unifiedpush
 
 import android.content.Context
@@ -34,7 +31,6 @@ class PushReceiver : MessagingReceiver() {
     val id = PushReplays.idOf(message)
     if (store.wasHandled(id)) return
     deliver(context, payload, store)
-    // Marked last: the distributor delivers again what the process died handling.
     store.markHandled(id)
   }
 

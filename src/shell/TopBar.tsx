@@ -9,39 +9,26 @@ import { themed, useTheme } from '../theme/store';
 
 export interface TopBarProps {
   top: number;
-  /** The machine the player's music plays on (its name), shown in the player. */
   musicMachine?: string | null;
-  /** A sideways swipe on the bar opens a drawer (Shell). */
   swipeHandlers?: GestureResponderHandlers;
-  /** The shown session's folder; none on the new tab. */
   name: string | null;
-  /** Agents in other folders: amber when one needs you, the accent while one works. */
   elsewhere: 'needs' | 'working' | null;
   unread: number;
-  /** The browser's pages (the tray's count); the tray's button shows while there are any. */
   pages?: number;
   onPages?(): void;
-  /** The shown machine's connection while it is connected, for the music player; none hides its button. */
   music?: MusicHost | null;
-  /** The shown session has a folder the Files sidebar can show. */
   files: boolean;
-  /** On a wide window the chip opens the workspace menu: whether it is open (undefined on a phone, where it opens the drawer). */
   menuOpen?: boolean;
-  /** On a wide window the right sidebar docks and the Files button shows or hides it: whether it is shown. */
   filesShown?: boolean;
   onChip(): void;
   onFiles(): void;
   onNotices(): void;
   onPalette(): void;
   onMenu(): void;
-  /** The wide window's thin title bar, in the desktop's order; a phone's bar otherwise. */
   docked?: boolean;
-  /** Docked: the Host badge while the shown machine is the host (its tip: where remote machines reach it); none hides it. */
   host?: { tip: string } | null;
   onHost?(): void;
-  /** Docked, with a tab shown: the layout menu's button; none hides it. */
   onLayout?: (() => void) | null;
-  /** Docked: the floating terminal's button (open: one is open, shown or minimised); none hides it. */
   terminal?: { open: boolean } | null;
   onTerminal?(): void;
 }
@@ -211,7 +198,6 @@ const styles = themed(() => StyleSheet.create({
     paddingRight: 6,
     borderRadius: 8,
     borderWidth: 1,
-    // The hairline at 0.6 over the popover layer.
     borderColor: colors.border,
     backgroundColor: alpha(colors.popover, 0.8),
   },
@@ -224,7 +210,6 @@ const styles = themed(() => StyleSheet.create({
   thinButton: { width: THIN, height: THIN },
   thinBadge: { top: 4, right: 3 },
   buttonPressed: { backgroundColor: colors.surfaceHover },
-  // 13 px petal pill, 9 px bold, top right.
   badge: {
     position: 'absolute',
     top: 8,
@@ -238,7 +223,6 @@ const styles = themed(() => StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: colors.well, fontSize: 9, fontWeight: '700', lineHeight: 11 },
-  // In the info color: a small pill, its text in the color over a tint of it.
   hostChip: { height: 20, paddingHorizontal: 8, marginRight: 4, borderRadius: 999, justifyContent: 'center', backgroundColor: alpha(colors.info, 0.14), borderWidth: 1, borderColor: alpha(colors.info, 0.35) },
   hostText: { color: colors.info, fontSize: type.meta, fontWeight: '600' },
   rule: { width: 1, height: 14, marginHorizontal: 4, backgroundColor: colors.border },

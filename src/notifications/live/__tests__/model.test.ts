@@ -173,7 +173,6 @@ describe('noticeOf', () => {
       actions: ['open'],
       links: ['gentlemobile://live?machine=m1&session=s1&title=Fix%20login'],
       line: 'Working · Fix login',
-      // No folder known: its machine is its project.
       project: 'm1',
       projectName: 'mac',
       machineName: 'mac',

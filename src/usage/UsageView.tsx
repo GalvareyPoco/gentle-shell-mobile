@@ -215,17 +215,9 @@ function Stats({ entry, metric, onMetric, onRange }: { entry: StatsEntry; metric
   );
 }
 
-/**
- * Widths (rem-px) on a phone: the desktop's 760 px screen has room for the name beside 244 px of
- * numbers; a phone's ~320 px card keeps the same proportions at 0.8 so the name still shows.
- */
 export const PHONE_COLUMN_SCALE = 0.8;
 const columnWidth = (desktop: number) => Math.round(desktop * PHONE_COLUMN_SCALE);
 
-/**
- * With an absolute path is its folder (faint) and its last part (the row's color); anything else is
- * whole.
- */
 export function splitProject(name: string): [string, string] {
   if (!name.startsWith('/')) return ['', name];
   const at = name.lastIndexOf('/');

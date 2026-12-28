@@ -7,7 +7,6 @@ export interface Machine {
   host: string;
   port: number;
   via?: string;
-  /** `paired`: reached without Tailscale, over TLS with this phone's key and the host's key pinned. */
   kind?: 'paired';
   fingerprint?: string;
 }
@@ -44,7 +43,6 @@ export class MemoryStorage implements KeyValueStorage {
   }
 }
 
-/** `storage` with every key under `scope`: lists kept apart never see each other. */
 export function scopedStorage(storage: KeyValueStorage, scope: string): KeyValueStorage {
   return {
     getItem: (key) => storage.getItem(`${scope}/${key}`),
@@ -65,7 +63,6 @@ function readMachines(raw: string | null): Machine[] {
         (m): m is Machine =>
           !!m && typeof m.id === 'string' && typeof m.name === 'string' && typeof m.host === 'string' && typeof m.port === 'number',
       )
-      // A paired entry without its pinned key could never be reached safely.
       .filter((m) => m.kind !== 'paired' || (typeof m.fingerprint === 'string' && m.fingerprint.startsWith('SHA256:')))
       .map((m) => {
         const machine: Machine = { id: m.id, name: m.name, host: m.host, port: m.port };
@@ -84,7 +81,6 @@ function readMachines(raw: string | null): Machine[] {
 export class MachineStore {
   private list: Machine[];
   private readonly listeners = new Set<() => void>();
-  /** Host syncs, one after another (each reads the list the last one saved). */
   private syncing: Promise<unknown> = Promise.resolve();
 
   private constructor(

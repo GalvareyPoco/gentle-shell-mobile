@@ -142,7 +142,7 @@ export class FakeShell {
   }
 
   private type(terminal: FakeTerminal, text: string): void {
-    if (text.startsWith('\x1b')) return; // arrows and other keys: no history here
+    if (text.startsWith('\x1b')) return;
     for (const char of text) {
       if (char === '\r' || char === '\n') {
         const line = terminal.line;

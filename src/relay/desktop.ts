@@ -5,10 +5,6 @@ export * from './desktopMethods';
 export const DESKTOP_WIDGET_KEY = 'gentle-desktop-rpc';
 export const DESKTOP_ID_LIMIT = 64;
 
-/**
- * The widget line each answer's `data` came in, as Gentle Shell wrote it (held weakly, by the
- * parsed object).
- */
 const answerTexts = new WeakMap<object, string>();
 
 export function desktopAnswerText(data: unknown): string | null {

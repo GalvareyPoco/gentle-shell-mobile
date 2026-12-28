@@ -9,7 +9,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 const WAIT: Duration = Duration::from_secs(10);
 
-/// A fresh directory under the system temp dir, removed when dropped.
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -39,7 +38,6 @@ impl Drop for TempDir {
     }
 }
 
-/// A pairing host whose owner answers by hand ([`Host::decide`]).
 fn start(dir: &Path) -> (Arc<Host>, Listener) {
     let host = Host::open(dir).unwrap();
     let listener = host.listen("127.0.0.1:0".parse().unwrap()).unwrap();
@@ -52,7 +50,6 @@ fn link(host: &Host, listener: &Listener, issued: SystemTime) -> String {
         .to_string()
 }
 
-/// The request waiting on `host`, once one comes.
 fn asked(host: &Host, listener: &Listener) -> pi_rpc::remote::PairingRequest {
     let requests = listener.requests();
     let deadline = Instant::now() + WAIT;
@@ -84,8 +81,6 @@ fn pairing_code(events: &Receiver<Event>) -> String {
     }
 }
 
-/// Pair the device whose identity is in `identity` with `link`, the owner confirming it: the
-/// connection and the listener's events after `on_connected`.
 fn paired(
     host: &Host,
     listener: &Listener,
@@ -138,8 +133,6 @@ fn an_unreadable_identity_is_an_error() {
     ));
 }
 
-/// A key `device_identity` made in `legacy`, the folder an earlier build kept it in: its
-/// fingerprint.
 fn legacy_key(temp: &TempDir, legacy: &str) -> String {
     device_identity(temp.dir(legacy)).unwrap().fingerprint
 }
@@ -216,7 +209,6 @@ fn a_corrupt_legacy_key_is_refused_not_replaced_by_a_new_identity() {
         panic!("a corrupt key is an error");
     };
     assert!(reason.contains("is not an identity key"), "{reason}");
-    // Asked again, still refused: no fresh key took its place.
     assert!(matches!(
         device_identity(protected),
         Err(PairingError::Identity { .. })
@@ -231,7 +223,6 @@ fn a_corrupt_legacy_key_is_refused_not_replaced_by_a_new_identity() {
 fn a_folder_of_another_shape_looks_for_no_legacy_key() {
     let temp = TempDir::new("no-legacy");
     let other = legacy_key(&temp, "x/files/remote-identity");
-    // `x/elsewhere` is neither `no_backup` nor `Library/Application Support`.
     let fresh = device_identity(temp.dir("x/elsewhere/remote-identity")).unwrap();
     assert_ne!(fresh.fingerprint, other);
     assert!(temp.join("x/files/remote-identity/identity.key").exists());
@@ -358,7 +349,6 @@ fn pairing_shows_the_code_then_connects_once_the_owner_confirms() {
     );
     assert_eq!(host.devices().unwrap().len(), 1);
 
-    // Both ends talk over the paired connection.
     let served = listener.connections().recv_blocking().unwrap();
     served
         .send(&json!({"type": "sessions", "sessions": []}))
@@ -467,7 +457,6 @@ fn a_host_that_stops_listening_while_asked_refuses_the_device() {
 #[test]
 fn an_unreachable_host_is_reported_as_such() {
     let temp = TempDir::new("unreachable");
-    // A port nobody listens on: bind one, then let it go.
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -511,7 +500,6 @@ fn a_paired_device_reconnects_with_the_pinned_fingerprint() {
         wait(&events),
         Event::Connected(json!({"type": "hello", "version": 1}))
     );
-    // No new entry and no code: the same device.
     assert_eq!(host.devices().unwrap(), listed);
     assert_eq!(host.request(), None);
 }
@@ -593,7 +581,6 @@ fn cancelling_while_the_owner_decides_reports_closed_at_once_and_nothing_after()
         Err(RelayError::Closed)
     );
 
-    // The owner confirming late connects nobody on this side.
     assert!(host.decide(&request.key, true));
     assert_quiet(&events);
 }

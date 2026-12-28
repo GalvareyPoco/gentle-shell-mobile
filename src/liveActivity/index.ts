@@ -68,7 +68,6 @@ export function startLiveActivities(options: StartLiveActivitiesOptions): LiveAc
     tint: () => notificationColor(themeNow().theme),
   });
   void current.start();
-  // After the start's clean-up is queued, so a plan's first card never precedes it.
   stopBriefs = followBriefs(current);
   return current;
 }

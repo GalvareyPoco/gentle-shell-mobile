@@ -8,8 +8,8 @@ import { ConversationView } from '../ConversationView';
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 const SESSION = { id: 's-1', title: 'Tidy the repo', cwd: '/home/me/shop', state: 'idle', since: 1 };
-const EDIT_HINT = 'Edit this message; the others stay queued (queued images are dropped)';
-const SEND_NOW_HINT = 'Stop the current turn and send all queued text now (without images)';
+const EDIT_HINT = 'Edit this message; the others stay queued';
+const SEND_NOW_HINT = 'Stop the current turn and send all queued messages now';
 
 type Relay = ReturnType<typeof fakeRelay>;
 
@@ -18,7 +18,6 @@ async function type(text: string) {
   await fireEvent.changeText(field(), text);
 }
 
-/** A running turn with `first` then `second` queued as steering. */
 async function queued(texts = ['first', 'second']): Promise<Relay> {
   const relay = fakeRelay({ sessions: [SESSION] });
   await pump();
@@ -37,7 +36,6 @@ async function queued(texts = ['first', 'second']): Promise<Relay> {
   return relay;
 }
 
-/** Hold every `clear_queue` request on its way to the host until released (or answered with a failure). */
 function holdClear(relay: Relay) {
   const conn = relay.conn();
   const pass = conn.onSend!;
@@ -60,7 +58,6 @@ function holdClear(relay: Relay) {
   };
 }
 
-/** The queue commands sent after the first `clear_queue`. */
 const afterClear = (relay: Relay) => {
   const all = relay.actions();
   return all.slice(all.findIndex((c) => c.type === 'clear_queue'));
@@ -81,13 +78,11 @@ describe('queued prompts', () => {
     const hold = holdClear(relay);
     await fireEvent.press(screen.getByLabelText('Queued: first. Edit'));
     await pump();
-    // The rows and the chip go at once: no second edit of the same queue.
     expect(screen.queryByLabelText('Queued: first. Edit')).toBeNull();
     expect(screen.queryByLabelText('Queued: second. Edit')).toBeNull();
     expect(screen.queryByText('2 queued')).toBeNull();
     expect(relay.actions().at(-1)).toEqual({ type: 'clear_queue' });
 
-    // Enter sends nothing while the edit waits; the draft stays.
     await type('also');
     await fireEvent.press(screen.getByLabelText('Steer the running agent'));
     await pump();
@@ -103,7 +98,6 @@ describe('queued prompts', () => {
     expect(screen.getByText('1 queued')).toBeTruthy();
     expect(screen.queryByText('That message was already sent')).toBeNull();
 
-    // Once the edit is done, Send goes again (a steer, the turn still runs).
     await fireEvent.press(screen.getByLabelText('Steer the running agent'));
     await pump();
     expect(relay.actions().at(-1)).toEqual({ type: 'prompt', message: 'first\n\nalso', streamingBehavior: 'steer' });
@@ -114,7 +108,6 @@ describe('queued prompts', () => {
     const hold = holdClear(relay);
     await fireEvent.press(screen.getByLabelText('Queued: first. Edit'));
     await pump();
-    // The turn reaches its next step and takes the queued prompt in.
     const conversation = relay.host.conversation('s-1');
     await act(() => {
       conversation.playUntil('tool_execution_end');
@@ -126,7 +119,6 @@ describe('queued prompts', () => {
     expect(screen.getByText('That message was already sent')).toBeTruthy();
     expect(field().props.value).toBe('');
     expect(afterClear(relay)).toEqual([{ type: 'clear_queue' }]);
-    // A tap dismisses it.
     await fireEvent.press(screen.getByText('That message was already sent'));
     expect(screen.queryByText('That message was already sent')).toBeNull();
   });
@@ -188,7 +180,6 @@ describe('queued prompts', () => {
 
       await app.set('background');
       await pump();
-      // Away, the turn takes the queue in and ends.
       await act(() => relay.host.conversation('s-1').playAll());
       await pump();
       await app.set('active');

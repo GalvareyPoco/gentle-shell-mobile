@@ -4,7 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { useLanguage } from '../i18n';
 import type { DesktopLink } from '../controls/desktopLink';
 import { useWriteCancel } from '../controls/useWriteCancel';
-import { colors, radius, space, type } from '../theme';
+import { colors, lineText, radius, space, type } from '../theme';
 import { Chip } from '../ui/Chip';
 import { Button, SectionLabel } from '../ui/common';
 import { Ico } from '../ui/Lucide';
@@ -182,7 +182,7 @@ function Row({ entry, scope, cwd, now, opening, onPress }: { entry: SavedSession
 const styles = themed(() => StyleSheet.create({
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
   field: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 12, borderRadius: radius.row, backgroundColor: colors.well, borderWidth: 1, borderColor: colors.input },
-  input: { flex: 1, color: colors.fg, fontSize: 14, paddingVertical: 0 },
+  input: { ...lineText(14), flex: 1 },
   reload: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   error: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
   errorText: { flex: 1, color: colors.danger, fontSize: 12 },

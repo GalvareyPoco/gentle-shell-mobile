@@ -4,12 +4,16 @@ import { Share } from 'react-native';
 
 import { DesktopLink } from '../../controls/desktopLink';
 import type { FakeDesktop } from '../../relay/fakeControls';
+import { restoreWindow, setWindow } from '../../shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { ProfilesEditor } from '../ProfilesEditor';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true), getStringAsync: jest.fn(async () => '') }));
 
 type Rec = Record<string, unknown>;
+
+beforeEach(() => setWindow(1000));
+afterEach(() => restoreWindow());
 
 const FOLDER = '/home/me/shop';
 
@@ -61,7 +65,7 @@ beforeEach(() => {
 describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
   it('renames in place, then follows the fallbacks and the clone pin, one set_config per store', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     const before = JSON.stringify(env.fake.profiles);
     await rename('deeper', 'deep');
     expect(env.configWrites().map((w) => [w.params.store, w.params.expectedRevision])).toEqual([
@@ -69,19 +73,18 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
       ['profile_fallbacks', 'w-profile_fallbacks-global-1'],
       ['pins', expect.any(String)],
     ]);
-    // Value-identical except the rename (the key in its place, its workflow entry with it).
     expect(JSON.stringify(env.configWrites('profiles')[0].params.data)).toBe(before.replace('"deep":{', '"deeper":{').replace('"workflow":{"deep":', '"workflow":{"deeper":'));
     expect(env.fake.fallbacks).toEqual({ kind: 'gentle-pi.profile_model_fallbacks', version: 1, profiles: { fast: { orchestrator: ['anthropic/claude-sonnet-4-5'] }, deeper: { orchestrator: ['anthropic/claude-sonnet-4-5', 'openai/gpt-5'] } } });
     expect(env.configWrites('pins')[0].params.data).toEqual({ source: 'local', profile: 'deeper' });
     expect(env.fake.pins).toEqual({ local: 'deeper', repo: null });
     expect(screen.getByText('Profile "deep" renamed to "deeper". Updated the clone pin.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'deeper' }).props.accessibilityState).toMatchObject({ selected: true });
-    expect(screen.queryByRole('button', { name: 'deep' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^deeper(, repo)?$/ }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.queryByRole('button', { name: /^deep(,|$)/ })).toBeNull();
   });
 
   it('a committed declaration naming it is only reported, never written', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: null, repo: 'deep' }) });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(env.configWrites().map((w) => w.params.store)).toEqual(['profiles', 'profile_fallbacks']);
     expect(env.fake.pins).toEqual({ local: null, repo: 'deep' });
@@ -91,7 +94,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
   it('a refused clone pin write says the pin still names the old profile; nothing is retried', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
     env.fake.storeFailures.pins = { code: 'write_failed', message: 'git is busy' };
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(env.configWrites().map((w) => w.params.store)).toEqual(['profiles', 'profile_fallbacks', 'pins']);
     expect(env.fake.pins).toEqual({ local: 'deep', repo: null });
@@ -128,7 +131,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
     ['digits only', '42', 'Profile name "42" is made only of digits, and this app would move it to the front of the file, so it can\'t be added from here. Use another name, or add it on the desktop or in a terminal with /gentle:profiles.'],
   ])('%s: refused with the reason, nothing written', async (_what, name, text) => {
     const env = await open();
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename(name, 'deep');
     expect(screen.getByText(text)).toBeTruthy();
     expect(env.writes()).toEqual([]);
@@ -137,7 +140,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
 
   it('a refused profiles write says why and follows nothing', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     const before = JSON.stringify(env.fake.profiles);
     env.fake.configFailure = { code: 'write_failed', message: 'disk full' };
     await rename('deeper', 'deep');
@@ -149,7 +152,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
 
   it('an unknown outcome says so, follows nothing, and reads the store again before any other write', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     env.fake.configAnswer = { surprise: true };
     const reads = env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'profiles').length;
     await rename('deeper', 'deep');
@@ -162,7 +165,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
   it('a fallbacks write that fails after the rename says the chains still name the old profile', async () => {
     const env = await open();
     env.fake.storeFailures.profile_fallbacks = { code: 'write_failed', message: 'disk full' };
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(env.configWrites().map((w) => w.params.store)).toEqual(['profiles', 'profile_fallbacks']);
     expect(screen.getByText('Profile "deep" renamed to "deeper". The profile fallbacks were not updated: disk full. They still list chains for "deep"; move them to "deeper" with /gentle:profiles on Workstation.')).toBeTruthy();
@@ -172,7 +175,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
     const env = await open({
       prepare: (fake) => (fake.fallbacks = { kind: 'gentle-pi.profile_model_fallbacks', version: 1, profiles: { deeper: { orchestrator: ['stale/x'] }, deep: { orchestrator: ['a/b'] }, fast: { scout: ['c/d'] } } }),
     });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(env.configWrites().map((w) => w.params.store)).toEqual(['profiles', 'profile_fallbacks']);
     expect(JSON.stringify(env.configWrites('profile_fallbacks')[0].params.data)).toBe('{"kind":"gentle-pi.profile_model_fallbacks","version":1,"profiles":{"deeper":{"orchestrator":["a/b"]},"fast":{"scout":["c/d"]}}}');
@@ -188,7 +191,6 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
     expect(screen.getByText('Profile "balanced" renamed to "night".')).toBeTruthy();
   });
 
-  /** The fallbacks write of the rename writes, then answers what the phone can't read (an unknown outcome). */
   const unknownFallbacks = (fake: FakeDesktop, rereadFails: boolean) => {
     const answer = fake.answer.bind(fake);
     jest.spyOn(fake, 'answer').mockImplementation((session, method, params) => {
@@ -204,7 +206,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
   it('an unknown outcome of the fallbacks write: not sent again; read again, then the clone pin follows; the message says so', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
     unknownFallbacks(env.fake, false);
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     const reads = () => env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'profile_fallbacks').length;
     const before = reads();
     await rename('deeper', 'deep');
@@ -218,7 +220,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
   it('an unknown outcome of the fallbacks write that can’t be read again: neither it nor the clone pin is sent; the message says the pin still names the old profile', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
     unknownFallbacks(env.fake, true);
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(env.configWrites().map((w) => w.params.store)).toEqual(['profiles', 'profile_fallbacks']);
     expect(env.fake.pins).toEqual({ local: 'deep', repo: null });
@@ -230,7 +232,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
     const env = await open({
       prepare: (fake) => fake.setRaw('profile_fallbacks', '{"kind":"gentle-pi.profile_model_fallbacks","version":1,"profiles":{"deep":{"orchestrator":["a/b"]}},"retries":12345678901234567890}'),
     });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(screen.getByText('Profile "deep" has fallback chains, and the profile fallbacks store can’t be written back from here: the number 12345678901234567890 at retries would not come back as read. Rename it on the desktop or with /gentle:profiles.')).toBeTruthy();
     expect(env.writes()).toEqual([]);
@@ -238,7 +240,7 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
 
   it('refused while the repository pins can’t be read (the clone pin may name it)', async () => {
     const env = await open({ prepare: (fake) => (fake.readFailures.pins = { code: 'config_unavailable', message: 'git is busy' }) });
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await rename('deeper', 'deep');
     expect(screen.getByText('Rename waits until the repository pins can be read: the clone pin follows a renamed profile, and Profiles can’t tell whether it names "deep".')).toBeTruthy();
     expect(env.writes()).toEqual([]);
@@ -279,7 +281,7 @@ describe('Export (actions.rs export_saved), to the clipboard or the share sheet'
 
   it('never carries the workflow, other profiles or other store keys', async () => {
     await open();
-    await press('deep');
+    await press(/^deep(, repo)?$/);
     await press('Export this profile…');
     const text = String(screen.getByLabelText('Export of "deep"').props.children);
     expect(JSON.parse(text)).toEqual({ kind: 'gentle-pi.agent_model_profile', version: 1, name: 'deep', config: { orchestrator: { model: 'claude-opus-4-1', thinking: 'high' } } });
@@ -323,7 +325,6 @@ describe('Import (actions.rs import_profile, add_import), pasted', () => {
     expect(env.configWrites()).toHaveLength(1);
     const data = env.configWrites()[0].params.data as Rec;
     expect(JSON.stringify(data)).toBe(JSON.stringify({ ...before, profiles: { ...(before.profiles as Rec), night: { orchestrator: { model: 'openai/gpt-5', thinking: 'low' }, scout: { model: 'anthropic/claude-haiku-4-5' } } } }));
-    // add_import puts `dropped_prefix` and the names together without a space, as here.
     expect(screen.getByText('Imported "night" (2 routes). Left out invalid entries:bad name!.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'night' }).props.accessibilityState).toMatchObject({ selected: true });
   });
