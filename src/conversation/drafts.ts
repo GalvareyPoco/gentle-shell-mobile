@@ -190,6 +190,10 @@ export class DraftStore<I = unknown> {
     return (this.going.get(key) ?? []).some((going) => !going.arrived && !going.changed && going.text === text);
   }
 
+  anyOnItsWay(): boolean {
+    return this.asides.size > 0 || [...this.going.values()].some((all) => all.some((going) => !going.arrived));
+  }
+
   keepAside(aside: Aside): Promise<void> {
     this.asides.add(aside);
     this.dirty = true;

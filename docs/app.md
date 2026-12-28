@@ -156,8 +156,8 @@ xcrun simctl launch booted com.gentlemobile.app
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
   widget), `gentle-recorder` (dictation's microphone and the voice models'
-  folder), `gentle-update` (Android: the installed version, its signing
-  certificate and the phone's architectures) and `gentle-live-activity` (iOS Live Activity; see its README).
+  folder), `gentle-update` (Android: the app's own update, from the
+  download to Android's installer) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
 - `src/shell/`: the frame (`Shell.tsx`): title bar, tab strip, drawers,
@@ -1390,7 +1390,19 @@ words.
   dialog, a drawer or a full-screen view, a question, the keyboard, dictation,
   a terminal or another screen. It leaves when one of them begins and comes
   back after.
-- Download asks, then opens the release's page in the browser.
+- Download brings the file into the app, with its progress and Cancel. It
+  goes on while the app is used, whatever screen shows, and isn't begun again
+  by another tap. When it is whole and checked, Install opens Android's own
+  confirmation. Closing the app in the middle leaves nothing.
+- The first time, Android needs permission for this app to install: the card
+  explains it, opens Android's setting, and goes on when the person comes
+  back with it given. If Android closed the app meanwhile, the download is
+  still there and Install continues.
+- With a dictation under way or a message on its way it says so instead of
+  opening the confirmation. Drafts are saved first. Cancelled in Android's
+  dialog, the download stays to try again.
+- A failure says why, with Retry. Open in GitHub is always there and asks
+  before opening the browser.
 - Settings › Updates › App has the version, the same card, Check for updates
   (which says when it fails, and shows a skipped version again) and the switch
   of the automatic check. What it finds there shows as a notice only from the

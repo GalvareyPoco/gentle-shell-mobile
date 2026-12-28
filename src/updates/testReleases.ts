@@ -1,6 +1,7 @@
 import { utf8Encode } from '../relay/bytes';
 import { MemoryStorage, type KeyValueStorage } from '../machines/store';
 import { AppUpdates, type AppUpdatesOptions } from './appUpdates';
+import { fakeInstaller, type FakeInstaller } from './testInstaller';
 import type { StreamFetcher } from './latest';
 
 const DIGEST = 'a1'.repeat(32);
@@ -57,6 +58,7 @@ export function fakeGithub(answer: FakeGithub['answer'] = releaseAnswer('0.1.6')
 export const RELEASE_BUILD = { version: '0.1.5', abis: ['arm64-v8a', 'armeabi-v7a'], release: true };
 
 export interface FakeUpdates {
+  phone: FakeInstaller;
   updates: AppUpdates;
   github: FakeGithub;
   storage: KeyValueStorage;
@@ -67,6 +69,7 @@ export interface FakeUpdates {
 export function fakeUpdates(options: Partial<AppUpdatesOptions> & { github?: FakeGithub; clock?: { now: number } } = {}): FakeUpdates {
   const { github = fakeGithub(), clock = { now: Date.UTC(2026, 11, 28, 9) }, storage = new MemoryStorage(), ...rest } = options;
   const listeners = new Set<(active: boolean) => void>();
+  const phone = fakeInstaller({ clock });
   const updates = new AppUpdates({
     build: RELEASE_BUILD,
     storage,
@@ -76,7 +79,12 @@ export function fakeUpdates(options: Partial<AppUpdatesOptions> & { github?: Fak
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    installer: phone.installer,
     ...rest,
   });
-  return { updates, github, storage, clock, foreground: (active) => listeners.forEach((tell) => tell(active)) };
+  const foreground = (active: boolean) => {
+    listeners.forEach((tell) => tell(active));
+    phone.foreground(active);
+  };
+  return { phone, updates, github, storage, clock, foreground };
 }

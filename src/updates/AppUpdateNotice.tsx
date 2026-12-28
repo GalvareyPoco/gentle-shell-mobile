@@ -7,7 +7,7 @@ import { useCovered } from '../ui/covers';
 import { useKeyboardLift } from '../ui/keyboard';
 import { Appear } from '../ui/motion';
 import { appLocalVoice } from '../voice/local/app';
-import { useAppUpdate } from './app';
+import { useAppUpdate, useInstallStep } from './app';
 import { AppUpdateCard, useUpdateSheets } from './AppUpdateCard';
 import type { AppRelease } from './appRelease';
 import type { AppUpdates } from './appUpdates';
@@ -27,11 +27,12 @@ export function AppUpdateNotice({ updates, busy }: AppUpdateNoticeProps) {
 function Offer({ updates, busy, release, skipError }: AppUpdateNoticeProps & { release: AppRelease; skipError: string | null }) {
   const sheets = useUpdateSheets();
   const quiet = useQuiet(busy, sheets.open);
+  const downloading = useInstallStep(updates, release).kind === 'downloading';
   return (
     <>
       {quiet ? (
         <Appear>
-          <View testID="app-update-notice" accessibilityLiveRegion="polite" style={styles.notice}>
+          <View testID="app-update-notice" accessibilityLiveRegion={downloading ? 'none' : 'polite'} style={styles.notice}>
             <AppUpdateCard updates={updates} release={release} skipError={skipError} sheets={sheets} onLater={() => void updates.later(release.version)} />
           </View>
         </Appear>

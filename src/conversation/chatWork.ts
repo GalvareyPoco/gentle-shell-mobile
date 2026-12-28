@@ -261,6 +261,10 @@ export class ChatWorks<I = unknown> {
     return this.loading;
   }
 
+  get sending(): boolean {
+    return this.store.anyOnItsWay();
+  }
+
   flush(): Promise<void> {
     return this.store.flush();
   }

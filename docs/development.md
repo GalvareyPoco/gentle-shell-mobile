@@ -227,7 +227,7 @@ pnpm lint                               # expo lint
 | --- | --- |
 | `pnpm test` | The relay client, the conversation model, rules and screens, against the in-memory demo relay (`src/relay/fakeTransport.ts`). Nothing needs a server or a device. |
 | `pnpm test:probes` | Mutation checks (`*.probes.test.ts(x)`) that prove a guard test catches the faults it is meant to. Kept out of the default run; run them before a release or after touching a guarded area. |
-| Kotlin unit tests | Web Push decryption, the live update and widget models, the dictation recorder (below). |
+| Kotlin unit tests | Web Push decryption, the live update and widget models, the dictation recorder, the app's own update (below). |
 
 Without pnpm on the path, the same tools run from the repository root as
 `./node_modules/.bin/jest`, `./node_modules/.bin/tsc --noEmit` and
@@ -239,6 +239,7 @@ The Android modules' Kotlin unit tests run with Gradle after `expo prebuild`:
 cd android
 ./gradlew :gentle-unifiedpush:testDebugUnitTest :gentle-widget:testDebugUnitTest
 ./gradlew :gentle-recorder:testDebugUnitTest
+./gradlew :gentle-update:testDebugUnitTest
 ```
 
 Run the recorder's tests on their own, not together with the first C++ build

@@ -29,8 +29,9 @@ these rules is not offered to anyone.
 | Tag | `v<version>`, with a stable version of three numbers, greater than the one before. |
 | APKs | `gentle-shell-mobile-<version>-arm64-v8a.apk` and `gentle-shell-mobile-<version>-x86_64.apk`: Gradle's `app-<abi>-release.apk`, renamed. `src/updates/__tests__/appRelease.test.ts` ties these names to the ones the app looks for. |
 | SHA-256 | GitHub adds it to each file it receives (`digest`). The app needs it. |
-| `versionCode` | Greater than the last release's, or Android refuses to install it over the app. |
-| Signing key | The release keystore. The app knows its own release builds by that certificate (`RELEASE_CERTIFICATE` in `src/updates/appBuild.ts`), so a new key needs a new value there. |
+| `versionCode` | Greater than the last release's. The app deletes a download whose code isn't greater than the installed one, and Android refuses it too. |
+| Version name | The APK's own version is the tag's. The app deletes a download that says another. |
+| Signing key | The release keystore. The app knows its own release builds by that certificate (`RELEASE_CERTIFICATE` in `src/updates/appBuild.ts`), so a new key needs a new value there. An update signed with another key is deleted: a new key breaks updating for everyone, who would have to uninstall the app. |
 | Notes | People read them inside the app, under What's new: Markdown, at most 8,000 characters (the rest is cut), written for them. Images show as links. |
 | Draft or pre-release | Never offered. |
 

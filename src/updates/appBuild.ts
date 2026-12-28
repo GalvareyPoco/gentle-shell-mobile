@@ -8,7 +8,7 @@ export interface AppBuild {
   release: boolean;
 }
 
-export function readAppBuild(native: GentleUpdateModule | null, os: string, demo: boolean): AppBuild | null {
+export function readAppBuild(native: Pick<GentleUpdateModule, 'installed'> | null, os: string, demo: boolean): AppBuild | null {
   if (os !== 'android' || demo || !native) return null;
   try {
     const { version, certificates, abis } = native.installed();

@@ -13,6 +13,7 @@ const TAG_LIMIT = 32;
 const APK_ABIS: readonly string[] = ['arm64-v8a', 'x86_64'];
 
 export interface AppApk {
+  abi: string;
   name: string;
   sha256: string;
   size: number;
@@ -43,7 +44,7 @@ function readApk(found: { name: unknown; sha256: unknown; size: unknown }, versi
   if (!abi || name !== apkName(version, abi)) return null;
   if (typeof sha256 !== 'string' || sha256.length !== 64 || !/^[0-9a-f]+$/.test(sha256)) return null;
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > APK_LIMIT) return null;
-  return { name: apkName(version, abi), sha256, size };
+  return { abi, name: apkName(version, abi), sha256, size };
 }
 
 function readNotes(value: unknown): Pick<AppRelease, 'notes' | 'notesCut'> | null {

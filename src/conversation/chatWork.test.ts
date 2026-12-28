@@ -793,3 +793,22 @@ it('the machine of a subagent’s key is that of its session, also with an addre
   expect(placeOf(chatKey('box:47471', 's-1', 'helper'))).toBe('box:47471');
   expect(placeOf(chatKey('[fd7a::1]:47471', 's-1', 'helper'))).toBe('[fd7a::1]:47471');
 });
+
+it('says that something is being sent while any chat waits for its answer, also from the Command center', async () => {
+  const chats = works();
+  await chats.load();
+  chats.chat(A).write('hello');
+  expect(chats.sending).toBe(false);
+  let refuse!: (error: Error) => void;
+  const going = chats.chat(A).send(() => new Promise((_resolve, reject) => (refuse = reject)));
+  chats.chat(A).write('something else');
+  expect(chats.sending).toBe(true);
+  refuse(new Error('offline'));
+  await expect(going).rejects.toThrow('offline');
+  expect(chats.sending).toBe(false);
+  chats.chat(NEW_CHAT).write('ship it');
+  const held = chats.chat(NEW_CHAT).hold()!;
+  expect(chats.sending).toBe(true);
+  held.arrived();
+  expect(chats.sending).toBe(false);
+});

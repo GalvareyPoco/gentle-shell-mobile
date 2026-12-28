@@ -38,7 +38,7 @@ connection; TypeScript owns the protocol and everything the person sees.
 | `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish. |
 | `gentle-widget` | Android | The home-screen widget, drawn from what the live updates keep; no network. |
 | `gentle-recorder` | Android, iOS | Dictation's microphone: a 16 kHz mono WAV in the private cache with live levels, the microphone permission, the phone's memory and cores, and the no-backup folder of the voice models. |
-| `gentle-update` | Android | What Android says of the installed app: its version, the SHA-256 of its signing certificates and the phone's architectures. |
+| `gentle-update` | Android | The app's own update: what Android says of the installed app (version, signing certificates, architectures), the download, the checks of the APK and Android's installer. |
 | `gentle-live-activity` | iOS | The Live Activity and Dynamic Island through ActivityKit, updated by the running app (no push); inert unless the build has the extension ([README](../modules/gentle-live-activity/README.md)). |
 
 Every module but the relay loads through one loader,
@@ -77,8 +77,14 @@ What may leave the phone: [security](security.md#dictation).
 | Which build this is | `src/updates/appBuild.ts`, `modules/gentle-update` | Whether Android says it is signed with the release key. Without that there are no checks. |
 | The release | `src/updates/appRelease.ts` | Asking GitHub and accepting only a release with an APK for this phone; the APK's name. |
 | The state | `src/updates/appUpdates.ts` | The day's limit, one check at a time, the switch, Skip this version and Later. One for the app (`app.ts`), started by the shell. |
-| The installer | `src/updates/installer.ts` | `AppInstaller.download(release, { openLink })`: what Download does with the checked release. Today it opens the release's page. |
+| The installer | `src/updates/installer.ts` | `AppInstaller`: the steps from Download to Android's dialog, one per app, so a download goes on whatever the screen shows. It asks for the permission, and saves the chats' work before the dialog. |
+| Download and checks | `modules/gentle-update` (`Release`, `Route`, `Download`, `Apk`, `Updater`) | The address, the allowed hosts, the size and SHA-256, and why an APK is refused. Plain Kotlin, unit tested. |
+| Android's side | `modules/gentle-update` (`HttpsWeb`, `Packages`, `InstallSessions`) | The connection, reading the APK's certificates, and the `PackageInstaller` session with its answer. |
 | The notice | `src/updates/AppUpdateNotice.tsx`, `AppUpdateCard.tsx` | When it may show, and the card it shares with Settings › Updates. |
+
+The module installs through a `PackageInstaller` session and not by opening
+the file: a session tells the app how it ended (cancelled, blocked, conflict,
+no space), takes a copy of the checked bytes and needs no file provider.
 
 What is asked, sent and accepted: [security](security.md#the-apps-own-updates).
 
@@ -262,5 +268,5 @@ Each folder's detail, and every known difference from the desktop, is in
 | --- | --- |
 | Rust core | `cargo test --workspace`: host tests against a loopback fake relay. |
 | App | `pnpm test` (Jest, jest-expo): the relay client, rules and screens against the in-memory demo relay (`src/relay/fakeTransport.ts`). |
-| Android modules | Kotlin unit tests of `gentle-unifiedpush` (Web Push decryption, live-update model), `gentle-widget` (widget model) and `gentle-recorder` (recording, model files), run by Gradle ([development](development.md#tests)). |
+| Android modules | Kotlin unit tests of `gentle-unifiedpush` (Web Push decryption, live-update model), `gentle-widget` (widget model), `gentle-recorder` (recording, model files) and `gentle-update` (download, the refusals of an APK), run by Gradle ([development](development.md#tests)). |
 | On a device | The device check in [`development.md`](development.md#the-device-check). |

@@ -20,7 +20,7 @@ describe('asking GitHub for the app’s latest release', () => {
       version: '0.1.6',
       notes: 'Faster lists.',
       notesCut: false,
-      apk: { name: 'gentle-shell-mobile-0.1.6-arm64-v8a.apk', sha256: 'a1'.repeat(32), size: 77723605 },
+      apk: { abi: 'arm64-v8a', name: 'gentle-shell-mobile-0.1.6-arm64-v8a.apk', sha256: 'a1'.repeat(32), size: 77723605 },
     });
     expect(APP_LATEST).toBe('https://api.github.com/repos/GalvareyPoco/gentle-shell-mobile/releases/latest');
     expect(github.asked.map(({ url }) => url)).toEqual([APP_LATEST]);

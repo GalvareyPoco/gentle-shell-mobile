@@ -6,6 +6,7 @@ import { setOpenAsk } from '../../notifications/live/asks';
 import { fakeBack } from '../../shell/testBack';
 import { fakeKeyboard, type FakeKeyboard } from '../../ui/testKeyboard';
 import { cover } from '../../ui/covers';
+import { AppUpdateSection } from '../../settings/AppUpdateSection';
 import { SheetHost } from '../../ui/SheetHost';
 import { appLocalVoice, setAppLocalVoice } from '../../voice/local/app';
 import { fakeVoice } from '../../voice/local/testing/voice';
@@ -162,10 +163,10 @@ describe('its buttons', () => {
     expect(shown()).toBe(true);
   });
 
-  it('Download asks before opening the release’s page', async () => {
+  it('Open in GitHub asks before opening the release’s page', async () => {
     await mounted();
     await wait(SETTLE_MS);
-    await press('Download');
+    await press('Open in GitHub');
     expect(screen.getByText('Open this link?')).toBeTruthy();
     expect(screen.getByText(PAGE)).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
@@ -173,14 +174,127 @@ describe('its buttons', () => {
     expect(openURL.mock.calls).toEqual([[PAGE]]);
   });
 
-  it('Download hands the checked release to the installer there is', async () => {
-    const download = jest.fn();
-    const env = await mounted({ installer: { download } });
+  it('Later on what was downloaded hides it, and Skip deletes it', async () => {
+    const env = await mounted();
     await wait(SETTLE_MS);
     await press('Download');
-    expect(download.mock.calls).toEqual([[env.updates.view().release, { openLink: expect.any(Function) }]]);
-    expect(download.mock.calls[0][0].apk).toMatchObject({ name: 'gentle-shell-mobile-0.1.6-arm64-v8a.apk', sha256: 'a1'.repeat(32) });
-    expect(screen.queryByText('Open this link?')).toBeNull();
+    await act(async () => env.phone.native.end('done'));
+    await press('Later');
+    await wait(SETTLE_MS);
+    expect(shown()).toBe(false);
+    expect(env.phone.native.calls.at(-1)).toMatch(/^download/);
+    await act(async () => env.updates.skip('0.1.6'));
+    expect(env.phone.native.calls.at(-1)).toBe('clean');
+  });
+});
+
+describe('downloading and installing from it', () => {
+  const begun = async () => {
+    const env = await mounted();
+    await wait(SETTLE_MS);
+    expect(screen.getByText('you have 0.1.5 · 78 MB')).toBeTruthy();
+    await press('Download');
+    return env;
+  };
+  const github = () => screen.getByRole('button', { name: 'Open in GitHub' });
+  const only = (...names: string[]) => {
+    for (const name of ['Later', 'Skip this version', 'Download', 'Cancel', 'Install', 'Retry']) expect([name, screen.queryByRole('button', { name }) !== null]).toEqual([name, names.includes(name)]);
+    expect(github()).toBeTruthy();
+  };
+
+  it('shows the progress with Cancel, checks, and offers to install', async () => {
+    const env = await begun();
+    expect(screen.getByText('Downloading 0.1.6: 0% of 78 MB')).toBeTruthy();
+    only('Cancel');
+    await act(async () => env.phone.native.progress(77723605 / 2));
+    expect(screen.getByText('Downloading 0.1.6: 50% of 78 MB')).toBeTruthy();
+    expect(screen.getByRole('progressbar').props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 });
+    expect(screen.getByTestId('app-update-notice').props.accessibilityLiveRegion).toBe('none');
+    await act(async () => env.phone.native.progress(77723605));
+    expect(screen.getByText('Checking the download…')).toBeTruthy();
+    only();
+    await act(async () => env.phone.native.end('done'));
+    expect(screen.getByText(/^Downloaded and checked\. Android asks you to confirm/)).toBeTruthy();
+    only('Install', 'Later', 'Skip this version');
+    await press('Install');
+    expect(screen.getByText('Waiting for Android’s confirmation…')).toBeTruthy();
+    expect(env.phone.native.calls.slice(-3)).toEqual(['prepare 0.1.6', 'flush', 'confirm']);
+    only();
+  });
+
+  it('Cancel goes back to the offer', async () => {
+    const env = await begun();
+    await press('Cancel');
+    expect(env.phone.native.calls.at(-1)).toBe('cancel');
+    only('Later', 'Skip this version', 'Download');
+  });
+
+  it('goes on while the notice is hidden, in Settings too, without beginning again', async () => {
+    const env = await begun();
+    await env.busy(true);
+    expect(shown()).toBe(false);
+    await act(async () => env.phone.native.progress(77723605 / 4));
+    await env.busy(false);
+    await wait(SETTLE_MS);
+    expect(screen.getByText('Downloading 0.1.6: 25% of 78 MB')).toBeTruthy();
+    await act(async () => screen.unmount());
+    await render(<AppUpdateSection updates={env.updates} />);
+    expect(screen.getByText('Downloading 0.1.6: 25% of 78 MB')).toBeTruthy();
+    expect(env.phone.native.calls.filter((call) => call.startsWith('download'))).toHaveLength(1);
+  });
+
+  it('shows in the notice what was begun in Settings, also with the automatic check off', async () => {
+    const env = await mounted();
+    await act(async () => env.updates.setAutomatic(false));
+    await act(async () => env.updates.later('0.1.6'));
+    await wait(SETTLE_MS);
+    expect(shown()).toBe(false);
+    await act(async () => env.updates.download(env.updates.view().release!));
+    await wait(SETTLE_MS);
+    expect(screen.getByText('Downloading 0.1.6: 0% of 78 MB')).toBeTruthy();
+  });
+
+  it('says why it failed, with Retry', async () => {
+    const env = await begun();
+    await act(async () => env.phone.native.end('digest'));
+    expect(screen.getByRole('alert')).toHaveTextContent('The file doesn’t match the release’s SHA-256, so it was deleted.');
+    only('Retry', 'Later', 'Skip this version');
+    await press('Retry');
+    expect(screen.getByText('Downloading 0.1.6: 0% of 78 MB')).toBeTruthy();
+    await act(async () => env.phone.native.end('done'));
+    env.phone.native.prepared = 'space';
+    await press('Install');
+    expect(screen.getByRole('alert')).toHaveTextContent('There isn’t enough free space on this phone for the update.');
+    env.phone.native.prepared = 'ready';
+    await press('Retry');
+    expect(env.phone.native.calls.at(-1)).toBe('confirm');
+  });
+
+  it('explains Android’s permission before its settings, and says when it wasn’t given', async () => {
+    const env = await begun();
+    env.phone.native.allowed = false;
+    await act(async () => env.phone.native.end('done'));
+    await press('Install');
+    expect(screen.getByText(/^Android needs you to allow this app/)).toBeTruthy();
+    expect(env.phone.native.calls).not.toContain('askToAllow');
+    await press('Open Android’s settings');
+    expect(env.phone.native.calls.at(-1)).toBe('askToAllow');
+    await act(async () => env.foreground(true));
+    expect(screen.getByText(/^Android still doesn’t let this app/)).toBeTruthy();
+    expect(github()).toBeTruthy();
+  });
+
+  it('says that a dictation or a message comes first', async () => {
+    const env = await begun();
+    await act(async () => env.phone.native.end('done'));
+    env.phone.work.sending = true;
+    await press('Install');
+    expect(screen.getByText('A message is on its way. Install once it’s sent.')).toBeTruthy();
+    env.phone.work.sending = false;
+    env.phone.work.dictating = true;
+    await press('Install');
+    expect(screen.getByText('A dictation is under way. Install when it ends.')).toBeTruthy();
+    expect(env.phone.native.calls.at(-1)).toMatch(/^download/);
   });
 });
 

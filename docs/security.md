@@ -30,6 +30,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 | Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
+| Install packages (`REQUEST_INSTALL_PACKAGES`) | Android | When the person taps Install on an update the first time: the app explains it, then opens Android's setting for this app | Installing the app's own update (see The app's own updates). Android still asks before each installation. |
 | Photos (`NSPhotoLibraryUsageDescription`) | iOS | When the person picks images to attach | Attaching images to a message; Android's picker needs no permission. |
 
 The Live Activity on iOS needs no permission or entitlement (no push, no
@@ -105,18 +106,23 @@ unless the session is idle.
 
 ## The app's own updates
 
-`src/updates` (`appUpdates.ts`, `appRelease.ts`, `appBuild.ts`) and
+`src/updates` (`appUpdates.ts`, `appRelease.ts`, `appBuild.ts`, `installer.ts`) and
 `modules/gentle-update`. Android only.
 
 | Topic | Rule |
 | --- | --- |
 | When it asks | At start and on coming back to the front, at most once every 24 hours, and on Check for updates. A failed check doesn't count, so the next return to the app tries again. A switch in Settings › Updates turns the automatic check off. |
 | Which builds | Only one signed with the release key: Android tells the app its own signing certificate, and it has to be the release's. A development build, the demo and iOS never ask. |
-| What is sent | A GET to `https://api.github.com/repos/GalvareyPoco/gentle-shell-mobile/releases/latest`, without cookies. Nothing about the person, the phone, the installed version or the machines. GitHub sees the address it comes from, as with any request. |
+| What the check sends | A GET to `https://api.github.com/repos/GalvareyPoco/gentle-shell-mobile/releases/latest`, without cookies. Nothing about the person, the phone, the installed version or the machines. GitHub sees the address it comes from, as with any request. |
 | What is accepted | An answer of at most 512 KB within 5 seconds: a published release, a tag `v` and three numbers, and one APK with the exact name for this phone, a SHA-256 and a size of at most 512 MB. Anything else counts as a failed check. |
 | Release notes | Untrusted text: at most 8,000 characters, without hidden or text-direction characters, drawn by the app's own Markdown. No image is loaded. A link goes through the same confirmation as a terminal's (see Link confirmation). |
-| Download | The app neither downloads nor installs an update: Download opens the release's page in the browser, after that confirmation; its address is built from the checked version, never taken from the answer. |
-| Kept on the phone | When it last checked, the release it found, the skipped or put-off version, and the switch. |
+| Download | Only on a tap on Download or Retry. The address is built on the native side from the checked version and architecture, never taken from the answer: `https://github.com/GalvareyPoco/gentle-shell-mobile/releases/download/…`. Redirects are followed by hand, at most 5, only over HTTPS and only to `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. It sends no cookies and not the phone's model; the file's name says its architecture. |
+| The file | Exactly the size the release says: one byte more or less stops it. Its SHA-256, computed while it arrives, has to be the release's. It is written aside, renamed when whole, in a private folder out of device backups (`no_backup/app-update`), and never shared with another app. |
+| Before it can be installed | After the download, and again right before installing: the SHA-256, the same package, exactly the installed app's signing certificates, not debuggable, a greater `versionCode` and the version the release says. Anything else is deleted and said. The bytes handed to Android are hashed as they are copied into its installer. |
+| Installing | Only on a tap on Install, through Android's `PackageInstaller`, which always asks the person (`USER_ACTION_REQUIRED`; the permission to update without asking isn't declared). Its answer comes to a receiver that isn't exported. No file provider is needed. |
+| What is under way | Before Android's dialog opens, the drafts are saved. While someone dictates or a message is on its way, it doesn't open and says so. |
+| Open in GitHub | Always there. It opens the release's page in the browser, after the link confirmation; its address is built from the checked version. |
+| Kept on the phone | When it last checked, the release it found, the skipped or put-off version, and the switch. The downloaded file stays until it is installed, skipped or the app starts again; a half one is deleted at once, or at the next start if the app was closed. The one exception: Android may close the app when the person gives the permission, so for 10 minutes after opening that setting a start keeps the whole file. It is never installed without a new tap, and is checked again. |
 
 ## Git reads
 
@@ -207,6 +213,7 @@ Known and recorded; not fixed yet.
 | Restoring focus makes the terminal send a focus report to a shell that asked for one. | xterm.js behavior. |
 | On iOS, the WebView protections (geolocation, media capture) are not checked. | The `react-native-webview` patch is Android only. |
 | The pairing key is not sealed by the Keystore or Keychain. | `pi-rpc` loads an identity only from a file. |
+| Who controls the GitHub repository can offer a release, with its SHA-256. | It installs only if it is signed with the release key, which isn't in the repository. |
 
 ## Third-party content
 

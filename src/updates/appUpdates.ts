@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import type { KeyValueStorage } from '../machines/store';
 import type { AppBuild } from './appBuild';
 import { fetchAppRelease, keptRelease, type AppRelease } from './appRelease';
-import { releasePageInstaller, type AppInstaller } from './installer';
+import type { AppInstaller } from './installer';
 import { field, type StreamFetcher } from './latest';
 import { isNewer, stableParts } from './status';
 
@@ -42,6 +42,7 @@ interface Passing {
   checking: boolean;
   outcome: AppUpdateView['outcome'];
   asked: string | null;
+  started: string | null;
   skipError: string | null;
 }
 
@@ -79,9 +80,9 @@ function appForeground(listener: (active: boolean) => void): () => void {
 
 export class AppUpdates {
   readonly build: AppBuild | null;
-  readonly installer: AppInstaller;
+  readonly installer: AppInstaller | null;
   private kept = NOTHING_KEPT;
-  private passing: Passing = { checking: false, outcome: null, asked: null, skipError: null };
+  private passing: Passing = { checking: false, outcome: null, asked: null, started: null, skipError: null };
   private shown: AppUpdateView;
   private reading: Promise<void> | null = null;
   private running: Promise<void> | null = null;
@@ -92,7 +93,7 @@ export class AppUpdates {
 
   constructor(private readonly options: AppUpdatesOptions) {
     this.build = options.build;
-    this.installer = options.installer ?? releasePageInstaller;
+    this.installer = options.installer ?? null;
     this.now = options.now ?? Date.now;
     this.shown = this.seen();
   }
@@ -109,6 +110,8 @@ export class AppUpdates {
     this.unlisten = (this.options.onForeground ?? appForeground)((active) => {
       if (active) void this.checkWhenDue();
     });
+    await this.read().catch(() => undefined);
+    void this.installer?.begin(this.shown.release);
     await this.checkWhenDue();
   }
 
@@ -137,13 +140,20 @@ export class AppUpdates {
     this.set({ skipped: version }, { asked: null, skipError: null });
     try {
       await this.save();
+      void this.installer?.discard();
     } catch (error) {
       this.set({ skipped }, { asked, skipError: `${t('settings.updates.skip_error')} ${error instanceof Error ? error.message : String(error)}` });
     }
   }
 
+  async download(release: AppRelease): Promise<void> {
+    void this.installer?.download(release);
+    this.set({ later: null }, { started: release.version });
+    await this.save().catch(() => undefined);
+  }
+
   async later(version: string): Promise<void> {
-    this.set({ later: version });
+    this.set({ later: version }, { started: null });
     await this.save().catch(() => undefined);
   }
 
@@ -175,7 +185,7 @@ export class AppUpdates {
     const newest = release?.version ?? null;
     const putOff = this.kept.later === later ? null : this.kept.later;
     this.set(
-      { checkedAt: this.now(), release, later: tapped ? newest : putOff },
+      { checkedAt: this.now(), release, later: tapped && newest !== this.passing.started ? newest : putOff },
       { checking: false, ...(tapped && { outcome: release ? null : 'latest', asked: newest }) },
     );
     await this.save().catch(() => undefined);
@@ -200,10 +210,10 @@ export class AppUpdates {
 
   private seen(): AppUpdateView {
     const { automatic, release: found, skipped, later } = this.kept;
-    const { checking, outcome, asked, skipError } = this.passing;
+    const { checking, outcome, asked, started, skipError } = this.passing;
     const release = this.build?.release && found && isNewer(found.version, this.build.version) ? found : null;
     const skips = !!release && release.version === skipped;
-    const offered = automatic && !skips && release?.version !== later;
+    const offered = (automatic || release?.version === started) && !skips && release?.version !== later;
     return { automatic, checking, outcome, release, offer: offered ? release : null, skipping: skips && asked !== skipped, skipError };
   }
 

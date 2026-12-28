@@ -39,7 +39,7 @@ the notice in the [root README](../README.md)).
 │   ├── gentle-keys/           # hardware-keyboard shortcuts
 │   ├── gentle-recorder/       # dictation's microphone, the phone's hardware, the voice models' folder
 │   ├── gentle-unifiedpush/    # Android Web Push through UnifiedPush, live updates
-│   ├── gentle-update/         # Android: which build is installed, for the app's own updates
+│   ├── gentle-update/         # Android: the app's own update: download, checks, installer
 │   ├── gentle-widget/         # Android home-screen widget
 │   ├── gentle-live-activity/  # iOS Live Activity (build flag GENTLE_LIVE_ACTIVITY=1)
 │   └── optionalNative.ts      # one loader: null when a build lacks a module
