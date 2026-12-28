@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Alert, Platform } from 'react-native';
 
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { appDrafts } from '../appDrafts';
+import { appChats } from '../appChats';
 import { ConversationView } from '../ConversationView';
 import { recoverPhoto } from '../images';
 
@@ -121,7 +121,7 @@ beforeEach(() => {
   mockResize.mockReset();
   launch.mockReset();
   library.mockReset().mockResolvedValue({ canceled: true });
-  for (const id of ['s-1', 's-2']) appDrafts().clear(JSON.stringify(['box:47471', id]));
+  for (const id of ['s-1', 's-2']) appChats().chat(JSON.stringify(['box:47471', id])).clear();
 });
 afterEach(() => {
   Platform.OS = os;
@@ -211,7 +211,7 @@ describe('a photo taken when Android closed the app', () => {
     await press('Attach');
     await press('Take a photo');
     await view.unmount();
-    appDrafts().clear(JSON.stringify(['box:47471', 's-1']));
+    appChats().chat(JSON.stringify(['box:47471', 's-1'])).clear();
     mockFiles.set(SHOT, 100);
     await recover();
     await open();
@@ -245,7 +245,7 @@ describe('closed again while the photo was being recovered', () => {
       void own.recoverPhoto(() => isKnown);
       if (again) void own.recoverPhoto(() => isKnown);
       await settled();
-      draft = jest.requireActual<typeof import('../appDrafts')>('../appDrafts').appDrafts().get(chat);
+      draft = jest.requireActual<typeof import('../appChats')>('../appChats').appChats().chat(chat).draft;
     });
     return { said, draft };
   }
@@ -304,7 +304,7 @@ it('at a start, what is left is cleared only after its photo was read, and the d
   await jest.isolateModulesAsync(async () => {
     jest.requireActual<typeof import('react-native')>('react-native').Platform.OS = 'android';
     const { pickImages, recoverPhoto: recoverFirst } = jest.requireActual<typeof import('../images')>('../images');
-    const drafts = jest.requireActual<typeof import('../appDrafts')>('../appDrafts').appDrafts;
+    const drafts = jest.requireActual<typeof import('../appChats')>('../appChats').appChats;
     const chat = JSON.stringify(['box:47471', 's-1']);
     mockStored.set('gentle-shell-mobile/camera/v1', JSON.stringify({ chat, before: [] }));
     mockStored.set('gentle-shell-mobile/drafts/v1', JSON.stringify([{ key: chat, text: 'Look', editedAt: 1 }]));
@@ -314,7 +314,7 @@ it('at a start, what is left is cleared only after its photo was read, and the d
     await pickImages();
     await recovered;
     await pickImages();
-    expect(drafts().get(chat)).toMatchObject({ text: 'Look', images: [{ data: 'UkVEVUNFRA==' }] });
+    expect(drafts().chat(chat).draft).toMatchObject({ text: 'Look', images: [{ data: 'UkVEVUNFRA==' }] });
   });
   expect(mockLog).toEqual(['photo read', 'cleared ImagePicker', 'cleared ImageManipulator']);
   expect([...mockFiles]).toEqual([]);

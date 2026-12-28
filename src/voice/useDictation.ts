@@ -39,7 +39,7 @@ export function useDictation({ home, shown, inSight, shortcut, write, onNoModel 
     const { home: kept } = latest.current;
     return dictation?.attach(
       { write: (words) => latest.current.write(words), onNoModel: () => latest.current.onNoModel() },
-      kept ? { key: kept.key, keep: (words) => latest.current.home?.keep(words) } : null,
+      kept ? { key: kept.key, dictate: (words) => latest.current.home?.dictate(words) } : null,
     );
   }, [dictation]);
   useLayoutEffect(() => {

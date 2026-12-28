@@ -3,7 +3,7 @@ import { TextInput } from 'react-native';
 
 import { tableDetails } from '../../../genui/testing/fixtures';
 import { MemoryStorage } from '../../../machines/store';
-import { DraftStore } from '../../drafts';
+import { ChatWorks } from '../../chatWork';
 import type { PickedImage } from '../images';
 import { PortRelay } from '../../../testing/portRelay';
 import { assistantMessage, SESSION, snapshot, toolCall } from '../../testFixtures';
@@ -26,8 +26,8 @@ const uiResult = (callId: string, details: unknown) => ({
 
 async function open() {
   const relay = new PortRelay();
-  const drafts = new DraftStore<PickedImage>({ storage: new MemoryStorage() });
-  await render(<ConversationView relay={relay} sessionId={SESSION} title="Tidy" machineName="Workstation" drafts={drafts} onBack={() => undefined} />);
+  const drafts = new ChatWorks<PickedImage>({ storage: new MemoryStorage() });
+  await render(<ConversationView relay={relay} sessionId={SESSION} title="Tidy" machineName="Workstation" chats={drafts} onBack={() => undefined} />);
   await waitFor(() => expect(relay.attaches.map((a) => a.session)).toEqual([SESSION]));
   await act(async () => relay.deliver(snapshot({ messages: [uiCall('ui-1', { action: 'show', id: 'options' }), uiResult('ui-1', tableDetails)], state: { isStreaming: false } })));
   await screen.findByLabelText('Ask about row Alpha');

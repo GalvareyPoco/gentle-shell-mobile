@@ -4,27 +4,30 @@ import { AppState } from 'react-native';
 
 import type { ConnectionState } from '../../relay/client';
 import type { SessionEntry } from '../../relay/protocol';
-import type { DraftStore } from '../drafts';
+import type { ChatWork, ChatWorks } from '../chatWork';
 import type { ConversationRelay } from '../relayPort';
 import { retainConversation, sharedConversation } from '../follow';
-import { PromptQueue, type QueueState } from '../queue';
+import { PromptQueue, type PutBack, type QueueState } from '../queue';
 import { pickedAgain, type PickedImage } from './images';
 import type { ConversationSession, ConversationView } from '../session';
 import type { AssistantItem, Item } from '../types';
 
-export function usePromptQueue(session: ConversationSession, drafts: DraftStore<PickedImage>, key: string): QueueState & Pick<PromptQueue, 'edit' | 'sendNow' | 'stop' | 'dismissGone' | 'take'> {
+export function usePromptQueue(session: ConversationSession, work: ChatWork<PickedImage>, ready: boolean): Omit<QueueState, 'putBack'> & Pick<PromptQueue, 'edit' | 'sendNow' | 'stop' | 'dismissGone'> {
   const queue = useMemo(() => new PromptQueue(session), [session]);
+  const giveBack = useCallback((back: PutBack) => work.giveBack({ ...back, images: back.images.map(pickedAgain) }), [work]);
   useEffect(() => {
     queue.enter();
-    const off = drafts.onReturned(key, queue.giveBack);
     return () => {
-      off();
-      queue.leave((back) => drafts.giveBack(key, { ...back, images: back.images.map(pickedAgain) }));
+      queue.leave(giveBack);
       queue.dispose();
     };
-  }, [queue, drafts, key]);
-  const state = useSyncExternalStore(queue.subscribe, queue.getState);
-  return { ...state, edit: queue.edit, sendNow: queue.sendNow, stop: queue.stop, dismissGone: queue.dismissGone, take: queue.take };
+  }, [queue, giveBack]);
+  const { putBack, ...state } = useSyncExternalStore(queue.subscribe, queue.getState);
+  useEffect(() => {
+    const back = ready && putBack ? queue.take() : null;
+    if (back) giveBack(back);
+  }, [queue, giveBack, putBack, ready]);
+  return { ...state, edit: queue.edit, sendNow: queue.sendNow, stop: queue.stop, dismissGone: queue.dismissGone };
 }
 
 export function useConversation(relay: ConversationRelay, sessionId: string): { session: ConversationSession; view: ConversationView } {
@@ -75,7 +78,7 @@ export function useLiveSession(relay: ConversationRelay, sessionId: string): Ses
   );
 }
 
-export function useDraftsLoaded<I>(store: DraftStore<I>): boolean {
+export function useDraftsLoaded(store: ChatWorks<PickedImage>): boolean {
   const [loaded, setLoaded] = useState(store.loaded);
   useEffect(() => {
     let live = true;

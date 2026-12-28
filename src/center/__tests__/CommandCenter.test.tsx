@@ -2,8 +2,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { draftKey } from '../../conversation/drafts';
-import { appDrafts } from '../../conversation/ui/appDrafts';
+import { chatKey } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
@@ -487,7 +487,7 @@ describe('the field', () => {
     await release();
     expect(screen.getByLabelText('Message to the agent').props.value).toBe('Try again');
     expect(env.prompts()).toHaveLength(1);
-    appDrafts().clear(draftKey('box:47471', 'bad'));
+    appChats().chat(chatKey('box:47471', 'bad')).clear();
   });
 });
 
@@ -496,11 +496,11 @@ describe('the text of the chosen session', () => {
     const env = await center();
     await press(card('Write the notes'));
     await fireEvent.changeText(field(), 'Mine');
-    await act(async () => appDrafts().giveBack(draftKey('box:47471', 'busy'), { text: 'Queued', images: [], notes: ['It came back'] }));
+    await act(async () => appChats().chat(chatKey('box:47471', 'busy')).giveBack({ text: 'Queued', images: [], notes: ['It came back'] }));
     expect(field().props.value).toBe('Queued\n\nMine');
     expect(note()).toHaveTextContent('It came back');
     expect(env.prompts()).toEqual([]);
-    appDrafts().clear(draftKey('box:47471', 'busy'));
+    appChats().chat(chatKey('box:47471', 'busy')).clear();
   });
 });
 

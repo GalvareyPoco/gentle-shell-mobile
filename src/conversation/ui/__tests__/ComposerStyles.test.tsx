@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { Text } from 'react-native';
 
 import { MemoryStorage } from '../../../machines/store';
+import { chatWith } from '../../../testing/chatWork';
 import { applyAppearance, DEFAULT_APPEARANCE, setStyle, type InputStyle } from '../../../theme/appearance';
 import { Composer } from '../Composer';
 import { blowKiss, KISS, kissFrame, kissPlays, noise } from '../kisses';
@@ -17,7 +18,7 @@ const controls = { model: <Text>model-chip</Text>, effort: <Text>effort-chip</Te
 function composer(over: Partial<Parameters<typeof Composer>[0]> = {}) {
   const sent: string[] = [];
   const stopped: number[] = [];
-  const props = { disabled: false, working: false, onSend: async (text: string) => void sent.push(text), onStop: async () => void stopped.push(1), controls, ...over };
+  const props = { work: chatWith(), disabled: false, working: false, onSend: async (text: string) => void sent.push(text), onStop: async () => void stopped.push(1), controls, ...over };
   return { props, sent, stopped };
 }
 

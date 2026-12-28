@@ -1,7 +1,8 @@
-import { draftKey, DraftStore } from '../../conversation/drafts';
+import { chatKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
 import type { PickedImage } from '../../conversation/ui/images';
 import type { MachineView } from '../../machines/fleet';
 import { MemoryStorage } from '../../machines/store';
+import { put } from '../../testing/chatWork';
 import { NO_CAPABILITIES } from '../../relay/capabilities';
 import { RETRY_MS } from '../../relay/client';
 import type { FakeAsk } from '../../relay/fakeConversation';
@@ -9,7 +10,7 @@ import type { RelayMessage } from '../../relay/protocol';
 import { FakeClock } from '../../testing/fakeClock';
 import { connectedRelay, flush } from '../../testing/relayHarness';
 import { centerSessions, forYou } from '../rules';
-import { NEW_DRAFT, Talk } from '../talk';
+import { Talk } from '../talk';
 
 const COLOR: FakeAsk = { id: 'q1', method: 'select', title: 'Which color?', options: ['Red', 'Blue', 'Type something.'], own: 'Type something.', asked: 10 };
 const PLAIN: FakeAsk = { id: 'q1', method: 'select', title: 'Which color?', options: ['Red', 'Blue'], asked: 10 };
@@ -32,8 +33,8 @@ async function setup(asks: Partial<Record<At, FakeAsk[]>> = { 'm1/a': [COLOR] })
   const clock = new FakeClock();
   const listed = () => ['a', 'b', 'c'].map((id) => ({ id, title: `Session ${id}`, cwd: '/home/me/shop', state: 'idle' as const, since: 1 }));
   const relays = { m1: await connectedRelay({ sessions: listed(), extras: true }, { clock }), m2: await connectedRelay({ sessions: listed(), extras: true }, { clock }) };
-  const drafts = new DraftStore<PickedImage>({ storage: new MemoryStorage(), clock });
-  const talk = new Talk({ drafts, clock });
+  const drafts = new ChatWorks<PickedImage>({ storage: new MemoryStorage(), clock });
+  const talk = new Talk({ chats: drafts, clock });
   const hosts = { client: (id: string) => relays[id as MachineId]?.client };
   const machines = (): MachineView[] =>
     (['m1', 'm2'] as const).map((id) => ({
@@ -134,7 +135,7 @@ async function setup(asks: Partial<Record<At, FakeAsk[]>> = { 'm1/a': [COLOR] })
     conn.deliver = (message) => (message.type === 'resolved' ? undefined : deliver(message));
   };
   const chosen = () => talk.snapshot().chosen?.key ?? null;
-  const text = () => talk.text(talk.snapshot().chosen?.draft ?? NEW_DRAFT);
+  const text = () => talk.text(talk.snapshot().chosen?.draft ?? NEW_CHAT);
   const write = (typed: string) => talk.write(talk.snapshot().chosen!.draft, typed);
   const pick = (value: string, more = false) => talk.answer(reading(), { value }, value, hosts, asking(), more);
   const answerWritten = () => talk.answerWith(reading(), hosts, asking());
@@ -269,12 +270,12 @@ describe('an answer that fails', () => {
     const env = await setup({ 'm1/a': [LINE] });
     const photo = { key: 'p1' } as unknown as PickedImage;
     env.choose('m1/a');
-    env.drafts.set(draftKey('box:47471', 'a'), 'Like this one', [photo]);
+    await put(env.drafts.chat(chatKey('box:47471', 'a')), 'Like this one', [photo]);
     await env.answerWritten();
     expect(env.sent()).toEqual([]);
     expect(env.text()).toBe('Like this one');
     expect(env.note()).toMatchObject({ kind: 'refused', text: 'This message has images or files attached. Open its session and send it there.', open: { sessionId: 'a' } });
-    env.drafts.set(draftKey('box:47471', 'a'), 'Like this one', []);
+    await put(env.drafts.chat(chatKey('box:47471', 'a')), 'Like this one', []);
     await env.answerWritten();
     expect(env.answers('m1/a')).toEqual([{ id: 'q1', payload: { value: 'Like this one' } }]);
   });
@@ -431,7 +432,7 @@ describe('one’s own words for a list', () => {
     await env.settle();
     await going;
     expect(env.chosen()).toBeNull();
-    expect(env.talk.text(NEW_DRAFT)).toBe('Dark green');
+    expect(env.talk.text(NEW_CHAT)).toBe('Dark green');
   });
 });
 

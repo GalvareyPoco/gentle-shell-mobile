@@ -1,10 +1,10 @@
 import { AppState } from 'react-native';
 
 import { MemoryStorage, type KeyValueStorage } from '../../machines/store';
-import { DraftStore } from '../drafts';
+import { ChatWorks } from '../chatWork';
 import type { PickedImage } from './images';
 
-let store: DraftStore<PickedImage> | null = null;
+let app: ChatWorks<PickedImage> | null = null;
 
 export function appStorage(): KeyValueStorage {
   try {
@@ -19,13 +19,13 @@ export function appStorage(): KeyValueStorage {
   }
 }
 
-export function appDrafts(): DraftStore<PickedImage> {
-  if (store) return store;
-  const drafts = new DraftStore<PickedImage>({ storage: appStorage() });
-  store = drafts;
-  void drafts.load();
+export function appChats(): ChatWorks<PickedImage> {
+  if (app) return app;
+  const chats = new ChatWorks<PickedImage>({ storage: appStorage() });
+  app = chats;
+  void chats.load();
   AppState.addEventListener('change', (state) => {
-    if (state !== 'active') void drafts.flush();
+    if (state !== 'active') void chats.flush();
   });
-  return drafts;
+  return chats;
 }

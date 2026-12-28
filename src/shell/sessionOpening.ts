@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 
-import { sessionDraftKey } from '../conversation/drafts';
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { chatKey } from '../conversation/chatWork';
+import { appChats } from '../conversation/ui/appChats';
 import { useT } from '../i18n';
 import type { RelayClient } from '../relay/client';
 import { keyOf, type TabStore } from '../state/tabs';
@@ -86,7 +86,7 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
       }),
     started: (machineId, sessionId, cwd, draft) => {
       const client = source.client(machineId);
-      if (draft && client) appDrafts().set(sessionDraftKey(client, sessionId), draft);
+      if (draft && client) appChats().chat(chatKey(client, sessionId)).write(draft);
       open(machineId, sessionId, folderName(cwd), cwd);
     },
     startIn: async (machineId, cwd) => {

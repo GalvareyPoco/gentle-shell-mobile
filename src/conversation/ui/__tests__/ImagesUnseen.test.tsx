@@ -4,8 +4,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { SessionControls } from '../../../controls/controls';
 import { systemClock } from '../../../relay/clock';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { draftKey } from '../../drafts';
-import { appDrafts } from '../appDrafts';
+import { chatKey } from '../../chatWork';
+import { appChats } from '../appChats';
 import { ConversationView } from '../ConversationView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -28,7 +28,7 @@ const press = async (label: string) => {
   await pump();
 };
 
-beforeEach(() => appDrafts().clear(draftKey('box:47471', 's-1')));
+beforeEach(() => appChats().chat(chatKey('box:47471', 's-1')).clear());
 afterEach(() => jest.restoreAllMocks());
 
 async function open(current: object, models: object[] = [TEXT, SEES, UNKNOWN]) {

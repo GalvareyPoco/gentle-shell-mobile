@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Keyboard, StyleSheet, Text, View, type ScrollView } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { NEW_CHAT } from '../conversation/chatWork';
 import { useNow } from '../conversation/ui/hooks';
 import { useT } from '../i18n';
 import { surface } from '../screens/sessionSurface';
@@ -27,7 +28,7 @@ import { saidBy, screenOf, takesWords } from './question';
 import { RecipientSheet } from './RecipientSheet';
 import { centerSessions, defaultPlace, forYou, mapBeside, PANEL_WIDTH, places, totals, type CenterSession, type Place } from './rules';
 import type { Reading } from './SessionPanel';
-import { askKey, NEW_DRAFT, type Recipient, type SessionRef, type TalkState } from './talk';
+import { askKey, type Recipient, type SessionRef, type TalkState } from './talk';
 import { withWholeTexts } from './told';
 import { joined, newSessionIn, placeOf } from './words';
 
@@ -107,7 +108,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const chosen = recipient ? (view.sessions.find((session) => session.key === recipient.key) ?? null) : null;
   const chosenKey = recipient?.key ?? null;
   const title = recipient ? (chosen?.title ?? recipient.title) : null;
-  const draft = recipient?.draft ?? NEW_DRAFT;
+  const draft = recipient?.draft ?? NEW_CHAT;
   const listed = view.state.reading;
   const reading = listed && (view.details.whole ?? listed);
   const stands = standingOf(view.state, chosen);

@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { MemoryStorage } from '../../../machines/store';
 import type { RelayMessage } from '../../../relay/protocol';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { DraftStore } from '../../drafts';
+import { ChatWorks } from '../../chatWork';
 import { ConversationView } from '../ConversationView';
 import type { PickedImage } from '../images';
 
@@ -22,8 +22,8 @@ const SENT = { type: 'image', mimeType: 'image/png', data: 'T1JJR0lOQUw=' };
 const field = () => screen.getByLabelText('Message to the agent');
 const steer = () => fireEvent.press(screen.getByLabelText('Steer the running agent'));
 
-async function open(relay: ReturnType<typeof fakeRelay>, drafts: DraftStore<PickedImage>) {
-  const view = await render(<ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" drafts={drafts} onBack={() => undefined} />);
+async function open(relay: ReturnType<typeof fakeRelay>, drafts: ChatWorks<PickedImage>) {
+  const view = await render(<ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" chats={drafts} onBack={() => undefined} />);
   await pump();
   return view;
 }
@@ -31,7 +31,7 @@ async function open(relay: ReturnType<typeof fakeRelay>, drafts: DraftStore<Pick
 async function working() {
   const relay = fakeRelay({ sessions: [{ id: 's-1', title: 'T', cwd: '/home/me/shop', state: 'idle', since: 1 }] });
   await pump();
-  const drafts = new DraftStore<PickedImage>({ storage: new MemoryStorage() });
+  const drafts = new ChatWorks<PickedImage>({ storage: new MemoryStorage() });
   const view = await open(relay, drafts);
   await fireEvent.changeText(field(), 'List the files');
   await fireEvent.press(screen.getByLabelText('Send'));
@@ -105,7 +105,7 @@ describe('photos of a queued message in the composer', () => {
     await fireEvent.press(screen.getByLabelText('Queued: look at this. Edit'));
     await view.unmount();
     await pump();
-    expect(drafts.get(JSON.stringify(['m-1', 's-1']))).toMatchObject({ text: 'look at this', images: [SENT] });
+    expect(drafts.chat(JSON.stringify(['m-1', 's-1'])).draft).toMatchObject({ text: 'look at this', images: [SENT] });
     await open(relay, drafts);
     expect(field().props.value).toBe('look at this');
     expect(screen.getByLabelText('Remove image 1')).toBeTruthy();

@@ -19,7 +19,7 @@ import { useCovered } from '../../ui/covers';
 import { useKeyboardLift } from '../../ui/keyboard';
 import { Spinner } from '../../ui/motion';
 import { activityOf } from '../activity';
-import { draftKey, type Arrived, type DraftStore } from '../drafts';
+import { chatKey, type ChatWorks, type Visit } from '../chatWork';
 import { sendWithFiles, type AttachedFile, type SaveFile } from '../files';
 import { retainConversation } from '../follow';
 import { systemClock } from '../../relay/clock';
@@ -29,9 +29,9 @@ import { liveRun, liveTitle } from '../steps';
 import { selectSurfaces, SurfaceSends } from '../surfaces';
 import type { AnswerPayload } from '../types';
 import { ActivityLine, QueueRows, TINY } from './ActivityLine';
-import { appDrafts } from './appDrafts';
-import { Composer, type ComposerInput } from './Composer';
-import { dictated, draftOf, type ComposerDraft } from './composer/draft';
+import { appChats } from './appChats';
+import { Composer, type ComposerInput, type Taken } from './Composer';
+import type { ComposerDraft } from './composer/draft';
 import { Header, type ConversationState } from './Header';
 import { Expanded, ExpandedContext, HidesChatContext, ThoughtClock, ThoughtClockContext, TurnContext, useConversation, useDraftsLoaded, useLiveSession, usePromptQueue, useRelayState, useScreenFocused } from './hooks';
 import type { PickedImage } from './images';
@@ -52,7 +52,7 @@ export interface ConversationViewProps {
   cwd?: string;
   sessionError?: string;
   machineId?: string;
-  drafts?: DraftStore<PickedImage>;
+  chats?: ChatWorks<PickedImage>;
   underTabStrip?: boolean;
   tabKey?: string;
   onBack: () => void;
@@ -61,38 +61,23 @@ export interface ConversationViewProps {
   obscured?: boolean;
 }
 
-export function ConversationView({ relay, sessionId, title, machineName, sessionError, machineId, drafts, underTabStrip = false, tabKey, onBack, onCloseTab, covered = false, obscured = false }: ConversationViewProps) {
+export function ConversationView({ relay, sessionId, title, machineName, sessionError, machineId, chats, underTabStrip = false, tabKey, onBack, onCloseTab, covered = false, obscured = false }: ConversationViewProps) {
   useTheme();
   const t = useT();
   const { session, view } = useConversation(relay, sessionId);
   const connection = useRelayState(relay);
   const live = useLiveSession(relay, sessionId);
-  const [store] = useState(() => drafts ?? appDrafts());
-  const draftsLoaded = useDraftsLoaded(store);
+  const [works] = useState(() => chats ?? appChats());
+  const draftsLoaded = useDraftsLoaded(works);
   const machineKey = machineId ?? (relay.host ? `${relay.host}:${relay.port ?? ''}` : machineName);
-  const key = draftKey(machineKey, sessionId);
-  const draft = draftsLoaded ? store.get(key) : null;
-  const onDraft = useCallback(
-    (text: string, images: PickedImage[], files: AttachedFile[], dictated = false) => {
-      if (dictated) store.dictated(key);
-      store.set(key, text, images, files);
-    },
-    [store, key],
-  );
-  const onNotesSaid = useCallback(() => store.told(key), [store, key]);
-  const watchArrived = useCallback((listener: (arrived: Arrived<PickedImage>) => void) => store.onArrived(key, listener), [store, key]);
-  useEffect(() => () => void store.flush(), [store, key]);
-  const dictationHome = useMemo(
-    () => ({
-      key,
-      keep: (words: string) => {
-        store.dictated(key);
-        store.amend(key, (text) => dictated(draftOf(text), words).state.text);
-        void store.flush();
-      },
-    }),
-    [store, key],
-  );
+  const work = works.chat(chatKey(machineKey, sessionId));
+  const visit = useRef<Visit | null>(null);
+  useEffect(() => {
+    const here = work.enter();
+    visit.current = here;
+    return here.leave;
+  }, [work]);
+  const left = () => visit.current?.left === true;
   const focused = useScreenFocused();
   const [hiders, setHiders] = useState(0);
   const hide = useCallback(() => {
@@ -193,15 +178,8 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     setBrief(tabKey, { done, total, blocked });
   }, [tabKey, plan]);
   const pendingFor = useMemo(() => (machineId ? { machineId, sessionId } : undefined), [machineId, sessionId]);
-  const queue = usePromptQueue(session, store, key);
+  const queue = usePromptQueue(session, work, draftsLoaded);
 
-  const left = useRef(false);
-  useEffect(() => {
-    left.current = false;
-    return () => {
-      left.current = true;
-    };
-  }, []);
   const save: SaveFile = async (name, data) => {
     try {
       return await session.saveFile(name, data);
@@ -210,54 +188,35 @@ export function ConversationView({ relay, sessionId, title, machineName, session
       throw error;
     }
   };
-  const post = async (message: string, images: PickedImage[]): Promise<{ ended?: Promise<unknown> }> => {
+  const post = async (message: string, images: readonly PickedImage[]): Promise<Taken> => {
     const release = retainConversation(relay, session);
     try {
       if (!message.startsWith('!') || images.length) {
-        await session.send(message, images);
+        await session.send(message, [...images]);
         return {};
       }
       const { taken, ended } = session.shell(message);
       await taken.catch((error: unknown) => {
-        if (left.current) throw error;
+        if (left()) throw error;
       });
       return { ended };
     } finally {
       release();
     }
   };
-  const whileKept = async <T,>(text: string, images: PickedImage[], files: AttachedFile[], work: () => Promise<T>): Promise<T> => {
-    const going = store.sending(key, text);
-    let done: T;
+  const send = async (text: string, images: readonly PickedImage[], files: readonly AttachedFile[] = []): Promise<Taken | void> => {
+    if (!files.length) return post(text, images);
+    if (text.startsWith('!')) throw new Error(t('session.submit.shell_attachments'));
+    await sendWithFiles(text, files, { save, send: (message) => post(message, images), left, clock: systemClock, more: images.length > 0 });
+  };
+  const reload = async () => {
+    const release = retainConversation(relay, session);
     try {
-      done = await work();
-    } catch (error) {
-      store.notSent(key, going);
-      if (left.current && !(text.startsWith('!') && store.isOpen(key))) store.giveBack(key, { text: '', images: [], notes: [error instanceof Error ? error.message : String(error)] });
-      throw error;
+      await session.restart();
+    } finally {
+      release();
     }
-    store.sent(key, text, images, files, going);
-    return done;
   };
-  const send = async (text: string, images: PickedImage[], files: AttachedFile[] = []) => {
-    const shell = await whileKept(text, images, files, async (): Promise<{ ended?: Promise<unknown> }> => {
-      if (!files.length) return post(text, images);
-      if (text.startsWith('!')) throw new Error(t('session.submit.shell_attachments'));
-      await sendWithFiles(text, files, { save, send: (message) => post(message, images), left: () => left.current, clock: systemClock, more: images.length > 0 });
-      return {};
-    });
-    for (const file of files) file.release();
-    await shell.ended;
-  };
-  const reload = (text: string) =>
-    whileKept(text, [], [], async () => {
-      const release = retainConversation(relay, session);
-      try {
-        await session.restart();
-      } finally {
-        release();
-      }
-    });
 
   const answer = (id: string, payload: AnswerPayload) => {
     session.answer(id, payload).catch(() => undefined);
@@ -373,13 +332,10 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     </View>
                   ) : null}
                   <Composer
-                    key={`${key}:${draftsLoaded}`}
+                    key={`${work.key}:${draftsLoaded}`}
+                    work={work}
                     disabled={offline || !transcript.loaded || !draftsLoaded || view.restarting}
                     working={working}
-                    initialText={draft?.text}
-                    initialImages={draft?.images}
-                    onDraft={onDraft}
-                    initialFiles={draft?.files}
                     onSend={send}
                     onReload={reload}
                     canReload={relay.capabilities?.restartIfIdle === true}
@@ -389,21 +345,14 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     onWantCommands={() => controls.loadCommands()}
                     controls={pieces}
                     unseenBy={modelWithoutImages(controlsState.models, controlsState.model ?? agent.model)}
-                    chat={key}
                     onWantModels={loadModels}
                     onChangeModel={() => openSheet('model')}
-                    initialNotes={draft?.notes}
-                    onNotesSaid={onNotesSaid}
-                    picks={store.picks(key)}
-                    prepend={queue.putBack}
-                    onPrepend={queue.take}
                     holding={queue.editing}
                     inputRef={input}
                     draftRef={composerDraft}
                     shown={shown}
                     inSight={shown && !obscured && !sheetOver}
-                    watchArrived={watchArrived}
-                    dictationHome={dictationHome}
+                    dictationHome={work}
                     todoChip={look === 'chip' ? <TodoChip items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : undefined}
                     behind={look === 'drawer' ? <TodoDrawer items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : undefined}
                   />

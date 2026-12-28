@@ -1,8 +1,8 @@
 import { render } from '@testing-library/react-native';
 
 import { createCenter } from '../center/context';
-import { NEW_DRAFT } from '../center/talk';
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { NEW_CHAT } from '../conversation/chatWork';
+import { appChats } from '../conversation/ui/appChats';
 import { Fleet } from '../machines/fleet';
 import { MachineStore, MemoryStorage } from '../machines/store';
 import { FakeHost, FakeTransport } from '../relay/fakeTransport';
@@ -43,7 +43,7 @@ export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutS
   const store = tabs ?? (await TabStore.load(new MemoryStorage()));
   const sidebars = layout ?? (await LayoutStore.load(new MemoryStorage()));
   const screens: ScreenRoute[] = [];
-  appDrafts().clear(NEW_DRAFT);
+  appChats().chat(NEW_CHAT).clear();
   const center = createCenter(new MemoryStorage());
   await render(
     <FleetProvider fleet={fleet}>

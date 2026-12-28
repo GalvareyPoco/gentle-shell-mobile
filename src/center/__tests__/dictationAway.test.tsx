@@ -2,8 +2,8 @@ import { act, fireEvent, screen, within, waitFor } from '@testing-library/react-
 import { AppState } from 'react-native';
 
 import { appBrowser } from '../../browser/store';
-import { draftKey } from '../../conversation/drafts';
-import { appDrafts } from '../../conversation/ui/appDrafts';
+import { chatKey } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
@@ -23,9 +23,9 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 
 const BASE = 'whisper-base';
 const NOT_TRANSCRIBED = 'Dictation stopped unexpectedly.';
-const FORM = draftKey('box:47471', 'form');
-const DOCS = draftKey('box:47471', 'docs');
-const OTHER_FORM = draftKey('lap:47471', 'form');
+const FORM = chatKey('box:47471', 'form');
+const DOCS = chatKey('box:47471', 'docs');
+const OTHER_FORM = chatKey('lap:47471', 'form');
 
 let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
@@ -43,7 +43,7 @@ beforeEach(async () => {
   await fake.voice.store.select(BASE);
   setAppLocalVoice(fake.voice);
   setAppVoiceSettings(new VoiceSettings(new MemoryStorage()));
-  for (const key of [FORM, DOCS, OTHER_FORM]) appDrafts().clear(key);
+  for (const key of [FORM, DOCS, OTHER_FORM]) appChats().chat(key).clear();
 });
 afterEach(async () => {
   await act(async () => [...appBrowser().snapshot().pages].forEach((page) => appBrowser().close(page.id)));
@@ -146,7 +146,7 @@ const openPage = async () => {
     await pump();
   };
 };
-const draft = (key: string) => appDrafts().get(key)?.text ?? '';
+const draft = (key: string) => appChats().chat(key).draft?.text ?? '';
 const nothingLeft = () => {
   expect([...fake.recorder.files]).toEqual([]);
   expect(fake.recorder.capturing).toBe(false);

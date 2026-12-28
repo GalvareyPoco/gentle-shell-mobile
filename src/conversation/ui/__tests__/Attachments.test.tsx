@@ -6,7 +6,7 @@ import { MemoryStorage } from '../../../machines/store';
 import type { RelayMessage } from '../../../relay/protocol';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { fakeAppState } from '../../../ui/testKeyboard';
-import { DraftStore } from '../../drafts';
+import { ChatWorks } from '../../chatWork';
 import { ConversationView } from '../ConversationView';
 import type { PickedImage } from '../images';
 
@@ -75,11 +75,11 @@ function picks(...files: Picked[]) {
 }
 const PDF: Picked = { uri: 'content://media/document/document%3A12', name: 'report.pdf', size: 2048 };
 
-async function open(options: { refuse?: string[]; drafts?: DraftStore<PickedImage> } = {}) {
+async function open(options: { refuse?: string[]; drafts?: ChatWorks<PickedImage> } = {}) {
   const relay = fakeRelay({ sessions: [SESSION], refuseCommands: options.refuse });
   await pump();
-  const drafts = options.drafts ?? new DraftStore<PickedImage>({ storage: new MemoryStorage() });
-  const node = <ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" drafts={drafts} onBack={() => undefined} />;
+  const drafts = options.drafts ?? new ChatWorks<PickedImage>({ storage: new MemoryStorage() });
+  const node = <ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" chats={drafts} onBack={() => undefined} />;
   const view = await render(node);
   await pump();
   return { relay, drafts, view, node };
@@ -221,11 +221,11 @@ describe('attaching any file', () => {
 
   it('after the app restarts, the draft says which files were not kept', async () => {
     const storage = new MemoryStorage();
-    const { drafts, view } = await open({ drafts: new DraftStore<PickedImage>({ storage }) });
+    const { drafts, view } = await open({ drafts: new ChatWorks<PickedImage>({ storage }) });
     await attach(PDF);
     await view.unmount();
     await drafts.flush();
-    await open({ drafts: new DraftStore<PickedImage>({ storage }) });
+    await open({ drafts: new ChatWorks<PickedImage>({ storage }) });
     expect(alert()).toBe('These files were attached but not sent, and they were not kept: report.pdf. Attach them again.');
   });
 });

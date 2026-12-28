@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react-native';
 
-import { draftKey } from '../../conversation/drafts';
-import { appDrafts } from '../../conversation/ui/appDrafts';
+import { chatKey } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { MemoryStorage } from '../../machines/store';
 import type { RelayMessage } from '../../relay/protocol';
 import { TabStore } from '../../state/tabs';
@@ -181,10 +181,10 @@ describe('the new-session form', () => {
   it('hands its text over as the draft of the session it started, then shows it', async () => {
     const env = await setup();
     await act(async () => env.sessions().started('box', 'typed', '/home/me/shop', 'Fix the build'));
-    expect(appDrafts().get(draftKey('box:47471', 'typed'))?.text).toBe('Fix the build');
+    expect(appChats().chat(chatKey('box:47471', 'typed')).draft?.text).toBe('Fix the build');
     expect(env.tabs.snapshot()).toEqual({ tabs: [{ machineId: 'box', sessionId: 'typed', title: 'shop', cwd: '/home/me/shop' }], active: 'box/typed' });
     await act(async () => env.sessions().started('box', 'empty', '/home/me/shop', ''));
-    expect(appDrafts().get(draftKey('box:47471', 'empty'))).toBeNull();
+    expect(appChats().chat(chatKey('box:47471', 'empty')).draft).toBeNull();
     expect(env.tabs.snapshot().active).toBe('box/empty');
   });
 });

@@ -1,16 +1,10 @@
-import { dictated, draftOf, edited, inserted, selected, type DraftState } from '../draft';
+import { dictated, draftOf, inserted, type DraftState } from '../../../caret';
 
-const at = (text: string, start: number, end = start): DraftState => selected(draftOf(text), { start, end });
+const at = (text: string, start: number, end = start): DraftState => ({ ...draftOf(text), selection: { start, end } });
 
 describe('a new draft', () => {
   it('has its cursor at the end of its text', () => {
     expect(draftOf('Hello')).toEqual({ text: 'Hello', selection: { start: 5, end: 5 } });
-  });
-});
-
-describe('typing', () => {
-  it('changes the text and leaves the cursor as it was', () => {
-    expect(edited(at('Hello world', 5), 'Hello world!')).toEqual({ text: 'Hello world!', selection: { start: 5, end: 5 } });
   });
 });
 

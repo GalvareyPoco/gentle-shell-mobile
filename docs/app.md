@@ -365,13 +365,14 @@ beside the boxes.
   (the New session form, with the same text). Choosing the same session again
   leaves nobody chosen.
 - What is written stays with each recipient, in the conversation's drafts
-  (`conversation/drafts.ts`), so a session's own composer has the same text.
+  (`conversation/chatWork.ts`), so a session's own composer has the same text.
   It leaves the field when the machine confirms. The host takes a message
   only from who is attached, so `deliver.ts` follows the session meanwhile.
   When the answer is lost it looks for the message in the conversation, and
   says so when it can't tell; it never sends it again by itself. While it is
   on its way the text is out of the drafts, so opening the session can't send
-  it twice; it goes on when the screen is left, and comes back with the
+  it twice, and one sent from the session's own composer shows here as on its
+  way until its answer comes; it goes on when the screen is left, and comes back with the
   reason if the app closes first. For a new session it says which of the three
   happened: it couldn't start, it started without the message (which is then
   that session's, so sending it again starts no other), or its machine was lost
@@ -1480,7 +1481,7 @@ the relay:
   and state (not sent yet, sending, saved on the machine, not saved). While
   what was picked, images too, is still being read, a line says so and Send
   can't be tapped, and Cancel beside it stops waiting and throws it away. It
-  goes on if the chat is left (`picks.ts`): it ends in the draft, or the draft
+  goes on if the chat is left (`chatWork.ts`): it ends in the draft, or the draft
   says what couldn't be read. The files of a message add up to 15 MB at most,
   checked before one is copied and again when its copy is ready, so of two
   picks at once what no longer fits is said and its copy deleted. On

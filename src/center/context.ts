@@ -1,6 +1,6 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { appChats } from '../conversation/ui/appChats';
 import { MemoryStorage, type KeyValueStorage } from '../machines/store';
 import { AttentionStore } from './attention';
 import type { Attention } from './rules';
@@ -14,7 +14,7 @@ export interface Center {
 export function createCenter(storage: KeyValueStorage): Center {
   const attention = new AttentionStore(storage);
   void attention.load();
-  return { attention, talk: new Talk({ drafts: appDrafts() }) };
+  return { attention, talk: new Talk({ chats: appChats() }) };
 }
 
 let app: Center | null = null;

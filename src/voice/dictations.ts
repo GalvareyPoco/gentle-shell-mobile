@@ -9,7 +9,7 @@ import { appVoiceSettings } from './settings';
 
 export interface DictationHome {
   key: string;
-  keep(words: string): void;
+  dictate(words: string): void;
 }
 
 export interface DictationField {
@@ -58,7 +58,7 @@ export class SessionDictation {
             this.set({ state });
           },
           notice: (notice) => this.set({ notice }),
-          done: (words) => (this.field ? this.field.write(words) : this.home?.keep(words)),
+          done: (words) => (this.field ? this.field.write(words) : this.home?.dictate(words)),
         },
         onLevel: (level) => this.levels.push(level),
         onNoModel: () => this.field?.onNoModel(),

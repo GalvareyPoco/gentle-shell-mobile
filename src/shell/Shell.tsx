@@ -8,9 +8,9 @@ import { BrowserTray } from '../browser/BrowserTray';
 import { fetchProbe, type Probe } from '../browser/reach';
 import type { BrowserStore } from '../browser/store';
 import { appCenter, CenterContext, useFinishedIn, type Center } from '../center/context';
-import { sessionDraftKey } from '../conversation/drafts';
+import { chatKey } from '../conversation/chatWork';
 import { sharedConversation } from '../conversation/follow';
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { appChats } from '../conversation/ui/appChats';
 import { useT, type TextKey } from '../i18n';
 import { Home } from '../home/Home';
 import { NewSessionScreen } from '../screens/NewSessionScreen';
@@ -286,7 +286,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     if (!client) return;
     sharedConversation(client, sessionId)
       .restart()
-      .catch((error: unknown) => appDrafts().giveBack(sessionDraftKey(client, sessionId), { text: '', images: [], notes: [error instanceof Error ? error.message : String(error)] }));
+      .catch((error: unknown) => appChats().chat(chatKey(client, sessionId)).giveBack({ text: '', images: [], notes: [error instanceof Error ? error.message : String(error)] }));
   };
 
   const paletteHost: PaletteHost = {

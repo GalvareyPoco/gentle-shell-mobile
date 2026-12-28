@@ -9,7 +9,7 @@ import { setAppLocalVoice } from '../../../voice/local/app';
 import { fakeVoice, type FakeVoice } from '../../../voice/local/testing/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../../voice/settings';
 import { requestDictationToggle } from '../../../voice/shortcut';
-import { draftKey, DraftStore } from '../../drafts';
+import { chatKey, ChatWorks } from '../../chatWork';
 import { sharedConversation } from '../../follow';
 import { assistantMessage, PNG, toolCall, toolResult, userMessage } from '../../testFixtures';
 import { ConversationView } from '../ConversationView';
@@ -28,7 +28,7 @@ const mockKeys = {
 jest.mock('../../../../modules/gentle-keys', () => ({ loadKeysModule: () => mockKeys }));
 
 const BASE = 'whisper-base';
-const KEY = draftKey('m-1', 's-1');
+const KEY = chatKey('m-1', 's-1');
 
 let fake: FakeVoice;
 beforeEach(async () => {
@@ -68,13 +68,13 @@ function screenUnder() {
 async function open(messages: Record<string, unknown>[] = []) {
   const relay = fakeRelay({ sessions: [{ id: 's-1', title: 'Tidy the repo', cwd: '/home/me/shop', state: 'idle', since: 1 }] });
   relay.host.conversation('s-1').messages.push(...messages);
-  const drafts = new DraftStore<PickedImage>({ storage: new MemoryStorage() });
+  const drafts = new ChatWorks<PickedImage>({ storage: new MemoryStorage() });
   await drafts.load();
   const { navigation, go } = screenUnder();
   await pump();
   const view = await render(
     <NavigationContext.Provider value={navigation as never}>
-      <ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" drafts={drafts} onBack={() => undefined} />
+      <ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" chats={drafts} onBack={() => undefined} />
     </NavigationContext.Provider>,
   );
   await pump();
@@ -168,7 +168,7 @@ it('a failure behind another screen, left from there, is still said on return', 
   await go('blur');
   await heard('');
   await view.unmount();
-  await render(<ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" drafts={drafts} onBack={() => undefined} />);
+  await render(<ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" chats={drafts} onBack={() => undefined} />);
   await pump();
   expect(screen.getByRole('alert')).toHaveTextContent(/No speech was heard/);
 });
@@ -195,6 +195,6 @@ it('a session that ends while it transcribes keeps the text in its draft', async
   await pump();
   expect(screen.getByText('This session ended')).toBeTruthy();
   await heard('the form');
-  expect(drafts.get(KEY)?.text).toBe('Look at the form');
+  expect(drafts.chat(KEY).draft?.text).toBe('Look at the form');
   expect(fake.recorder.files.size).toBe(0);
 });
