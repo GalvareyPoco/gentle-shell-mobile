@@ -1,4 +1,4 @@
-import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Keyboard, PanResponder, Platform, StyleSheet, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { BrowserTray } from '../browser/BrowserTray';
 import { fetchProbe, type Probe } from '../browser/reach';
 import type { BrowserStore } from '../browser/store';
 import { appCenter, CenterContext, useFinishedIn, type Center } from '../center/context';
+import { useOnScreen } from '../center/onScreen';
 import { chatKey } from '../conversation/chatWork';
 import { sharedConversation } from '../conversation/follow';
 import { appChats } from '../conversation/ui/appChats';
@@ -66,6 +67,8 @@ import { StatsOverlay } from '../screens/StatsScreen';
 import { SurgeLayer, useSurge, useSurgeShake } from './Surge';
 import { appHydration, type HydrationClock } from '../hydration';
 import { WaterReminderLayer } from '../hydration/WaterReminder';
+import { appUpdates } from '../updates/app';
+import { AppUpdateNotice } from '../updates/AppUpdateNotice';
 import { ACTIVITY_BAR_WIDTH, ActivityBar, ActivityRail } from './ActivityRail';
 import { EditProfilesContext } from './EditProfilesContext';
 import { OpenVoiceModelsContext } from './VoiceModelsContext';
@@ -116,6 +119,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     void water.start();
     return () => water.stop();
   }, [hydration, water]);
+  const [updates] = useState(appUpdates);
+  useEffect(() => {
+    void updates.start();
+    return () => updates.stop();
+  }, [updates]);
 
   const ids = machines.map((m) => m.machine.id).join(',');
   useEffect(() => store.prune(ids ? ids.split(',') : []), [store, ids]);
@@ -363,6 +371,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const contentCovered = !!overlay && FULL_SCREENS.has(overlay.kind);
   const covered = overlay !== null || drawer !== null || (docked && floating.showing);
   const pageCovers = !!shownPage && placement.kind === 'sheet';
+  const inSight = useOnScreen(covered || pageCovers);
+  const talkAsks = useSyncExternalStore(center.talk.subscribe, () => !shown && center.talk.snapshot().reading !== null);
   const openTerminal = terminalMachine
     ? () => {
         closeDrawer();
@@ -543,10 +553,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       onNew={newHere}
     />
   );
-  const errorNotice = (
+  const shellNotices = (
     <>
       {sessions.error ? <Notice bad>{sessions.error}</Notice> : null}
       {sessions.info ? <Notice>{sessions.info}</Notice> : null}
+      <AppUpdateNotice updates={updates} busy={!inSight || talkAsks} />
     </>
   );
 
@@ -625,7 +636,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           ) : null}
           <View testID="conversation-card" style={styles.card}>
             {prefs.tabs === 'horizontal' ? tabStrip : null}
-            {errorNotice}
+            {shellNotices}
             <View testID="shell-content" style={styles.content}>
               {shownScreen}
             </View>
@@ -678,7 +689,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       ) : (
         <>
           {tabStrip}
-          {errorNotice}
+          {shellNotices}
           <View style={styles.body}>
             <View testID="shell-content" style={styles.content}>
               {shownScreen}

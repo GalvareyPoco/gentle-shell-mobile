@@ -156,7 +156,8 @@ xcrun simctl launch booted com.gentlemobile.app
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
   widget), `gentle-recorder` (dictation's microphone and the voice models'
-  folder) and `gentle-live-activity` (iOS Live Activity; see its README).
+  folder), `gentle-update` (Android: the installed version, its signing
+  certificate and the phone's architectures) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
 - `src/shell/`: the frame (`Shell.tsx`): title bar, tab strip, drawers,
@@ -184,6 +185,8 @@ xcrun simctl launch booted com.gentlemobile.app
 - `src/liveActivity/`: the iOS Live Activity driver and its words.
 - `src/browser/`, `src/music/`, `src/hydration/`: the in-app browser, the
   machine's music player as a remote control, the water reminder.
+- `src/updates/`: the app's own updates (see "The app's own updates"), and
+  the versions of Gentle Shell, Pi and Engram on a machine.
 - `src/relay/transport.ts`: the TypeScript side of the native bridge,
   exactly as [the bridge contract](architecture.md#the-bridge-contract)
   defines it.
@@ -1370,6 +1373,34 @@ the alternative, and the page says so.
 - It needs the native modules `gentle-recorder` and `whisper.rn`; a build
   without them shows no mic, and the page says so.
 
+## The app's own updates
+
+Android, on a build signed with the release key. After the desktop's app
+update (`crates/app/src/features/app_update`, `settings/app.rs`), with its
+words.
+
+- The app looks for a newer release on GitHub at start and on coming back to
+  the front, at most once a day. A failure says nothing and doesn't use up
+  the day.
+- The notice names the version, the installed one and the download's size.
+  What's new shows the release's notes in a sheet, Skip this version hides it
+  until a newer one, Later until the next day's check.
+- It sits between the tabs and the conversation, never over it, and takes no
+  focus. It waits until nothing has been in use for a second: a sheet, a
+  dialog, a drawer or a full-screen view, a question, the keyboard, dictation,
+  a terminal or another screen. It leaves when one of them begins and comes
+  back after.
+- Download asks, then opens the release's page in the browser.
+- Settings › Updates › App has the version, the same card, Check for updates
+  (which says when it fails, and shows a skipped version again) and the switch
+  of the automatic check. What it finds there shows as a notice only from the
+  next day. A development build says that its checks are off; iOS and the demo
+  don't show the section.
+
+What is asked and accepted is in
+[security](security.md#the-apps-own-updates); what a release needs, in
+[publishing](publishing.md#what-the-app-reads-from-a-release).
+
 ## Third-party licenses
 
 Settings › About lists the notices of what the app bundles in full
@@ -1667,6 +1698,9 @@ reference, for looks and behavior. What stays different, and why:
 - The live line has no clock (the activity line, always in view, has it):
   on a phone the title needs the width. `/exit` leaves the session running;
   the desktop's ends it after its undo time.
+- The app's own update is a card above the conversation instead of the title
+  bar's pill: a phone's bar has no room for it. It checks once a day (the
+  desktop every six hours), and Later is the phone's own.
 - No toasts or bell rows for a session's `notify` errors: they are notices
   in the conversation.
 - History pages only grow toward older messages (the desktop keeps a 3-page

@@ -12,11 +12,20 @@ import { themed, useTheme } from '../theme/store';
 
 const Tone = createContext<string | null>(null);
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+type OpenLink = (url: string) => void;
+
+const openOutside: OpenLink = (url) => void Linking.openURL(url).catch(() => undefined);
+const Links = createContext<OpenLink>(openOutside);
+
+export const Markdown = memo(function Markdown({ text, onLink = openOutside }: { text: string; onLink?: OpenLink }) {
   useTheme();
   const [parse] = useState(incrementalParser);
   const parsed = useMemo(() => parse(text), [parse, text]);
-  const blocks = <Blocks blocks={parsed.blocks} />;
+  const blocks = (
+    <Links.Provider value={onLink}>
+      <Blocks blocks={parsed.blocks} />
+    </Links.Provider>
+  );
   return useHeld() ? blocks : <Copyable text={text} markdown>{blocks}</Copyable>;
 });
 
@@ -147,6 +156,7 @@ function Inlines({ nodes }: { nodes: Inline[] }) {
 function InlineNode({ node }: { node: Inline }) {
   useTheme();
   const held = useHeld();
+  const openLink = useContext(Links);
   switch (node.type) {
     case 'text':
       return <>{node.text}</>;
@@ -176,7 +186,7 @@ function InlineNode({ node }: { node: Inline }) {
       const url = node.url;
       if (!url) return <Inlines nodes={node.children} />;
       return (
-        <Text accessibilityRole="link" style={styles.link} onPress={() => void Linking.openURL(url).catch(() => undefined)} onLongPress={held?.hold}>
+        <Text accessibilityRole="link" style={styles.link} onPress={() => openLink(url)} onLongPress={held?.hold}>
           <Inlines nodes={node.children} />
         </Text>
       );

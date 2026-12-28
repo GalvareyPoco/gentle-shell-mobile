@@ -111,7 +111,7 @@ export function visibleLink(url: string): VisibleLink {
   return { text, cut };
 }
 
-export function LinkSheet({ url, onClose }: { url: string; onClose(): void }) {
+export function LinkSheet({ url, found, onClose }: { url: string; found?: string; onClose(): void }) {
   useTheme();
   const tr = useT();
   const link = checkLink(url);
@@ -142,7 +142,7 @@ export function LinkSheet({ url, onClose }: { url: string; onClose(): void }) {
   return (
     <BottomSheet title={tr('native.link.not_opened')} onClose={onClose}>
       <Text style={styles.body}>{link.reason}</Text>
-      <Text style={styles.body}>{tr('native.link.output_had')}</Text>
+      <Text style={styles.body}>{found ?? tr('native.link.output_had')}</Text>
       <Text selectable style={styles.url}>
         {shown.text}
       </Text>

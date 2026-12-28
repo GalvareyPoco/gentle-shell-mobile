@@ -38,6 +38,7 @@ connection; TypeScript owns the protocol and everything the person sees.
 | `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish. |
 | `gentle-widget` | Android | The home-screen widget, drawn from what the live updates keep; no network. |
 | `gentle-recorder` | Android, iOS | Dictation's microphone: a 16 kHz mono WAV in the private cache with live levels, the microphone permission, the phone's memory and cores, and the no-backup folder of the voice models. |
+| `gentle-update` | Android | What Android says of the installed app: its version, the SHA-256 of its signing certificates and the phone's architectures. |
 | `gentle-live-activity` | iOS | The Live Activity and Dynamic Island through ActivityKit, updated by the running app (no push); inert unless the build has the extension ([README](../modules/gentle-live-activity/README.md)). |
 
 Every module but the relay loads through one loader,
@@ -68,6 +69,18 @@ without Tailscale, over TLS 1.3 with raw Ed25519 keys) lives there too.
 - The text goes into the draft, and Send waits until dictation ends.
 
 What may leave the phone: [security](security.md#dictation).
+
+### The app's own updates
+
+| Part | Path | Owns |
+| --- | --- | --- |
+| Which build this is | `src/updates/appBuild.ts`, `modules/gentle-update` | Whether Android says it is signed with the release key. Without that there are no checks. |
+| The release | `src/updates/appRelease.ts` | Asking GitHub and accepting only a release with an APK for this phone; the APK's name. |
+| The state | `src/updates/appUpdates.ts` | The day's limit, one check at a time, the switch, Skip this version and Later. One for the app (`app.ts`), started by the shell. |
+| The installer | `src/updates/installer.ts` | `AppInstaller.download(release, { openLink })`: what Download does with the checked release. Today it opens the release's page. |
+| The notice | `src/updates/AppUpdateNotice.tsx`, `AppUpdateCard.tsx` | When it may show, and the card it shares with Settings › Updates. |
+
+What is asked, sent and accepted: [security](security.md#the-apps-own-updates).
 
 ### The Android live update
 
@@ -236,6 +249,7 @@ All paths are under `src`.
 | Profiles, providers, sessions browser, usage | `profiles/`, `providers/`, `sessions/`, `usage/` |
 | Agents dock | `agents/` |
 | Water reminder | `hydration/` |
+| Updates: the app's own, and Gentle Shell, Pi and Engram on a machine | `updates/`, shown by `settings/` |
 | Languages (English, Spanish) | `i18n/` |
 | Shared components (sheets, buttons, the sandboxed HTML view) | `ui/` |
 
