@@ -105,7 +105,7 @@ describe('photos of a queued message in the composer', () => {
     await fireEvent.press(screen.getByLabelText('Queued: look at this. Edit'));
     await view.unmount();
     await pump();
-    expect(drafts.chat(JSON.stringify(['m-1', 's-1'])).draft).toMatchObject({ text: 'look at this', images: [SENT] });
+    expect(drafts.chat(JSON.stringify(['box:47471', 's-1'])).draft).toMatchObject({ text: 'look at this', images: [SENT] });
     await open(relay, drafts);
     expect(field().props.value).toBe('look at this');
     expect(screen.getByLabelText('Remove image 1')).toBeTruthy();

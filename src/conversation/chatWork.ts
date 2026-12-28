@@ -1,6 +1,7 @@
+import { t } from '../i18n';
 import { dictated, type Selection } from './caret';
 import { DraftStore, type Draft, type DraftStoreOptions, type Returned } from './drafts';
-import { fitting, joinTexts, type AttachedFile } from './files';
+import { fitting, type AttachedFile } from './files';
 import { Picks, type Picked, type ReadPicked } from './picks';
 
 interface Place {
@@ -13,7 +14,10 @@ export function chatKey(place: string | Place, sessionId: string, subagentId?: s
   return subagentId === undefined ? key : JSON.stringify([key, subagentId]);
 }
 
-export const placeOf = (key: string): string => (JSON.parse(key) as string[])[0]!;
+export function placeOf(key: string): string {
+  const place = (JSON.parse(key) as string[])[0]!;
+  return place.startsWith('["') ? placeOf(place) : place;
+}
 
 export const NEW_CHAT = chatKey('center', 'new');
 
@@ -42,6 +46,7 @@ const reasonOf = (error: unknown): string => (error instanceof Error ? error.mes
 export class ChatWork<I = unknown> {
   private visit: { left: boolean } | null = null;
   private say: Say | null = null;
+  private heir: string | null = null;
   private readonly picks = new Picks<I>((picked) => this.keep(picked));
 
   constructor(
@@ -61,6 +66,14 @@ export class ChatWork<I = unknown> {
   get attached(): boolean {
     const { images = [], files = [] } = this.draft ?? {};
     return images.length + files.length > 0 || this.attaching;
+  }
+
+  get why(): string {
+    return this.store.why(this.key).join(' ');
+  }
+
+  get filesLost(): boolean {
+    return !!this.draft?.lost?.length;
   }
 
   get onItsWay(): boolean {
@@ -96,12 +109,11 @@ export class ChatWork<I = unknown> {
   }
 
   dictate(words: string, at?: Selection): number {
-    const { text = '', images } = this.draft ?? {};
+    const text = this.draft?.text ?? '';
     const end = { start: text.length, end: text.length };
     const { state, caret } = dictated({ text, selection: at && !this.store.isGoing(this.key, text) ? at : end }, words);
     this.store.dictated(this.key);
-    if (this.say) this.store.set(this.key, state.text, images);
-    else this.store.amend(this.key, state.text);
+    this.store.change(this.key, { text: state.text });
     void this.store.flush();
     return caret;
   }
@@ -123,14 +135,21 @@ export class ChatWork<I = unknown> {
 
   hear(say: Say): () => void {
     this.say = say;
-    const notes = this.draft?.notes;
-    if (notes?.length) {
-      say(notes.join(' '), false);
-      this.store.told(this.key);
-    }
+    this.sayWhy();
     return () => {
       if (this.say === say) this.say = null;
     };
+  }
+
+  sayWhy(): void {
+    const { why, say } = this;
+    if (!why || !say) return;
+    this.store.told(this.key);
+    say(why, false);
+  }
+
+  told(): void {
+    this.store.told(this.key);
   }
 
   async send<T>(deliver: (message: Message<I>) => Promise<T>): Promise<T> {
@@ -144,11 +163,13 @@ export class ChatWork<I = unknown> {
     } catch (error) {
       this.store.notSent(this.key, going);
       const itsCardSays = text.startsWith('!') && this.visit !== null;
-      if (visit?.left && !itsCardSays) this.giveBack({ text: '', images: [], notes: [reasonOf(error)] });
+      if (this.heir !== null) this.handOver(reasonOf(error));
+      else if (visit?.left && !itsCardSays) this.giveBack({ text: '', images: [], notes: [reasonOf(error)] });
       throw error;
     }
     this.store.sent(this.key, text, images, files, going);
     for (const file of files) file.release();
+    if (this.heir !== null) this.handOver();
     return done;
   }
 
@@ -156,7 +177,8 @@ export class ChatWork<I = unknown> {
     const text = this.draft?.text.trim() ?? '';
     if (!text || this.onItsWay) return null;
     const aside = { text, draft: this.key };
-    this.store.sent(this.key, text);
+    const order = this.store.nextReturn();
+    this.store.hold(this.key);
     void this.store.keepAside(aside);
     return {
       text,
@@ -166,7 +188,7 @@ export class ChatWork<I = unknown> {
       },
       arrived: () => void this.store.dropAside(aside),
       comesBack: (why, to = aside.draft) => {
-        this.chat(to).giveBack({ text, images: [], notes: [why] });
+        this.chat(to).giveBack({ text, images: [], notes: [why], order });
         void this.store.dropAside(aside);
         return to;
       },
@@ -174,34 +196,48 @@ export class ChatWork<I = unknown> {
   }
 
   giveBack(back: Returned<I>): void {
-    if (!this.say) return this.store.giveBack(this.key, back);
-    const { text = '', images = [] } = this.draft ?? {};
-    this.store.set(this.key, joinTexts(back.text, text), [...back.images, ...images]);
-    if (back.notes.length) this.say(back.notes.join(' '), false);
-  }
-
-  lossToSay(): readonly string[] {
-    const names = this.store.unsaidLoss(this.key);
-    this.store.lossSaid(this.key);
-    return names;
+    this.store.giveBack(this.key, this.say ? { ...back, notes: [] } : back);
+    if (back.notes.length) this.say?.(back.notes.join(' '), false);
   }
 
   close(to: string): { lost: boolean } {
-    const { text = '', files = [] } = this.draft ?? {};
-    const lost = this.attached || this.store.unsaidLoss(this.key).length > 0;
+    if (!this.store.inFlight(this.key)) return this.leaveTo(to);
+    const lost = this.attaching;
+    this.stopAttaching();
+    this.heir = to;
+    this.store.leaveTo(this.key, to);
+    return { lost };
+  }
+
+  private handOver(why?: string): void {
+    const to = this.heir;
+    if (why) this.store.note(this.key, [why]);
+    if (to === null || this.store.inFlight(this.key)) return;
+    this.heir = null;
+    this.leaveTo(to, true);
+    this.store.leaveTo(this.key, null);
+  }
+
+  private leaveTo(to: string, saysLost = false): { lost: boolean } {
+    const { text = '', files = [], notes = [], maybeSent } = this.draft ?? {};
+    const lost = this.attached || this.filesLost;
     this.stopAttaching();
     this.clear();
     for (const file of files) file.remove();
-    if (text) this.chat(to).giveBack({ text, images: [], notes: [] });
+    if (!text && !(saysLost && lost)) return { lost };
+    const heir = this.chat(to);
+    heir.giveBack({ text, images: [], notes: saysLost && lost ? [...notes, t('native.center.attached_lost')] : notes });
+    if (maybeSent) this.store.change(to, { maybeSent });
+    heir.sayWhy();
     return { lost };
   }
 
   private keep({ images, files, errors }: Picked<I>): void {
-    const { text = '', images: before = [], files: held = [], notes = [] } = this.draft ?? {};
+    const { images: before = [], files: held = [] } = this.draft ?? {};
     const fits = fitting(held, files);
-    this.store.set(this.key, text, [...before, ...images], [...held, ...fits.files]);
+    this.store.change(this.key, { images: [...before, ...images], files: [...held, ...fits.files] });
     const why = [...errors, ...fits.errors];
-    if (!this.say) this.store.note(this.key, [...notes, ...why]);
+    if (!this.say) this.store.note(this.key, why);
     else if (why.length) this.say(why.join(' '), true);
     void this.store.flush();
   }
@@ -210,6 +246,7 @@ export class ChatWork<I = unknown> {
 export class ChatWorks<I = unknown> {
   private readonly works = new Map<string, ChatWork<I>>();
   private readonly store: DraftStore<I>;
+  private loading: Promise<void> | null = null;
 
   constructor(options: DraftStoreOptions) {
     this.store = new DraftStore<I>(options);
@@ -220,7 +257,8 @@ export class ChatWorks<I = unknown> {
   }
 
   load(): Promise<void> {
-    return this.store.load();
+    this.loading ??= this.store.load().then(() => this.works.forEach((work) => work.sayWhy()));
+    return this.loading;
   }
 
   flush(): Promise<void> {

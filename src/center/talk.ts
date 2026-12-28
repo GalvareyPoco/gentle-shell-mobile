@@ -80,6 +80,7 @@ export class Talk {
   private readonly chats: ChatWorks<PickedImage>;
   private readonly clock: Clock;
   private machines: readonly MachineView[] | null = null;
+  private said: { draft: string; text: string } | null = null;
 
   constructor(options: TalkOptions) {
     this.chats = options.chats;
@@ -96,7 +97,7 @@ export class Talk {
 
   text = (draft: string): string => this.out.get(draft)?.text ?? this.chats.chat(draft).draft?.text ?? '';
 
-  why = (draft: string): string => this.chats.chat(draft).draft?.notes?.join(' ') ?? '';
+  why = (draft: string): string => this.chats.chat(draft).why || (this.said?.draft === draft ? this.said.text : '');
 
   write(draft: string, text: string): void {
     if (this.out.has(draft)) return;
@@ -166,11 +167,16 @@ export class Talk {
   private whyNotYet(draft: string): string | null {
     const work = this.chats.chat(draft);
     if (work.attached) return t('native.center.attached_refused');
-    const names = work.lossToSay();
-    return names.length ? t('native.composer.files_not_kept', { names: names.join(', ') }) : null;
+    if (!work.filesLost) return null;
+    const { why } = work;
+    work.told();
+    return why;
   }
 
-  whySaid = (draft: string): void => void this.chats.chat(draft).lossToSay();
+  whySaid = (draft: string): void => {
+    this.said = { draft, text: this.why(draft) };
+    this.chats.chat(draft).told();
+  };
 
   private hold(draft: string): Held | null {
     const held = this.chats.chat(draft).hold();
@@ -346,6 +352,7 @@ export class Talk {
 
   private set(next: Partial<TalkState>): void {
     const { state } = this;
+    if ('note' in next) this.said = null;
     const { draft } = { ...state, ...next }.chosen ?? {};
     const elsewhere = draft !== undefined && !this.out.has(draft) && this.chats.chat(draft).onItsWay;
     const sending = [...this.out.keys(), ...(elsewhere ? [draft] : [])];

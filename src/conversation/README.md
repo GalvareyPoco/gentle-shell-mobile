@@ -256,17 +256,22 @@ and the session id, and a subagent's id for what is written about it.
   as it is; neither has a copy.
 - `enter` and `hear`: the screen is open, and who says why something came
   back. With nobody to say it, the reason waits in the draft until somebody
-  does. Leaving saves at once.
+  does, and then it is not said again. Leaving saves at once.
+- `why`, `filesLost`, `told`: the same for the Command center, which shows it
+  under its field.
 - `send(deliver)`: the composer's way out. The text stays in the draft until
   the machine takes it. `onItsWay` is true meanwhile for that same text, so
   it can't be sent again from a composer opened since, nor from the Command
   center.
 - `hold`: the Command center's way out. The text leaves the draft and is kept
   aside, stored too: it `arrived`, or `comesBack` with why.
-- `giveBack`: what the queue returns, ahead of what was written since.
+- `giveBack`: what the queue returns, ahead of what was written since and
+  after what came back before it; texts of the Command center go by when they
+  were sent.
 - `dictate`: at the cursor, or at the end with no composer to say it or after
   a text still on its way.
-- `close`: a session that closed hands its text to another chat.
+- `close`: a session that closed hands its text to another chat. What is on
+  its way goes there only if it is refused, with why.
 
 The unsent text is saved under `gentle-shell-mobile/drafts/v1` 600 ms after
 the last edit (debounced), at once when the screen unmounts, and when the app
@@ -285,7 +290,8 @@ chat open clears it: its card says why). `/reload` follows the same rule. A
 reason with no text to go with it waits in an empty draft until its composer
 shows it (`hear`). An empty input removes it. Only the text
 and the names of attached files are saved (after a restart the draft says
-which files were not kept): picked images stay in memory for the app run (they hold their
+which files were not kept, and `maybeSent` that the app closed before the
+answer to it came, through any number of restarts until it was said): picked images stay in memory for the app run (they hold their
 bytes) and a restart restores the text alone, since a picker's temporary
 file may be gone. At most 50 drafts are
 kept, the most recently edited; the one on screen always stays.

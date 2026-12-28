@@ -18,21 +18,22 @@ export function useComposerDraft(work: ChatWork<PickedImage>, input: RefObject<o
   const text = useSyncExternalStore(work.subscribe, () => work.draft?.text ?? '');
   const caret = useRef<number | null>(null);
   const [draft] = useState<ComposerDraft>(() => {
-    let selection = at(text.length);
+    let selection: Selection | null = null;
     const moveTo = (next: number) => {
       selection = at(next);
       caret.current = next;
     };
+    const now = () => work.draft?.text ?? '';
     return {
       insert: (words) => {
-        const change = inserted({ text: work.draft?.text ?? '', selection }, words);
+        const change = inserted({ text: now(), selection: selection ?? at(now().length) }, words);
         moveTo(change.caret);
         work.write(change.state.text);
       },
       select: (next) => {
         selection = next;
       },
-      dictate: (words) => moveTo(work.dictate(words, selection)),
+      dictate: (words) => moveTo(work.dictate(words, selection ?? undefined)),
     };
   });
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { formatSize } from '../../../files/view';
@@ -49,6 +49,32 @@ function FileTile({ file, onRemove }: { file: AttachedFile; onRemove(): void }) 
         <Glyph name="x" color={colors.muted} size={12} />
       </Pressable>
     </View>
+  );
+}
+
+const TAKES_LONG_MS = 3000;
+
+export function SendingLine({ files, onItsWay }: { files: readonly AttachedFile[]; onItsWay: boolean }) {
+  useTheme();
+  const t = useT();
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), TAKES_LONG_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const offs = files.map((file) => file.subscribe(listener));
+      return () => offs.forEach((off) => off());
+    },
+    [files],
+  );
+  const saving = useSyncExternalStore(subscribe, () => files.find((file) => file.state === 'saving')?.name ?? null);
+  if (!long || (saving === null && !onItsWay)) return null;
+  return (
+    <Text accessibilityLiveRegion="polite" style={styles.sending}>
+      {saving === null ? t('native.center.sending') : t('native.composer.file_saving_long', { name: saving })}
+    </Text>
   );
 }
 
@@ -111,6 +137,7 @@ const styles = themed(() =>
     pressed: { backgroundColor: colors.surfaceHover },
     notice: { gap: 6, paddingHorizontal: 4, alignItems: 'flex-start' },
     noticeText: { color: colors.warning, fontSize: 12, lineHeight: 17 },
+    sending: { color: colors.muted, fontSize: 12, paddingHorizontal: 4 },
     menu: { padding: 4, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     row: { minHeight: touch, justifyContent: 'center', paddingHorizontal: space.gap, borderRadius: radius.row },
   }),

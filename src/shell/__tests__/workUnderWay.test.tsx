@@ -1,8 +1,12 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
 
+import { NEW_CHAT } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
+import { keepPendingAnswer } from '../../notifications/answers';
+import { asksNow } from '../../notifications/live/asks';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import type { RelayMessage } from '../../relay/protocol';
 import { tabKey, TabStore } from '../../state/tabs';
@@ -113,7 +117,7 @@ async function shell(ids: [string, string] = [`form-${++round}`, `docs-${round}`
     await act(async () => center.talk.choose(sessionId === null ? null : { machineId: boxId, sessionId, title: `The ${sessionId}` }, fleet, subagent as never));
     await pump();
   };
-  return { host, lapHost, first, second, form: tabKey(boxId, first), docs: tabKey(boxId, second), otherForm: tabKey(lapId, first), tabs, show, choose, hold, sent };
+  return { host, lapHost, first, second, form: tabKey(boxId, first), docs: tabKey(boxId, second), otherForm: tabKey(lapId, first), tabs, show, choose, hold, sent, answers: () => transport.sent('answer') };
 }
 type Env = Awaited<ReturnType<typeof shell>>;
 
@@ -407,6 +411,57 @@ describe('two at once', () => {
     expect(field().props.value).toBe('');
     expect(env.sent()).toEqual([[env.first, 'About your subagent worker (Tests): For the helper']]);
     expect(await visit(env, env.form)).toBe('For the session');
+  });
+});
+
+describe('a draft changed from outside', () => {
+  it('shows in the Command center’s field while its session is chosen', async () => {
+    const env = await shell();
+    await env.choose(env.first);
+    await act(async () => appChats().chat(box(env.first)).write('From elsewhere'));
+    await pump();
+    expect(field().props.value).toBe('From elsewhere');
+    await env.choose(null);
+    await act(async () => appChats().chat(NEW_CHAT).write('Also from elsewhere'));
+    await pump();
+    expect(field().props.value).toBe('Also from elsewhere');
+  });
+});
+
+describe('an answer given in a notification', () => {
+  it('shows chosen on its question in the session’s screen, and is sent only when tapped', async () => {
+    const env = await shell();
+    const [machineId] = env.form.split('/') as [string];
+    await type('Please confirm before you run it');
+    await press('Send');
+    keepPendingAnswer(machineId, env.first, { questionId: 'q-1', confirmed: true });
+    await act(() => env.host.conversation(env.first).playUntil('extension_ui_request'));
+    await pump();
+    expect(asksNow().get(env.form)).toEqual({ questionId: 'q-1', kind: 'confirm' });
+    const dialog = within(screen.getByLabelText('Question from the agent'));
+    expect(dialog.getByLabelText('Yes').props.accessibilityState).toMatchObject({ selected: true });
+    expect(env.answers()).toEqual([]);
+    await act(async () => void fireEvent.press(dialog.getByLabelText('Yes')));
+    await pump();
+    expect(env.answers()).toEqual([{ type: 'answer', session: env.first, id: 'q-1', confirmed: true }]);
+  });
+});
+
+describe('a warning in the Command center', () => {
+  it('stays while it is read, and is not there on the next visit', async () => {
+    const env = await shell();
+    await env.show(null);
+    await act(async () => appChats().chat(box(env.first)).giveBack({ text: 'Fix it', images: [], notes: ['It came back'] }));
+    await env.choose(env.first);
+    expect(screen.getByTestId('center-note')).toHaveTextContent('It came back');
+    await pump();
+    expect(screen.getByTestId('center-note')).toHaveTextContent('It came back');
+    await env.choose(env.second);
+    await env.choose(env.first);
+    expect(field().props.value).toBe('Fix it');
+    expect(screen.queryByText('It came back')).toBeNull();
+    expect(await visit(env, env.form)).toBe('Fix it');
+    expect(screen.queryByText('It came back')).toBeNull();
   });
 });
 

@@ -358,7 +358,7 @@ describe('changing who gets it', () => {
 });
 
 describe('a text that comes back from elsewhere', () => {
-  it('goes ahead of what is in the field, at once, each time', async () => {
+  it('goes ahead of what is in the field, at once, each after the one before', async () => {
     const env = await setup();
     env.write('a', 'Written here');
     const stop = env.talk.receives(A);
@@ -369,7 +369,7 @@ describe('a text that comes back from elsewhere', () => {
     expect(env.talk.why(A)).toBe('why');
     expect(heard).toHaveBeenCalled();
     env.drafts.chat(A).giveBack({ text: 'Again', images: [], notes: [] });
-    expect(env.talk.text(A)).toBe('Again\n\nFrom the queue\n\nWritten here');
+    expect(env.talk.text(A)).toBe('From the queue\n\nAgain\n\nWritten here');
     stop();
     heard.mockClear();
     env.drafts.chat(A).giveBack({ text: 'Last', images: [], notes: [] });

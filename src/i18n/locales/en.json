@@ -562,6 +562,7 @@
   "native.composer.file_no_path": "The machine didn’t say where it kept {name}.",
   "native.composer.file_ready": "Not sent yet",
   "native.composer.file_saved": "Saved on the machine",
+  "native.composer.file_saving_long": "Saving {name} on the machine. A file can take up to 2 minutes.",
   "native.composer.file_unanswered": "The machine didn’t say in time whether it kept {name}. Nothing was sent; try again.",
   "native.composer.files_left": "You left the conversation before its files were saved. Nothing was sent.",
   "native.composer.files_not_kept": "These files were attached but not sent, and they were not kept: {names}. Attach them again.",

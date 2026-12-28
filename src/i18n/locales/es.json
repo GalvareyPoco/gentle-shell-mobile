@@ -562,6 +562,7 @@
   "native.composer.file_no_path": "La máquina no dijo dónde guardó {name}.",
   "native.composer.file_ready": "Todavía sin enviar",
   "native.composer.file_saved": "Guardado en la máquina",
+  "native.composer.file_saving_long": "Guardando {name} en la máquina. Un archivo puede tardar hasta 2 minutos.",
   "native.composer.file_unanswered": "La máquina no dijo a tiempo si guardó {name}. No se envió nada; inténtalo de nuevo.",
   "native.composer.files_left": "Saliste de la conversación antes de que se guardaran sus archivos. No se envió nada.",
   "native.composer.files_not_kept": "Estos archivos estaban adjuntos sin enviar y no se conservaron: {names}. Adjúntalos de nuevo.",

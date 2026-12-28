@@ -19,7 +19,7 @@ import { CameraRefused, pickImages, systemCamera, type PhotoTaker, type PickedIm
 import { themed, useTheme } from '../../theme/store';
 import type { DictationHome } from '../../voice/dictations';
 import { useDictation } from '../../voice/useDictation';
-import { AttachMenu, CameraRefusedLine, FileTiles, ImagesUnseenLine } from './composer/Attachments';
+import { AttachMenu, CameraRefusedLine, FileTiles, ImagesUnseenLine, SendingLine } from './composer/Attachments';
 import { DictationLine, DictationNoticeLine, MicButton, useEscapeCancels } from './composer/DictationControls';
 import { type ComposerDraft, useComposerDraft } from './composer/draft';
 import { useTypingKisses } from './composer/TypingKisses';
@@ -488,6 +488,7 @@ export function Composer({
           {voiceNotice}
         </View>
       ) : null}
+      {sending || onItsWay ? <SendingLine files={files} onItsWay={onItsWay} /> : null}
       {voiceLine}
       <View style={styles.box}>
         {behind}

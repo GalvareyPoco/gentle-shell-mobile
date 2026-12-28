@@ -234,7 +234,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   };
 
   const why = useSyncExternalStore(talk.subscribe, () => talk.why(draft));
-  const saysWhy = seen && !note && why !== '';
+  const saysWhy = seen && why !== '' && (!note || note.text === why);
   useEffect(() => {
     if (saysWhy) talk.whySaid(draft);
   }, [talk, saysWhy, draft]);

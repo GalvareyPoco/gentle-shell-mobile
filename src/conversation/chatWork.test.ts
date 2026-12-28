@@ -447,7 +447,7 @@ describe('a message taken out of the draft until it is known', () => {
     await flush();
     const after = await ready({ storage });
     expect([textOf(after.chat(NEW_CHAT)), textOf(after.chat(A))]).toEqual(['', 'begin']);
-    expect(after.chat(A).draft?.notes).toEqual([expect.stringMatching(MAYBE_SENT)]);
+    expect(after.chat(A).why).toMatch(MAYBE_SENT);
     await settle();
     const later = await ready({ storage });
     expect([textOf(later.chat(A)), await stored(storage)]).toEqual(['begin', [{ key: A, text: 'begin' }]]);
@@ -484,7 +484,8 @@ describe('what comes back', () => {
     expect(work.draft).toBeNull();
     chats.chat(B).giveBack({ text: 'kept', images: [], notes: ['Not sent'] });
     opened(chats.chat(B)).leave();
-    expect(chats.chat(B).draft).toMatchObject({ text: 'kept', notes: ['Not sent'] });
+    expect(chats.chat(B).draft).toEqual(expect.objectContaining({ text: 'kept' }));
+    expect(opened(chats.chat(B)).said).toEqual([]);
     work.giveBack({ text: '', images: [], notes: [] });
     expect(work.draft).toBeNull();
   });
@@ -556,7 +557,9 @@ describe('a dictation', () => {
     await before.flush();
     const work = (await ready({ storage })).chat(A);
     work.dictate('the report');
-    expect([textOf(work), work.lossToSay(), work.lossToSay()]).toEqual(['See the report', ['report.pdf'], []]);
+    expect([textOf(work), work.filesLost, work.why]).toEqual(['See the report', true, expect.stringContaining('report.pdf')]);
+    work.told();
+    expect([work.filesLost, work.why]).toEqual([false, '']);
   });
 
   it('goes where the cursor is, or after a text still on its way', async () => {
@@ -603,5 +606,190 @@ it('reads what 0.1.5 stored', async () => {
   expect(textOf(chats.chat(A))).toBe('on its way\n\na text');
   expect(opened(chats.chat(A)).said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
   expect(textOf(chats.chat(chatKey('m-1', 's-1', 'helper')))).toBe('for the helper');
-  expect(chats.chat(B).lossToSay()).toEqual(['report.pdf']);
+  expect(chats.chat(B).why).toContain('report.pdf');
+});
+
+describe('a warning about what may have been sent, or was not kept', () => {
+  const restart = async (storage: MemoryStorage) => (await ready({ storage })).chat(A);
+  const inFlight = async (storage: MemoryStorage) => {
+    const work = await restart(storage);
+    work.write('ship it');
+    sending(work);
+    await flush();
+  };
+
+  it('a message of the composer the app closed on comes back saying that it may have been sent', async () => {
+    const storage = new MemoryStorage();
+    await inFlight(storage);
+    const work = await restart(storage);
+    expect(textOf(work)).toBe('ship it');
+    expect(opened(work).said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+  });
+
+  it.each([
+    ['taken', true],
+    ['refused', false],
+  ])('one that was %s before the app closed says nothing', async (_how, taken) => {
+    const storage = new MemoryStorage();
+    const work = await restart(storage);
+    work.write('ship it');
+    const out = sending(work);
+    await flush();
+    await (taken ? out.taken() : out.refused());
+    await flush();
+    const after = await restart(storage);
+    expect([textOf(after), opened(after).said]).toEqual([taken ? '' : 'ship it', []]);
+  });
+
+  it('another text written since, with nothing of what went, says nothing', async () => {
+    const storage = new MemoryStorage();
+    const work = await restart(storage);
+    work.write('ship it');
+    sending(work);
+    work.write('something else');
+    await settle();
+    expect(opened(await restart(storage)).said).toEqual([]);
+  });
+
+  it('stays through a second restart until it is said, and then is not said again: not on the next visit nor after a restart', async () => {
+    const storage = new MemoryStorage();
+    const before = await ready({ storage });
+    before.chat(A).write('go on');
+    before.chat(A).hold();
+    await put(before.chat(B), 'see', [], [file('report.pdf').file]);
+    await flush();
+    await before.flush();
+    for (let i = 0; i < 2; i++) {
+      await ready({ storage });
+      await settle();
+    }
+    const chats = await ready({ storage });
+    const said = (key: string) => {
+      const visit = opened(chats.chat(key));
+      visit.leave();
+      return visit.said;
+    };
+    expect(said(A)).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+    expect(said(B)).toEqual([[expect.stringContaining('report.pdf'), false]]);
+    expect([said(A), said(B)]).toEqual([[], []]);
+    await settle();
+    const later = await ready({ storage });
+    expect([A, B].map((key) => [textOf(later.chat(key)), opened(later.chat(key)).said])).toEqual([['go on', []], ['see', []]]);
+  });
+
+  it('is said in a chat that was already open when what is stored was read', async () => {
+    const storage = new MemoryStorage();
+    await inFlight(storage);
+    const chats = works({ storage });
+    const open = opened(chats.chat(A));
+    await chats.load();
+    expect(open.said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+  });
+
+  it('is not lost to somebody who writes on where nobody says it', async () => {
+    const storage = new MemoryStorage();
+    await inFlight(storage);
+    const work = await restart(storage);
+    work.write('ship it now');
+    expect(opened(work).said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+  });
+});
+
+describe('several texts that come back to one chat', () => {
+  it('recovered after a restart, are in the order they were written, ahead of its draft', async () => {
+    const storage = new MemoryStorage();
+    await storage.setItem(
+      DRAFTS_KEY,
+      JSON.stringify([
+        { key: A, text: 'third', editedAt: 1 },
+        { key: OUT, text: JSON.stringify([{ text: 'first', draft: A }, { text: 'second', draft: A }]), editedAt: 2 },
+      ]),
+    );
+    expect(textOf((await ready({ storage })).chat(A))).toBe('first\n\nsecond\n\nthird');
+  });
+
+  it('given back one after another, are too, with their photos', async () => {
+    const work = (await ready()).chat(A);
+    await put(work, 'since', ['mine']);
+    work.giveBack({ text: 'first', images: ['p1'], notes: [] });
+    work.giveBack({ text: 'second', images: ['p2'], notes: [] });
+    expect(work.draft).toMatchObject({ text: 'first\n\nsecond\n\nsince', images: ['p1', 'p2', 'mine'] });
+  });
+
+  it('sent from the Command center and refused the other way round, are in the order they were sent', async () => {
+    const chats = await ready();
+    chats.chat(NEW_CHAT).write('first');
+    const first = chats.chat(NEW_CHAT).hold()!;
+    first.goesTo(A);
+    chats.chat(A).write('second');
+    const second = chats.chat(A).hold()!;
+    second.comesBack('no');
+    first.comesBack('no');
+    expect(textOf(chats.chat(A))).toBe('first\n\nsecond');
+  });
+
+  it('a text that was edited since it came back is never cut in two', async () => {
+    const work = (await ready()).chat(A);
+    work.giveBack({ text: 'first', images: [], notes: [] });
+    work.write('firstly');
+    work.giveBack({ text: 'second', images: [], notes: [] });
+    expect(textOf(work)).toBe('second\n\nfirstly');
+  });
+});
+
+describe('a session that closes with its message on its way', () => {
+  const closing = async (storage = new MemoryStorage()) => {
+    const chats = await ready({ storage });
+    const attached = file();
+    chats.chat(NEW_CHAT).write('here');
+    await put(chats.chat(A), 'ship it', [], [attached.file]);
+    const out = sending(chats.chat(A));
+    chats.chat(A).close(NEW_CHAT);
+    return { chats, out, attached };
+  };
+
+  it('taken: nothing of it is in the other draft, and its files were not taken from it meanwhile', async () => {
+    const { chats, out, attached } = await closing();
+    expect([textOf(chats.chat(NEW_CHAT)), attached.file.removed]).toEqual(['here', false]);
+    await out.taken();
+    expect([textOf(chats.chat(NEW_CHAT)), chats.chat(A).draft]).toEqual(['here', null]);
+    expect(attached.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('refused: it is there once, with why and that its files were not kept', async () => {
+    const { chats, out } = await closing();
+    await out.refused();
+    expect([textOf(chats.chat(NEW_CHAT)), chats.chat(A).draft]).toEqual(['ship it\n\nhere', null]);
+    expect(opened(chats.chat(NEW_CHAT)).said).toEqual([['busy Its images and files weren’t kept.', false]]);
+  });
+
+  it('a photo alone, refused: that it was not kept is said there', async () => {
+    const chats = await ready();
+    await put(chats.chat(A), '', ['photo']);
+    const out = sending(chats.chat(A));
+    chats.chat(A).close(NEW_CHAT);
+    await out.refused();
+    expect(opened(chats.chat(NEW_CHAT)).said).toEqual([['busy Its images and files weren’t kept.', false]]);
+  });
+
+  it('what was dictated behind it goes there alone once it is taken', async () => {
+    const { chats, out } = await closing();
+    chats.chat(A).dictate('and test it');
+    await out.taken();
+    expect(textOf(chats.chat(NEW_CHAT))).toBe('and test it\n\nhere');
+  });
+
+  it('the app closed before the answer: it is there after a restart, saying it may have been sent', async () => {
+    const storage = new MemoryStorage();
+    await closing(storage);
+    await settle();
+    const chats = await ready({ storage });
+    expect([textOf(chats.chat(NEW_CHAT)), chats.chat(A).draft]).toEqual(['ship it\n\nhere', null]);
+    expect(opened(chats.chat(NEW_CHAT)).said).toEqual([[expect.stringMatching(MAYBE_SENT), false]]);
+  });
+});
+
+it('the machine of a subagent’s key is that of its session, also with an address in brackets', () => {
+  expect(placeOf(chatKey('box:47471', 's-1', 'helper'))).toBe('box:47471');
+  expect(placeOf(chatKey('[fd7a::1]:47471', 's-1', 'helper'))).toBe('[fd7a::1]:47471');
 });

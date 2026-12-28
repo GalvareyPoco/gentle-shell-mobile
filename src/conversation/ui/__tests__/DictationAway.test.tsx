@@ -28,7 +28,7 @@ const mockKeys = {
 jest.mock('../../../../modules/gentle-keys', () => ({ loadKeysModule: () => mockKeys }));
 
 const BASE = 'whisper-base';
-const KEY = chatKey('m-1', 's-1');
+const KEY = chatKey('box:47471', 's-1');
 
 let fake: FakeVoice;
 beforeEach(async () => {

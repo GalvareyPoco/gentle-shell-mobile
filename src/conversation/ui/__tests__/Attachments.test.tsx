@@ -193,6 +193,49 @@ describe('attaching any file', () => {
     expect(relay.actions().filter((c) => c.type === 'prompt')).toEqual([]);
   });
 
+  describe('while Send waits for something on its way', () => {
+    afterEach(() => jest.useRealTimers());
+    const SAVING = 'Saving report.pdf on the machine. A file can take up to 2 minutes.';
+    const wait = (ms: number) => act(async () => jest.advanceTimersByTime(ms));
+    const holding = async (type: string) => {
+      const env = await open();
+      if (type === 'save_file') await attach(PDF);
+      await fireEvent.changeText(field(), 'Read this');
+      const pass = env.relay.conn().onSend!;
+      const held: RelayMessage[] = [];
+      env.relay.conn().onSend = (message) => ((message.command as RelayMessage | undefined)?.type === type ? void held.push(message) : pass(message));
+      jest.useFakeTimers();
+      await press('Send');
+      const release = async () => {
+        env.relay.conn().onSend = pass;
+        await act(async () => held.splice(0).forEach(pass));
+        await pump();
+      };
+      return { ...env, release };
+    };
+
+    it('a file that takes long says so, and no more once it ends', async () => {
+      const { release } = await holding('save_file');
+      expect(screen.getByLabelText('Send').props.accessibilityState).toEqual({ disabled: true });
+      expect(screen.queryByText(SAVING)).toBeNull();
+      await wait(3000);
+      expect(screen.getByText(SAVING)).toBeTruthy();
+      await release();
+      expect(screen.queryByText(SAVING)).toBeNull();
+    });
+
+    it('a message whose answer takes long says that it is being sent, in a chat opened again too', async () => {
+      const { view, node, release } = await holding('prompt');
+      await view.unmount();
+      await render(node);
+      await pump();
+      await wait(3000);
+      expect(screen.getByText('Sending…')).toBeTruthy();
+      await release();
+      expect(screen.queryByText('Sending…')).toBeNull();
+    });
+  });
+
   it('a queued message with a file reads by its name, and Edit brings it back whole', async () => {
     const { relay } = await open();
     await fireEvent.changeText(field(), 'List the files');

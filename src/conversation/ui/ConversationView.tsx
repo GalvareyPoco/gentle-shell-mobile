@@ -69,8 +69,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const live = useLiveSession(relay, sessionId);
   const [works] = useState(() => chats ?? appChats());
   const draftsLoaded = useDraftsLoaded(works);
-  const machineKey = machineId ?? (relay.host ? `${relay.host}:${relay.port ?? ''}` : machineName);
-  const work = works.chat(chatKey(machineKey, sessionId));
+  const work = works.chat(chatKey(relay.host ? `${relay.host}:${relay.port ?? ''}` : machineName, sessionId));
   const visit = useRef<Visit | null>(null);
   useEffect(() => {
     const here = work.enter();
@@ -332,7 +331,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     </View>
                   ) : null}
                   <Composer
-                    key={`${work.key}:${draftsLoaded}`}
+                    key={work.key}
                     work={work}
                     disabled={offline || !transcript.loaded || !draftsLoaded || view.restarting}
                     working={working}
