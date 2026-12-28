@@ -5,7 +5,7 @@ import { Alert, Platform } from 'react-native';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { appChats } from '../appChats';
 import { ConversationView } from '../ConversationView';
-import { recoverPhoto } from '../images';
+import { photoChat, recoverPhoto } from '../images';
 
 const mockFiles = new Map<string, number>();
 const mockStored = new Map<string, string>();
@@ -126,6 +126,31 @@ beforeEach(() => {
 afterEach(() => {
   Platform.OS = os;
   jest.restoreAllMocks();
+});
+
+describe('the chat a photo comes back to', () => {
+  const chat = { machine: 'box:47471', sessionId: 's-1' };
+
+  it('is that of the camera, until the photo is recovered', async () => {
+    await killedWhileTaking(100);
+    await expect(photoChat(known)).resolves.toEqual(chat);
+    await expect(photoChat(known)).resolves.toEqual(chat);
+    await recover();
+    await expect(photoChat(known)).resolves.toBeNull();
+  });
+
+  it('is none without a photo, on a machine that is gone, on iOS, or with nothing taken', async () => {
+    await expect(photoChat(known)).resolves.toBeNull();
+    await killedWhileTaking(0);
+    await expect(photoChat(known)).resolves.toBeNull();
+    mockFiles.set(SHOT, 100);
+    await expect(photoChat(known)).resolves.toEqual(chat);
+    await expect(photoChat(() => false)).resolves.toBeNull();
+    Platform.OS = 'ios';
+    await expect(photoChat(known)).resolves.toBeNull();
+    Platform.OS = 'android';
+    await recover();
+  });
 });
 
 describe('a photo taken when Android closed the app', () => {

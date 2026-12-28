@@ -65,8 +65,8 @@ export function pruneMachines(state: TabsState, machineIds: readonly string[]): 
   const known = new Set(machineIds);
   const tabs = state.tabs.filter((t) => known.has(t.machineId));
   if (tabs.length === state.tabs.length) return state;
-  const active = state.active && tabs.some((t) => keyOf(t) === state.active) ? state.active : (tabs[0] ? keyOf(tabs[0]) : null);
-  return { tabs, active };
+  const kept = state.active === null || tabs.some((t) => keyOf(t) === state.active);
+  return { tabs, active: kept ? state.active : tabs[0] ? keyOf(tabs[0]) : null };
 }
 
 export function readTabs(raw: string | null): TabsState {

@@ -34,12 +34,15 @@ export function rememberShown(history: readonly (string | null)[], shown: string
 
 export function tabToGoBackTo(history: readonly (string | null)[], state: TabsState): { key: string | null; history: (string | null)[] } | undefined {
   const first = state.tabs[0] ? keyOf(state.tabs[0]) : null;
-  if (state.active === first) return undefined;
+  const fromCenter = history[0] === null;
+  if (state.active === first && !fromCenter) return undefined;
+  if (state.active === null && history.every((key) => key === null)) return undefined;
   const open = (key: string | null) => key === null || state.tabs.some((t) => keyOf(t) === key);
   for (let i = history.length - 1; i >= 0; i--) {
     const key = history[i];
     if (key === state.active || !open(key)) continue;
     return { key, history: history.slice(0, i + 1) };
   }
-  return { key: first, history: [first] };
+  const root = fromCenter ? null : first;
+  return state.active === root ? undefined : { key: root, history: [root] };
 }

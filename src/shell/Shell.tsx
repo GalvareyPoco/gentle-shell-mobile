@@ -8,7 +8,7 @@ import { BrowserTray } from '../browser/BrowserTray';
 import { fetchProbe, type Probe } from '../browser/reach';
 import type { BrowserStore } from '../browser/store';
 import { appCenter, CenterContext, useFinishedIn, type Center } from '../center/context';
-import { useOnScreen } from '../center/onScreen';
+import { useAppInFront, useOnScreen } from '../center/onScreen';
 import { chatKey } from '../conversation/chatWork';
 import { sharedConversation } from '../conversation/follow';
 import { appChats } from '../conversation/ui/appChats';
@@ -145,10 +145,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     }
   }, [machines, tabs, store]);
 
+  const inFront = useAppInFront();
   useEffect(() => {
-    center.attention.follow(machines, tabs.active);
+    center.attention.follow(machines, inFront ? tabs.active : null);
     center.talk.follow(machines);
-  }, [center, machines, tabs.active]);
+  }, [center, machines, tabs.active, inFront]);
 
   const lastActive = useRef(tabs.active);
   useEffect(

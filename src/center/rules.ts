@@ -192,7 +192,7 @@ export function attend(was: Attention, machines: readonly MachineView[], shown: 
         continue;
       }
       finished.delete(key);
-      if (key === shown || (hasFailed(entry) && entry.state !== 'waiting')) working.delete(key);
+      if ((key === shown && idle) || (hasFailed(entry) && entry.state !== 'waiting')) working.delete(key);
       else if (entry.state === 'working') working.add(key);
     }
   }

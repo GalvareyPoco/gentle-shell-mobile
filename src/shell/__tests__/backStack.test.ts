@@ -173,4 +173,11 @@ describe('the shown tabs’ history', () => {
     expect(tabToGoBackTo([null], shown([], null))).toBeUndefined();
     expect(tabToGoBackTo(['m/b', null], shown(['a', 'b'], null))).toEqual({ key: 'm/b', history: ['m/b'] });
   });
+
+  it('leaves from the Command center the app started on, and comes back to it from any tab, the first too', () => {
+    expect(tabToGoBackTo([null], shown(['a', 'b'], null))).toBeUndefined();
+    expect(tabToGoBackTo([null, 'm/b'], shown(['a', 'b'], 'b'))).toEqual({ key: null, history: [null] });
+    expect(tabToGoBackTo([null, 'm/a'], shown(['a', 'b'], 'a'))).toEqual({ key: null, history: [null] });
+    expect(tabToGoBackTo([null, 'm/b', 'm/a'], shown(['a', 'b'], 'a'))).toEqual({ key: 'm/b', history: [null, 'm/b'] });
+  });
 });

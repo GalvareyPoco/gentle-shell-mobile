@@ -153,10 +153,12 @@ async function measured(file: File): Promise<ImagePicker.ImagePickerAsset> {
   return { uri: file.uri, width, height, mimeType: 'image/jpeg', fileSize: file.size };
 }
 
+const takenSince = ({ before }: TakenFor): File[] => pickerFiles().filter((file) => !before.includes(file.uri));
+
 async function recover(isKnown: (machine: string) => boolean): Promise<void> {
   const taken = readTakenFor(await appStorage().getItem(CAMERA_KEY));
   if (!taken) return;
-  const files = pickerFiles().filter((file) => !taken.before.includes(file.uri));
+  const files = takenSince(taken);
   const [photo] = files.filter((file) => file.size > 0).sort((a, b) => b.size - a.size);
   try {
     if (!photo && !taken.tried) return;
@@ -172,6 +174,20 @@ async function recover(isKnown: (machine: string) => boolean): Promise<void> {
     files.forEach((file) => drop(() => file));
     await store('');
   }
+}
+
+export interface PhotoChat {
+  machine: string;
+  sessionId: string;
+}
+
+export async function photoChat(isKnown: (machine: string) => boolean): Promise<PhotoChat | null> {
+  if (Platform.OS !== 'android') return null;
+  const taken = readTakenFor(await appStorage().getItem(CAMERA_KEY));
+  if (!taken || !isKnown(taken.machine)) return null;
+  if (!taken.tried && !takenSince(taken).some((file) => file.size > 0)) return null;
+  const [, sessionId] = JSON.parse(taken.chat) as [string, unknown];
+  return typeof sessionId === 'string' ? { machine: taken.machine, sessionId } : null;
 }
 
 export function recoverPhoto(isKnown: (machine: string) => boolean): Promise<void> {

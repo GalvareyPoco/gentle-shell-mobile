@@ -363,6 +363,20 @@ column: the field, a line, the panel, the search and a box per machine. From
 880 dp of its own width the field stays on top and the panel (400 dp) goes
 beside the boxes.
 
+It is also the first screen each time the app's process starts, whatever tab
+was shown before; the tabs stay open. The start forgets which one was shown
+(`src/state/boot.ts`). It goes elsewhere when something points there:
+
+- A notification, the live notification, the widget or a link opens its
+  session, also when the tap arrives a moment after the start. The Android
+  side tells the link that opened the app from an old one Android brings back
+  with the screen (`src/notifications/launchLinks.ts`, `LaunchLink.kt`).
+- A photo taken when Android had closed the app opens its chat.
+
+Coming back to the running app, a rotation or a remount change nothing. A
+chat that was on screen and ends with the app closed or in the background
+counts as finished unseen until it is shown.
+
 - The field writes to one recipient, named by its chip. With nobody chosen it
   starts a session in that folder and sends the text as its first message;
   with a session chosen it writes there without opening it. The chip's sheet
@@ -1008,8 +1022,10 @@ palette or notices closes first (`BottomSheet` handles its own Back,
 screen is popped (react-navigation's own Back; the shell passes while it
 isn't on top); else, when the shown tab is not the first, the tab shown
 before it comes back (the shell remembers the last 20 shown, skipping
-closed ones; the first tab when none is left); only from the first tab, or
-the new tab with no tab open, with nothing open, does Back leave the app.
+closed ones; the first tab when none is left). When the app started on the
+Command center, that is where Back ends, from the first tab too. Only from
+there, or from the first tab, or the new tab with no tab open, with nothing
+open, does Back leave the app.
 `app.json` keeps `android.predictiveBackGestureEnabled: false`, so the
 back swipe arrives as Back on every Android version the app runs on.
 
