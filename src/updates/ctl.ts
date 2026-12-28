@@ -1,6 +1,3 @@
-// `exec` runs any program, so this is a closed allow-list: callers name an `UpdateCommand`, never
-// an argv.
-
 import { t } from '../i18n';
 import type { Capabilities } from '../relay/capabilities';
 import { RelayRequestError } from '../relay/client';
@@ -22,7 +19,6 @@ const ALLOWED: Readonly<Record<UpdateCommand, readonly string[]>> = Object.freez
   update: Object.freeze([UPDATE_PROGRAM, 'update']),
 });
 
-/** The longest the relay lets an `exec` run: an upgrade can take minutes. */
 export const UPDATE_TIMEOUT_MS = 600000;
 
 function isCommand(value: unknown): value is UpdateCommand {
@@ -51,11 +47,6 @@ export function confirmUpdate(command: UpdateCommand): Confirmation {
   return confirmation;
 }
 
-/**
- * How a run ended: `ok` when the program exited 0, with its output (stdout then stderr, as the
- * desktop reads it); `refused` when nothing was sent; `timeout` when the relay stopped waiting (it
- * may still run there).
- */
 export type UpdateRun = { ok: true; text: string } | { ok: false; text: string; refused?: true; timeout?: true };
 
 export async function runUpdate(host: UpdateHost, confirmation: Confirmation): Promise<UpdateRun> {

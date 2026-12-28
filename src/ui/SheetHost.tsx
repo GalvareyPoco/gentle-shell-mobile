@@ -1,8 +1,5 @@
-// React Native has no portal, so one host at the app root draws every bottom sheet, above drawers
-// and overlays, in the order they opened.
-
 import { NavigationContext, NavigationRouteContext } from '@react-navigation/native';
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { LeaveHostContext } from '../profiles/leaveHost';
@@ -73,10 +70,6 @@ function Layer({ store }: { store: SheetStore }) {
   );
 }
 
-/**
- * Draws `node` (a sheet) in the root host while the calling component is mounted; returns what to
- * draw in place.
- */
 export function useHostedSheet(node: ReactNode): ReactNode {
   const store = useContext(HostContext);
   const id = useRef(0);
@@ -96,10 +89,17 @@ export function useHostedSheet(node: ReactNode): ReactNode {
   return store ? null : node;
 }
 
-/**
- * `node` under the root's providers, with the opener's navigation and shell contexts carried over
- * so it reads them as if drawn in place.
- */
+export function useOpenSheet(): ((draw: (close: () => void) => ReactNode) => void) | null {
+  const store = useContext(HostContext);
+  return useMemo(() => {
+    if (!store) return null;
+    return (draw) => {
+      const id = store.newId();
+      store.set(id, draw(() => store.remove(id)));
+    };
+  }, [store]);
+}
+
 function useBridge(node: ReactNode): ReactNode {
   const navigation = useContext(NavigationContext);
   const route = useContext(NavigationRouteContext);

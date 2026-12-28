@@ -10,7 +10,6 @@ function snap<K extends SurfaceKind>(kind: K, id: string, version: number, spec:
   return { id, version, kind, title: '', spec: spec as SpecOf[K], closed: false };
 }
 
-// Each expected text is the extension command the desktop's surface sends.
 describe('eventPrompt', () => {
   it('form submit', () => {
     const s = snap('form', 'f', 1, { fields: [{ id: 'n', label: 'Name', required: true }] });

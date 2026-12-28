@@ -28,7 +28,7 @@ describe('selectPlan', () => {
       todo('c1', [{ title: 'Old', status: 'pending' }]),
       user,
       todo('c2', [{ title: 'Read', status: 'done' }, { title: 'Write', status: 'in_progress' }]),
-      tool('c3', 'todo', null, 'running'), // still running: no plan of its own yet
+      tool('c3', 'todo', null, 'running'),
     ];
     expect(selectPlan(items)?.map((t) => t.title)).toEqual(['Read', 'Write']);
   });

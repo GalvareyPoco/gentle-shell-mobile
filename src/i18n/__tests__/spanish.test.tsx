@@ -26,7 +26,6 @@ jest.mock('react-native-webview', () => jest.requireActual('../../testing/webvie
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true), getStringAsync: jest.fn(async () => '') }));
 jest.mock('expo-screen-capture', () => ({ preventScreenCaptureAsync: jest.fn(async () => undefined), allowScreenCaptureAsync: jest.fn(async () => undefined) }));
 
-/** The desktop's Spanish, read from the catalog the phone copied it into. */
 const ES = es as Record<string, string>;
 
 afterEach(() => {
@@ -71,7 +70,6 @@ describe('the interface in Spanish', () => {
     expect(screen.getByPlaceholderText(ES['session.tab.placeholder'])).toBeTruthy();
     expect(screen.getByLabelText(ES['session.tab.composer_label'])).toBeTruthy();
     expect(screen.getAllByText(ES['workspace.machines.section'].toUpperCase()).length).toBeGreaterThan(0);
-    // Nothing of it is left in English.
     expect(screen.queryByPlaceholderText('Search tabs')).toBeNull();
     expect(screen.queryByPlaceholderText('What are we cooking?')).toBeNull();
     await act(async () => env.stop());
@@ -158,7 +156,6 @@ describe('the language setting', () => {
       </FleetProvider>,
     );
     await pump();
-    // The interface language comes first; the dictation language (Voice) follows with its own choices.
     expect(screen.getAllByRole('radio').map((r) => r.props.accessibilityLabel)).toEqual(['System', 'English', 'Español', 'Same as the app', 'English', 'Español']);
     expect(screen.getByRole('radio', { name: 'System' }).props.accessibilityState.selected).toBe(true);
     expect(screen.getByText('Interface language')).toBeTruthy();
@@ -169,7 +166,6 @@ describe('the language setting', () => {
     expect(getLanguage()).toBe('es');
     expect(getPreference()).toBe('es');
     expect(mockStored.get(LANGUAGE_KEY)).toBe('es');
-    // Live: the page already speaks Spanish, without a reload.
     expect(screen.getByText(ES['settings.general.runs_on.section'])).toBeTruthy();
     expect(screen.queryByText('Where agents run')).toBeNull();
 

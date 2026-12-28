@@ -55,7 +55,6 @@ export function FormView({ surface, onEvent }: KindProps<'form'>) {
   };
 
   const control = (f: FormField, problem: boolean) => {
-    // A choice cleared by a typed answer stays cleared (not back to its default).
     const value = f.id in values ? values[f.id] : f.default;
     const label = str(f.label);
     const opts = optionsOf(f);
@@ -158,7 +157,6 @@ export function FormView({ surface, onEvent }: KindProps<'form'>) {
 
   const submit = async () => {
     if (disabled) return;
-    // What the reader sees is what is sent: a slider left alone sends where it stands.
     const answers: Values = { ...values };
     for (const f of fields) {
       if (f.type === 'slider' && answers[f.id] == null) answers[f.id] = sliderRange(f).min;

@@ -21,7 +21,6 @@ async function open(options: FakeHostOptions = {}, history: Record<string, unkno
   await pump();
   await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" onBack={() => undefined} />);
   await pump();
-  /** The Desktop requests sent, as `{method, params}`. */
   const desktop = () =>
     relay.sent('desktop').map((m) => {
       const { method, params } = JSON.parse(String(m.payload)) as { method: string; params: Record<string, unknown> };
@@ -37,7 +36,7 @@ describe('the session controls', () => {
     await open();
     const composer = screen.getByLabelText('Message to the agent');
     expect(composer).toBeTruthy();
-    expect(screen.queryByLabelText('Session controls')).toBeNull(); // no separate chip row
+    expect(screen.queryByLabelText('Session controls')).toBeNull();
     expect(screen.getByLabelText('Model: Claude Sonnet 4.5. Change it')).toBeTruthy();
     expect(screen.getByText('Claude Sonnet 4.5')).toBeTruthy();
     expect(screen.getByTestId('model-dot')).toBeTruthy();
@@ -49,12 +48,10 @@ describe('the session controls', () => {
     const status = screen.getByLabelText('Session status');
     expect(within(status).getByLabelText('Review changes · 2 files')).toBeTruthy();
     expect(within(status).getByText('2')).toBeTruthy();
-    // Helpers show active/total; jobs show the running count.
     expect(within(status).getByLabelText('Helpers: 2 active of 3')).toBeTruthy();
     expect(within(status).getByText('2/3')).toBeTruthy();
     expect(within(status).getByLabelText('Background jobs: 1 running of 3')).toBeTruthy();
     expect(within(status).getByLabelText('Profile: balanced. Change it')).toBeTruthy();
-    // The composer's controls are not in the status row.
     expect(within(status).queryByLabelText(/^Model:/)).toBeNull();
   });
 
@@ -96,8 +93,7 @@ describe('the session controls', () => {
     await pump();
     const models = sheet('Model');
     expect(relay.commands()).toContainEqual({ type: 'get_available_models' });
-    // One header per provider, its id; the search field always there.
-    expect(within(models).getByText('ANTHROPIC')).toBeTruthy(); // ui.rs `section_label` upper-cases it
+    expect(within(models).getByText('ANTHROPIC')).toBeTruthy();
     expect(within(models).getByText('OPENAI')).toBeTruthy();
     expect(within(models).getByLabelText('Search models…')).toBeTruthy();
     expect(within(models).getByLabelText('Claude Sonnet 4.5, current')).toBeTruthy();
@@ -134,14 +130,12 @@ describe('the session controls', () => {
     expect(within(context).getByTestId('context-progress-success')).toBeTruthy();
     expect(within(context).getByText('Compacting summarizes the conversation to free context.')).toBeTruthy();
     expect(within(context).getByText('Add what to keep with /compact <instructions>.')).toBeTruthy();
-    // get_state's autoCompactionEnabled; a tap sends set_auto_compaction.
     const auto = within(context).getByLabelText('Compact automatically when nearly full');
     expect(auto.props.accessibilityState).toMatchObject({ checked: true });
     await fireEvent.press(auto);
     await pump();
     expect(relay.commands()).toContainEqual({ type: 'set_auto_compaction', enabled: false });
     expect(within(sheet('Context')).getByLabelText('Compact automatically when nearly full').props.accessibilityState).toMatchObject({ checked: false });
-    // Session information unfolds the session's totals.
     expect(within(sheet('Context')).queryByText('Session totals')).toBeNull();
     await fireEvent.press(within(sheet('Context')).getByLabelText('Session information'));
     await pump();
@@ -174,9 +168,7 @@ describe('the session controls', () => {
     expect(within(profiles).getByText('claude-opus-4-1 · high · 1 agent')).toBeTruthy();
     await fireEvent.press(within(profiles).getByLabelText('fast'));
     await pump();
-    // apply_profile's params are exactly { profile, mode }.
     expect(relay.desktop()).toContainEqual({ method: 'apply_profile', params: { profile: 'fast', mode: 'session' } });
-    // Applied: Gentle Shell's notes, in order, as the status line; the list stays.
     expect(within(sheet('Profiles')).getByText('The orchestrator follows “fast” in this session.')).toBeTruthy();
     expect(within(sheet('Profiles')).getByLabelText('fast, current')).toBeTruthy();
     expect(screen.getByLabelText('Profile: fast. Change it')).toBeTruthy();
@@ -192,12 +184,10 @@ describe('the session controls', () => {
     expect(within(asked).getByText('Use “deep” in this session?')).toBeTruthy();
     expect(within(asked).getByText('Its orchestrator runs on claude-opus-4-1.')).toBeTruthy();
     expect(within(asked).getByText('Subagents keep their routes.')).toBeTruthy();
-    // Cancel sends nothing and goes back to the list.
     await fireEvent.press(within(asked).getByLabelText('Cancel'));
     await pump();
     expect(relay.desktop().filter((r) => r.method === 'apply_profile')).toHaveLength(1);
     expect(within(sheet('Profiles')).getByLabelText('balanced, current')).toBeTruthy();
-    // Apply resends the same request with the token.
     await fireEvent.press(within(sheet('Profiles')).getByLabelText('deep'));
     await pump();
     await fireEvent.press(within(sheet('Profiles')).getByLabelText('Apply'));
@@ -216,7 +206,6 @@ describe('the session controls', () => {
     await pump();
     await fireEvent.press(within(sheet('Profiles')).getByLabelText('Apply'));
     await pump();
-    // The text changed since it was shown: asked again, never answered here.
     expect(within(sheet('Profiles')).getByText('Use “deep” in this session?')).toBeTruthy();
     expect(screen.getByLabelText('Profile: balanced. Change it')).toBeTruthy();
     await fireEvent.press(within(sheet('Profiles')).getByLabelText('Apply'));
@@ -238,7 +227,7 @@ describe('the session controls', () => {
     relay.host.desktop.applyFailure = { code: 'profile_apply_busy', message: 'Another apply is running' };
     await fireEvent.press(within(sheet('Profiles')).getByLabelText('fast'));
     await pump();
-    expect(within(sheet('Profiles')).getByText('"fast" was not applied: Another apply is running')).toBeTruthy();
+    expect(within(sheet('Profiles')).getByText('Not applied: Gentle Shell is applying a profile right now. Try again once it finishes.')).toBeTruthy();
     expect(screen.getByLabelText('Profile: balanced. Change it')).toBeTruthy();
   });
 
@@ -249,7 +238,6 @@ describe('the session controls', () => {
     const helpers = sheet('Helpers');
     expect(within(helpers).getByText('2 active')).toBeTruthy();
     expect(within(helpers).getByText('3 total')).toBeTruthy();
-    // In Spanish (en.json `session.activity.active`, `session.activity.total`): "total" is the same word.
     await act(async () => setLanguageForTest('es'));
     expect(within(helpers).getByText('2 activos')).toBeTruthy();
     expect(within(helpers).getByText('3 total')).toBeTruthy();
@@ -260,7 +248,6 @@ describe('the session controls', () => {
     expect(within(helpers).getByLabelText('reviewer, completed')).toBeTruthy();
     expect(within(helpers).getByLabelText('planner, waiting')).toBeTruthy();
     expect(within(within(helpers).getByLabelText('reviewer, completed')).getByText('gpt-5 · medium')).toBeTruthy();
-    // Stop only for an active helper (`is_active`: running, queued, waiting).
     expect(within(helpers).queryByLabelText('Stop reviewer')).toBeNull();
     expect(within(helpers).getByLabelText('Stop planner')).toBeTruthy();
     await fireEvent.press(within(helpers).getByLabelText('Stop scout'));
@@ -281,7 +268,6 @@ describe('the session controls', () => {
     expect(within(within(jobs).getByTestId('job-row-job-1')).getByText('running')).toBeTruthy();
     expect(within(within(jobs).getByTestId('job-row-job-2')).getByText('failed · exit 1')).toBeTruthy();
     expect(within(within(jobs).getByTestId('job-row-job-2')).getByText('2m0s')).toBeTruthy();
-    // A job without a label is "job <id>"; it exited 0: done.
     expect(within(within(jobs).getByTestId('job-row-job-3')).getByText('job job-3')).toBeTruthy();
     expect(within(within(jobs).getByTestId('job-row-job-3')).getByText('done')).toBeTruthy();
     await fireEvent.press(within(jobs).getByLabelText('pnpm dev'));
@@ -396,31 +382,24 @@ describe('the plan', () => {
     expect(screen.queryByLabelText('Tasks')).toBeNull();
   });
 
-  // The folded island is a 36 px pill 10 px down (1 px border each side); the phone keeps that band
-  // clear at the top of the transcript so no line hides under it while the list sits at its top.
   const insetOf = () => {
     const style = screen.getByTestId('transcript').props.contentContainerStyle;
     return [style].flat(3).reduce((acc: number, s: { paddingBottom?: number } | null | undefined) => (s && typeof s.paddingBottom === 'number' ? s.paddingBottom : acc), 0);
   };
 
-  // The folded element's room is in the layout flow above the conversation, so it "never covers
-  // one", at any scroll position.
   it('the folded island sits in a band in the layout flow above the transcript, never over it, at any scroll position', async () => {
     await open({}, plan);
     expect(TODO_BAND).toBe(10 + 36 + 2);
     const band = screen.getByTestId('todo-band');
     expect(StyleSheet.flatten(band.props.style)).toMatchObject({ height: TODO_BAND });
-    // The band and the list are siblings in a column: the list's area starts where the band ends.
     const column = band.parent!;
     const kids = column.children.filter((c): c is typeof band => typeof c !== 'string');
     const bandAt = kids.indexOf(band);
     expect(kids.slice(bandAt + 1).some((k) => within(k).queryByTestId('transcript'))).toBe(true);
     expect(StyleSheet.flatten(column.props.style)).toMatchObject({ flexDirection: 'column' });
     expect(insetOf()).toBe(0);
-    // The pill is drawn inside the band: 10 down, 36 + 2 high.
     const slot = StyleSheet.flatten(screen.getByTestId('todo-slot').props.style) as { top: number };
     expect(slot.top + 36 + 2).toBeLessThanOrEqual(TODO_BAND);
-    // Scrolled anywhere, the list stays below the band (nothing is laid over it but the unfolded card).
     await fireEvent.scroll(screen.getByTestId('transcript'), { nativeEvent: { contentOffset: { x: 0, y: 900 }, contentSize: { width: 400, height: 3000 }, layoutMeasurement: { width: 400, height: 800 } } });
     expect(screen.getByTestId('todo-band')).toBeTruthy();
   });
@@ -459,7 +438,6 @@ describe('slash commands', () => {
     await fireEvent.press(within(screen.getByLabelText('Commands')).getByLabelText('/review'));
     expect(screen.getByLabelText('Message to the agent').props.value).toBe('/review ');
     expect(screen.queryByLabelText('Commands')).toBeNull();
-    // get_commands is asked once.
     await act(async () => fireEvent.changeText(screen.getByLabelText('Message to the agent'), '/'));
     await pump();
     expect(relay.commands().filter((c) => c.type === 'get_commands')).toHaveLength(1);

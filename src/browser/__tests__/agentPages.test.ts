@@ -8,7 +8,6 @@ describe('agentPageOf', () => {
     for (const tool of ['bash', 'bash_background', 'monitor']) {
       expect(agentPageOf(ended(tool, text('  VITE ready\n  ➜  Local:   http://localhost:5173/\n')))).toEqual({ kind: 'web', url: 'http://localhost:5173/' });
     }
-    // `output` as well as the content.
     expect(agentPageOf(ended('bash', { content: [], output: 'listening on http://127.0.0.1:3000' }))).toEqual({ kind: 'web', url: 'http://127.0.0.1:3000' });
   });
 
@@ -29,7 +28,6 @@ describe('agentPageOf', () => {
       notice: { kind: 'open', url: 'http://127.0.0.1:4100/tok/d/login/', refreshed: true },
     });
     expect(agentPageOf(ended('gentle_design', { details: { stopped: true } }))).toEqual({ kind: 'canvas', notice: { kind: 'stopped' } });
-    // A URL a web view must not load is no canvas.
     expect(agentPageOf(ended('gentle_design', { details: { url: 'file:///tmp/canvas.html' } }))).toBeNull();
   });
 

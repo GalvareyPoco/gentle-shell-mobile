@@ -52,8 +52,6 @@ describe('roundTripProblems', () => {
   });
 });
 
-// What a store's value may hold and still be written back value-identical, and what makes it
-// unsafe.
 describe('valueSafety: the verifier’s table', () => {
   const doc = (inner: string) => `{"data":{"value":${inner}}}`;
   const check = (inner: string) => valueSafety(doc(inner), ['data', 'value']);
@@ -108,7 +106,6 @@ describe('__proto__, constructor and prototype as keys (A8)', () => {
     expect(valueSafety('{"__proto__":{"x":1}}')).toEqual(['the key "__proto__" at the top']);
     expect(valueSafety('{"profiles":{"a":{"__proto__":1}}}')).toEqual(['the key "__proto__" at profiles.a']);
     expect(valueSafety('{"a":[{"__proto__":null}]}')).toEqual(['the key "__proto__" at a[0]']);
-    // Written with an escape, it is the same key.
     expect(valueSafety('{"\\u005f_proto__":1}')).toEqual(['the key "__proto__" at the top']);
   });
 

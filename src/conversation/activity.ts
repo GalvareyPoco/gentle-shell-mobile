@@ -24,7 +24,6 @@ const EXPLORING = new RegExp(
 
 const NEUTRAL = /^(?:(?:cd|pushd|popd|echo|printf|sleep|true|false|export|set)\b|(?:done|fi|esac|\}|\))$)/;
 
-/** Checking when a segment runs a checker, exploring when every one only inspects. */
 function shellPhase(command: string): string | null {
   const segments = command
     .split(/&&|\|\||[;|\n]/)
@@ -84,12 +83,12 @@ export interface Activity {
   tool: string | null;
 }
 
-export function activityOf(items: readonly Item[]): Activity {
+export function activityOf(items: readonly Item[], titled: Item | null = null): Activity {
   let phase: string | null = null;
   for (const item of turnItems(items)) {
     if (item.kind !== 'tool') continue;
     phase = inferPhase(item.name, item.args) ?? phase;
   }
   const running = [...items].reverse().find((i): i is ToolItem => i.kind === 'tool' && i.status === 'running');
-  return { phase, tool: running ? runningToolLabel(running) : null };
+  return { phase, tool: running && running !== titled ? runningToolLabel(running) : null };
 }

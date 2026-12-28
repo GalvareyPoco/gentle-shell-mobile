@@ -29,7 +29,6 @@ describe('the gentle-agents widget (core activity.rs)', () => {
     expect(read).toEqual([{ id: 'a', agent: 'scout', label: 'checkout form', status: 'running', startedAt: NOW - 25_000, endedAt: null, lastActivityAt: null }]);
     expect(activityFromWidget(widget([task({ id: 'a' })], 'other/v1'))).toBeNull();
     expect(activityFromWidget({ ...widget([task({ id: 'a' })]), widgetKey: 'gentle-todo' })).toBeUndefined();
-    // A cleared widget (no lines) is a document with no tasks.
     expect(activityFromWidget({ ...widget([]), widgetLines: undefined })).toBeNull();
   });
 
@@ -66,7 +65,6 @@ describe('the gentle-agents widget (core activity.rs)', () => {
   });
 });
 
-/** A ticker on a manual clock that reads `NOW` at its start. */
 function fakeTicker(clock: FakeClock): Ticker {
   return {
     now: () => NOW + clock.now(),
@@ -101,7 +99,6 @@ describe('AgentsDock label and time', () => {
   it('shows each helper’s label after its agent and its run time after tokens and cost', async () => {
     jest.spyOn(Date, 'now').mockReturnValue(NOW);
     const { push, done } = await dock();
-    // Before the widget: no label, no time (only what the Desktop channel carries).
     expect(screen.getByText('34k · $0.0420')).toBeTruthy();
     await push([
       task({ id: 'sa-1', label: 'checkout form', startedAt: NOW - 25_000 }),
@@ -112,10 +109,8 @@ describe('AgentsDock label and time', () => {
     expect(within(scout).getByText('34k · $0.0420 · 25.0s')).toBeTruthy();
     const reviewer = screen.getByRole('button', { name: 'reviewer review the diff' });
     expect(within(reviewer).getByText('120k · $0.3100 · 1m5s')).toBeTruthy();
-    // A helper the widget doesn't name keeps its agent alone.
     expect(screen.getByRole('button', { name: 'planner' })).toBeTruthy();
 
-    // Its activity: the label under the head, the same figures.
     await act(async () => fireEvent.press(scout));
     await pump();
     expect(screen.getByText('checkout form')).toBeTruthy();

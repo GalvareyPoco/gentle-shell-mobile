@@ -28,8 +28,6 @@ export function ProvidersSummary({ link, machine, onProfiles, onProviders }: { l
         },
         () => live && setProfiles('unserved'),
       );
-      // Read, then parse outside the read's handlers: an answer that can't be read says so instead
-      // of rejecting with no one to catch it.
       const read = await link.request('get_auth_status').then(
         (data) => ({ ok: true as const, data }),
         () => ({ ok: false as const }),

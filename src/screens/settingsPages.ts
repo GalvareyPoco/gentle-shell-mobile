@@ -18,7 +18,6 @@ function category(id: SettingsPageId, label: TextKey, icon: SettingsIcon, sectio
   return {
     id,
     icon,
-    // No object spread here: compiled, it would read the getters below once, at load, in the language of that moment.
     parent: page?.parent,
     get description() {
       return page ? t(page.description) : undefined;
@@ -38,7 +37,6 @@ function category(id: SettingsPageId, label: TextKey, icon: SettingsIcon, sectio
 export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   category('general', 'settings.nav.general', 'settings', ['Gentle Shell', 'settings.nav.general.backend', 'native.settings.voice.section', 'settings.nav.general.diagnostics']),
   category('appearance', 'settings.nav.appearance', 'sparkles', ['settings.nav.appearance.workspace', 'settings.nav.appearance.typography', 'settings.nav.appearance.themes', 'settings.nav.appearance.effects']),
-  // Through the channel; Agent UI is left out: a remote session keeps its host's mode.
   category('agents', 'settings.nav.agents', 'shield-check', ['Gentle AI', 'native.settings.per_session']),
   category('models', 'settings.nav.models', 'cpu', ['settings.nav.models.providers']),
   category('integrations', 'settings.nav.integrations', 'plug', [], 'native.settings.omitted.integrations'),

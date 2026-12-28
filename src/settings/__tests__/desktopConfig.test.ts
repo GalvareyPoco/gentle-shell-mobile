@@ -6,7 +6,6 @@ import { ConfigNotSentError, MAX_DESKTOP_REQUEST_BYTES, parseConfigState, StoreW
 
 type Rec = Record<string, unknown>;
 
-/** A `get_config` answer as Gentle Shell's widget line carries it, `value` spliced in as raw text. */
 function answered(valueText: string | null, status = 'ok'): unknown {
   const state = {
     store: 'profiles',
@@ -58,7 +57,6 @@ describe('storeProblem: a store read that is neither ok nor missing', () => {
   });
 });
 
-/** A port whose reads answer `state` and whose store writes are recorded (and answer nothing usable). */
 function port(answer: () => unknown = () => ({})) {
   const request = jest.fn(async () => answer());
   const configWrite = jest.fn(async () => answer());
@@ -83,7 +81,6 @@ describe('writeConfig and the Desktop channel’s 64 KiB request limit (desktop_
     const p = port();
     const s = state();
     const writer = new StoreWriter(p, () => s);
-    // 17000 four-byte characters: over the limit only in bytes.
     const doc = { kind: 'gentle-pi.agent_model_profiles', version: 1, profiles: {}, note: '😀'.repeat(17000) };
     const sent = await writer.write('profiles', doc, { kind: 'replace' });
     expect(sent).toMatchObject({ ok: false, kind: 'refused' });

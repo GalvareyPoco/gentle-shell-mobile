@@ -1,3 +1,4 @@
+import { checkboxOption } from '../conversation/checkboxOption';
 import { FakeAgentControls } from './fakeControls';
 
 type Rec = Record<string, unknown>;
@@ -6,7 +7,19 @@ export interface FakeConversationOptions {
   stepMs?: number | null;
   emit(record: Rec): void;
   relay(message: Rec): void;
-  activity(state: 'idle' | 'working' | 'waiting'): void;
+  activity(state: 'idle' | 'working' | 'waiting', since?: number): void;
+}
+
+export interface FakeAsk {
+  id: string;
+  method: string;
+  title: string;
+  message?: string;
+  options?: string[];
+  own?: string;
+  asked?: number;
+  details?: Rec;
+  whole?: boolean;
 }
 
 interface Step {
@@ -15,6 +28,7 @@ interface Step {
   wait?: string;
 }
 
+const EARLIER_PAGE = 50;
 const THOUGHT = 'The user wants the files listed. I will run ls.';
 const INTRO = 'Let me look at the folder.';
 const LISTING = 'README.md\nsrc\npackage.json';
@@ -42,9 +56,11 @@ function chunks(text: string): string[] {
 
 export class FakeConversation {
   readonly messages: Rec[] = [];
+  readonly earlier: Rec[] = [];
   private steps: Step[] = [];
   private waiting: string | null = null;
   private running = false;
+  private still = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private questions = new Map<string, Rec>();
   private steering: string[] = [];
@@ -54,6 +70,9 @@ export class FakeConversation {
   private streaming: Rec[] | null = null;
   private partial: Rec | null = null;
   private runningCall: string | null = null;
+  private asks: FakeAsk[] = [];
+  readonly answers: { id: string; payload: Rec }[] = [];
+  private stops: (() => void)[] = [];
   readonly controls = new FakeAgentControls();
 
   constructor(private readonly options: FakeConversationOptions) {}
@@ -62,24 +81,40 @@ export class FakeConversation {
     return this.running;
   }
 
-  snapshot(session: string): Rec {
+  atWork(...messages: Rec[]): void {
+    this.messages.push(...messages);
+    this.running = true;
+    this.still = true;
+  }
+
+  page(before: unknown): Rec | null {
+    const end = Number(/^e(\d+)$/.exec(String(before))?.[1] ?? NaN);
+    if (!(end > 0 && end <= this.earlier.length)) return null;
+    const start = Math.max(0, end - EARLIER_PAGE);
+    return { messages: this.earlier.slice(start, end), historyBefore: start > 0 ? `e${start}` : null };
+  }
+
+  snapshot(session: string, paging = true): Rec {
     return {
       type: 'snapshot',
       session,
       messages: [...this.messages],
-      state: { isStreaming: this.running, ...this.controls.state },
+      state: { isStreaming: this.running, sessionFile: `/home/me/.pi/agent/sessions/${session}.jsonl`, ...this.controls.state },
       questions: [...this.questions.values()],
+      ...(!paging && this.earlier.length ? { historyBefore: `e${this.earlier.length}` } : {}),
     };
   }
 
   command(command: Rec): Rec {
     const type = String(command.type ?? '');
     const ok = (data: Rec = {}) => ({ type: 'response', command: type, success: true, ...data });
+    if (this.still && ['prompt', 'steer', 'follow_up'].includes(type)) {
+      this.still = false;
+      this.running = false;
+    }
     switch (type) {
       case 'prompt':
-        // Pi runs an extension command at once, even mid-turn, and says so.
         if (String(command.message ?? '').startsWith('/gentle-ui:event ')) return ok({ data: { disposition: 'handled' } });
-        // Pi queues a prompt sent mid-turn with `streamingBehavior` (the desktop's steer).
         if (this.running && command.streamingBehavior === 'steer') return this.command({ type: 'steer', message: command.message });
         if (this.running && command.streamingBehavior === 'followUp') return this.command({ type: 'follow_up', message: command.message });
         if (this.running) return { type: 'response', command: type, success: false, error: 'Agent is already processing. Use steer.' };
@@ -119,9 +154,76 @@ export class FakeConversation {
     }
   }
 
+  get asking(): FakeAsk | null {
+    return this.asks[0] ?? null;
+  }
+
+  ask(...asks: FakeAsk[]): void {
+    const idle = !this.asks.length;
+    this.asks.push(...asks);
+    if (idle) this.askNext();
+  }
+
+  private askNext(): void {
+    const next = this.asking;
+    if (!next) {
+      this.push({ record: { type: 'agent_settled' }, run: () => this.finish() });
+      return this.kick();
+    }
+    if (!this.running) this.options.emit({ type: 'agent_start' });
+    this.running = true;
+    const { id, method, title, message, options } = next;
+    const question = { type: 'extension_ui_request', id, method, title, message, options };
+    this.questions.set(id, question);
+    this.options.activity('waiting', next.asked);
+    this.options.emit(question);
+  }
+
+  private markedAgain(ask: FakeAsk, value: unknown): FakeAsk | null {
+    const box = typeof value === 'string' ? checkboxOption(value) : null;
+    if (!box || !ask.options?.includes(String(value))) return null;
+    const [checked, label] = box;
+    return { ...ask, id: `${ask.id}+`, options: ask.options.map((option) => (option === value ? `${checked ? '[ ]' : '[x]'} ${label}` : option)) };
+  }
+
+  settleAsk(payload: Rec = {}): void {
+    const [ask] = this.asks;
+    if (!ask) return;
+    this.questions.delete(ask.id);
+    const marked = this.markedAgain(ask, payload.value);
+    if (marked) this.asks[0] = marked;
+    else if (ask.own !== undefined && payload.value === ask.own) this.asks[0] = { id: `${ask.id}-own`, method: 'input', title: ask.title, details: ask.details };
+    else this.asks.shift();
+    this.options.relay({ type: 'resolved', id: ask.id });
+    this.options.activity('working');
+    this.askNext();
+  }
+
+  get dialogOpen(): boolean {
+    return this.questions.size > 0;
+  }
+
+  stopOnceAnswered(stopped: () => void): void {
+    this.stops.push(stopped);
+  }
+
   answer(id: string, payload: Rec): boolean {
     const question = this.questions.get(id);
     if (!question) return false;
+    this.answers.push({ id, payload });
+    if (this.stops.length) {
+      this.questions.delete(id);
+      this.options.relay({ type: 'resolved', id });
+      if (this.dialogOpen) return true;
+      this.asks = [];
+      this.abort();
+      for (const stopped of this.stops.splice(0)) stopped();
+      return true;
+    }
+    if (this.asking?.id === id) {
+      this.settleAsk(payload);
+      return true;
+    }
     this.questions.delete(id);
     this.options.relay({ type: 'resolved', id });
     if (this.waiting === id) {
@@ -209,7 +311,6 @@ export class FakeConversation {
           this.messages.push({ role: 'toolResult', toolCallId: callId, toolName: 'bash', content: [{ type: 'text', text: LISTING }], isError: false });
         },
       },
-      // Steering waits for the turn to end, then goes in as the next prompt.
       {
         run: () => {
           if (!this.steering.length && !this.followUps.length) return;
@@ -309,6 +410,7 @@ export class FakeConversation {
 
   private finish(): void {
     this.running = false;
+    this.still = false;
     this.options.activity('idle');
   }
 }

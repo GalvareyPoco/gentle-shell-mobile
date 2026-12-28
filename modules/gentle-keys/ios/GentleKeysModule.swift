@@ -1,6 +1,3 @@
-// Shortcuts as UIKeyCommands on the root view controller: the responder chain reaches them even
-// while a text field has focus.
-
 import ExpoModulesCore
 import UIKit
 
@@ -38,11 +35,9 @@ private let commandChords: [Chord] = [
   Chord(input: ",", flags: .command, key: ",", code: "Comma", title: "Settings"),
   letter("a", [.command, .shift], "Toggle Agents Panel"),
   Chord(input: " ", flags: .control, key: " ", code: "Space", title: "Leader"),
-  // ⌃⇧Space: the composer's dictation; Shift keeps it apart from the leader.
   Chord(input: " ", flags: [.control, .shift], key: " ", code: "Space", title: "Dictate"),
 ]
 
-/// The palette's keys: plain, so only while it shows.
 private let paletteChords: [Chord] = [
   Chord(input: UIKeyCommand.inputUpArrow, flags: [], key: "ArrowUp", code: "ArrowUp"),
   Chord(input: UIKeyCommand.inputDownArrow, flags: [], key: "ArrowDown", code: "ArrowDown"),
@@ -62,7 +57,6 @@ private let leaderChords: [Chord] = [
   Chord(input: ";", flags: .shift, key: ":", code: "Semicolon"),
 ] + (1...9).map { digit($0, []) }
 
-/// The review's keys: plain, so only while a review asks and nothing edits.
 private let reviewChords: [Chord] = [
   letter("j", []), letter("k", []), letter("a", []), letter("a", .shift), letter("r", []), letter("r", .shift), letter("c", []),
 ].map { chord -> Chord in
@@ -73,7 +67,6 @@ private let reviewChords: [Chord] = [
   Chord(input: UIKeyCommand.inputEscape, flags: [], key: "Escape", code: "Escape"),
 ]
 
-/// The first responder of now, found by sending an action down the chain (no private API).
 private enum FirstResponder {
   static weak var found: UIResponder?
 
@@ -156,7 +149,6 @@ public class GentleKeysModule: Module {
     }.runOnQueue(.main)
   }
 
-  /// The key window's root view controller: the end of every focused view's responder chain, modals included.
   private func rootController() -> UIViewController? {
     let windows = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
@@ -202,7 +194,6 @@ public class GentleKeysModule: Module {
     return command
   }
 
-  /// The commands for now (none while JS does not listen), on the root controller of now. Main thread.
   private func install() {
     if let host = host {
       for command in installed {
@@ -214,7 +205,6 @@ public class GentleKeysModule: Module {
     guard observing, let target = rootController() else { return }
     var chords = commandChords
     if paletteKeys { chords += paletteChords }
-    // Esc once: the palette's already catches it.
     let typing = editing || FirstResponder.current() is UITextInput
     if reviewKeys && !typing { chords += reviewChords.filter { !paletteKeys || $0.code != "Escape" } }
     if leading { chords += leaderChords }
@@ -262,7 +252,6 @@ public class GentleKeysModule: Module {
       let key = info["key"], let code = info["code"]
     else { return }
     let flags = command.modifierFlags.intersection([.command, .control, .alternate, .shift])
-    // Any key ends the leader (JS's router reads it as the leader's or none).
     let wasLeading = leading
     endLeader(notify: false)
     if !wasLeading && code == "Space" && flags == .control {
@@ -273,7 +262,6 @@ public class GentleKeysModule: Module {
 }
 
 extension UIViewController {
-  /// Every view controller answers the module's key commands, so the first one in the focused view's chain (the root, or a modal above it) sends them.
   @objc func gentleKeysPressed(_ sender: UIKeyCommand) {
     GentleKeysModule.shared?.pressed(sender)
   }

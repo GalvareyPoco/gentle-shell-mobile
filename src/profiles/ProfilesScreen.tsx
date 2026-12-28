@@ -18,7 +18,6 @@ export function ProfilesScreen({ machineId, sessionId }: { machineId?: string; s
   const beforeSwitch = useCallback((go: () => void) => {
     if (!guard.current?.(go)) go();
   }, []);
-  // A machine that drops with unsaved edits stays shown, its draft kept.
   const holding = useCallback(() => (unsaved.current?.() ?? 0) > 0, []);
   return (
     <View style={[common.screen, { paddingTop: space.gap }]}>

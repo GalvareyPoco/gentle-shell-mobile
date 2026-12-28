@@ -9,7 +9,6 @@ import { TerminalScreen } from '../TerminalScreen';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../../testing/webviewMock'));
 
-// Reanimated's frame on a device: 300 px up, and still 300 after the return (stale).
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
   return { __esModule: true, ...actual, useAnimatedKeyboard: () => ({ height: { value: 300 }, state: { value: 2 } }) };

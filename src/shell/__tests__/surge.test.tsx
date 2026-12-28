@@ -12,7 +12,6 @@ import { marksFleet, mountShell } from '../testShell';
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, ...jest.requireActual('react-native-reanimated'), useReducedMotion: jest.fn(() => false) }));
 const reducedMotion = Reanimated.useReducedMotion as jest.Mock;
-/** The layer is hidden from accessibility, so the queries have to look for hidden elements. */
 const HIDDEN = { includeHiddenElements: true };
 
 
@@ -34,7 +33,6 @@ function Host() {
 describe('the surge’s levels (surge.rs `Level::of`, `end`, `duration`)', () => {
   it('each level plays the share of the show surge.rs gives it, for as long', () => {
     const rows: [string, number, boolean, number, boolean, boolean, number][] = [
-      // name, lap, flare, tremble, hatch, rose, duration in ms
       ['minimal', 0.25, false, 0, false, false, 4400 * (0.42 * (0.45 + 0.55 * 0.25) + 0.12)],
       ['low', 0.5, false, 0, false, false, 4400 * (0.42 * (0.45 + 0.55 * 0.5) + 0.12)],
       ['medium', 1, true, 0, false, false, 4400 * 0.7],
@@ -52,8 +50,6 @@ describe('the surge’s levels (surge.rs `Level::of`, `end`, `duration`)', () =>
 });
 
 describe('the surge’s run', () => {
-  // Each run renders about a hundred animated SVG elements; under the whole suite's load a restart
-  // test can take longer than Jest's 5 s default.
   jest.setTimeout(20_000);
 
   it('never takes Back, and leaves no timer once its host unmounts', async () => {
@@ -67,7 +63,6 @@ describe('the surge’s run', () => {
       expect(screen.getByTestId('effort-surge', HIDDEN)).toBeTruthy();
       expect(add).not.toHaveBeenCalled();
       await act(async () => view.unmount());
-      // Reanimated's own frame timers drain within a frame or two; the run's timer must not outlive its host.
       await act(async () => void jest.advanceTimersByTime(200));
       expect(jest.getTimerCount()).toBeLessThanOrEqual(base);
     } finally {
@@ -97,7 +92,6 @@ describe('the surge’s run', () => {
     const second = surgeNow()!;
     expect(second.run).toBeGreaterThan(first.run);
     expect(second.level).toEqual(surgeLevel('max'));
-    // Past where the first run would have ended: the second goes on.
     await act(async () => void jest.advanceTimersByTime(surgeDuration(first.level) - 400));
     expect(surgeNow()).toBe(second);
     await act(async () => void jest.advanceTimersByTime(4400));
@@ -117,9 +111,7 @@ describe('the effort surge over the shell', () => {
     expect(layer.props.pointerEvents).toBe('none');
     expect(layer.props.importantForAccessibility).toBe('no-hide-descendants');
     expect(layer.props.accessibilityElementsHidden).toBe(true);
-    // At max the rose blooms out of the hatch.
     expect(screen.getByTestId('effort-surge-rose', HIDDEN)).toBeTruthy();
-    // Lower levels play the start of the same show: no hatch, no rose.
     await act(async () => playSurge('medium'));
     expect(screen.getByTestId('effort-surge', HIDDEN)).toBeTruthy();
     expect(screen.queryByTestId('effort-surge-rose', HIDDEN)).toBeNull();
@@ -145,7 +137,6 @@ describe('the effort surge over the shell', () => {
 
   it('ends when its level’s show does, as the desktop’s timer ends it', async () => {
     await render(<Host />);
-    // The run's timer on Jest's clock (set once the layer shows).
     jest.useFakeTimers();
     await act(async () => playSurge('minimal'));
     expect(screen.getByTestId('effort-surge', HIDDEN)).toBeTruthy();
@@ -158,15 +149,11 @@ describe('the effort surge over the shell', () => {
   });
 });
 
-// Android's RadialGradient throws "ending radius must be > 0" (and kills the app) when a
-// gradient-filled circle's radius is 0 or less; react-native-svg falls back to the shape's empty
-// bounds and draws it even at opacity 0.
 const LEVEL_NAMES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 const SOFT_BRUSH = 'surge-soft';
 type Node = { type?: unknown; props?: Record<string, unknown> & { fill?: { brushRef?: string }; r?: unknown }; children?: unknown[] };
 const nodes = (n: unknown): Node[] => (n && typeof n === 'object' ? [n as Node, ...((n as Node).children ?? []).flatMap(nodes)] : []);
 const softCircles = () => nodes((screen as unknown as { root: unknown }).root).filter((n) => n.props?.fill?.brushRef === SOFT_BRUSH);
-/** Every point the sweep looks at: a fine step plus each beat's edges. */
 function timeline(level: SurgeLevel, step: number): number[] {
   const end = surgeEnd(level);
   const ts = new Set<number>();
@@ -193,9 +180,7 @@ describe('the surge’s soft glows never get a radius of 0', () => {
     for (const name of LEVEL_NAMES) {
       const play = { level: surgeLevel(name)!, run: 1 };
       const view = await render(<SurgeLayer surge={{ play, t: Reanimated.makeMutable(0) }} />);
-      // Every beat’s edges and a 0.2 step between them.
       for (const t of timeline(play.level, 0.2)) {
-        // A fresh mount evaluates every mark's animated props at `t`.
         await view.rerender(<SurgeLayer key={`${name}-${t}`} surge={{ play, t: Reanimated.makeMutable(t) }} />);
         const circles = softCircles();
         if (!circles.length) bad.push(`${name} t=${t}: no soft glows`);
@@ -254,7 +239,6 @@ describe('the surge’s soft glows never get a radius of 0', () => {
       const level = surgeLevel(name)!;
       for (const [w, h] of frames) {
         const f = surgeFrame(w, h, level);
-        // -0.2 to 1.6 in 2 ms steps of max's timeline: before the start, every beat, and past every level's end.
         for (let k = 0; k <= 900; k++) {
           const t = -0.2 + k * 0.002;
           const radii: [string, number | undefined][] = [

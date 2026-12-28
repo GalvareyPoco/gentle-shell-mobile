@@ -15,7 +15,6 @@ import { colors } from './colors';
 import { motion, springCurve } from './motion';
 import { useTheme } from './store';
 
-/** Rise 12 px and settle on the spring over 340 ms, fading in. */
 export function PopIn({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   useTheme();
   const reduced = useReducedMotion();
@@ -48,13 +47,8 @@ export function PetalPulse({ size = 15, color = colors.petal, style }: { size?: 
   );
 }
 
-/** How many pieces the orbit's tail is drawn in. */
 const PIECES = 16;
 
-/**
- * A short bright streak running round a round button clockwise, its tail fading out, one lap every
- * 2400 ms.
- */
 export function Orbit({ size, color = colors.petal }: { size: number; color?: string }) {
   useTheme();
   const reduced = useReducedMotion();
@@ -68,7 +62,6 @@ export function Orbit({ size, color = colors.petal }: { size: number; color?: st
   const stroke = 1.5;
   const r = size / 2 - stroke / 2;
   const total = 2 * Math.PI * r;
-  // The streak is a fifth of the way round, at most 180 px, in pieces of rising opacity.
   const length = Math.min(total * 0.2, 180);
   const piece = length / PIECES;
   return (
@@ -80,7 +73,6 @@ export function Orbit({ size, color = colors.petal }: { size: number; color?: st
       <Svg width={size} height={size}>
         {Array.from({ length: PIECES }, (_, i) => {
           const fade = (i + 1) / PIECES;
-          // Clockwise from the top: dash `piece` long, starting at the tail's i-th piece.
           const offset = -(total * 0.75) + length - i * piece;
           return (
             <Circle

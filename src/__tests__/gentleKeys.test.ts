@@ -64,7 +64,6 @@ it('Android: keys caught before the focused view, listed in the Keyboard Shortcu
   const src = read(KOTLIN);
   expect(src).toContain('override fun dispatchKeyEvent');
   expect(src).toContain('override fun onProvideKeyboardShortcuts');
-  // The text field's own chords are never in the module's list.
   const chords = src.slice(src.indexOf('private val CHORDS'), src.indexOf('private val SHARED'));
   expect(chords.length).toBeGreaterThan(0);
   for (const key of ['C', 'V', 'X']) expect(chords).not.toMatch(new RegExp(`KEYCODE_${key}\\b`));
@@ -79,7 +78,6 @@ it('needs no config plugin', () => {
 it('Ctrl+Shift+Space (⌃⇧Space on an iPad) reaches JS for dictation, apart from the Ctrl+Space leader', () => {
   const swift = read(SWIFT);
   expect(swift).toContain('Chord(input: " ", flags: [.control, .shift], key: " ", code: "Space", title: "Dictate")');
-  // Only ⌃Space alone starts the leader.
   expect(swift).toContain('code == "Space" && flags == .control');
   const kotlin = read(KOTLIN);
   const chords = kotlin.slice(kotlin.indexOf('private val CHORDS'), kotlin.indexOf('private val PALETTE'));

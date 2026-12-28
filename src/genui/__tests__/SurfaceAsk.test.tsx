@@ -25,7 +25,6 @@ describe('Ask about this on a surface', () => {
     expect(onAsk).toHaveBeenCalledTimes(1);
     expect(onAsk).toHaveBeenCalledWith('About the row “Alpha” (a) in the “Options” table (options): ');
     expect(onEvent).not.toHaveBeenCalled();
-    // The row is not selected by asking.
     expect(screen.getByLabelText('Select Alpha').props.accessibilityState).toMatchObject({ checked: false });
   });
 

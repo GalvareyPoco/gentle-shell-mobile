@@ -31,27 +31,21 @@ describe('floatingTerminals (the rules)', () => {
 
   it('toggles: hides the shown card, else shows the latest one of the shown machine and folder, else opens one there; with no place, the last one', () => {
     const two = run({ type: 'open', at: shop }, { type: 'open', at: api }, { type: 'hide' });
-    // Shown → hidden.
     expect(floatingTerminals({ ...two, shown: 2 }, { type: 'toggle', at: shop }).shown).toBeNull();
-    // The shown place's own, not the newest.
     expect(floatingTerminals(two, { type: 'toggle', at: shop }).shown).toBe(1);
     expect(floatingTerminals(two, { type: 'toggle', at: { ...shop, cwd: '/home/me/shop/' } }).shown).toBe(1);
     const three = run({ type: 'open', at: shop }, { type: 'open', at: api }, { type: 'open', at: shop }, { type: 'open', at: api }, { type: 'hide' });
     expect(floatingTerminals(three, { type: 'toggle', at: shop }).shown).toBe(3);
-    // Another folder of the same machine, or the same folder on another machine: a new one there.
     for (const at of [{ ...shop, cwd: '/home/me/blog', title: 'Terminal in blog' }, { ...shop, machineId: 'third' }]) {
       const there = floatingTerminals(two, { type: 'toggle', at });
       expect(there.shells).toHaveLength(3);
       expect(there.shells[2]).toEqual({ id: 3, terminal: null, ...at });
       expect(there.shown).toBe(3);
     }
-    // No live machine: the last one.
     expect(floatingTerminals(two, { type: 'toggle', at: null }).shown).toBe(2);
-    // None kept: a new one where asked.
     const opened = floatingTerminals(NO_FLOATING, { type: 'toggle', at: shop });
     expect(opened.shells).toHaveLength(1);
     expect(opened.shown).toBe(1);
-    // None kept and nowhere to open one: nothing.
     expect(floatingTerminals(NO_FLOATING, { type: 'toggle', at: null })).toBe(NO_FLOATING);
   });
 
@@ -70,12 +64,10 @@ describe('floatingTerminals (the rules)', () => {
     const s = run({ type: 'open', at: shop }, { type: 'attach', id: 1, terminal: 't-1' }, { type: 'open', at: api }, { type: 'attach', id: 2, terminal: 't-1' }, { type: 'hide' });
     const after = floatingTerminals(s, { type: 'exited', machineId: 'box', terminal: 't-1' });
     expect(after.shells.map((x) => x.id)).toEqual([2]);
-    // Nothing of its own: the same state.
     expect(floatingTerminals(after, { type: 'exited', machineId: 'box', terminal: 't-9' })).toBe(after);
   });
 });
 
-/** Hosts whose messages a test delivers. */
 function fakeSource() {
   const listeners = new Map<string, Set<(m: RelayMessage) => void>>();
   const source: MessageSource = {

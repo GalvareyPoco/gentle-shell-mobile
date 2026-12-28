@@ -20,10 +20,6 @@ export interface HtmlPage {
 
 export type RenderHtml = (page: HtmlPage) => ReactNode;
 
-/**
- * The page's whole sandbox: a WebView has no iframe `sandbox` attribute, so what `default-src` does
- * not cover (forms, the base URL) is closed here, as the desktop's policy does.
- */
 export const HTML_CSP =
   "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
 

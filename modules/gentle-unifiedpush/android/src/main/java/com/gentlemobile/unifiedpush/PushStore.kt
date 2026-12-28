@@ -30,7 +30,6 @@ class PushStore(context: Context) {
   val channelDescription: String? get() = prefs.getString("channelDescription", null)
   val scheme: String get() = prefs.getString("scheme", null) ?: DEFAULT_SCHEME
 
-  /** Whether a colour changed. */
   fun setLook(color: String, accent: String, channel: String, description: String, scheme: String): Boolean {
     val before = this.color to this.accent
     val edit = prefs.edit()
@@ -85,7 +84,6 @@ class PushStore(context: Context) {
   companion object {
     private const val PREFS = "gentle_unifiedpush"
     const val DEFAULT_SCHEME = "gentlemobile"
-    /** How long a shown notification keeps the other side from showing it again. */
     const val WINDOW_MS = 10L * 60 * 1000
     private const val LEDGER_LIMIT = 200
     private const val KEY_LIMIT = 1100

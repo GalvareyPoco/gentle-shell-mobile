@@ -14,10 +14,8 @@ interface Entry {
   $: Record<string, string>;
 }
 
-/** The dictation text (iOS NSMicrophoneUsageDescription). */
 const MICROPHONE = 'Gentle Shell uses the microphone only while you dictate a message.';
 
-/** Every permission the app blocks on Android, exactly. */
 const BLOCKED = [
   'android.permission.READ_MEDIA_IMAGES',
   'android.permission.SYSTEM_ALERT_WINDOW',
@@ -57,7 +55,6 @@ describe('app.json', () => {
     expect(app.expo.plugins).toContain('./plugins/withLiveActivity');
   });
 
-  // Dictation lifts the microphone block, and only it: every other permission stays blocked.
   it('blocks exactly these permissions on Android: the boot receiver’s, C2DM’s and the ones blocked before, but no longer the microphone', () => {
     expect(app.expo.android.blockedPermissions).toEqual(BLOCKED);
     expect(app.expo.android.blockedPermissions).not.toContain('android.permission.RECORD_AUDIO');
@@ -67,10 +64,10 @@ describe('app.json', () => {
     expect(JSON.stringify(app.expo.plugins)).not.toContain('speech-recognition');
   });
 
-  it('keeps the camera without the microphone (QR scanning only)', () => {
+  it('keeps the camera without the microphone (QR scanning and photos only)', () => {
     expect(app.expo.plugins).toContainEqual([
       'expo-camera',
-      { cameraPermission: 'Gentle Shell uses the camera only to scan the QR code of a machine you add.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true },
+      { cameraPermission: 'Gentle Shell uses the camera only to scan the QR code of a machine you add and to take photos for a message.', microphonePermission: false, recordAudioAndroid: false, barcodeScannerEnabled: true },
     ]);
   });
 
@@ -107,7 +104,6 @@ describe('app.json on iOS', () => {
 });
 
 describe('the iOS config after every plugin (prebuild, introspected)', () => {
-  // What `expo prebuild --platform ios` writes, read without writing it.
   const node = require as unknown as { (id: string): unknown; resolve(id: string, options?: { paths: string[] }): string };
   const root = node.resolve('../../../app.json').replace(/[\\/]app\.json$/, '');
   async function introspect() {
@@ -118,7 +114,6 @@ describe('the iOS config after every plugin (prebuild, introspected)', () => {
     const { compileModsAsync } = node(node.resolve('@expo/config-plugins', { paths: [expoPkg] })) as {
       compileModsAsync(config: object, options: object): Promise<{ _internal: { modResults: { ios: { entitlements: Record<string, unknown>; infoPlist: Record<string, unknown> } } } }>;
     };
-    // Prebuild's advice (expo-system-ui for ios.backgroundColor) is not under test.
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const { exp } = await getPrebuildConfigAsync(root, { platforms: ['ios'] });
@@ -134,10 +129,9 @@ describe('the iOS config after every plugin (prebuild, introspected)', () => {
     expect(ios.entitlements['aps-environment']).toBeUndefined();
     expect(ios.infoPlist.UIBackgroundModes ?? []).not.toContain('remote-notification');
     expect(ios.infoPlist.NSPhotoLibraryUsageDescription).toBe('Gentle Shell opens your photos only when you pick images to attach to a message.');
-    expect(ios.infoPlist.NSCameraUsageDescription).toBe('Gentle Shell uses the camera only to scan the QR code of a machine you add.');
+    expect(ios.infoPlist.NSCameraUsageDescription).toBe('Gentle Shell uses the camera only to scan the QR code of a machine you add and to take photos for a message.');
     expect(ios.infoPlist.NSMicrophoneUsageDescription).toBe(MICROPHONE);
     expect(ios.infoPlist).not.toHaveProperty('NSSpeechRecognitionUsageDescription');
-    // expo-dev-launcher's Release phase deletes the description only when it is its own text.
     expect(ios.infoPlist.NSLocalNetworkUsageDescription).toMatch(/^Expo Dev Launcher /);
     expect(ios.infoPlist.NSBonjourServices).toEqual(['_expo._tcp']);
   }, 30_000);
@@ -198,7 +192,6 @@ describe('withoutRemotePush', () => {
 });
 
 describe('permissions the notifications library brings and the app never uses', () => {
-  // Seen in build w's merged manifest.
   const appJson = require('../../../app.json') as { expo: { android: { blockedPermissions: string[] } } };
   const blocked = new Set(appJson.expo.android.blockedPermissions);
   it.each([

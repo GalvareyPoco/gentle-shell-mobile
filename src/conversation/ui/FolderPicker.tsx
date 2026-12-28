@@ -15,7 +15,6 @@ import { themed, useTheme } from '../../theme/store';
 export interface FolderPickerProps {
   relay: Pick<RelayClient, 'browse' | 'open'>;
   machineName: string;
-  /** The folder it starts in; `~` when none, or when it can't be read. */
   start?: string;
   onOpened(sessionId: string, cwd: string): void;
 }
@@ -35,7 +34,6 @@ export function FolderPicker({ relay, machineName, start = '~', onOpened }: Fold
   const [pick, setPick] = useState<BrowseState>({ path: null, entries: null, loading: true, error: '' });
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
-  // The last browse asked for: an older answer is dropped.
   const seq = useRef(0);
   const crumbs = useRef<ComponentRef<typeof ScrollView>>(null);
   const showCurrent = () => crumbs.current?.scrollToEnd({ animated: false });
@@ -63,7 +61,7 @@ export function FolderPicker({ relay, machineName, start = '~', onOpened }: Fold
     void begin();
     const asked = seq;
     return () => {
-      asked.current++; // what is still on its way is dropped
+      asked.current++;
     };
   }, [begin]);
 

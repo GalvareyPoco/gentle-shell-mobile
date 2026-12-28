@@ -1,7 +1,6 @@
 import type { ExecRequest, ExecResult } from '../../relay/tools';
 import { GitReader } from '../repo';
 
-// Node's own modules, typed here: the app has no Node type definitions.
 type Env = Record<string, string | undefined>;
 interface ChildProcess {
   execFileSync(file: string, args: string[], options: { cwd?: string; env?: Env; encoding?: 'utf8'; input?: string; stdio?: 'ignore' | string[] }): string;
@@ -39,10 +38,8 @@ describeWithGit('GitReader against a real repository with hostile config', () =>
   let gpgRan = '';
   let env: Env = {};
 
-  // The user's own git config stays out: only the repository's applies.
   const git = (args: string[], input?: string) => execFileSync('git', args, { cwd: repo, env, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'] });
 
-  /** `exec` as the relay runs it: argv directly, git's exit code, nothing cut. */
   const exec = async ({ cwd, argv }: ExecRequest): Promise<ExecResult> => {
     try {
       const stdout = execFileSync(argv[0], argv.slice(1), { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -78,7 +75,6 @@ describeWithGit('GitReader against a real repository with hostile config', () =>
     writeFileSync(join(repo, 'sub', 'changed.txt'), 'one\n');
     git(['add', '-A']);
     git(['commit', '-q', '-m', 'First']);
-    // A commit carrying a signature, which `log.showSignature` would check.
     const tree = git(['rev-parse', 'HEAD^{tree}']).trim();
     const parent = git(['rev-parse', 'HEAD']).trim();
     const signed =
@@ -122,7 +118,6 @@ describeWithGit('GitReader against a real repository with hostile config', () =>
     expect(existsSync(textconvRan)).toBe(false);
     expect(existsSync(gpgRan)).toBe(false);
 
-    // The traps are live: plain git runs them.
     git(['diff', '--', 'sub/changed.txt']);
     expect(existsSync(textconvRan)).toBe(true);
     git(['log', '-n', '1', '--format=%s']);

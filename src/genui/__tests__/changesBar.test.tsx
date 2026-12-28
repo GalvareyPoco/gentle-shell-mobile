@@ -10,7 +10,6 @@ import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const first = (id: string) => screen.getAllByTestId(id)[0];
 
-/** Each kind with the changes bar, mounted with one pending edit. */
 const KINDS: [string, (onEvent: jest.Mock) => Promise<void>][] = [
   [
     'diagram',

@@ -7,7 +7,6 @@ import type { GentleLiveActivityModule, LiveContent, LiveState } from '../../mod
 import { detailOf, labelsFor } from './labels';
 
 export const FINAL_MS = KEEP_MS;
-/** Without news for this long, iOS marks a card stale ("not updated"). */
 export const STALE_AFTER_SECONDS = 10 * 60;
 export const MAX_LIVE = SUMMARY_ROWS;
 export const SUMMARY_KEY = 'summary';
@@ -16,7 +15,6 @@ export type LiveTasks = LiveProgress;
 
 export const liveLink = sessionPushLink;
 
-/** The card's state for an entry: needing you is an approval where the module offers Approve (`actionsOf`), else an answer. */
 function cardStateOf(entry: Pick<LiveEntry, 'state' | 'question' | 'ask'>): LiveState {
   if (entry.state === 'needs') return actionsOf(entry.state, entry.question, entry.ask).includes('approve') ? 'needsApproval' : 'needsInput';
   return entry.state;
@@ -93,7 +91,6 @@ export class LiveActivities {
     await this.settled();
   }
 
-  /** Stop following; the cards are left to iOS (stale, then ended by it). */
   stop(): void {
     for (const stop of this.stops.splice(0)) stop();
     for (const { timer } of this.finals.values()) this.timers.clearTimeout(timer);

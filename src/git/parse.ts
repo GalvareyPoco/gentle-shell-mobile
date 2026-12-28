@@ -49,10 +49,6 @@ export interface LineCount {
   removed: number;
 }
 
-/**
- * `diff --numstat -z`: `added\tremoved\tpath\0`, a rename as `added\tremoved\t\0old\0new\0`,
- * counted under its new path.
- */
 export function parseNumstat(raw: string): Record<string, LineCount> {
   const out: Record<string, LineCount> = {};
   const fields = raw.split('\0');

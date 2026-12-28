@@ -344,7 +344,6 @@ describe('while a card drags, the conversation and the board hold still', () => 
   });
 });
 
-// Full screen: the stage's pan and pinch.
 function CanvasItem({ onTap, onEnd }: { onTap: () => void; onEnd: (dx: number, dy: number) => void }) {
   const { gesture } = useTapDrag({ testID: 'item', onTap, onEnd: (i) => onEnd(i.dx, i.dy) });
   return (
@@ -367,7 +366,6 @@ function Board({ onTap, onEnd }: { onTap: () => void; onEnd: (dx: number, dy: nu
   );
 }
 
-/** The drawing's pan and zoom once Animated drew its last values (a frame). */
 const drawn = async () => {
   await act(async () => {
     jest.advanceTimersByTime(16);
@@ -381,7 +379,6 @@ async function fullBoard(onTap = jest.fn(), onEnd = jest.fn()) {
   return { onTap, onEnd };
 }
 
-/** The stage's one-finger pan, from begin to lift. */
 async function stagePan(dx: number, dy: number) {
   const pan = createGestureController('genui-zoom-pan');
   await act(async () => {
@@ -417,7 +414,6 @@ describe('full screen: the stage pans and zooms from anywhere', () => {
     await act(async () => {
       pan.begin({ translationX: 0, translationY: 0 });
       pan.activate({ translationX: 8, translationY: 0 });
-      // The orchestrator: the stage's pan is active, the item's own gestures end.
       itemPan.cancel({ translationX: 8, translationY: 0 });
       itemTap.cancel({});
       pan.update({ translationX: 50, translationY: 0 });
@@ -472,14 +468,12 @@ describe('full screen: the stage pans and zooms from anywhere', () => {
     });
     const after = await drawn();
     expect(after.s).toBeCloseTo(before.s * 2);
-    // The point under the fingers stays there.
     expect((500 - after.x) / after.s).toBeCloseTo((500 - before.x) / before.s);
     expect((400 - after.y) / after.s).toBeCloseTo((400 - before.y) / before.s);
   });
 
   it('the stage’s pan waits for the slop; the pinch runs with it', async () => {
     await fullBoard();
-    // The native side's names: `minDistance` is `minDist` there.
     expect(config('genui-zoom-pan')).toMatchObject({ minDist: 6 });
     expect(config('genui-zoom-pinch').enabled).not.toBe(false);
   });

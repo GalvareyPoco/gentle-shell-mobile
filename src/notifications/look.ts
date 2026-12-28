@@ -11,7 +11,6 @@ export function notificationColor(theme: string): string {
   return parseTheme(fileOf(theme)).accent.toLowerCase();
 }
 
-/** The scene's lightest colour that white text reads on and that still shows on a dark status bar; else the accent. */
 export function pillColor(theme: string): string {
   const readable = (parseBackdrop(fileOf(theme))?.sky ?? [])
     .map((color) => ({ color, ratio: contrast(color, PILL_TEXT) }))

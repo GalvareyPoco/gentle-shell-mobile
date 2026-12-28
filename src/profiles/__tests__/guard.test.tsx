@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { DesktopLink } from '../../controls/desktopLink';
 import * as desktopAnswers from '../../relay/desktop';
 import type { FakeDesktop } from '../../relay/fakeControls';
+import { restoreWindow, setWindow } from '../../shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { ProfilesEditor } from '../ProfilesEditor';
 
@@ -13,10 +14,11 @@ jest.mock('../../ui/common', () => {
 
 type Rec = Record<string, unknown>;
 
-/** The reads the editor makes: anything else acts on the machine. */
+beforeEach(() => setWindow(1000));
+afterEach(() => restoreWindow());
+
 const READS = new Set(['get_config', 'get_profile_binding', 'list_agent_definitions']);
 
-/** The editor on a fake machine; `prepare` sets the machine's stores up before it opens. */
 async function open(prepare?: (fake: FakeDesktop) => void) {
   const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }] });
   await pump();
@@ -28,7 +30,6 @@ async function open(prepare?: (fake: FakeDesktop) => void) {
       return { method, params };
     });
   const configWrites = () => desktop().filter((d) => d.method === 'set_config');
-  /** Every Desktop request that acts (not a read). */
   const acts = () => desktop().filter((d) => !READS.has(d.method));
   await render(<ProfilesEditor link={link} machine="Workstation" session folder="/home/me/shop" />);
   await pump();
@@ -58,20 +59,18 @@ describe('the write guard, with every button enabled', () => {
     expect(env.configWrites()).toHaveLength(1);
     expect(screen.getByText(/^Profiles can’t change this store from here: /)).toBeTruthy();
 
-    for (const label of ['Save', 'Make default', 'Use in this session', 'Use in this repo']) {
+    for (const label of ['Save', 'Make default', 'Use in this session', 'Use in this repo (this clone only)']) {
       await press(label);
       expect(env.configWrites()).toHaveLength(1);
     }
-    await press('Publish to repo');
-    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo');
+    await press('Publish to repo (committed file)');
+    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo (committed file)');
     expect(env.configWrites()).toHaveLength(1);
-    // Nothing else acted either: the apply waits for a save that can't happen.
     expect(env.desktop().filter((d) => !d.method.startsWith('get_') && d.method !== 'list_agent_definitions')).toHaveLength(1);
     expect(screen.getByText(/^Nothing was written: /)).toBeTruthy();
   });
 });
 
-/** The profiles file changes to hold a number the phone can't carry back. */
 const unsafeRaw = (fake: FakeDesktop) => fake.setRaw('profiles', JSON.stringify({ ...fake.profiles, teamNotes: { id: 0 } }).replace('"id":0', '"id":12345678901234567890'));
 const editEffort = async () => {
   await press('Effort for orchestrator: medium');
@@ -85,9 +84,9 @@ describe('the write guard on a store that is read-only or changes elsewhere, eve
     env.fake.externalEdit('profiles');
     unsafeRaw(env.fake);
     await press('Save');
-    for (const label of ['Make default', 'Use in this session', 'Use in this repo']) await press(label);
-    await press('Publish to repo');
-    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo');
+    for (const label of ['Make default', 'Use in this session', 'Use in this repo (this clone only)']) await press(label);
+    await press('Publish to repo (committed file)');
+    await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo (committed file)');
     expect(env.acts().map((a) => a.method)).toEqual(['set_config']);
     expect(env.fake.profiles.teamNotes).toEqual(JSON.parse('{"id":12345678901234567890}'));
   });
@@ -113,9 +112,8 @@ describe('the write guard on a store that is read-only or changes elsewhere, eve
     await editEffort();
     env.fake.externalEdit('profiles');
     unsafeRaw(env.fake);
-    await press('New');
+    await press('New profile');
     await pressIn('"balanced" has 1 unsaved edit(s) sheet', 'Save and continue');
-    // At most the one Save, refused for its stale revision; no profile was created.
     expect(env.acts().map((a) => a.method)).toEqual(['set_config']);
     expect(env.fake.profiles.teamNotes).toEqual(JSON.parse('{"id":12345678901234567890}'));
     expect(Object.keys(env.fake.profiles.profiles as Rec)).toEqual(['balanced', 'deep', 'fast']);
@@ -146,7 +144,6 @@ describe('the write guard on a store that is read-only or changes elsewhere, eve
     expect(screen.getByText(/^Deleted "fast", but the profile fallbacks were not updated: /)).toBeTruthy();
   });
 
-  // Rename and Import write the profiles document as read with one change (a `replace` write).
   const ROUND_TRIP = 'Nothing was written: the number 12345678901234567890 at teamNotes.id in the profiles store would not come back as read through this app, so a write could alter it.';
 
   it('Rename on a store this app can’t carry back: nothing acts, the round-trip problem is named', async () => {
@@ -176,9 +173,9 @@ describe('the write guard on a store that is read-only or changes elsewhere, eve
 
   it('invalid pins: Use in this repo and Publish send nothing', async () => {
     const env = await open((fake) => (fake.storeStatus.pins = 'invalid'));
-    await press('Use in this repo');
-    await press('Publish to repo');
-    if (screen.queryByLabelText('Publish "balanced" to repo? sheet')) await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo');
+    await press('Use in this repo (this clone only)');
+    await press('Publish to repo (committed file)');
+    if (screen.queryByLabelText('Publish "balanced" to repo? sheet')) await pressIn('Publish "balanced" to repo? sheet', 'Publish to repo (committed file)');
     expect(env.acts()).toEqual([]);
   });
 });

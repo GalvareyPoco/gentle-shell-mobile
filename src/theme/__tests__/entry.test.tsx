@@ -16,7 +16,6 @@ jest.mock('../../AppRoot', () => {
   const { Text: T } = jest.requireActual('react-native');
   return {
     AppRoot: () => {
-      // What the app root's first draw reads.
       drawn.push({ bg: colors.bg, light: current.light });
       return <T>app root</T>;
     },

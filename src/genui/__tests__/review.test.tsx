@@ -25,17 +25,14 @@ const mockNative = {
 jest.mock('../../../modules/gentle-keys', () => ({ loadKeysModule: () => mockNative }));
 
 const KEY: NativeKeyEvent = { key: '', code: '', meta: false, ctrl: false, alt: false, shift: false, repeat: false };
-/** The keys module sends a key. */
 const native = (key: string, extra: Partial<NativeKeyEvent> = {}) =>
   act(async () => {
     for (const l of [...mockNative.listeners]) l({ ...KEY, key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, ...extra });
   });
-/** React Native's own key event, from inside the review. */
 const key = (k: string, extra: Record<string, unknown> = {}) =>
   act(async () => {
     fireEvent(screen.getByTestId('genui-review'), 'keyDown', { nativeEvent: { key: k, ...extra }, stopPropagation: () => undefined });
   });
-/** A finger on the review (the `at`-th one on screen). */
 const touch = (at = 0) =>
   act(async () => {
     fireEvent(screen.getAllByTestId('genui-review')[at], 'touchStart', { nativeEvent: {} });
@@ -43,7 +40,6 @@ const touch = (at = 0) =>
 
 const current = (id: string, at = 0) => screen.getAllByTestId(`genui-hunk-${id}`)[at].props.accessibilityState?.selected === true;
 const currentHunks = () => ['h1', 'h2', 'h3', 'h4'].filter((id) => current(id));
-/** A hunk's chip: Accepted, Rejected, Applied or Undecided. */
 const state = (id: string, at = 0) => {
   const chip = within(screen.getAllByTestId('genui-review')[at]).queryByTestId(`genui-hunk-state-${id}`);
   return chip ? within(chip).queryByText(/Accepted|Rejected|Applied/)?.props.children : 'Undecided';
@@ -106,7 +102,6 @@ describe('on a phone (one column, no file list)', () => {
 
     it('shows each hunk’s state as a chip and the progress', async () => {
       await render(<Surface surface={reviewDetails} onEvent={jest.fn()} />);
-      // "Undecided", "1 of 4 hunks decided" (genui.review.*).
       expect(screen.getAllByTestId(/^genui-hunk-undecided-/)).toHaveLength(3);
       expect(screen.getByTestId('genui-review-progress').props.children).toMatch(/^1 \S+ 4 \S+ \S+$/);
       await fireEvent.press(screen.getByTestId('genui-hunk-accept-h1'));
@@ -155,7 +150,6 @@ describe('on a phone (one column, no file list)', () => {
     it('decides hunks the agent left unnamed by the desktop’s ids', async () => {
       const onEvent = jest.fn();
       const surface = clone(reviewDetails);
-      // The first hunk has no id and h1 is taken: it is the first free h<n> from its place.
       delete (surface.spec.files[0].hunks[0] as { id?: string }).id;
       surface.spec.files[1].hunks[0].id = 'h1';
       await render(<Surface surface={surface} onEvent={onEvent} />);

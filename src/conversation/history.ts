@@ -57,15 +57,53 @@ export function parsePage(data: unknown): Page | null {
   return { bounds: { generation, total, start, before, after }, messages, fragment };
 }
 
+export interface Earlier {
+  file: string;
+  start: string;
+  before: string | null;
+  messages: Rec[];
+}
+
+const firstSaid = (messages: readonly unknown[]): Rec => rec(messages.find((message) => rec(message).role !== 'system'));
+
+export function compactionAt(messages: readonly unknown[]): string | null {
+  const first = firstSaid(messages);
+  return first.role === 'compactionSummary' ? `compaction-${String(first.timestamp ?? '')}` : null;
+}
+
+export function wholePage(snapshot: unknown): Page | null {
+  const d = rec(snapshot);
+  if (d.historyPage != null || !Array.isArray(d.messages)) return null;
+  if (compactionAt(d.messages) === null && typeof d.historyBefore !== 'string') return null;
+  const messages = d.messages.map(rec);
+  return { bounds: { generation: '', total: messages.length, start: 0, before: null, after: null }, messages, fragment: null };
+}
+
+export function earlierOf(snapshot: unknown): Earlier | null {
+  const d = rec(snapshot);
+  if (typeof d.historyBefore !== 'string') return null;
+  const file = rec(d.state).sessionFile;
+  return { file: typeof file === 'string' ? file : '', start: d.historyBefore, before: d.historyBefore, messages: [] };
+}
+
+export function withPageBefore(earlier: Earlier, data: unknown): Earlier | null {
+  const d = rec(data);
+  const before = optStr(d.historyBefore);
+  if (!Array.isArray(d.messages) || before === undefined || d.messages.length > PAGE_SIZE) return null;
+  if (before !== null && (before === earlier.before || !d.messages.length)) return null;
+  return { ...earlier, before, messages: [...d.messages.map(rec), ...earlier.messages] };
+}
+
 const pageEnd = (page: Page) => page.bounds.start + page.messages.length;
 
 export function adjacentBefore(page: Page, older: Page): boolean {
   return page.bounds.generation === older.bounds.generation && page.bounds.total === older.bounds.total && pageEnd(older) === page.bounds.start;
 }
 
-export type Fetch = { kind: 'page'; cursor: string } | { kind: 'chunk'; page: Page; offset: number };
+export type Fetch = { kind: 'page'; cursor: string } | { kind: 'chunk'; page: Page; offset: number } | { kind: 'earlier'; before: string };
 
 export function fetchCommand(fetch: Fetch): Rec {
+  if (fetch.kind === 'earlier') return { type: 'get_earlier_history', before: fetch.before };
   return fetch.kind === 'page' ? { type: 'get_history_page', cursor: fetch.cursor } : { type: 'get_history_chunk', ref: fetch.page.fragment?.reference, offset: fetch.offset };
 }
 

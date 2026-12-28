@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Scene benchmark: each animated theme's scene page in headless Chromium at a phone's size with the
-// CPU throttled. Usage: node scripts/scenes/bench.mjs [--seconds 8] [--throttle 4] [--only
-// jellyfish,petals] [--rev <git rev>] [--json out.json]
 
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -84,8 +81,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function launch(binary, scratch, software) {
   const profile = path.join(scratch, 'profile');
   fs.mkdirSync(profile);
-  // A phone's WebView paints its canvas on the GPU: the page thread records the draw calls and the
-  // GPU rasterizes them.
   const gpu = software ? ['--disable-gpu'] : ['--enable-gpu', '--use-angle=vulkan', '--enable-features=Vulkan', '--ignore-gpu-blocklist'];
   const child = spawn(binary, [
     '--headless=new', ...gpu, `--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check',
@@ -330,7 +325,6 @@ async function main() {
   const rows = [];
   try {
     for (const t of themes) {
-      // The app's page, as SceneBackdrop makes it (g.theme: the colors a scene reads; only `accent` is read by any).
       const json = t.json;
       const html = scenePage({
         name: t.scene, code: scenes.sceneSource(t.scene),

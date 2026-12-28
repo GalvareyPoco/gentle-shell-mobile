@@ -32,7 +32,6 @@ describe('the inline canvas', () => {
     </Root>
   );
 
-  // The card's width less its border: the room the drawing has.
   const inner = 800 - 2 * CANVAS_BORDER;
   const box = () => screen.getByTestId('genui-canvas-drawing').parent?.props.style as { width: number; height: number };
 
@@ -133,7 +132,6 @@ describe('the full-screen canvas', () => {
     await render(board());
     await fireEvent.layout(screen.getByTestId('genui-zoom'), { width: 400, height: 300 });
     expect(zoomDrawing().s).toBeCloseTo(Math.min(400 / 648, 300 / 448));
-    // The real size arrives later (rotation, the sheet settling): fit again.
     await fireEvent.layout(screen.getByTestId('genui-zoom'), { width: 1000, height: 800 });
     expect(zoomDrawing()).toMatchObject({ s: 1, x: 200, y: 200 });
   });
@@ -162,7 +160,6 @@ describe('full screen opens fitted in a Modal', () => {
 
   it('a pan or pinch that moves nothing (before the Modal has its size) leaves the open fit on', async () => {
     await render(board());
-    // Android lays a Modal's content out at 0 × 0 before its real size.
     await fireEvent.layout(screen.getByTestId('genui-zoom'), { width: 0, height: 0 });
     const pan = createGestureController('genui-zoom-pan');
     const pinch = createGestureController('genui-zoom-pinch');
@@ -203,10 +200,8 @@ describe('full screen opens fitted in a Modal', () => {
     expect(screen.getByTestId('genui-full-screen')).toBeTruthy();
     const zoom = screen.getByTestId('genui-zoom');
     const top = screen.getByTestId('genui-zoom-top');
-    // First pass: the Modal at 0 × 0, the tools squeezed into no width (tall).
     await fireEvent.layout(zoom, { width: 0, height: 0 });
     await fireEvent.layout(top, { x: 8, y: 8, width: 0, height: 400 });
-    // The real size: the view and the band, in either order.
     const view = { width: 412, height: 780 };
     if (bandFirst) await fireEvent.layout(top, { x: 8, y: 8, width: 396, height: 44 });
     await fireEvent.layout(zoom, view);
@@ -216,7 +211,6 @@ describe('full screen opens fitted in a Modal', () => {
     expect(d.x).toBeGreaterThanOrEqual(0);
     expect(d.x + d.w * d.s).toBeLessThanOrEqual(view.width + 0.01);
     expect(d.y + d.h * d.s).toBeLessThanOrEqual(view.height + 0.01);
-    // Centred in what is left below the band, as Fit would put it.
     expect(d.y - 52).toBeCloseTo(view.height - (d.y + d.h * d.s));
     const opened = zoomDrawing();
     await fireEvent.press(screen.getByLabelText('Fit to screen'));
@@ -241,7 +235,6 @@ describe('full screen leaves the top overlay’s band clear', () => {
     let d = zoomDrawing();
     expect(d.y).toBeGreaterThanOrEqual(68);
     expect(d.y + d.h * d.s).toBeLessThanOrEqual(500 + 0.01);
-    // The changes bar showed up: the band grew, the drawing fits again below it.
     await top(140);
     d = zoomDrawing();
     expect(d.y).toBeGreaterThanOrEqual(148);
@@ -295,7 +288,6 @@ describe('every canvas kind opens whole on an iPad', () => {
     expect(d.y).toBeGreaterThanOrEqual(0);
     expect(d.x + d.w * d.s).toBeLessThanOrEqual(view.width + 0.01);
     expect(d.y + d.h * d.s).toBeLessThanOrEqual(view.height + 0.01);
-    // Centred: the space left and right is the same.
     expect(d.x).toBeCloseTo(view.width - (d.x + d.w * d.s));
   });
 });

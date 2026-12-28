@@ -25,7 +25,6 @@ export class DesktopLink {
   private release: (() => void) | null = null;
   private stopped = false;
   private readonly clock: Clock;
-  /** Cancelled by `stop`: every wait still pending settles, and nothing it guarded is sent. */
   private readonly stopping = new WriteCancel();
 
   constructor(
@@ -41,7 +40,6 @@ export class DesktopLink {
     return this.relay.state === 'connected';
   }
 
-  /** One Desktop request (a read, or a named write with no bound), once the session is followed and its snapshot came. */
   async request(method: DesktopMethod, params: Record<string, unknown> = {}): Promise<unknown> {
     checkDesktopMethod(method);
     return this.live(() => this.conversation.desktopRequest(method, params));
@@ -75,7 +73,6 @@ export class DesktopLink {
     this.conversation.reload();
   }
 
-  /** Stop following the session (it stays attached while its tab follows it); every wait still pending is cancelled, unsent. */
   stop(): void {
     this.stopped = true;
     this.stopping.cancel();
@@ -83,7 +80,6 @@ export class DesktopLink {
     this.release = null;
   }
 
-  /** `send` once the session is live (with `limitMs`, only within it), never after `stop` or `cancel`. */
   private live<T>(send: () => Promise<T>, limitMs?: number, cancel?: WriteCancel): Promise<T> {
     if (this.stopped) return Promise.reject(new LinkDownError('stopped'));
     if (!this.connected) return Promise.reject(new LinkDownError(t('native.write.not_connected')));

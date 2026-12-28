@@ -15,13 +15,13 @@ import { ProfilesScreen } from '../profiles/ProfilesScreen';
 import { ProvidersScreen } from '../providers/ProvidersScreen';
 import { SettingsPageScreen } from '../screens/SettingsScreen';
 import { categoryOf, type SettingsPageId } from '../screens/settingsPages';
-import type { OpenScreen, ScreenRoute } from '../shell/routes';
+import type { OpenScreen } from '../shell/routes';
 import { Shell } from '../shell/Shell';
 import { DemoContext, useTabs } from '../state/TabsContext';
 import { TerminalScreen } from '../terminal/ui/TerminalScreen';
 import { TerminalsScreen } from '../terminal/ui/TerminalsScreen';
 import { colors, type } from '../theme';
-import { current } from '../theme/appearance';
+import { current, statusBarStyle } from '../theme/appearance';
 import { opaque } from '../theme/colors';
 import { useTheme } from '../theme/store';
 import { SheetHost } from '../ui/SheetHost';
@@ -31,7 +31,7 @@ export type RootParams = {
   Terminals: { machineId: string; cwd?: string };
   Terminal: { machineId: string; terminal?: string; cwd?: string };
   Files: { machineId: string; path?: string };
-  File: { machineId: string; path: string };
+  File: { machineId: string; path: string; line?: number };
   Git: { machineId: string; cwd?: string };
   Bots: { machineId: string };
   Bot: { machineId: string; botId: string };
@@ -69,16 +69,17 @@ export function stackOptions() {
     headerShadowVisible: false,
     contentStyle: { backgroundColor: colors.ground },
     animation: 'slide_from_right' as const,
+    statusBarStyle: statusBarStyle(),
   };
+}
+
+function openOn(navigation: Pick<NativeStackScreenProps<RootParams>['navigation'], 'navigate'>): OpenScreen {
+  return ({ name, ...params }) => (navigation.navigate as (name: string, params?: object) => void)(name, Object.keys(params).length ? params : undefined);
 }
 
 function ShellScreen({ navigation }: NativeStackScreenProps<RootParams, 'Shell'>) {
   useTheme();
-  const open = (route: ScreenRoute) => {
-    const { name, ...params } = route;
-    (navigation.navigate as (name: string, params?: object) => void)(name, Object.keys(params).length ? params : undefined);
-  };
-  return <Shell onScreen={open} isFocused={navigation.isFocused} />;
+  return <Shell onScreen={openOn(navigation)} isFocused={navigation.isFocused} />;
 }
 
 export function RootNavigator({ demo }: { demo: boolean }) {
@@ -101,7 +102,7 @@ export function RootNavigator({ demo }: { demo: boolean }) {
             )}
           </Stack.Screen>
           <Stack.Screen name="Terminal" options={{ title: t('workspace.pane_kind.terminal') }}>
-            {({ route }) => <TerminalScreen machineId={route.params.machineId} terminal={route.params.terminal} cwd={route.params.cwd} />}
+            {({ route, navigation }) => <TerminalScreen machineId={route.params.machineId} terminal={route.params.terminal} cwd={route.params.cwd} onOpen={openOn(navigation)} />}
           </Stack.Screen>
           <Stack.Screen name="Files" options={{ title: t('palette.commands.files') }}>
             {({ route, navigation }) => (
@@ -109,7 +110,7 @@ export function RootNavigator({ demo }: { demo: boolean }) {
             )}
           </Stack.Screen>
           <Stack.Screen name="File" options={({ route }) => ({ title: basename(route.params.path) || t('workspace.pane_kind.file') })}>
-            {({ route }) => <FileViewer machineId={route.params.machineId} path={route.params.path} />}
+            {({ route }) => <FileViewer machineId={route.params.machineId} path={route.params.path} line={route.params.line} />}
           </Stack.Screen>
           <Stack.Screen name="Git" options={{ title: t('palette.commands.git') }}>
             {({ route }) => <GitScreen machineId={route.params.machineId} cwd={route.params.cwd} />}
@@ -137,10 +138,7 @@ export function RootNavigator({ demo }: { demo: boolean }) {
             {({ route, navigation }) => (
               <SettingsPage
                 page={route.params.page}
-                onOpen={(screen) => {
-                  const { name, ...params } = screen;
-                  (navigation.navigate as (name: string, params?: object) => void)(name, Object.keys(params).length ? params : undefined);
-                }}
+                onOpen={openOn(navigation)}
                 onBack={() => navigation.popToTop()}
               />
             )}

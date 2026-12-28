@@ -144,7 +144,6 @@ describe('visibleLink', () => {
     const long = visibleLink('h'.repeat(5000));
     expect(long.text).toBe('h'.repeat(LINK_MAX_LENGTH));
     expect(long.cut).toBe(`Cut here: 2952 more characters not shown (5000 in all).`);
-    // The cut falls before escaping: an escape is never split.
     const wide = visibleLink('\u200B'.repeat(LINK_MAX_LENGTH + 1));
     expect(wide.text).toBe('\\u{200B}'.repeat(LINK_MAX_LENGTH));
     expect(wide.cut).toMatch(/1 more characters not shown/);

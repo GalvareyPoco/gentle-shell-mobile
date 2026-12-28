@@ -199,7 +199,6 @@ describe('what is shown', () => {
 });
 
 describe('with push from the machine on', () => {
-  /** The shared record of what was shown, push's or the local ones'. */
   const ledger = (shown: string[]) => {
     const set = new Set(shown);
     return { set, seen: (key: string) => set.has(key), mark: (key: string) => void set.add(key) };
@@ -242,7 +241,6 @@ describe('with push from the machine on', () => {
 });
 
 describe('tapping a notification', () => {
-  /** Kept on and allowed: taps are heard from the start. */
   const keptOn = () => {
     const t = setup({ stored: JSON.stringify({ enabled: true }) });
     t.notifier.granted = 'granted';
@@ -256,7 +254,6 @@ describe('tapping a notification', () => {
     t.service.routeTaps((target) => opened.push(target));
     t.notifier.tapped({ machineId: 'm1', sessionId: 'b', title: 'Docs' });
     expect(opened).toEqual([]);
-    // Turned on: heard from then on.
     await t.service.setEnabled(true);
     t.notifier.tapped({ machineId: 'm1', sessionId: 'b', title: 'Docs' });
     expect(opened).toEqual([{ machineId: 'm1', sessionId: 'b', title: 'Docs' }]);

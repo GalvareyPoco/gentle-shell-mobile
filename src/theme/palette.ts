@@ -16,13 +16,10 @@ export interface ThemeRoles {
   danger: string;
   warning: string;
   selection: string;
-  /** The file's `"solid": true`: opaque surfaces at any transparency. */
   solid: boolean;
-  /** The syntax colors the theme names (`syntax*`), for code. */
   syntax: SyntaxColors;
 }
 
-/** The parts a phone has: how much shows through (0–1) and how solid the text areas are (0–1). */
 export interface Glass {
   transparency: number;
   opacity: number;
@@ -49,7 +46,6 @@ export interface Palette {
   well: string;
   border: string;
   borderStrong: string;
-  /** Borders of text fields. */
   input: string;
   fg: string;
   muted: string;
@@ -65,16 +61,12 @@ export interface Palette {
   warning: string;
   purple: string;
   teal: string;
-  /** The agent's code spans' text. */
   codeTint: string;
   selection: string;
-  /** Islands, menus and sheets: always solid. */
   popover: string;
   screen: string;
-  /** The shadow and scrim color. */
   backdrop: string;
   codeBacking: string;
-  /** The panel's color, opaque at any glass: the phone's screens pushed over the app (nothing shows through them). */
   ground: string;
   syntax: SyntaxColors;
 }
@@ -84,14 +76,12 @@ const rgbOf = (hex: string): [number, number, number] => {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 };
 
-/** A role's channels and alpha: `#rrggbb` (alpha 1) or `rgba(r,g,b,a)` (a glass role). */
 export function channelsOf(color: string): [number, number, number, number] {
   const m = /^rgba\((\d+),(\d+),(\d+),([0-9.]+)\)$/.exec(color);
   if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
   return [...rgbOf(color), 1];
 }
 
-/** An alpha as written into `rgba`: four decimals, so 0.468 reads 0.468. */
 export const alphaText = (a: number): number => Math.round(Math.min(1, Math.max(0, a)) * 10_000) / 10_000;
 
 const hexOf = ([r, g, b]: number[]): string =>
@@ -103,7 +93,6 @@ export function blend(a: string, b: string, t: number): string {
   return hexOf(ca.map((x, i) => x + (cb[i] - x) * t));
 }
 
-/** `color` at `alpha` times its own (a glass role keeps its own), as an `rgba` string. */
 export function withAlpha(color: string, alpha: number): string {
   const [r, g, b, a] = channelsOf(color);
   return `rgba(${r},${g},${b},${alphaText(a * alpha)})`;
@@ -127,7 +116,6 @@ export function contrast(a: string, b: string): number {
 const AA_TEXT = 4.5;
 const AA_UI = 3;
 
-/** `text` nudged toward white or black by the least that reads on every backing. */
 export function readable(text: string, backings: readonly string[], target: number): string {
   const worst = (c: string) => Math.min(...backings.map((b) => contrast(c, b)));
   if (worst(text) >= target) return text;
@@ -177,7 +165,6 @@ function fromHsl([h, s, l]: Hsl): string {
   return hexOf([hue(p, q, h + 1 / 3) * 255, hue(p, q, h) * 255, hue(p, q, h - 1 / 3) * 255]);
 }
 
-/** `hex` turned to `degrees` of hue, its saturation and lightness kept. */
 export function withHue(hex: string, degrees: number): string {
   const [, s, l] = toHsl(hex);
   return fromHsl([degrees / 360, s, l]);
@@ -193,7 +180,6 @@ export function parseTheme(file: PiTheme): ThemeRoles {
   };
   const color = (key: string) => resolve(colors[key]);
   const variable = (key: string) => resolve(vars[key]);
-  // An app theme may name its colors at the top, as claude-desktop-themes do.
   const top = (key: 'bg' | 'text' | 'accent') => (typeof file[key] === 'string' ? resolve(file[key]) : null);
   const fgGuess = color('text') ?? top('text');
   const bgGuess = resolve(file.export?.pageBg) ?? variable('bg') ?? top('bg');
@@ -235,21 +221,15 @@ export function parseTheme(file: PiTheme): ThemeRoles {
   };
 }
 
-/**
- * How much of a glass text area the ink is made to read over, the worst backdrop showing through
- * the rest.
- */
 export const INK_COVERAGE = 0.92;
 const WORST_BACKDROPS = ['#000000', '#FFFFFF'];
 
-/** The roles of `t`, opaque without `glass` (or for a solid theme), else under the glass. */
 export function derivePalette(t: ThemeRoles, glass: Glass | null = null): Palette {
   const opaque = !glass || t.solid;
   const clear = opaque ? 0 : Math.min(1, Math.max(0, glass.transparency));
   const firm = opaque ? 0 : Math.min(1, Math.max(0, glass.opacity));
   const fade = (solid: number, floor: number) => solid - (solid - floor) * clear;
   const textAlpha = (faded: number) => (opaque ? 1 : faded + (1 - faded) * firm);
-  // Cards lean toward the text color with a hint of the accent.
   const tint = blend(t.fg, t.accent, 0.6);
   const tinted = (amount: number) => blend(t.bg, tint, amount);
   const accentDeep = blend(t.accent, t.bg, 0.2);
@@ -260,7 +240,6 @@ export function derivePalette(t: ThemeRoles, glass: Glass | null = null): Palett
   const well = t.light ? blend(t.bg, t.fg, 0.035) : tinted(0.02);
   const popover = tinted(0.065);
   const screen = tinted(0.055);
-  // Opaque: every text backing at full coverage; glass: each text area at INK_COVERAGE over the worst backdrops.
   const areas = [panel, surface, surfaceHover, t.raised, well];
   const backings = opaque ? [popover, screen, ...areas] : [popover, screen, ...areas.flatMap((c) => WORST_BACKDROPS.map((under) => blend(under, c, INK_COVERAGE)))];
   const ink = (hex: string, target: number) => readable(hex, backings, target);
@@ -269,7 +248,6 @@ export function derivePalette(t: ThemeRoles, glass: Glass | null = null): Palett
   const info = ink(t.info, AA_UI);
   const onAccent = readable(t.light ? '#FFFFFF' : blend(t.bg, t.accent, 0.08), [accent], AA_TEXT);
   const teal = withHue(info, 172);
-  // The code spans' teal, darker on a light popover.
   const [th, ts, tl] = toHsl(teal);
   const codeTint = toHsl(popover)[2] > 0.5 ? fromHsl([th, Math.min(1, ts * 1.2), tl * 0.55]) : teal;
   return {
@@ -307,5 +285,4 @@ export function derivePalette(t: ThemeRoles, glass: Glass | null = null): Palett
   };
 }
 
-/** Gentleman-Cute, the default theme, as the desktop draws it. */
 export const palette: Palette = derivePalette(parseTheme(gentlemanCute));

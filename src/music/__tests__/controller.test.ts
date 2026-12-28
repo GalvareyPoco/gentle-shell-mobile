@@ -51,19 +51,16 @@ describe('MusicController', () => {
     const { host, clock, controller, statuses } = setup();
     controller.start();
     await flush();
-    expect(statuses()).toBe(1); // the detection
-    // Music runs, popover closed: every 1.5 s.
+    expect(statuses()).toBe(1);
     await tick(clock, 1499);
     expect(statuses()).toBe(1);
     await tick(clock, 1);
     expect(statuses()).toBe(2);
-    // Open: every second, from now.
     controller.setOpen(true);
     await tick(clock, 1000);
     expect(statuses()).toBe(3);
     await tick(clock, 1000);
     expect(statuses()).toBe(4);
-    // Stopped and closed: every 4 s.
     host.answer = () => STOPPED;
     await tick(clock, 1000);
     expect(statuses()).toBe(5);
@@ -73,11 +70,9 @@ describe('MusicController', () => {
     expect(statuses()).toBe(5);
     await tick(clock, 1);
     expect(statuses()).toBe(6);
-    // In the background nothing is asked, however long.
     controller.setForeground(false);
     await tick(clock, 60000);
     expect(statuses()).toBe(6);
-    // Back: the cadence again.
     controller.setForeground(true);
     await tick(clock, 4000);
     expect(statuses()).toBe(7);
@@ -175,10 +170,8 @@ describe('MusicController', () => {
     host.hold = false;
     host.release();
     await flush();
-    // A poll answering the old volume right after does not move the slider back.
     await tick(clock, 1000);
     expect(controller.view.volume).toBe(100);
-    // Once settled, the player's volume shows again.
     await tick(clock, 3000);
     expect(controller.view.volume).toBe(80);
   });
@@ -193,7 +186,6 @@ describe('MusicController', () => {
     host.answer = () => SNAPSHOT.replace('Cafe Rain', 'Summer Storm');
     expect(controller.submitMood('  rainy\nnight ')).toBe(true);
     expect(controller.view.job).toEqual({ kind: 'composing', mood: 'rainy night' });
-    // A second mood while one runs is not taken.
     expect(controller.submitMood('sunny')).toBe(false);
     host.release();
     await flush();

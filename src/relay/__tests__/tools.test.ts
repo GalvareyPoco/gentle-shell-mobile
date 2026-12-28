@@ -3,7 +3,6 @@ import { answers, connectedRelay, fakeRelay, isSettled, silentRelay } from '../.
 import { RelayRequestError, type RelayClient, type ToolRequest } from '../client';
 import { TOOLS_HELLO } from '../fakeToolsSample';
 
-/** A client whose host offers every tool (less `off`) and answers nothing: the test answers. */
 function offering(off: Record<string, false> = {}, clock = new FakeClock()) {
   let n = 0;
   return silentRelay({ hello: { ...TOOLS_HELLO, ...off } }, { clock, randomId: () => `rand-${++n}` });
@@ -28,6 +27,7 @@ describe('what the host offers', () => {
       botActivations: false,
       host: false,
       login: false,
+      restartIfIdle: false,
     });
   });
 
@@ -66,7 +66,6 @@ describe('exec', () => {
     await expect(run).rejects.toMatchObject({ kind: 'host', message: 'program not found: nope' });
   });
 
-  // The program's own time and ANSWER_MARGIN (30 s) for the answer to come back.
   it('waits for an exec with a time of its own that time and 30 s more', async () => {
     const clock = new FakeClock();
     const relay = await offering({}, clock);
@@ -167,7 +166,6 @@ describe('machines', () => {
   });
 });
 
-// The seam the feature modules use (bots.ts, terminals.ts): a closed set of types, nothing else goes out.
 describe('the tool seam', () => {
   it('refuses a type outside its closed set, sending nothing', async () => {
     const relay = await offering();

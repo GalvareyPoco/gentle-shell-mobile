@@ -30,7 +30,6 @@ it('in the app’s sources every gradient-filled shape has a static size, every 
     bad.push(...found.problems);
   }
   expect(files.length).toBeGreaterThan(10);
-  // Surge's six soft glows, the effort slider's paint and the primary button's: the scan sees them all.
   expect(shapes).toBeGreaterThanOrEqual(8);
   expect(bad).toEqual([]);
 });

@@ -2,42 +2,9 @@ import { SYMBOLS_FONT_BASE64, SYMBOLS_FONT_VERSION } from '../../../assets/termi
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../theme/appearance';
 import { fontChoices } from '../../theme/fonts';
 import { terminalPage } from '../page';
+import { bridgeScript, runPage } from '../testPage';
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
-
-/** The page's own bridge script (the last inline script). */
-function bridgeScript(html: string): string {
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-  return scripts[scripts.length - 1];
-}
-
-/** Runs the bridge against a stand-in xterm and records what it posts and what Terminal got. */
-function runBridge() {
-  const posted: any[] = [];
-  let options: any = null;
-  class Terminal {
-    rows = 24;
-    cols = 80;
-    modes = { applicationCursorKeysMode: false };
-    constructor(o: any) {
-      options = o;
-    }
-    loadAddon() {}
-    open() {}
-    onData() {}
-    onResize() {}
-    focus!: () => void;
-    blur!: () => void;
-  }
-  const window: any = { ReactNativeWebView: { postMessage: (m: string) => posted.push(JSON.parse(m)) }, addEventListener() {}, open: () => ({}) };
-  const document = { getElementById: () => ({ textContent: JSON.stringify({ fontSize: 13 }) }) };
-  const calls: string[] = [];
-  Terminal.prototype.focus = () => calls.push('focus');
-  Terminal.prototype.blur = () => calls.push('blur');
-  const FitAddon = { FitAddon: class { fit() {} } };
-  new Function('window', 'document', 'Terminal', 'FitAddon', bridgeScript(terminalPage()))(window, document, Terminal, FitAddon);
-  return { posted, options, window, calls };
-}
 
 describe('terminalPage', () => {
   it('declares the content security policy before any script', () => {
@@ -49,22 +16,41 @@ describe('terminalPage', () => {
 
   it('gives xterm a link handler that posts the link to the app instead of navigating', () => {
     expect(terminalPage()).toContain('linkHandler');
-    const { posted, options, window } = runBridge();
-    expect(options.linkHandler.allowNonHttpProtocols).toBe(true); // the app refuses, and shows, other schemes
+    const { posted, state: { options }, window } = runPage();
+    expect(options.linkHandler.allowNonHttpProtocols).toBe(true);
     options.linkHandler.activate({}, 'intent://scan/#Intent;end', {});
     options.linkHandler.activate({}, 'https://example.com/a?b=c', {});
     expect(posted.filter((m) => m.type === 'link')).toEqual([
       { type: 'link', url: 'intent://scan/#Intent;end' },
       { type: 'link', url: 'https://example.com/a?b=c' },
     ]);
-    expect(window.open('https://example.com/')).toBeNull(); // nothing in the page opens a window
+    expect(window.open('https://example.com/')).toBeNull();
   });
 
   it('focuses and blurs the terminal when the app asks', () => {
-    const { window, calls } = runBridge();
+    const { window, calls } = runPage();
     window.__gn({ type: 'blur' });
     window.__gn({ type: 'focus' });
     expect(calls).toEqual(['blur', 'focus']);
+  });
+});
+
+describe('terminalPage links', () => {
+  it('carries the link finder as inert text of its own script, with nothing that could end it', () => {
+    const script = bridgeScript(terminalPage());
+    expect(script).toContain('var terminalLinks =');
+    expect(script).not.toMatch(/<\/?script|<!--/i);
+    expect(script).toMatch(/^[\x00-\x7f]*$/);
+  });
+
+  it('posts what was tapped as data, and nothing before a tap', () => {
+    const page = runPage({ rows: [{ text: 'src/app.ts:42:7 https://x.dev/a' }] });
+    page.linksAt(0);
+    expect(page.posted.map((m) => m.type)).toEqual(['ready']);
+    expect(page.tapped(0)).toEqual([
+      { type: 'path', path: 'src/app.ts', line: 42, column: 7 },
+      { type: 'link', url: 'https://x.dev/a' },
+    ]);
   });
 });
 
@@ -75,9 +61,7 @@ describe('terminalPage symbols font', () => {
   it('embeds the Nerd Fonts symbols as a data: font face, so Powerline and Nerd Font glyphs draw', () => {
     const face = /@font-face\{font-family:"Symbols Nerd Font Mono";src:url\(data:font\/ttf;base64,([A-Za-z0-9+/=]+)\) format\("truetype"\)\}/.exec(html);
     expect(face).not.toBeNull();
-    // A TrueType file: version 1.0 (00 01 00 00), so base64 "AAEAAA".
     expect(face![1].startsWith('AAEAAA')).toBe(true);
-    // Its size, noted: the font is most of the page.
     expect(face![1].length).toBe(SYMBOLS_FONT_BASE64.length);
     expect(SYMBOLS_FONT_VERSION).toBe('3.5.1');
   });

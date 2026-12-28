@@ -10,7 +10,6 @@ describe('zoom', () => {
 
   it('pans only as far as the zoomed image reaches, and not at all unzoomed', () => {
     expect(clampPan({ scale: 1, x: 40, y: -40 }, BOX)).toEqual({ scale: 1, x: 0, y: 0 });
-    // At 2x the image is 600x800: 150 px of it hang out on each side, 200 above and below.
     expect(clampPan({ scale: 2, x: 400, y: -500 }, BOX)).toEqual({ scale: 2, x: 150, y: -200 });
     expect(clampPan({ scale: 2, x: 20, y: 30 }, BOX)).toEqual({ scale: 2, x: 20, y: 30 });
   });
@@ -23,23 +22,18 @@ describe('zoom', () => {
   });
 
   it('a pinch scales by the fingers’ spread about their midpoint, which stays under them', () => {
-    // Fingers spread from 100 to 200 px apart, about the box's center: 2x, no shift.
     const centered = pinch(IDENTITY, { distance: 100, center: { x: 0, y: 0 } }, { distance: 200, center: { x: 0, y: 0 } }, BOX);
     expect(centered).toEqual({ scale: 2, x: 0, y: 0 });
-    // About a point 50 px right of the center: that point stays under the fingers.
     const off = pinch(IDENTITY, { distance: 100, center: { x: 50, y: 0 } }, { distance: 200, center: { x: 50, y: 0 } }, BOX);
     expect(off).toEqual({ scale: 2, x: -50, y: 0 });
-    // Never past the bounds.
     expect(pinch(IDENTITY, { distance: 100, center: { x: 0, y: 0 } }, { distance: 2000, center: { x: 0, y: 0 } }, BOX).scale).toBe(MAX_SCALE);
     expect(pinch({ scale: 2, x: 100, y: 0 }, { distance: 200, center: { x: 0, y: 0 } }, { distance: 50, center: { x: 0, y: 0 } }, BOX)).toEqual({ scale: 1, x: 0, y: 0 });
   });
 
   it('a double tap zooms in at the tapped point, and out again when zoomed', () => {
-    // 60 px right of the center, at 2.5x: that point stays where it was.
     const zoomed = doubleTap(IDENTITY, { x: 60, y: 0 }, BOX);
     expect(zoomed).toEqual({ scale: DOUBLE_TAP_SCALE, x: -90, y: 0 });
     expect(doubleTap(zoomed, { x: 0, y: 0 }, BOX)).toEqual(IDENTITY);
-    // Near the edge, bounded.
     expect(doubleTap(IDENTITY, { x: 150, y: 200 }, BOX)).toEqual({ scale: DOUBLE_TAP_SCALE, x: -225, y: -300 });
   });
 

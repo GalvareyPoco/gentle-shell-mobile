@@ -5,7 +5,9 @@ import { alpha, colors, radius, space, type } from '../../theme';
 import { ACCESSORY_KEYS, type AccessoryKey } from '../input';
 import { themed, useTheme } from '../../theme/store';
 
-/** What a screen reader says for a key named by a word; Esc, Tab and Ctrl are said as they are. */
+const KEY_HEIGHT = 36;
+export const BAR_HEIGHT = KEY_HEIGHT + 2 * space.gutter + StyleSheet.hairlineWidth;
+
 const SPOKEN: Partial<Record<AccessoryKey, TextKey>> = {
   up: 'native.terminal.key.up',
   down: 'native.terminal.key.down',
@@ -21,7 +23,7 @@ export function AccessoryBar({ ctrl, onKey }: { ctrl: boolean; onKey: (key: Acce
   useTheme();
   const t = useT();
   return (
-    <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={styles.bar} contentContainerStyle={styles.row}>
+    <ScrollView testID="terminal-keys" horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} style={styles.bar} contentContainerStyle={styles.row}>
       {ACCESSORY_KEYS.map(({ key, label, spoken }) => {
         const on = key === 'ctrl' && ctrl;
         return (
@@ -43,11 +45,11 @@ export function AccessoryBar({ ctrl, onKey }: { ctrl: boolean; onKey: (key: Acce
 }
 
 const styles = themed(() => StyleSheet.create({
-  bar: { flexGrow: 0, backgroundColor: colors.window, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  bar: { flexGrow: 0, height: BAR_HEIGHT, backgroundColor: colors.window, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { gap: space.gutter, paddingHorizontal: space.gutter, paddingVertical: space.gutter },
   key: {
     minWidth: 42,
-    height: 36,
+    height: KEY_HEIGHT,
     paddingHorizontal: space.gap,
     alignItems: 'center',
     justifyContent: 'center',

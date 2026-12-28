@@ -39,7 +39,6 @@ export function TodoIsland({ items }: { items: readonly Item[] }) {
   const plan = useMemo(() => selectPlan(items), [items]);
   const [open, setOpen] = useState(false);
   const [pane, setPane] = useState(360);
-  // The pane's height: the soft keyboard shortens it, and the unfolded list stays whole inside it.
   const [paneHeight, setPaneHeight] = useState(Infinity);
   const reduced = useReducedMotion();
   const t = useSharedValue(0);

@@ -7,7 +7,6 @@ export type Change = { op: string } & Record<string, unknown>;
 export interface GenUiEvent {
   id: string;
   version: number;
-  /** Not sent: the extension knows each id's kind. For the parent's use. */
   kind: SurfaceKind;
   changes: Change[];
   summary: string[];

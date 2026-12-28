@@ -12,14 +12,12 @@ import { fakeTimeHere } from '../../testing/fakeTimeHere';
 const H = Dimensions.get('window').height;
 const OSES = ['ios', 'android'] as const;
 
-// Reanimated's keyboard frame as a device may report it.
 const FRAME = 333;
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
   return { __esModule: true, ...actual, useAnimatedKeyboard: () => ({ height: { value: 333 }, state: { value: 2 } }) };
 });
 
-/** What PaletteSheet and ScanMachineScreen read: the hook's lift. */
 function Probe() {
   const { lift, up, ref, onLayout } = useKeyboardLift();
   return (
@@ -31,7 +29,6 @@ function Probe() {
 }
 const read = (id: string) => screen.getByTestId(id).props.children as unknown;
 
-/** What the conversation's column and the terminal read: the animated lift. */
 function AnimatedProbe() {
   const { style, ref, onLayout } = useKeyboardLift({ animate: { padding: 0 } });
   return (
@@ -40,7 +37,6 @@ function AnimatedProbe() {
     </View>
   );
 }
-/** The animated lift now: its animated style's current values (kept in `jestAnimatedStyle`) over its plain style. */
 const animated = async () => {
   await act(async () => {
     jest.advanceTimersByTime(50);
@@ -70,7 +66,6 @@ describe.each(OSES)('back from the background on %s', (os) => {
     scrollTo.mockRestore();
   });
 
-  /** The keyboard up, the app away, the keyboard gone without an event, the app back. */
   const awayAndBack = async (shownOnReturn: number | null) => {
     await keyboard.show(300);
     await app.set(os === 'ios' ? 'inactive' : 'background');
@@ -101,7 +96,7 @@ describe.each(OSES)('back from the background on %s', (os) => {
 
   it('a hide that the system sends late after the return still brings it down', async () => {
     await render(<Probe />);
-    await awayAndBack(300); // Keyboard.isVisible still said up when the app came back
+    await awayAndBack(300);
     expect(read('overlap')).toBe(300);
     await keyboard.hide();
     expect(read('overlap')).toBe(0);

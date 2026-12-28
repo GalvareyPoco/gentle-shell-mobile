@@ -63,10 +63,6 @@ export function useLanguage(): Language {
   return useSyncExternalStore(subscribeLanguage, getLanguage, getLanguage);
 }
 
-/**
- * `t` for a component: bound to the active language and a new function when it changes, so memos
- * that list it in their dependencies recompute.
- */
 export function useT(): Translate {
   const language = useLanguage();
   return useMemo(() => BOUND[language], [language]);

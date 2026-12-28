@@ -12,7 +12,6 @@ function manualClock() {
       timers[handle as number] = null;
     },
   };
-  /** Fire every pending timer of `ms`. */
   const fire = (ms: number) => {
     for (let i = 0; i < timers.length; i++) {
       const t = timers[i];
@@ -46,7 +45,6 @@ describe('DesktopLink.write: a bounded wait for a live session', () => {
       () => 'sent',
       (error: unknown) => error,
     );
-    // The session is still attaching: the limit passes first.
     env.time.fire(WRITE_LIVE_LIMIT_MS);
     const error = await result;
     expect(error).toBeInstanceOf(LinkNotLiveError);
@@ -98,7 +96,6 @@ describe('stop() cancels every pending wait: nothing is sent afterwards (A5)', (
     expect(error).toBeInstanceOf(WriteCancelledError);
     expect(String((error as Error).message)).toBe('the screen was closed before the session was ready, so nothing was sent');
     expect(writeOutcome(error)).toBe('refused');
-    // The bound's timer is let go with it.
     expect(env.time.pending(WRITE_LIVE_LIMIT_MS)).toBe(0);
     await pump();
     expect(env.methods()).not.toContain('apply_profile');
@@ -133,14 +130,12 @@ describe('stop() cancels every pending wait: nothing is sent afterwards (A5)', (
 });
 
 describe('a store write re-checks its token when the link becomes live (A2)', () => {
-  /** The persona store as read through the link, and a writer over it whose state the test can replace. */
   async function persona() {
     const env = await setup();
     const box: { state: ConfigState | null } = { state: null };
     await env.link.request('get_status');
     box.state = await readConfig(env.link, 'persona');
     const writer = new StoreWriter<'persona'>(env.link, () => box.state);
-    // The session drops back to reconnecting: the next write waits for it.
     (env.link.conversation as unknown as { update(patch: object): void }).update({ status: 'reconnecting' });
     const goLive = () => (env.link.conversation as unknown as { update(patch: object): void }).update({ status: 'live' });
     return { ...env, box, writer, goLive };
@@ -183,7 +178,6 @@ describe('a store write re-checks its token when the link becomes live (A2)', ()
   });
 });
 
-/** Read the persona store over the fake host while the link waits (straight through the conversation). */
 async function readConfigLive(env: { link: DesktopLink }): Promise<ConfigState> {
   const data = env.link.conversation.desktopRequest('get_config', { store: 'persona' });
   await pump();

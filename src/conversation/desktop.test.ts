@@ -6,7 +6,6 @@ import { event, SESSION, snapshot } from './testFixtures';
 
 const SCHEMA = 'gentle-shell.desktop-rpc/v1';
 
-/** The widget record Gentle Shell answers with (`setWidget` of `gentle-desktop-rpc`). */
 const widget = (line: Record<string, unknown>) => ({
   type: 'extension_ui_request',
   id: 'w-1',
@@ -43,7 +42,6 @@ describe('desktopRequest', () => {
     expect(a).not.toBe(b);
     for (const id of [a, b]) expect(id.length).toBeGreaterThanOrEqual(1);
     for (const id of [a, b]) expect(id.length).toBeLessThanOrEqual(64);
-    // Nothing goes as a `/gentle:desktop` prompt.
     expect(relay.requests).toEqual([]);
   });
 
@@ -55,7 +53,6 @@ describe('desktopRequest', () => {
     relay.desktops[1].answer.resolve(accepted);
     const done = jest.fn();
     void jobs.then(done);
-    // Another client's answer, a Desktop event (no requestId) and another widget.
     relay.deliver(okAnswer('someone-else-1', { jobs: ['not ours'] }));
     relay.deliver(event(widget({ seq: 12, event: 'config_changed', data: {} })));
     relay.deliver(event({ type: 'extension_ui_request', id: 'w-2', method: 'setWidget', widgetKey: 'other', widgetLines: ['x'] }));
@@ -104,7 +101,7 @@ describe('desktopRequest', () => {
     await flush();
     expect(settled).not.toHaveBeenCalled();
     clock.advance(1);
-    await expect(asked).rejects.toMatchObject({ kind: 'timeout', message: 'get_changes timed out after 30000 ms' });
+    await expect(asked).rejects.toMatchObject({ kind: 'timeout', message: 'the machine took too long to answer' });
     expect(() => relay.deliver(okAnswer(payload(0).requestId as string, { files: [] }))).not.toThrow();
   });
 

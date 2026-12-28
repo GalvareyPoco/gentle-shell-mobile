@@ -11,7 +11,6 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-/** A raw connection to the demo workstation: `ask` sends one message and resolves with the answer of its id. */
 async function wire() {
   const transport = demoTransport();
   const heard: RelayMessage[] = [];
@@ -30,7 +29,6 @@ async function wire() {
     if (!answer) throw new Error(`no answer to ${String(message.type)}`);
     return answer;
   };
-  /** Send a message that has no answer (terminal input). */
   const send = async (message: RelayMessage): Promise<void> => {
     conn.send({ ...message, id: `q-${++next}` });
     await tick();
@@ -62,19 +60,15 @@ describe('the demo relay', () => {
     );
     await pump();
 
-    // The todo island, with the plan's progress.
-    expect(screen.getByTestId('todo-layer')).toBeTruthy();
+    expect(await screen.findByTestId('todo-layer')).toBeTruthy();
     expect(screen.getByText('3/5')).toBeTruthy();
-    // The tool steps (an edit and a test run) and the markdown answer with its code block.
     expect(screen.getByLabelText(/^Edited 1 file, Ran 1 command/)).toBeTruthy();
     expect(screen.getByText('// src/checkout/flags.ts')).toBeTruthy();
-    // The generated-UI cards, as gentle_ui results bring them.
     for (const title of ['Shop architecture', 'Checkout redesign', 'Rollout', 'Payment providers', 'Checkout conversion']) {
       expect(screen.getAllByText(title).length).toBeGreaterThan(0);
     }
     expect(screen.queryByText('This surface could not be shown.')).toBeNull();
 
-    // The demo relay is in-memory: the session went nowhere.
     expect(transport.connections.map((c) => `${c.host}:${c.port}`)).toEqual(['workstation:47471']);
     expect(fetchSpy).not.toHaveBeenCalled();
     client.close();

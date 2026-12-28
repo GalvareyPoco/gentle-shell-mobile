@@ -81,7 +81,7 @@ describe('review mode (review.rs)', () => {
     expect(within(sheet).getByText('All repositories')).toBeTruthy();
     expect(within(sheet).getAllByText('Not set')).toHaveLength(2);
     expect(within(sheet).getByLabelText('This repository: Turn off')).toBeTruthy();
-    expect(within(sheet).getByLabelText('All repositories: Turn off')).toBeTruthy(); // `global_target`: only an explicit off turns back on
+    expect(within(sheet).getByLabelText('All repositories: Turn off')).toBeTruthy();
     expect(within(sheet).getByText('Gentle Shell asks you to confirm before anything changes.')).toBeTruthy();
   });
 
@@ -91,7 +91,6 @@ describe('review mode (review.rs)', () => {
     await fireEvent.press(within(screen.getByLabelText('Review mode sheet')).getByLabelText('This repository: Turn off'));
     await pump();
     expect(env.desktop().filter((d) => d.method === 'set_review_mode')).toEqual([{ method: 'set_review_mode', params: { enabled: false, scope: 'clone' } }]);
-    // The confirmation, the server's words exactly.
     const confirm = screen.getByLabelText('Review mode confirmation');
     expect(within(confirm).getByText('Turn off review mode here?')).toBeTruthy();
     expect(within(confirm).getByText('Reviews stop for this repository.')).toBeTruthy();

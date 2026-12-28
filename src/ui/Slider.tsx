@@ -66,7 +66,6 @@ export function Slider({ label, value, min = 0, max = 100, step = 1, text, disab
         touch.current = null;
         if (d && !dragging && Math.abs(d.dx) < TAP && Math.abs(d.dy) < TAP) pick(e.nativeEvent.locationX);
       }}
-      // A vertical drag goes to the page's scroll; a sideways one stays here.
       onResponderTerminationRequest={() => !(touch.current?.dragging ?? false)}
       onResponderTerminate={() => {
         touch.current = null;

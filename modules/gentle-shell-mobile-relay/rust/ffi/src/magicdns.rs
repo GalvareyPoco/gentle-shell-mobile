@@ -1,6 +1,3 @@
-//! Asks Tailscale's resolver directly when iOS's system resolver can't see MagicDNS names (e.g.
-//! inside an app loader).
-
 use pi_rpc::remote::tailnet::is_tailnet;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher as _, Hasher as _};
@@ -10,16 +7,12 @@ use std::net::{
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
-/// Tailscale's resolver, inside every tailnet.
 const MAGIC_DNS: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(100, 100, 100, 100), 53);
 const TIMEOUT: Duration = Duration::from_millis(1500);
 const ATTEMPTS: usize = 2;
-/// The largest datagram read; a longer one is cut and then refused.
 const MAX_MESSAGE: usize = 1500;
-/// The longest name on the wire (RFC 1035 3.1).
 const MAX_NAME: usize = 255;
 const MAX_LABEL: usize = 63;
-/// The most compression pointers followed in one name.
 const MAX_JUMPS: usize = 16;
 const CLASS_IN: u16 = 1;
 
@@ -34,22 +27,15 @@ const CNAME: u16 = 5;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum DnsError {
     InvalidName,
-    /// The message ends before what it says it holds.
     Truncated,
-    /// The message breaks the format (a bad label or pointer, a wrong address size).
     Malformed,
     WrongId,
-    /// The message is a query, or not a standard answer.
     NotAResponse,
-    /// The server cut the answer short (the TC flag).
     TruncatedFlag,
     WrongQuestion,
-    /// The server failed with this response code (not NXDOMAIN).
     Failed(u8),
 }
 
-/// What to dial for `host`: an address as typed; else the system resolver's first tailnet address,
-/// then MagicDNS's; else the name as typed, so `pi-rpc` reports what it always did.
 pub(crate) fn dial_host(
     host: &str,
     mut system: impl FnMut(&str) -> Vec<IpAddr>,
@@ -72,8 +58,6 @@ pub(crate) fn dial_host(
     }
 }
 
-/// `message`, an error from dialing `target` on `port`, as it would read had `host` been dialed:
-/// the app keeps naming the machine as typed.
 pub(crate) fn name_in_error(message: &str, target: &str, host: &str, port: u16) -> String {
     if target == host {
         return message.to_owned();
@@ -81,7 +65,6 @@ pub(crate) fn name_in_error(message: &str, target: &str, host: &str, port: u16) 
     message.replace(&format!("{target}:{port}"), &format!("{host}:{port}"))
 }
 
-/// What the system resolver gives for `name`; empty when it fails.
 pub(crate) fn system_lookup(name: &str) -> Vec<IpAddr> {
     (name, 0)
         .to_socket_addrs()
@@ -93,7 +76,6 @@ pub(crate) fn magic_lookup(name: &str) -> Vec<IpAddr> {
     lookup_at(SocketAddr::V4(MAGIC_DNS), name, TIMEOUT, ATTEMPTS)
 }
 
-/// The A records `server` gives for `name` when one is a tailnet address, else its AAAA records.
 pub(crate) fn lookup_at(
     server: SocketAddr,
     name: &str,
@@ -107,8 +89,6 @@ pub(crate) fn lookup_at(
     query(server, name, RecordType::Aaaa, timeout, attempts)
 }
 
-/// The `rtype` addresses `server` gives for `name`; empty when it gives none, fails, or never
-/// answers.
 fn query(
     server: SocketAddr,
     name: &str,
@@ -123,7 +103,6 @@ fn query(
     let Ok(socket) = UdpSocket::bind(local) else {
         return Vec::new();
     };
-    // Connected: datagrams from anyone else are dropped by the system.
     if socket.connect(server).is_err() {
         return Vec::new();
     }
@@ -142,8 +121,6 @@ fn query(
     Vec::new()
 }
 
-/// The answer to query `id` within `timeout`, skipping datagrams that are not it; `None` when none
-/// came.
 fn await_answer(
     socket: &UdpSocket,
     id: u16,
@@ -162,7 +139,6 @@ fn await_answer(
             return None;
         };
         match decode_response(&buffer[..size], id, name, rtype) {
-            // Stray or forged datagrams: keep waiting for the real one.
             Err(DnsError::WrongId | DnsError::WrongQuestion | DnsError::NotAResponse) => {}
             Err(DnsError::Truncated | DnsError::Malformed) => {}
             answer => return Some(answer),
@@ -170,7 +146,6 @@ fn await_answer(
     }
 }
 
-/// A fresh query id, hard to guess from outside.
 pub(crate) fn random_id() -> u16 {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let mut hasher = RandomState::new().build_hasher();
@@ -181,8 +156,6 @@ pub(crate) fn random_id() -> u16 {
     hasher.finish() as u16
 }
 
-/// `ip`, or the IPv4 address inside it when it is IPv4-mapped (`::ffff:a.b.c.d`) or NAT64
-/// (`64:ff9b::/96`).
 pub(crate) fn unwrap_ip(ip: IpAddr) -> IpAddr {
     let IpAddr::V6(v6) = ip else {
         return ip;
@@ -232,7 +205,6 @@ pub(crate) fn encode_query(id: u16, name: &str, rtype: RecordType) -> Result<Vec
     let name = name.strip_suffix('.').unwrap_or(name);
     let mut out = Vec::with_capacity(18 + name.len());
     out.extend_from_slice(&id.to_be_bytes());
-    // Recursion desired; one question.
     out.extend_from_slice(&[0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0]);
     for label in name.split('.') {
         out.push(label.len() as u8);
@@ -260,14 +232,11 @@ impl Reader<'_> {
         Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
     }
 
-    /// The name at `at`, following compression pointers, and where what follows it starts.
     fn name(&self, mut at: usize) -> Result<(Labels, usize), DnsError> {
         let mut labels = Labels::new();
         let mut wire = 1;
         let mut after = None;
         let mut jumps = 0;
-        // Each pointer must go before everything read so far: that alone rules out loops; the jump
-        // count bounds the work besides.
         let mut limit = at;
         loop {
             let length = self.bytes(at, 1)?[0];
@@ -307,7 +276,6 @@ struct Answer {
     alias: Option<Labels>,
 }
 
-/// The `rtype` addresses in `message`, the answer to query `id` for `name`, following CNAMEs.
 pub(crate) fn decode_response(
     message: &[u8],
     id: u16,
@@ -376,7 +344,6 @@ pub(crate) fn decode_response(
             alias,
         });
     }
-    // The name and every alias it leads to; each round adds one or stops.
     let mut names = vec![asked];
     for _ in 0..answers.len() {
         let next = answers.iter().find_map(|answer| {

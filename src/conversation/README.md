@@ -9,11 +9,21 @@ the screen in `ui/` renders `ConversationSession.view`.
 - `session.ts`: `ConversationSession`, one session followed over the relay.
 - `history.ts`: history pages and chunks (`get_history_page`,
   `get_history_chunk`).
+- `files.ts`: files attached to a message: safe names and paths, the
+  `Attached files:` block, keeping each on the session's machine once
+  (`AttachedFile`) and sending the message after (`sendWithFiles`).
+- `picks.ts`: what was picked for a message and is still being read
+  (`Picks`, one per draft): Send waits for it, and it outlives the composer.
 - `queue.ts`: the queued prompts' whole life: the queue from
   `queue_update` (emptied by a settled turn or a reattach not working),
   editing one (`split_for_edit`, held until `clear_queue` answers), Send
   now, Stop, the "already sent" notice and its timer; `PromptQueue` is
-  what the screen renders from (`ui/hooks.ts` `usePromptQueue`).
+  what the screen renders from (`ui/hooks.ts` `usePromptQueue`). Text and
+  photos end sent once or back in the composer with a note: after a lost
+  answer it looks for the message in the queue and the transcript first.
+  Once the screen is left, what comes back goes to the draft.
+- `queuedPhotos.ts`: the photos of the messages this app queued, per
+  session, kept while the screen is closed (`follow.ts`).
 - `tools.ts`: how a tool step reads in one line (`summarize`, the info chip).
 - `relayPort.ts`: the relay interface the session needs.
 - `plan.ts`: the agent's plan, the latest `todo` call's tasks, counted as
@@ -96,7 +106,11 @@ nothing is added to the transcript (the desktop's dialog just closes).
 `ConversationSession` follows the session as the desktop's remote session
 does (pi-rpc `remote/session.rs`): it attaches on `start()` (or once
 connected) with `historyPaging: true` (relay.rs `paged_attach`), loads each
-`snapshot` of its attachment and applies `event`s after it. It re-attaches
+`snapshot` of its attachment and applies `event`s after it. A `snapshot` that
+comes while it is live is of an agent that woke behind it: it is loaded the
+same way, and a `!` command still running stays. Its history pages are new and
+the cursors of the ones before no longer work, so older pages already loaded go
+and are read again on demand; what was read before a compaction stays. It re-attaches
 after a `detached` that follows the snapshot (one before belongs to the
 previous attachment) and after a reconnect. The host's "record too large"
 error resyncs: `detach`, then `attach`, and the new snapshot adds the
@@ -139,7 +153,12 @@ Commands go through `request`:
   use it.
 - `requeue`: `steer` or `follow_up` by the message's queue (rpc.rs
   `requeue`).
-- `abort`, and any other RPC command (`command`, public for the session
+- `abort`: Pi marks the run as aborted as it reads it and answers once the run is
+  over, which an open dialog holds back. So every open question, and any that
+  comes until the run ends, is answered as cancelled right behind it, never
+  before: the agent would take one more step. Until the run ends, `send` is
+  refused: a message put into that run would stay queued, for nobody.
+- Any other RPC command (`command`, public for the session
   controls).
 - `fetchImage(ref)`: `get_image` for an image the server sent by
   reference; null when the server no longer has it (relay.rs `IMAGE_GONE`),
@@ -233,9 +252,21 @@ session id (`draftKey`; without a `machineId` prop the relay's
 under `gentle-shell-mobile/drafts/v1` 600 ms after the last edit (debounced), at
 once when the screen unmounts, and when the app leaves the foreground
 (`ui/appDrafts.ts`, AsyncStorage loaded lazily; Jest falls back to
-memory). Sending clears the draft (also when the screen was left while it
-went out); a failed send keeps it; an empty input removes it. Only the text
-is saved: picked images stay in memory for the app run (they hold their
+memory). Sending clears the draft, also when the screen was left while it
+went out: the session is followed until its answer comes, and words
+dictated meanwhile stay (`sending`, `sent`). When a later message includes
+one that arrived, that one's text waits for the later one's end, and goes
+also if it is refused. A `!` command leaves the draft once the machine has
+it, not when it ends (`ConversationSession.shell`: the answer to a
+`get_state` sent right behind it, or its 15 s), so a long one doesn't keep
+the session followed; one that went out and whose answer was lost counts as
+taken, since running it twice is worse. A failed send keeps the draft, with
+the reason as a note when its chat was left (a `!` command refused with its
+chat open clears it: its card says why). `/reload` follows the same rule. A
+reason with no text to go with it waits in an empty draft until its composer
+shows it (`told`). An empty input removes it. Only the text
+and the names of attached files are saved (after a restart the draft says
+which files were not kept): picked images stay in memory for the app run (they hold their
 bytes) and a restart restores the text alone, since a picker's temporary
 file may be gone. At most 50 drafts are kept, the most recently edited.
 
@@ -252,7 +283,8 @@ machine's microphone, not the phone's.
   does the same with a hardware keyboard, in the shown conversation's
   composer only (`voice/shortcut.ts`; the module `modules/gentle-keys`
   catches it while the text field has the focus) and not while the
-  composer is disabled. Esc or the cancel control drops the dictation.
+  composer is disabled or covered. Esc or the cancel control drops the
+  dictation.
 - With no usable model (none selected, or its file gone) the mic opens
   Settings › General › Voice models over the conversation instead
   (`shell/VoiceModelsContext.ts`), without asking for the microphone. The
@@ -268,9 +300,21 @@ machine's microphone, not the phone's.
 - The recorder feeds the microphone level to `voice/levels.ts`, which
   `composer/VoiceWaveform.tsx` draws on the UI thread without rendering the
   composer; silence shows a row of quiet dots.
-- The microphone stops when the composer goes away, which discards the
-  recording, and when the app goes to the background, which keeps it: it is
-  transcribed into the draft on return. See "Voice models" in `docs/app.md`.
+- A dictation belongs to its session, not to the composer on screen
+  (`voice/dictations.ts`, keyed as the drafts are). Leaving the
+  conversation (another tab, the Command center, a screen over it, closing
+  the tab) stops the microphone at once and transcribes what was heard; the
+  text goes after what that session's draft holds (`DraftStore.amend`).
+  Back there, the composer shows it still transcribing, with its cancel
+  control, or why it failed. What hides the whole chat from inside it
+  (`HidesChatContext`: an image large, a surface's full view) stops the
+  microphone too. A failure counts as said once nothing was over the
+  composer (`inSight`). A `Composer` without a `dictationHome` discards
+  it when it goes.
+- Two sessions can have one each: the microphone and the model serve them in
+  turn.
+- The microphone also stops when the app goes to the background; the
+  recording is transcribed on return. See "Voice models" in `docs/app.md`.
 
 ## Header state
 
@@ -295,8 +339,9 @@ at desktop commit `d67fc27`, the design measurement point; the `pi-rpc` pin, whi
 
 Pure rules, each tested:
 
-- `steps.ts`: runs of finished steps (steps.rs `StepKind::of`,
-  `label_key`, `groupable`, `step_run`, `run_summary`; transcript.rs
+- `steps.ts`: runs of steps and short notes, and the live one's title
+  (steps.rs `StepKind::of`, `label_key`, `now_key`, `step_run`,
+  `live_title`, `run_summary`; view.rs `step_now`; transcript.rs
   `assistant_visible` 156-173, `step_open_by_default` 139-149; view.rs
   `follows_step` 3309-3321). Labels are en.json `session.steps.*`
   ("Read 2 files", "Searched 1 time", "Ran 4 commands", "Delegated 2
@@ -309,7 +354,7 @@ Pure rules, each tested:
   language pill's capital (view.rs 4114-4118), the effort icon (effort.rs
   325-337).
 - `activity.ts`: the activity line's phase (gentle_state.rs `infer_phase`
-  216-312) and the running tool.
+  216-312) and the running tool, unless the live line's title names it.
 - `ui/layout.ts`: the transcript's rows (view.rs `sync_groups` 1053-1091,
   `render_row` 2551-2712): items that show nothing render no row; a
   folded run is one summary row; 24 px above each row, none between
@@ -326,8 +371,8 @@ The screen, top to bottom:
   to the end unless the reader scrolled more than 80 px away ("Jump to
   latest"); a row fades in (`appear`, 220 ms, 6 px) only within 300 ms of
   first showing (transcript_list.rs `APPEAR_WINDOW` 118, `appear`
-  550-562); while the agent works between calls, the working indicator
-  closes it (view.rs `tail_rows` 978-1001). Folds (steps, runs, thoughts,
+  550-562); while the agent works with no live line and nothing
+  streaming, the working indicator closes it (view.rs `tail_rows` 978-1001). Folds (steps, runs, thoughts,
   message folds) live in `Expanded`, outside the memoized rows.
 - `UserBubble.tsx`: right-aligned `raised` bubble, radius 16, px 16,
   py 10, text 14 in the prose style, at most 85 % wide (the desktop's 560
@@ -360,9 +405,11 @@ The screen, top to bottom:
   and the status footer (view.rs `render_card` 1902-2019, `step_row`
   2090-2230, `code_well` 2232, `output_block` 2323, `status_footer`
   3662). Shells are always cards with a champagne title.
-- `RunLine.tsx`: a run's summary (view.rs `run_line` 2470-2548): per kind
-  its icon and muted label joined by a faint "·", the total time, a
-  chevron; a tap shows the steps under it.
+- `RunLine.tsx`: a run's line (view.rs `run_line`). While the turn works on
+  it: the petal and a title that changes in place (ui.rs `relay`; at once
+  with reduced motion), a polite live region. Done: per kind its icon and
+  muted label joined by a faint "·", wrapping, and the total time. A tap
+  shows the steps and notes under it.
 - `SurfaceStep.tsx`: generative UI cards (see "Generative UI").
 - `src/controls/TodoIsland.tsx`: the plan as the desktop's task island over
   the top of the conversation (todo_island.rs 20-243, 363-515), folded by
@@ -383,10 +430,12 @@ The screen, top to bottom:
   60-69); on the right the status icons, "N queued" and "Send now"). Stop,
   Send now and Edit follow rpc.rs `stop_then` 1471-1513 and `edit_queued`
   1542-1592: `clear_queue` first, then `abort`; Stop puts the queued text
-  in the composer, Send now sends it as a new prompt; Edit puts the picked
+  and photos in the composer, Send now sends them as a new prompt; Edit puts the picked
   message in the composer and queues the others again in their queue
   (`queue.ts` `splitForEdit`), or, once the turn ended, every text in the
-  composer.
+  composer. A stop that is not confirmed in time says so and sends nothing:
+  what was queued waits in the composer. Stop also shows while a question is
+  open, as on the desktop.
 - `RefImage.tsx`: a transcript image; one the server sent by reference is
   fetched with `get_image` when shown (view.rs `request_images`,
   `fetch_image`); one it no longer has shows as no image.
@@ -402,7 +451,8 @@ The screen, top to bottom:
 - `FolderPicker.tsx`, `paths.ts`: `browse`/`open` for a new session.
 - Markdown: `src/markdown/` (`parse.ts`, `Markdown.tsx` in the desktop's
   prose style, `CodeBlock.tsx` as the desktop's code card with
-  `highlight.ts`, `MermaidBlock.tsx`). While a message streams,
+  `highlight.ts`, `MermaidBlock.tsx`, `asRead.ts`: the same blocks as plain
+  text, for "Select text"). While a message streams,
   `parseIncremental` parses again only from the block before the last.
 
 The demo relay and the tests run a scripted agent per session

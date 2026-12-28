@@ -81,10 +81,8 @@ describe('snapshot', () => {
     const messages = [userMessage('go'), assistantMessage([toolCall('call_9', 'read', { path: 'a.ts' })], { stopReason: 'toolUse' })];
     const t = load({ messages, state: { ...STATE, isStreaming: true } });
     expect(last(t, 'tool')).toMatchObject({ callId: 'call_9', status: 'running', output: '', durationMs: null });
-    // Its result, when it arrives live, ends it in place.
     const ended = apply(t, [{ type: 'tool_execution_end', toolCallId: 'call_9', toolName: 'read', result: { content: [{ type: 'text', text: 'x' }] }, isError: false, durationMs: 40 }]);
     expect(ended.items.filter((i) => i.kind === 'tool').map((i) => [(i as ToolItem).status, (i as ToolItem).output])).toEqual([['done', 'x']]);
-    // The turn settling without it: failed, as a live one.
     expect(last(apply(t, [{ type: 'agent_settled' }]), 'tool').status).toBe('failed');
   });
 
@@ -495,7 +493,6 @@ describe('other records', () => {
     let t = apply(empty(), [{ type: 'agent_start' }, { type: 'queue_update', steering: ['a'], followUp: ['b'] }]);
     expect(t.agent.queue).toHaveLength(2);
     t = apply(t, [{ type: 'agent_end', messages: [] }]);
-    // Retries and compaction may still follow agent_end: the queue waits.
     expect(t.agent.queue).toHaveLength(2);
     t = apply(t, [{ type: 'agent_settled' }]);
     expect(t.agent.queue).toEqual([]);
@@ -506,7 +503,6 @@ describe('other records', () => {
     const queued = apply(empty(), [{ type: 'agent_start' }, { type: 'queue_update', steering: ['a'], followUp: [] }]);
     const running = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: true } }), { now: T0, previous: queued });
     expect(running.agent.queue).toEqual([{ kind: 'steering', text: 'a' }]);
-    // The turn ended while detached: Pi delivered the queue; its queue_update never reached us.
     const settled = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: false } }), { now: T0, previous: queued });
     expect(settled.agent.queue).toEqual([]);
   });

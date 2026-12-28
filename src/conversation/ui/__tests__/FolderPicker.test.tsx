@@ -43,7 +43,7 @@ describe('FolderPicker', () => {
     const rows = screen.getAllByTestId('folder-entry').map((row) => row.props.accessibilityLabel);
     expect(rows).toEqual(['docs, folder', 'shop, folder, repository', 'notes.txt, file']);
     expect(screen.getByText('Repo')).toBeTruthy();
-    expect(screen.getByLabelText('Go to me')).toBeTruthy(); // the breadcrumb
+    expect(screen.getByLabelText('Go to me')).toBeTruthy();
 
     await fireEvent.press(screen.getByLabelText('shop, folder, repository'));
     await pump();

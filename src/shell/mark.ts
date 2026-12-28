@@ -1,6 +1,5 @@
 import { colors } from '../theme';
 
-/** In its order, as the theme's roles. */
 const BADGE_COLORS = ['accent', 'info', 'teal', 'success', 'champagne', 'warning', 'danger', 'purple'] as const;
 
 function utf8(text: string): number[] {
@@ -15,25 +14,16 @@ function utf8(text: string): number[] {
   return bytes;
 }
 
-/**
- * djb2-xor over the name's UTF-8 bytes (u32, wrapping), modulo the eight colours, so a workspace
- * gets the desktop's badge color.
- */
 export function badgeColorFor(name: string): (typeof BADGE_COLORS)[number] {
   let hash = 5381;
   for (const b of utf8(name)) hash = (Math.imul(hash, 33) ^ b) >>> 0;
   return BADGE_COLORS[hash % BADGE_COLORS.length];
 }
 
-/** `Mark::hue` for a name: the theme's colour it picks. */
 export function markHue(name: string): string {
   return colors[badgeColorFor(name)];
 }
 
-/**
- * The first letters of the first `words` words, uppercase; one word adds its second letter,
- * lowercase ("Se").
- */
 export function initials(name: string, words: number): string {
   let out = name
     .split(/[^\p{L}\p{N}]/u)

@@ -19,7 +19,6 @@ let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
 beforeEach(() => {
   back = fakeBack();
-  // Android with a keyboard: Ctrl chords (Jest's React Native is iOS by default).
   jest.replaceProperty(Platform, 'OS', 'android');
 });
 afterEach(async () => {
@@ -46,7 +45,6 @@ async function shellAt(width: number) {
   return { env, tabs, layout, screens, first, second };
 }
 
-/** A key pressed with the focus anywhere in the shell (here: in the shown conversation). */
 const press = (k: string, mods: { ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; code?: string } = {}) =>
   act(async () => {
     fireEvent(screen.getByTestId('shell-content'), 'keyDown', { nativeEvent: { key: k, ...mods }, stopPropagation: () => undefined });
@@ -143,8 +141,6 @@ describe('on a phone with a keyboard', () => {
   });
 });
 
-// Ctrl+Shift+Space: the shell hands it to the shown conversation's composer through
-// src/voice/shortcut.ts; with an overlay over the conversation, nothing hears it.
 describe('Ctrl+Shift+Space', () => {
   let heard = 0;
   let off: (() => void) | null = null;
@@ -163,7 +159,6 @@ describe('Ctrl+Shift+Space', () => {
     expect(heard).toBe(1);
     await press(' ', { ctrlKey: true, shiftKey: true, code: 'Space' });
     expect(heard).toBe(2);
-    // The leader: Ctrl+Space Shift+B folds the left sidebar, dictation untouched.
     const compact = layout.snapshot().left;
     await press(' ', { ctrlKey: true, code: 'Space' });
     await press('B', { shiftKey: true });

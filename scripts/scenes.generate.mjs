@@ -1,6 +1,3 @@
-// Bundles the desktop's backdrop scenes. Usage: node scripts/scenes.generate.mjs
-// /path/to/gentle-shell-gpui, then node src/screens/licenses.generate.mjs.
-
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -16,7 +13,6 @@ let commit = 'unknown';
 try {
   commit = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 } catch {
-  // Not a git checkout: the files are still bundled, the commit unknown.
 }
 
 const kit = read('crates/app/src/shared/backdrop/kit.js');

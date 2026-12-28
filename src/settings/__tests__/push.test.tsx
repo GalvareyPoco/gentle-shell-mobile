@@ -90,7 +90,6 @@ it('shows the distributor, the machine and its phone web address; turned on, sub
   ]);
   expect(pushSwitch().props.accessibilityState).toMatchObject({ checked: true });
   expect(screen.getByText('Registered through ntfy (ntfy.sh).')).toBeTruthy();
-  // The endpoint is a capability: never drawn whole.
   expect(JSON.stringify(screen.toJSON())).not.toContain(ENDPOINT);
 
   await fireEvent.press(pushSwitch());

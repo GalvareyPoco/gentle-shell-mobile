@@ -76,7 +76,7 @@ describe('timeouts, on the injected clock', () => {
     relay.clock.advance(4999);
     expect(await isSettled(answer)).toBe(false);
     relay.clock.advance(1);
-    await expect(answer).rejects.toMatchObject({ kind: 'timeout', message: 'browse timed out after 5000 ms' });
+    await expect(answer).rejects.toMatchObject({ kind: 'timeout', message: 'the machine took too long to answer' });
 
     const late = relay.last()!;
     relay.conn().deliver({ type: 'folder', id: late.id, path: '/srv', entries: [] });
@@ -93,7 +93,7 @@ describe('timeouts, on the injected clock', () => {
     relay.clock.advance(4999);
     expect(await isSettled(answer)).toBe(false);
     relay.clock.advance(1);
-    await expect(answer).rejects.toMatchObject({ kind: 'timeout', message: 'request timed out after 5000 ms' });
+    await expect(answer).rejects.toMatchObject({ kind: 'timeout', message: 'the machine took too long to answer' });
   });
 
   it('`timeout: false` waits past the request timeout and resolves with its response', async () => {
@@ -309,7 +309,6 @@ describe('a request never carries a /gentle:desktop prompt', () => {
 
   it('compares ASCII case only: a non-ASCII letter that lowers to k is not the desktop prompt', async () => {
     const relay = await silent();
-    // U+212A KELVIN SIGN lowers to "k" in Unicode, but the host compares ASCII case only.
     void relay.client.request('s1', { type: 'prompt', message: '/gentle:des\u212Atop x' }).catch(() => undefined);
     expect(relay.wire()).toHaveLength(1);
   });

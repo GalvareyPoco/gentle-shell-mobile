@@ -71,7 +71,6 @@ class WebPushDecryptTest {
   fun dropsAHeaderWithAnotherKeyIdLengthOrARecordLargerThanDeclared() {
     val badId = body.copyOf().also { it[20] = 64 }
     assertNull(WebPushDecrypt.decrypt(badId, privateKey(), uaPublic, auth))
-    // Record size 16 (< 18, and smaller than the record).
     val badSize = body.copyOf().also {
       it[16] = 0
       it[17] = 0

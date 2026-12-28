@@ -24,7 +24,6 @@ describe('classifyFile', () => {
   });
 
   it('a read the limit cut is text with its cut character dropped, and says it is partial', () => {
-    // "aé" with é (C3 A9) cut after its first byte by the read's limit.
     const shown = classifyFile(file(new Uint8Array([0x61, 0xc3]), { len: 900_000, truncated: true }));
     expect(shown).toEqual({ kind: 'text', text: 'a', lines: ['a'], truncated: true, cutLines: false });
   });

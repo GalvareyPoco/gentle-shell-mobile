@@ -29,10 +29,6 @@ export interface ConfigState {
   value: Rec | null;
   layers: { source: string; status: ConfigStatus }[];
   writeTargets: { target: WriteTarget; status: ConfigStatus; writeRevision: string }[] | null;
-  /**
-   * What in `value` would not come back as read through JavaScript (a number a double can't hold,
-   * an integer-like key; `jsonSafety.ts`).
-   */
   roundTrip: string[] | null;
 }
 
@@ -126,14 +122,11 @@ export interface DesktopConfigWritePort {
   configWrite(capability: ConfigWriteCapability, params: Record<string, unknown>, options: { confirm(): void; cancel?: WriteCancel }): Promise<unknown>;
 }
 
-/** The store write capability (relay/desktopMethods.ts), claimed once, here; only `writeConfig` uses it. */
 const CONFIG_WRITE = claimConfigWrite();
 
 export async function readConfig(port: DesktopPort, store: ConfigStoreName): Promise<ConfigState> {
   return parseConfigState(await port.request('get_config', { store }), store);
 }
-
-// The write choke point.
 
 declare const WRITABLE: unique symbol;
 

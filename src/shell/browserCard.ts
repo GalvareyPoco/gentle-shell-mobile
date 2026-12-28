@@ -7,24 +7,19 @@ import type { MachineView } from '../machines/fleet';
 import type { MessageSource } from './hosts';
 
 export interface BrowserCardInput {
-  /** The browser's pages (the app's own by default); read once, as the shell mounts. */
   store?: BrowserStore;
   source: MessageSource;
   machines: readonly MachineView[];
-  /** The connected machines' ids, joined: their events are listened to again as it changes. */
   connected: string;
   window: { width: number; height: number };
-  /** The width the docked sidebars take in this window. */
   beside: number;
 }
 
 export interface BrowserCard {
   browser: BrowserStore;
   pages: BrowserState;
-  /** The page the card shows, or null (no card). */
   page: BrowserPage | null;
   placement: Placement;
-  /** The shown page's id while its card floats over the conversation (Back's card step), else null. */
   floating: number | null;
   machine: { name: string; host: string } | null;
 }
@@ -33,7 +28,6 @@ export function useBrowserCard({ store, source, machines, connected, window, bes
   const [browser] = useState(() => store ?? appBrowser());
   const pages = useBrowser(browser);
 
-  // Pages agents open, from the live events of every connected machine (the sessions its client is attached to).
   const machinesNow = useRef(machines);
   useEffect(() => {
     machinesNow.current = machines;

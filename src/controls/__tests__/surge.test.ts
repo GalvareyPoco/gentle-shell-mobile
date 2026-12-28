@@ -93,7 +93,6 @@ describe('the surge (surge.rs)', () => {
     expect(tremble(surgeLevel('high')!)).toBeGreaterThan(0);
     expect(surgeDuration(levels[4])).toBe(SURGE_DURATION);
     expect(surgeDuration(SURGE_MAX)).toBe(4400);
-    // `end` on max's timeline: minimal's comet runs a quarter lap, then its tail fades.
     expect(surgeDuration(levels[0])).toBeCloseTo(4400 * (0.42 * (0.45 + 0.55 * 0.25) + 0.12), 6);
     expect(surgeDuration(levels[2])).toBeCloseTo(4400 * (0.42 + 0.04 + 0.24), 6);
     expect(surgeDuration(levels[3])).toBeCloseTo(4400 * (0.64 + 0.1), 6);
@@ -120,7 +119,6 @@ describe('the surge (surge.rs)', () => {
     const second = surgeNow()!;
     expect(second.run).toBeGreaterThan(first.run);
     expect(second.level).toEqual(SURGE_MAX);
-    // The first run's end comes too late to stop the second.
     endSurge(first.run);
     expect(surgeNow()).toBe(second);
     endSurge(second.run);

@@ -1,6 +1,3 @@
-// What a scanned QR code, pasted text or tapped link holds. Pure: it never follows, fetches or
-// opens anything.
-
 import { DEFAULT_PORT, parseAddress, type Address } from '../machines/address';
 
 export type MachineLink =
@@ -8,7 +5,6 @@ export type MachineLink =
   | { kind: 'pairing'; host: string; port: number; code: string; fingerprint: string }
   | { kind: 'unknown'; reason: 'not-a-machine' | 'bad-pairing-link' | 'too-long'; preview: string | null };
 
-/** Longer text is never a machine link (a pairing link is about 150 characters). */
 const MAX_LENGTH = 2048;
 const PREVIEW_LENGTH = 80;
 
@@ -26,7 +22,6 @@ const unknown = (reason: 'not-a-machine' | 'bad-pairing-link' | 'too-long', prev
 });
 
 function preview(text: string): string {
-  // Lone surrogates out too, so the excerpt is always well-formed text.
   const printable = text.replace(UNPRINTABLE_ALL, ' ').replace(/[\ud800-\udfff]/g, (c, at: number, all: string) => {
     const code = c.charCodeAt(0);
     if (code < 0xdc00) {
@@ -44,17 +39,12 @@ const PAIRING_HOST = /^[A-Za-z0-9.:-]+$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 
-/** Rust's `u16::from_str` uses it: an optional `+`, then digits; not 0. */
 function pairingPort(text: string): number | null {
   if (!/^\+?\d{1,10}$/.test(text)) return null;
   const port = Number(text);
   return port >= 1 && port <= 65535 ? port : null;
 }
 
-/**
- * `SHA256:` + 32 bytes in base64url without padding, as the base64 crate's `URL_SAFE_NO_PAD`
- * decodes them.
- */
 function validFingerprint(fingerprint: string): boolean {
   if (!fingerprint.startsWith('SHA256:')) return false;
   const digest = fingerprint.slice('SHA256:'.length);
@@ -104,7 +94,6 @@ function webAddress(text: string): Address | null {
   const end = rest.search(/[/?#\\]/);
   const authority = end < 0 ? rest : rest.slice(0, end);
   if (authority.includes('@') || authority.startsWith('[')) return null;
-  // Only the name; the HTTPS port is `tailscale serve`'s, not the server's.
   const name = parseAddress(authority);
   if (name === null || !magicDnsName(name.host)) return null;
   return { host: name.host, port: DEFAULT_PORT };
@@ -131,8 +120,6 @@ export function parseMachineLink(text: string): MachineLink {
   const web = webAddress(trimmed);
   if (web) return { kind: 'tailnet', ...web, from: 'web' };
 
-  // A bare name only when it is a MagicDNS name or a Tailscale IPv4 address: any other word is not
-  // taken for a host.
   if (/^[A-Za-z0-9.:-]+$/.test(trimmed)) {
     const address = parseAddress(trimmed);
     if (address && (magicDnsName(address.host) || tailscaleIpv4(address.host))) return { kind: 'tailnet', ...address, from: 'address' };

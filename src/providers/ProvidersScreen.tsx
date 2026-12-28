@@ -25,7 +25,6 @@ const CAPTURE_KEY = 'provider-sign-in';
 
 export const SIGN_IN_LINK_MAX_LENGTH = 8192;
 
-/** The provider groups' names (model.ts `groupProviders` ids), in the active language. */
 const GROUP_TITLES = { signed_in: 'providers.group.signed_in', subscriptions: 'providers.group.subscriptions', api_keys: 'providers.group.api_keys' } as const;
 
 export function ProvidersScreen({ machineId }: { machineId?: string }) {
@@ -39,7 +38,6 @@ export function ProvidersScreen({ machineId }: { machineId?: string }) {
   const [dropped, setDropped] = useState<string | null>(null);
   const firstId = connected[0]?.machine.id ?? null;
   const chosenGone = !machineId && chosen !== null && !connected.some((m) => m.machine.id === chosen);
-  // Derived as React allows during render (the choice follows what is connected).
   if (!machineId) {
     if (chosenGone) {
       setDropped(machines.find((m) => m.machine.id === chosen)?.machine.name ?? t('native.providers.the_machine'));
@@ -326,7 +324,6 @@ function LinkCard({ url, note, open }: { url: string; note: string; open: string
   );
 }
 
-/** While it shows, the screen can't be captured; released when it goes. False when the phone refused the protection. */
 function useNoCapture(): boolean {
   const [protectedScreen, setProtected] = useState(true);
   useEffect(() => {

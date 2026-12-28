@@ -87,7 +87,6 @@ function Action({ testID, icon, label, a11y, on, tone, disabled, onPress }: { te
 const DIFF_MAX_H = 480;
 const FILES_W = 196;
 
-/** A text field has the keyboard: its keys are its own. */
 const typing = () => !!TextInput.State?.currentlyFocusedInput?.();
 
 function counts(list: HunkAt[]): { adds: number; dels: number } {
@@ -176,7 +175,6 @@ export function ReviewView({ surface, onEvent }: KindProps<'review'>) {
     setWork((w) => decide(spec, w, id, decision));
   };
   const all = (path: string | null, decision: Decision) => setWork((w) => decideAll(spec, w, path, decision));
-  // A comment dropped with Esc is not kept when its field then loses the focus.
   const dropped = useRef<string | null>(null);
   const keepComment = () => {
     const c = commenting;

@@ -42,7 +42,6 @@ object LiveNotifier {
     }
   }
 
-  /** The key of the entry it changed; null when none. */
   fun fromPush(context: Context, payload: PushPayload, push: PushStore): String? {
     synchronized(lock) {
       val store = LiveStore(context)
@@ -59,7 +58,6 @@ object LiveNotifier {
 
   fun entries(context: Context): List<LiveEntry> = synchronized(lock) { LiveStore(context).entries() }
 
-  /** Drop what is due to go, here and in the widget. */
   fun sweep(context: Context) {
     synchronized(lock) {
       val store = LiveStore(context)
@@ -92,7 +90,6 @@ object LiveNotifier {
     }
   }
 
-  /** Post them all again as they are (after a reply, so its field stops waiting). */
   fun refresh(context: Context) {
     synchronized(lock) {
       val store = LiveStore(context)
@@ -111,14 +108,12 @@ object LiveNotifier {
     }
   }
 
-  /** The reply typed in an Answer's field, when `intent` (the one that opened the app) carries one. */
   fun takeReply(context: Context, intent: Intent?) {
     if (intent == null) return
     val data = intent.data ?: return
     if (data.getQueryParameter("answer") != "reply") return
     val results = RemoteInput.getResultsFromIntent(intent) ?: return
     val text = results.getCharSequence(LiveReplies.KEY)
-    // The activity keeps its intent: read it once.
     intent.clipData = null
     if (LiveReplies.keep(data.getQueryParameter("question"), text, System.currentTimeMillis())) refresh(context)
   }
@@ -176,7 +171,6 @@ object LiveNotifier {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val labels = store.labels
     val existing = manager.getNotificationChannel(CHANNEL_ID)
-    // Made once; later only its name and description follow the app's language.
     val channel = existing ?: NotificationChannel(CHANNEL_ID, labels.channel, NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
     channel.name = labels.channel
     channel.description = labels.channelDescription
@@ -206,7 +200,6 @@ object LiveNotifier {
       .setWhen(e.at)
       .setCategory(if (e.hasProgress) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
     PushNotifier.color(context, push)?.let { builder.setColor(it) }
-    // On a locked screen show only the state, never the session's title or machine.
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
     builder.setPublicVersion(publicVersion(context, push, e.chip, e.ongoing, e.at))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(LiveModel.remainingMs(e, now).coerceAtLeast(1))
@@ -275,7 +268,6 @@ object LiveNotifier {
     manager.notify(TAG_PREFIX + LiveModel.SUMMARY_KEY, 0, builder.build())
   }
 
-  /** The summary's lines ([LiveModel.expandedText]), the project headers bold where the system keeps it (it drops the styling of an ordinary big text). */
   private fun linesText(s: LiveSummary): CharSequence {
     val text = SpannableStringBuilder(LiveModel.expandedText(s))
     var start = s.text.length + 1
@@ -368,7 +360,6 @@ object LiveNotifier {
     val link = linkOf(e, index, scheme)
     val answer = e.actions.getOrNull(index)?.answer
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-    // Explicit by component, not only package: a mutable reply intent can't be redirected.
     val intent = (if (link != null) Intent(Intent.ACTION_VIEW, link).setPackage(context.packageName).apply { launch?.component?.let { component = it } } else launch) ?: return null
     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val access =
@@ -388,7 +379,6 @@ object LiveNotifier {
     val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
     val later = PendingIntent.getBroadcast(context, SWEEP_REQUEST, Intent(context, LiveSweepReceiver::class.java), flags)
     val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    // Inexact: no exact-alarm permission; the widget drops what has expired whenever it draws.
     alarms.set(AlarmManager.RTC, due, later)
   }
 

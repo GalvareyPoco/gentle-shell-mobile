@@ -42,7 +42,6 @@ describe('About’s scene check', () => {
     expect(screen.getByText('aurora: waiting for its first frame')).toBeTruthy();
     await act(async () => pageMessage({ type: 'ready', scene: 'aurora' }));
     await act(async () => pageMessage({ type: 'stats', frames: 20, average: 2.5, worst: 7.25, totalAverage: 42.5, totalWorst: 51, interval: 62.5 }));
-    // The scene's frame as the desktop times it, then the page thread's total with the painting (a developer line, in English).
     expect(screen.getByText('aurora: average 2.5 ms, worst 7.25 ms, a frame every 62.5 ms')).toBeTruthy();
     expect(screen.getByText('with painting: average 42.5 ms, worst 51 ms')).toBeTruthy();
     await act(async () => fireEvent(screen.getByTestId('about-version'), 'longPress'));
@@ -71,7 +70,6 @@ describe('About’s scene check', () => {
     expect(screen.queryByText('with painting: average 42.5 ms, worst 51 ms')).toBeNull();
     expect(settingsOf()).toMatchObject({ name: 'aurora', cellScale: 'fixed22' });
     expect(screen.getByLabelText('Cell scale fixed22').props.accessibilityState).toMatchObject({ selected: true });
-    // A new page: its own cost, not the last scale's.
     expect(screen.getByText('aurora: waiting for its first frame')).toBeTruthy();
     await act(async () => fireEvent.press(screen.getByLabelText('Cell scale desktop')));
     expect(settingsOf()).toMatchObject({ name: 'aurora', cellScale: 'desktop' });
@@ -94,7 +92,6 @@ describe('About’s scene check', () => {
     await act(async () => pageMessage({ type: 'stats', frames: 20, average: 2.5, worst: 7.25, totalAverage: 42.5, totalWorst: 51, interval: 62.5 }));
     await act(async () => fireEvent.press(screen.getByLabelText('Cell scale desktop')));
     expect(screen.getByText('aurora: waiting for its first frame')).toBeTruthy();
-    // react-native-webview 14 sends the page's messages and its load start on different channels: the ready may come first.
     await act(async () => pageMessage({ type: 'ready', scene: 'aurora' }));
     await act(async () => lastWebView().props.onLoadStart());
     await act(async () => pageMessage({ type: 'stats', frames: 12, average: 3.5, worst: 9, totalAverage: 44, totalWorst: 60, interval: 1100 }));

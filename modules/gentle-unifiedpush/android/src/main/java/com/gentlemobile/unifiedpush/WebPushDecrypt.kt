@@ -1,5 +1,3 @@
-// Web Push decryption: RFC 8291 with the aes128gcm content coding of RFC 8188.
-
 package com.gentlemobile.unifiedpush
 
 import java.math.BigInteger
@@ -21,7 +19,6 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 object WebPushDecrypt {
-  /** The largest body taken: the server's one 4096-byte record and its header, with room to spare. */
   const val MAX_BODY = 8192
   const val MAX_PAYLOAD = 4096
   const val SALT = 16
@@ -37,7 +34,6 @@ object WebPushDecrypt {
     return parameters.getParameterSpec(ECParameterSpec::class.java)
   }
 
-  /** `key`'s public point, uncompressed (0x04 | x | y, 65 bytes). */
   fun uncompressed(key: ECPublicKey): ByteArray {
     fun fixed(n: BigInteger): ByteArray {
       val bytes = n.toByteArray()
@@ -50,7 +46,6 @@ object WebPushDecrypt {
     return byteArrayOf(4) + fixed(key.w.affineX) + fixed(key.w.affineY)
   }
 
-  /** The P-256 public key in `bytes` (65 bytes, uncompressed), when it is a point on the curve. */
   fun publicKey(bytes: ByteArray, params: ECParameterSpec = p256()): ECPublicKey? {
     if (bytes.size != KEY || bytes[0] != 4.toByte()) return null
     val x = BigInteger(1, bytes.copyOfRange(1, 33))
@@ -97,7 +92,6 @@ object WebPushDecrypt {
     }
   }
 
-  /** The content before the last record's delimiter (0x02), after any zero padding; null for anything else. */
   private fun unpad(plain: ByteArray): ByteArray? {
     var end = plain.size - 1
     while (end >= 0 && plain[end] == 0.toByte()) end--
@@ -106,7 +100,6 @@ object WebPushDecrypt {
     return plain.copyOfRange(0, end)
   }
 
-  /** HKDF-SHA256 (RFC 5869) for at most one block of output. */
   private fun hkdf(salt: ByteArray, ikm: ByteArray, info: ByteArray, length: Int): ByteArray {
     val extract = Mac.getInstance("HmacSHA256")
     extract.init(SecretKeySpec(salt, "HmacSHA256"))
@@ -129,7 +122,6 @@ object WebPushDecrypt {
         if (idLength != KEY || body.size < HEADER + idLength + TAG + 1) return null
         val keyId = ByteArray(idLength).also { buffer.get(it) }
         val record = ByteArray(buffer.remaining()).also { buffer.get(it) }
-        // One record only: it fits the size the header declares (RFC 8188: at least 18).
         if (recordSize < 18 || record.size > recordSize) return null
         return Header(salt, keyId, record)
       }

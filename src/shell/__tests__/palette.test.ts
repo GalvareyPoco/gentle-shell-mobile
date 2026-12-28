@@ -93,12 +93,9 @@ describe('paletteRows: All (rows.rs refresh_rows 15-43)', () => {
     expect(gentle[0].action).toEqual({ kind: 'overlay', overlay: 'agents' });
     expect(gentle[1].action).toEqual({ kind: 'open', route: { name: 'Profiles', machineId: 'm1', sessionId: 's1' } });
     expect(gentle[2].action).toEqual({ kind: 'overlay', overlay: 'sessions' });
-    // Memory is docked in the right panel: the shown tab's machine's opens there.
     expect(gentle[3].action).toEqual({ kind: 'panel', panel: 'memory' });
     expect(gentle[4].action).toEqual({ kind: 'overlay', overlay: 'usage' });
-    // Providers is one of the desktop's overlays.
     expect(gentle[5].action).toEqual({ kind: 'overlay', overlay: 'providers' });
-    // No tabs, machines, folders, files or branches in All until something is typed (tabs have their own category).
     expect(rows.some((r) => ['Tabs', 'Machines', 'Recent folders', 'Files', 'Branches'].includes(r.group))).toBe(false);
     expect(rows.filter((r) => r.group === 'Gentle Shell' || r.group === 'Commands').length).toBeLessThanOrEqual(12);
   });
@@ -107,7 +104,6 @@ describe('paletteRows: All (rows.rs refresh_rows 15-43)', () => {
     const none: TabsState = { tabs: [], active: null };
     const rows = paletteRows('', [ws, off], none);
     expect(rows.find((r) => r.key === 'command:usage')?.action).toEqual({ kind: 'overlay', overlay: 'usage' });
-    // No shown tab: the drawer has no folder to dock Memory for, so the machine's own screen opens.
     expect(rows.find((r) => r.key === 'command:memory')?.action).toEqual({ kind: 'screen', screen: 'Memory', machineId: 'm1' });
   });
 
@@ -116,7 +112,6 @@ describe('paletteRows: All (rows.rs refresh_rows 15-43)', () => {
     const rows = paletteRows('', [tools], tabs, undefined, 'commands');
     expect(rows.find((r) => r.key === 'command:files')).toMatchObject({ title: 'Files', detail: 'Show or hide the Files panel', action: { kind: 'panel', panel: 'files' } });
     expect(rows.find((r) => r.key === 'command:git-changes')).toMatchObject({ title: 'Git changes', detail: 'Show or hide Changes and Branches', action: { kind: 'panel', panel: 'changes' } });
-    // Not without them.
     expect(paletteRows('', [ws], tabs, undefined, 'commands').some((r) => r.key === 'command:files' || r.key === 'command:git-changes')).toBe(false);
   });
 
@@ -150,11 +145,8 @@ describe('paletteRows: categories', () => {
     const remembered = { m2: ['/home/lap/notes'] };
     expect(paletteRows('', [ws, off], both, folder, 'tabs').map((r) => r.title)).toEqual(['Fix the login form']);
     expect(paletteRows('notes', [ws, off], both, folder, 'tabs')).toEqual([]);
-    // A tab whose machine is unknown to the fleet is left out too.
     expect(paletteRows('', [ws], both, folder, 'tabs').map((r) => r.title)).toEqual(['Fix the login form']);
-    // Connected again, its tab lists again.
     expect(paletteRows('', [ws, { ...off, state: 'connected' }], both, folder, 'tabs').map((r) => r.title)).toEqual(['Fix the login form', 'Laptop notes']);
-    // The workspaces keep the remembered one, as before.
     expect(paletteRows('', [ws, off], both, folder, 'workspaces', undefined, undefined, remembered).filter((r) => r.group === 'Workspaces').map((r) => r.title)).toContain('notes');
   });
 
@@ -185,10 +177,8 @@ describe('paletteRows: categories', () => {
       ['0 tabs', { kind: 'newSession', machineId: 'm1', cwd: '/home/x/webapp' }, { key: 'm1:/home/x/webapp', name: 'webapp', tabs: [] }],
       ['0 tabs', { kind: 'newSession', machineId: 'm2', cwd: '/' }, { key: 'm2:/', name: '/', tabs: [] }],
     ]);
-    // A remembered folder that holds sessions keeps opening them; All finds the empty ones too.
     expect(rows[0].action).toMatchObject({ kind: 'session', sessionId: 's1' });
     expect(paletteRows('webap', [ws, off], tabs, undefined, 'all', undefined, undefined, remembered).find((r) => r.group === 'Workspaces')).toMatchObject({ title: 'webapp', action: { kind: 'newSession', machineId: 'm1' } });
-    // Without remembered folders, as before.
     expect(of('workspaces').filter((row) => !row.startsWith('Machines'))).toEqual(['Workspaces: shop', 'Workspaces: docs', 'Recent folders: shop', 'Recent folders: docs']);
   });
 

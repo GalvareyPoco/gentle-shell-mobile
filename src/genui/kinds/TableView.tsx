@@ -39,7 +39,6 @@ const K = (key: string) => key as TextKey;
 
 const TONE: Record<Tone, string> = themed(() => ({ success: colors.success, danger: colors.error, warning: colors.warning, info: colors.info, muted: colors.muted }));
 
-/** Typed columns are as wide as their values (px at 100 %); text columns fit their text. */
 const TYPED_WIDTH: Partial<Record<Column['type'], number>> = { number: 96, date: 112, status: 136, link: 110 };
 const ROW_H = 40;
 const BORDER = 1;

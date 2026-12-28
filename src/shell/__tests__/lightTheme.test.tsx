@@ -20,7 +20,7 @@ const { FleetProvider } = require('../../state/FleetContext') as typeof import('
 const { SettingsPageScreen, SettingsScreen } = require('../../screens/SettingsScreen') as typeof import('../../screens/SettingsScreen');
 const { FilesSidebar } = require('../FilesSidebar') as typeof import('../FilesSidebar');
 const { statusBarStyle } = require('../../theme/appearance') as typeof import('../../theme/appearance');
-const { navigationTheme } = require('../../navigation/RootNavigator') as typeof import('../../navigation/RootNavigator');
+const { navigationTheme, stackOptions } = require('../../navigation/RootNavigator') as typeof import('../../navigation/RootNavigator');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const rgbOf = (value: string): string | null => {
@@ -35,7 +35,6 @@ const rgbOf = (value: string): string | null => {
   return rgba ? `${rgba[1]},${rgba[2]},${rgba[3]}` : null;
 };
 
-/** Every color the theme's tokens have, as r,g,b (an alpha of one counts as that color), plus black, white and clear. */
 function allowed(): Set<string> {
   const set = new Set(['0,0,0', '255,255,255', 'transparent']);
   const add = (v: unknown) => {
@@ -51,7 +50,6 @@ function allowed(): Set<string> {
 
 type Node = { type: string; props: Record<string, unknown>; children: (Node | string)[] | null };
 
-/** The colors drawn: style colors and svg strokes and fills, with the element they are on (a theme's own preview aside). */
 function drawnColors(): { where: string; value: string }[] {
   const out: { where: string; value: string }[] = [];
   const walk = (node: Node | Node[] | string | null) => {
@@ -86,6 +84,7 @@ describe('under Studio Light', () => {
   it('the theme is light: dark status bar text and a light navigation theme', () => {
     expect(current.light).toBe(true);
     expect(statusBarStyle()).toBe('dark');
+    expect(stackOptions().statusBarStyle).toBe('dark');
     expect(navigationTheme().dark).toBe(false);
     expect(navigationTheme().colors.background).toBe(colors.panel);
     expect(colors.bg).toBe('#F7F6F3');
@@ -116,7 +115,6 @@ describe('under Studio Light', () => {
       </FleetProvider>,
     );
     await pump();
-    // Git's Changes / Branches row, the only one it draws, from the footer's ±N.
     await fireEvent.press(screen.getByTestId('files-changed'));
     await pump();
     expect(within(screen.getByLabelText('Sidebar views')).getAllByRole('tab').length).toBeGreaterThan(1);

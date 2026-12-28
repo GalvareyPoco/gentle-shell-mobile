@@ -214,7 +214,6 @@ export function sequenceGeometry(seq: Sequence): SequenceGeometry {
       const ix = indexOf(seq, br.at);
       return ix > a && ix <= b ? [{ ix, label: br.label }] : [];
     });
-  // Fragments starting at a message, outermost (longest) first; ending at one, innermost first.
   const starting: number[][] = Array.from({ length: n }, () => []);
   const ending: number[][] = Array.from({ length: n }, () => []);
   const branchesAt = new Array<number>(n).fill(0);

@@ -1,6 +1,3 @@
-//! Pairing without Tailscale: TLS 1.3 with raw Ed25519 keys and a pinned host key (see `pi-rpc`'s
-//! docs/remote.md).
-
 use crate::{RelayConnection, RelayListener, connect_showing};
 use anyhow::Context as _;
 use pi_rpc::remote::{self, Identity, PairingLink, Unreachable};
@@ -10,27 +7,21 @@ use std::sync::Arc;
 #[cfg(test)]
 use crate::RelayError;
 
-/// The device's identity as the app may see it: never the private key.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct DeviceIdentity {
-    /// `SHA256:` and the base64url digest of the public key.
     pub fingerprint: String,
-    /// The public key, base64url: what the host lists this device by.
     pub public_key: String,
 }
 
-/// Where a pairing link points: what the app stores for the paired machine.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PairingTarget {
     pub host: String,
     pub port: u16,
-    /// The host key's fingerprint, pinned from then on.
     pub fingerprint: String,
 }
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error, uniffi::Error)]
 pub enum PairingError {
-    /// Not a pairing link `pi-rpc` reads; the reason never repeats it.
     #[error("{reason}")]
     InvalidLink { reason: String },
     #[error("pairing needs a device name")]
@@ -41,13 +32,10 @@ pub enum PairingError {
 
 const KEY_FILE: &str = "identity.key";
 
-/// The identity in `identity_dir`, created on first use, moved there from where an earlier build
-/// kept it, and its folder kept out of backups.
 fn load_identity(identity_dir: &str) -> anyhow::Result<Identity> {
     load_identity_marked(identity_dir, backup::exclude)
 }
 
-/// [`load_identity`], marking the folder out of backups with `mark` once the key is in it.
 fn load_identity_marked(
     identity_dir: &str,
     mark: impl FnOnce(&Path) -> std::io::Result<()>,
@@ -62,8 +50,6 @@ fn load_identity_marked(
     Ok(identity)
 }
 
-/// The folder in the app's documents an earlier build kept the key in, for a protected `dir` of the
-/// shape the app passes.
 fn legacy_dir(dir: &Path) -> Option<PathBuf> {
     let name = dir.file_name()?;
     let parent = dir.parent()?;
@@ -80,8 +66,6 @@ fn legacy_dir(dir: &Path) -> Option<PathBuf> {
     }
 }
 
-/// Move a key from [`legacy_dir`] into `dir` by rename (the same key, still owner-only), or delete
-/// it when `dir` already has one (a move that copied and could not delete).
 fn move_legacy_key(dir: &Path) -> anyhow::Result<()> {
     let Some(legacy) = legacy_dir(dir) else {
         return Ok(());
@@ -108,7 +92,6 @@ fn move_legacy_key(dir: &Path) -> anyhow::Result<()> {
         std::fs::rename(&old, &new)
             .with_context(|| format!("could not move {} to {}", old.display(), new.display()))?;
     }
-    // Only when empty; anything else in it stays.
     let _ = std::fs::remove_dir(&legacy);
     Ok(())
 }
@@ -116,15 +99,11 @@ fn move_legacy_key(dir: &Path) -> anyhow::Result<()> {
 mod backup {
     use std::path::Path;
 
-    /// Android: the app passes `no_backup`, which the platform never backs up, so there is nothing
-    /// to mark; likewise on hosts (tests).
     #[cfg(not(target_vendor = "apple"))]
     pub(super) fn exclude(_dir: &Path) -> std::io::Result<()> {
         Ok(())
     }
 
-    /// iOS (and macOS): set the folder's `NSURLIsExcludedFromBackupKey`
-    /// (`kCFURLIsExcludedFromBackupKey`) through Core Foundation.
     #[cfg(target_vendor = "apple")]
     pub(super) fn exclude(dir: &Path) -> std::io::Result<()> {
         use std::ffi::c_void;
@@ -153,8 +132,6 @@ mod backup {
 
         let bytes = dir.as_os_str().as_bytes();
         let length = isize::try_from(bytes.len()).map_err(std::io::Error::other)?;
-        // SAFETY: `bytes` outlives the calls; the URL and any error are created here (the Create
-        // rule) and released once each; the key and the value are Core Foundation's constants.
         let set = unsafe {
             let url = CFURLCreateFromFileSystemRepresentation(
                 std::ptr::null(),
@@ -196,7 +173,6 @@ fn identity_error(error: anyhow::Error) -> PairingError {
 
 fn parse(link: &str) -> Result<PairingLink, PairingError> {
     PairingLink::parse(link.trim()).map_err(|error| PairingError::InvalidLink {
-        // `pi-rpc`'s parse errors never repeat the link.
         reason: format!("{error:#}"),
     })
 }
@@ -210,7 +186,6 @@ pub fn device_identity(identity_dir: String) -> Result<DeviceIdentity, PairingEr
     })
 }
 
-/// Read a pairing link: where it points, without its code.
 #[uniffi::export]
 pub fn parse_pairing_link(link: String) -> Result<PairingTarget, PairingError> {
     let link = parse(&link)?;
@@ -221,8 +196,6 @@ pub fn parse_pairing_link(link: String) -> Result<PairingTarget, PairingError> {
     })
 }
 
-/// Pair the identity in `identity_dir` with the host `link` points at, listed there as
-/// `device_name`.
 #[uniffi::export]
 pub fn pair_host(
     link: String,
@@ -245,8 +218,6 @@ pub fn pair_host(
     ))
 }
 
-/// Connect the identity in `identity_dir` to a host it paired with, at `host`:`port`, accepting
-/// only the key whose fingerprint is `fingerprint`.
 #[uniffi::export]
 pub fn connect_paired(
     host: String,
@@ -267,8 +238,6 @@ pub fn connect_paired(
     )
 }
 
-/// `<kind>: <error>` for a failed pairing or paired connection, the kind read from `pi-rpc`'s
-/// errors.
 pub(crate) fn failure_reason(error: &anyhow::Error) -> String {
     let text = format!("{error:#}");
     let kind = if error.downcast_ref::<Unreachable>().is_some() {

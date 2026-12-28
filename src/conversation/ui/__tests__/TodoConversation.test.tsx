@@ -68,7 +68,6 @@ describe('the plan where the chosen look puts it', () => {
   it('tells its tab the plan’s progress', async () => {
     const seen: unknown[] = [];
     await open();
-    // The brief is the store's; reading it back through a fresh report keeps the test on the public surface.
     setBrief('probe', null);
     const { useBriefs } = jest.requireActual('../todoBriefs') as typeof import('../todoBriefs');
     function Probe() {

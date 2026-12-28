@@ -28,7 +28,6 @@ describe('erdLayout', () => {
   it('sizes a table to its rows and routes a relation square from row to row', () => {
     const posts = table('posts');
     expect(posts.h).toBe(posts.columns.length * 22 + 30);
-    // Gold is the theme's champagne.
     expect(posts.tint).toBe(colors.champagne);
     const fk = layout.relations[1];
     const first = fk.points[0];

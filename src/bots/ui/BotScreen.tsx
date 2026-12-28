@@ -48,17 +48,14 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [sendNote, setSendNote] = useState('');
-  // A submission not yet confirmed keeps its id: sending the same text again retries it.
   const pending = useRef<{ text: string; id: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [dailyOpen, setDailyOpen] = useState(false);
-  // Runs the server reported to a start or status read, newer than the list's; and runs asked for and not confirmed.
   const [confirmed, setConfirmed] = useState<Record<string, AssignmentRun>>({});
   const [local, setLocal] = useState<Record<string, LocalRun>>({});
   const launch = useRef<string | null>(null);
-  // Starts sent and not confirmed, by assignment: read before any re-render, so two taps send one.
   const asked = useRef(new Set<string>());
   const runsOnline = capabilities.botAssignmentRuns;
   const runOf = (id: string): AssignmentRun | undefined => confirmed[id] ?? history.data?.runs[id];
@@ -76,7 +73,6 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
     try {
       settle(assignmentId, await assignmentRun(client, botId, assignmentId, true));
     } catch (error) {
-      // Unconfirmed: it may have started. It stays asked until a run read replaces it.
       const reason = error instanceof Error && 'kind' in error && error.kind === 'host' ? error.message : null;
       setLocal((now) => ({ ...now, [assignmentId]: { kind: 'unconfirmed', reason } }));
     }
@@ -85,7 +81,6 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
   const historyData = history.data;
   useEffect(() => {
     if (!historyData) return;
-    // The list's runs replace each row's, except one still waiting for its start's answer.
     const reported = Object.keys(historyData.runs).filter((id) => !(asked.current.has(id) && local[id]?.kind === 'pending'));
     if (reported.length) {
       for (const id of reported) asked.current.delete(id);
@@ -100,7 +95,6 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
         return next;
       });
     }
-    // The submitted assignment, found by its submission id, starts once the list reports its run and it may start.
     const submission = launch.current;
     const made = submission ? historyData.assignments.find((a) => a.submissionId === submission) : undefined;
     if (!made) return;

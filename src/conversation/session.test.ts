@@ -76,6 +76,39 @@ describe('attach', () => {
     expect(conv.view.transcript.items).toHaveLength(1);
   });
 
+  describe('a snapshot while it is live, of the agent that woke behind it', () => {
+    const woken = (extra: Record<string, unknown> = {}) => snapshot({ messages: [userMessage('before'), userMessage('Go on')], state: { ...STATE, isStreaming: true }, ...extra });
+
+    it('is the conversation from then on, with no new attach', () => {
+      const { relay, conv } = live({ messages: [userMessage('before')] });
+      relay.deliver(woken());
+      expect(texts(conv)).toEqual(['before', 'Go on']);
+      expect(conv.view).toMatchObject({ status: 'live', transcript: { agent: { working: true } } });
+      relay.deliver(event({ type: 'message_start', message: userMessage('More') }));
+      expect(texts(conv)).toEqual(['before', 'Go on', 'More']);
+      expect(relay.attaches).toHaveLength(1);
+    });
+
+    it('leaves the message that woke it to its own answer', async () => {
+      const { relay, conv } = live({ messages: [userMessage('before')] });
+      const sent = conv.send('Go on');
+      relay.deliver(woken());
+      respond(relay, 0, { command: 'prompt', success: true });
+      await expect(sent).resolves.toMatchObject({ success: true });
+    });
+
+    it('keeps the ! command that woke it, and its output', async () => {
+      const { relay, conv } = live({ messages: [userMessage('before')] });
+      const sent = conv.send('!ls');
+      await flush();
+      relay.deliver(woken({ state: STATE }));
+      expect(conv.view.transcript.items.at(-1)).toMatchObject({ kind: 'shell', command: 'ls', status: 'running' });
+      respond(relay, 0, { command: 'bash', success: true, data: { exitCode: 0, output: 'README.md' } });
+      await sent;
+      expect(conv.view.transcript.items.filter((item) => item.kind === 'shell')).toMatchObject([{ command: 'ls', status: 'done', output: 'README.md' }]);
+    });
+  });
+
   it('a detached before the snapshot belongs to the previous attachment', () => {
     const { relay, conv } = setup();
     conv.start();
@@ -346,7 +379,7 @@ describe('answers', () => {
     const { clock, conv } = live({ questions: [confirmRequest] });
     const done = conv.answer('q-confirm', { confirmed: true });
     clock.advance(5000);
-    await expect(done).rejects.toThrow('timed out');
+    await expect(done).rejects.toThrow('the machine took too long to answer');
     expect(conv.view.transcript.questions[0].state).toBe('open');
   });
 
@@ -442,7 +475,7 @@ describe('history pages (history.rs)', () => {
     conv.loadOlder();
     expect(conv.view.history.status).toBe('loading');
     expect(relay.requests.map((r) => r.command)).toEqual([{ type: 'get_history_page', cursor: 'g:60' }]);
-    conv.loadOlder(); // one at a time
+    conv.loadOlder();
     expect(relay.requests).toHaveLength(1);
     relay.deliver(event({ type: 'message_start', message: userMessage('live') }));
     respond(relay, 0, { command: 'get_history_page', success: true, data: page(10, 50, 110) });
@@ -496,7 +529,6 @@ describe('history pages (history.rs)', () => {
 
   it('a step shown as an orphan result gains its call’s name and arguments when the page holding the call loads', async () => {
     const newest = page(60, 50, 110);
-    // The result's message carries no tool name: only the call says what ran.
     const orphan = { role: 'toolResult', toolCallId: 'c1', content: [{ type: 'text', text: '# readme' }], isError: false };
     const { relay, conv } = live({ ...newest, messages: [orphan, ...newest.messages.slice(1)] });
     const steps = () => conv.view.transcript.items.filter((i): i is ToolItem => i.kind === 'tool').map(({ callId, name, args, output, status }) => ({ callId, name, args, output, status }));
@@ -507,7 +539,6 @@ describe('history pages (history.rs)', () => {
     respond(relay, 0, { command: 'get_history_page', success: true, data: { ...older, messages: [...older.messages.slice(0, 49), call] } });
     await flush();
     expect(steps()).toEqual([{ callId: 'c1', name: 'read', args: { path: 'README.md' }, output: '# readme', status: 'done' }]);
-    // The step sits right after its call, and the orphan's place is gone.
     expect(texts(conv).slice(47, 52)).toEqual(['m57', 'm58', 'assistant', 'tool', 'm61']);
     expect(new Set(conv.view.transcript.items.map((i) => i.key)).size).toBe(conv.view.transcript.items.length);
   });
@@ -540,6 +571,55 @@ describe('history pages (history.rs)', () => {
     expect(new Set(conv.view.transcript.items.map((i) => i.key)).size).toBe(conv.view.transcript.items.length);
   });
 
+  describe('when the agent that woke sends its snapshot, whose pages are new', () => {
+    const numbered = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `m${from + i}`);
+
+    it('leaves the pages loaded before, which can be read again', async () => {
+      const { relay, conv } = live(page(60, 50, 110));
+      conv.loadOlder();
+      respond(relay, 0, { command: 'get_history_page', success: true, data: page(10, 50, 110) });
+      await flush();
+      relay.deliver(snapshot(page(62, 50, 112, 'h')));
+      expect(texts(conv)).toEqual(numbered(62, 112));
+      expect(conv.view.history).toEqual({ older: true, status: null });
+      conv.loadOlder();
+      expect(relay.requests[1].command).toEqual({ type: 'get_history_page', cursor: 'h:62' });
+      respond(relay, 1, { command: 'get_history_page', success: true, data: page(12, 50, 112, 'h') });
+      await flush();
+      expect(texts(conv)).toEqual(numbered(12, 112));
+      expect(new Set(conv.view.transcript.items.map((i) => i.key)).size).toBe(100);
+    });
+
+    it.each([
+      ['its page', { success: true, data: page(10, 50, 110) }],
+      ['a refusal', { success: false, error: 'history page unavailable or expired' }],
+    ])('takes %s asked for before for nothing, and loads on', async (_, late) => {
+      const { relay, conv } = live(page(60, 50, 110));
+      conv.loadOlder();
+      expect(conv.view.history.status).toBe('loading');
+      relay.deliver(snapshot(page(62, 50, 112, 'h')));
+      expect(conv.view.history).toEqual({ older: true, status: null });
+      respond(relay, 0, { command: 'get_history_page', ...late });
+      await flush();
+      expect(texts(conv)).toEqual(numbered(62, 112));
+      expect(conv.view.history).toEqual({ older: true, status: null });
+      conv.loadOlder();
+      respond(relay, 1, { command: 'get_history_page', success: true, data: page(12, 50, 112, 'h') });
+      await flush();
+      expect(texts(conv)).toEqual(numbered(12, 112));
+    });
+
+    it('and is short enough for no pages, has it all', async () => {
+      const { relay, conv } = live(page(60, 50, 110));
+      conv.loadOlder();
+      relay.deliver(snapshot({ messages: [userMessage('one')] }));
+      respond(relay, 0, { command: 'get_history_page', success: true, data: page(10, 50, 110) });
+      await flush();
+      expect(texts(conv)).toEqual(['one']);
+      expect(conv.view.history).toEqual({ older: false, status: null });
+    });
+  });
+
   it('a failed or non-adjacent page offers a retry of the same request', async () => {
     const { relay, conv } = live(page(60, 50, 110));
     conv.loadOlder();
@@ -570,6 +650,79 @@ describe('history pages (history.rs)', () => {
     respond(relay, 0, { command: 'get_history_chunk', success: true, data: { text: 'the end', start: 196608, previous: 131072, next: null } });
     await flush();
     expect(texts(conv)).toEqual(['the end']);
+  });
+});
+
+describe('abort while the agent asks: Pi answers it only once its dialogs are over', () => {
+  const working = () => live({ messages: [], state: { ...STATE, isStreaming: true } });
+  const cancelled = (relay: FakeRelay) => relay.sent.map(({ id, cancelled: yes, value, confirmed }) => [id, yes, value, confirmed]);
+  const NO = [true, undefined, undefined];
+  const settled = event({ type: 'agent_settled', aborted: true });
+
+  it('goes first, and then every open question is cancelled without waiting for its answer', async () => {
+    const { relay, conv } = working();
+    relay.deliver(event(confirmRequest));
+    relay.deliver(event(selectRequest));
+    const order: string[] = [];
+    const [request, send] = [relay.request.bind(relay), relay.send.bind(relay)];
+    relay.request = (session, command, options) => (order.push(String(command.type)), request(session, command, options));
+    relay.send = (message) => (order.push(String(message.id)), send(message));
+    const stopping = conv.abort();
+    expect(order).toEqual(['abort', 'q-confirm', 'q-select']);
+    expect(cancelled(relay)).toEqual([['q-confirm', ...NO], ['q-select', ...NO]]);
+    for (const id of ['q-confirm', 'q-select']) relay.deliver({ type: 'resolved', session: SESSION, id });
+    expect(conv.view.transcript.questions).toEqual([]);
+    respond(relay, 0, { command: 'abort', success: true });
+    await expect(stopping).resolves.toMatchObject({ success: true });
+  });
+
+  it('cancels one that comes meanwhile, but none of a later run', async () => {
+    const { relay, conv } = working();
+    void conv.abort();
+    expect(relay.sent).toEqual([]);
+    relay.deliver(event(selectRequest));
+    expect(cancelled(relay)).toEqual([['q-select', ...NO]]);
+    relay.deliver({ type: 'resolved', session: SESSION, id: 'q-select' });
+    relay.deliver(settled);
+    relay.deliver(event({ type: 'agent_start' }));
+    relay.deliver(event(confirmRequest));
+    expect(relay.sent).toHaveLength(1);
+  });
+
+  it('leaves alone a question being answered, and cancels it when that answer fails', async () => {
+    const { relay, conv } = working();
+    relay.deliver(event(confirmRequest));
+    const answered = conv.answer('q-confirm', { confirmed: true });
+    void conv.abort();
+    expect(relay.sent).toHaveLength(1);
+    relay.deliver({ type: 'error', session: SESSION, id: 'q-confirm', message: 'try again' });
+    await expect(answered).rejects.toThrow('try again');
+    expect(cancelled(relay).at(-1)).toEqual(['q-confirm', ...NO]);
+  });
+
+  it('that was never confirmed goes on cancelling, and takes no message into the run that ends', async () => {
+    const { relay, conv } = working();
+    const stopping = conv.abort();
+    relay.requests[0].answer.reject(new RelayRequestError('late', 'timeout'));
+    await expect(stopping).rejects.toThrow('late');
+    await expect(conv.send('And this')).rejects.toThrow('The agent is stopping. Send it once it has stopped.');
+    relay.deliver(event(selectRequest));
+    expect(cancelled(relay)).toEqual([['q-select', ...NO]]);
+    expect(relay.requests).toHaveLength(1);
+    relay.deliver(settled);
+    void conv.send('And this');
+    expect(relay.requests.at(-1)?.command).toEqual({ type: 'prompt', message: 'And this' });
+  });
+
+  it('that was refused changes nothing: the run goes on and takes messages', async () => {
+    const { relay, conv } = working();
+    const stopping = conv.abort();
+    respond(relay, 0, { command: 'abort', success: false, error: 'busy' });
+    await expect(stopping).rejects.toThrow('busy');
+    relay.deliver(event(selectRequest));
+    expect(relay.sent).toEqual([]);
+    void conv.send('And this');
+    expect(relay.requests.at(-1)?.command).toMatchObject({ message: 'And this', streamingBehavior: 'steer' });
   });
 });
 

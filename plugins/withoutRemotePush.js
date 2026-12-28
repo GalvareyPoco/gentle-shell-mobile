@@ -1,6 +1,3 @@
-// Removes Firebase Messaging's exported receiver: notifications are local only, so nothing should
-// accept remote pushes.
-
 const { withAndroidManifest } = require('expo/config-plugins');
 
 const TOOLS = 'http://schemas.android.com/tools';

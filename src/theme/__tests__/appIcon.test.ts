@@ -18,13 +18,11 @@ declare const __dirname: string;
 const ASSETS = path.resolve(__dirname, '../../../assets');
 type Png = ReturnType<typeof readPng>;
 const decoded = new Map<string, Png>();
-/** The PNG at `file` under assets/, decoded once per run (several tests look at the same layers). */
 const png = (file: string): Png => {
   let p = decoded.get(file);
   if (!p) decoded.set(file, (p = readPng(fs.readFileSync(path.resolve(ASSETS, file)))));
   return p;
 };
-/** A PNG's size and channels, from its header alone (8-bit RGB is 3 channels, RGBA 4): what the size checks need, without decoding every pixel. */
 const header = (file: string) => {
   const bytes = fs.readFileSync(path.resolve(ASSETS, file));
   const channels = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[bytes[25]] ?? 0;
@@ -63,7 +61,6 @@ describe('the icon variants', () => {
     expect(iconVariantFor('Gentle Panda').subject).toBe('gentle-panda');
     expect(iconVariantFor('Jellyfish').subject).toBe('jellyfish');
     expect(iconVariantFor('Lantern Night').subject).toBe('lantern-night');
-    // Rosefall Pink draws the Rosefall scene: the same subject, its own colors.
     expect(iconVariantFor('Rosefall Pink')).toMatchObject({ subject: 'rosefall', accent: '#f4a1b5' });
   });
 
@@ -71,7 +68,6 @@ describe('the icon variants', () => {
     expect(iconVariantForTheme({ name: 'Night Blue', bg: '#05070e', text: '#eeeeee', accent: '#80b0c8' }).id).toBe('gentle');
     expect(iconVariantForTheme({ name: 'Paper', bg: '#f8f7f4', text: '#222222', accent: '#4a70a0' }).id).toBe('studio_light');
     expect(iconVariantForTheme({ name: 'Hot Pink', bg: '#050305', text: '#ffffff', accent: '#f53a8a' }).id).toBe('gentleman_sexy');
-    // A bundled theme keeps its own.
     expect(iconVariantForTheme(THEMES.find((t) => t.name === 'Panda')!).id).toBe('panda');
   });
 
@@ -120,14 +116,12 @@ describe('the generated icons (scripts/icons/generate.mjs)', () => {
         shown++;
         if (p.pixels[i] !== 255 || p.pixels[i + 1] !== 255 || p.pixels[i + 2] !== 255) tinted.push(`${v.id} pixel ${i / 4}: ${p.pixels[i]},${p.pixels[i + 1]},${p.pixels[i + 2]}`);
       }
-      // One expect per layer, not per pixel: the first few off-white pixels name the fault.
       expect(tinted.slice(0, 5)).toEqual([]);
       expect(shown).toBeGreaterThan(432 * 432 * 0.03);
     }
   });
 
   it('keeps each icon recognisable at 48 px: its subject covers a fair share of the layer, apart from the background', () => {
-    // The rose's dots leave gaps (the desktop's pixel texture): its silhouette is what covers.
     for (const v of others) {
       const fg = png(`icons/android/${v.id}/${v.kind === 'rose' ? 'monochrome' : 'foreground'}.png`);
       let covered = 0;

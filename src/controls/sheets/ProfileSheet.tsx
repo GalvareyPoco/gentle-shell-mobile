@@ -5,6 +5,8 @@ import { useT } from '../../i18n';
 import { colors } from '../../theme';
 import { IslandSheet } from '../IslandSheet';
 import { useWriteCancel } from '../useWriteCancel';
+import { inUse, switchRows, type NamedRouting } from '../../profiles/library';
+import { groupTitle, ListHeading, ProfileSearch } from '../../profiles/listParts';
 import { EditProfilesContext } from '../../shell/EditProfilesContext';
 import { Button } from '../../ui/common';
 import { ControlWriteError, type ProfileList, type SessionControls } from '../controls';
@@ -26,10 +28,10 @@ export function ProfileSheet({ controls, list, current, onClose }: { controls: S
   useTheme();
   const t = useT();
   const [busy, setBusy] = useState(false);
-  // Closing the sheet cancels an apply still waiting for the session: it never applies late.
   const cancel = useWriteCancel();
   const [say, setSay] = useState<{ text: string; tone: Tone } | null>(null);
   const [confirm, setConfirm] = useState<{ name: string; title: string; message: string; token: string } | null>(null);
+  const [query, setQuery] = useState('');
   const editProfiles = useContext(EditProfilesContext);
 
   useEffect(() => {
@@ -82,7 +84,22 @@ export function ProfileSheet({ controls, list, current, onClose }: { controls: S
   } else if (!list.names.length) {
     body = <Hint>{t('native.profile.none')}</Hint>;
   } else {
-    body = list.names.map((name) => <Option key={name} title={name} detail={list.summary[name]} on={name === current} disabled={busy} onPress={() => apply(name)} />);
+    const profiles: readonly NamedRouting[] = list.profiles ?? list.names.map((name) => [name, {}]);
+    const used = inUse(profiles.map(([name]) => name), current, list.active, null);
+    const rows = switchRows(profiles, query, used);
+    body = (
+      <>
+        <ProfileSearch label={t('profiles.switch.search')} value={query} onChange={setQuery} />
+        {rows.length ? null : <Hint>{t('profiles.list.no_match')}</Hint>}
+        {rows.map((row) => {
+          if (row.kind === 'in-use') return <ListHeading key="in use" title={t('profiles.list.in_use')} />;
+          if (row.kind === 'group') return <ListHeading key={`group ${row.word ?? ''}`} title={groupTitle(row, t)} count={row.count} />;
+          const name = profiles[row.index][0];
+          const detail = [name === list.active ? t('profiles.chip.default') : '', list.summary[name]].filter(Boolean).join(' · ');
+          return <Option key={`profile ${name}`} title={name} detail={detail} on={name === current} disabled={busy} onPress={() => apply(name)} />;
+        })}
+      </>
+    );
   }
   return (
     <IslandSheet title={t('settings.models.profiles')} onClose={onClose}>

@@ -1,8 +1,7 @@
-import type { ViewStyle } from 'react-native';
+import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 import { palette, withAlpha } from './palette';
 
-/** The floating card of menus, the task island and the composer's pickers. */
 export function island(): ViewStyle {
   return {
     backgroundColor: palette.popover,
@@ -35,6 +34,10 @@ export function field(): ViewStyle {
     borderWidth: 1,
     borderColor: palette.input,
   };
+}
+
+export function lineText(fontSize: number): TextStyle {
+  return { color: palette.fg, fontSize, paddingVertical: 0, ...(Platform.OS === 'ios' && { lineHeight: fontSize * 1.2 }) };
 }
 
 export const ISLAND_ROW = 12;

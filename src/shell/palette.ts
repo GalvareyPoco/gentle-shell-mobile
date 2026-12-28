@@ -4,15 +4,11 @@ import { t, type TextKey } from '../i18n';
 import type { Branch } from '../git/parse';
 import type { MachineView } from '../machines/fleet';
 import { shownCategories } from '../screens/settingsPages';
-import { keyOf, tabKey, type TabsState } from '../state/tabs';
+import { keyOf, type TabsState } from '../state/tabs';
 import type { Remembered } from '../state/workspaces';
 import type { ScreenRoute } from './routes';
 import { CONNECTION_WORDS, folderName, normalizeFolder, sidebarWorkspaces, type WorkspaceData } from './sidebar';
 
-/**
- * Case-insensitive; a substring scores its position, a subsequence 100 plus its gaps; `null` when
- * it doesn't match.
- */
 export function fuzzyScore(query: string, text: string): number | null {
   if (!query) return 0;
   const lower = text.toLowerCase();
@@ -33,18 +29,14 @@ export function fuzzyScore(query: string, text: string): number | null {
 
 export type PaletteScreen = 'Settings' | 'RemoteAccess' | 'ScanMachine' | 'About' | 'Memory' | 'Bots';
 
-/** The desktop's screens that open over the shown tab, or its right drawer's Agents. */
 export type PaletteOverlay = 'agents' | 'sessions' | 'usage' | 'providers';
 
-/** The right drawer's docked panels for the shown session's folder. */
 export type PalettePanel = 'files' | 'changes' | 'branches' | 'memory';
 
 export type PaletteCategory = 'all' | 'commands' | 'workspaces' | 'tabs' | 'files' | 'branches';
 
-/** The chips, in order, with en.json `palette.category.*` and `palette.placeholder.*`. */
 const category = (value: PaletteCategory) => ({
   value,
-  /** Read when drawn, in the active language. */
   get label() {
     return t(`palette.category.${value}` as TextKey);
   },
@@ -64,14 +56,12 @@ export type PaletteAction =
   | { kind: 'overlay'; overlay: PaletteOverlay }
   | { kind: 'panel'; panel: PalettePanel }
   | { kind: 'open'; route: ScreenRoute }
-  /** The browser's New page: a blank card with an address field. */
   | { kind: 'newPage' }
-  /** A phone's workspace is a folder of sessions, so its open tabs close (the sessions keep running). */
+  | { kind: 'center' }
   | { kind: 'closeWorkspace'; tabs: string[] }
-  /** `/name` sent to the shown agent as a prompt (`PaletteSheet` sends it). */
+  | { kind: 'reload'; machineId: string; sessionId: string; title: string; cwd?: string }
   | { kind: 'slash'; machineId: string; sessionId: string; title: string; cwd?: string; text: string };
 
-/** The shown session's folder, as far as it was read: its files (relative) and local branches. */
 export interface PaletteFolder {
   machineId: string;
   root: string;
@@ -103,23 +93,19 @@ export type PaletteIcon =
   | 'scan-qr-code'
   | 'key-round'
   | 'zap'
-  | 'square-terminal';
+  | 'square-terminal'
+  | 'radar';
 
 export interface PaletteRow {
   key: string;
   icon: PaletteIcon;
   title: string;
-  /** Faint, after the title: "2 sessions", "working". */
   meta: string;
-  /** Muted, the rest of the row: "on Workstation". */
   detail: string;
   group: string;
   action: PaletteAction;
-  /** The shown tab, or the current one of its kind. */
   current: boolean;
-  /** Shown for its state only: neither pressed nor chosen with the keys. */
   disabled?: boolean;
-  /** A workspace's row: its key and name for Rename, and its open tabs for closing it. */
   workspace?: { key: string; name: string; tabs: string[] };
 }
 
@@ -135,22 +121,17 @@ const GROUP_KEYS = {
   gentleCommands: 'palette.group.gentle_commands',
 } as const satisfies Record<string, TextKey>;
 
-/** The group names, read in the active language. */
 export const GROUPS: Readonly<Record<keyof typeof GROUP_KEYS, string>> = Object.defineProperties(
   {} as Record<keyof typeof GROUP_KEYS, string>,
   Object.fromEntries(Object.entries(GROUP_KEYS).map(([group, key]) => [group, { enumerable: true, get: () => t(key) }])),
 );
 
-/** The app's own screens, under its name. */
 export const GENTLE_GROUP = 'Gentle Shell';
 
-/** Settings pages the commands don't name already, each a row (Remote access and About have theirs). */
 const PAGE_ICONS: Record<string, PaletteIcon> = { general: 'settings', appearance: 'sparkles', agents: 'shield-check' };
 
-/** en.json `palette.machines.*` and the session's status words. */
 const STATUS: Record<string, TextKey> = { working: 'palette.activity.working', waiting: 'native.status.waiting', idle: 'bots.state.idle', error: 'bots.state.failed' };
 
-/** `commands`: the shown agent's (`get_commands`), for its slash rows; none until they are read. */
 export function paletteRows(
   query: string,
   machines: readonly MachineView[],
@@ -176,7 +157,6 @@ export function paletteRows(
   return rows;
 }
 
-/** Where a workspace can start: each machine, its new-session form one tap away while connected. */
 function startRows(needle: string, machines: readonly MachineView[]): PaletteRow[] {
   if (!machines.length) return [addMachineRow(GROUPS.machines)];
   return machines
@@ -201,11 +181,6 @@ function addMachineRow(group: string): PaletteRow {
   return { ...command('add-machine', 'server-plus', t('workspace.machines.add'), t('palette.commands.add_machine_why'), { kind: 'screen', screen: 'RemoteAccess' }), group };
 }
 
-/**
- * Each workspace with its tab count and the current mark; opening one shows its tab (or its newest
- * session); a remembered one with none opens the new-session form on its machine, in its folder,
- * as the workspace menu does.
- */
 function workspaceRows(needle: string, machines: readonly MachineView[], tabs: TabsState, all: boolean, names?: Readonly<Record<string, string>>, remembered?: Remembered): PaletteRow[] {
   const scored = sidebarWorkspaces(machines, tabs, names, remembered)
     .workspaces.map((w) => [fuzzyScore(needle, w.name), w] as const)
@@ -234,7 +209,6 @@ function workspaceRows(needle: string, machines: readonly MachineView[], tabs: T
   });
 }
 
-/** By title, or "folder title". */
 function tabRows(needle: string, machines: readonly MachineView[], tabs: TabsState): PaletteRow[] {
   const scored: [number, PaletteRow][] = [];
   for (const tab of tabs.tabs) {
@@ -264,7 +238,6 @@ function tabRows(needle: string, machines: readonly MachineView[], tabs: TabsSta
   return scored.sort((a, b) => a[0] - b[0]).map(([, row]) => row);
 }
 
-/** A machine whose name matches lists every session. */
 function machineRows(needle: string, machines: readonly MachineView[]): PaletteRow[] {
   const found = (text: string) => fuzzyScore(needle, text) !== null;
   const rows: PaletteRow[] = [];
@@ -315,7 +288,6 @@ function machineRows(needle: string, machines: readonly MachineView[]): PaletteR
   return rows;
 }
 
-/** Where the connected machines' sessions run; a new session there. */
 function folderRows(needle: string, machines: readonly MachineView[]): PaletteRow[] {
   const found = (text: string) => fuzzyScore(needle, text) !== null;
   const rows: PaletteRow[] = [];
@@ -347,10 +319,6 @@ function folderRows(needle: string, machines: readonly MachineView[]): PaletteRo
   return rows;
 }
 
-/**
- * The commands a phone reaches: the overlays need a shown tab on a connected machine, except Usage,
- * which picks a machine itself.
- */
 function commandRows(needle: string, machines: readonly MachineView[], tabs: TabsState, slash: readonly SlashCommand[] | undefined): PaletteRow[] {
   const shown = tabs.tabs.find((tab) => keyOf(tab) === tabs.active);
   const shownView = shown ? machines.find((m) => m.machine.id === shown.machineId) : undefined;
@@ -370,6 +338,7 @@ function commandRows(needle: string, machines: readonly MachineView[], tabs: Tab
     addMachineRow(GENTLE_GROUP),
     ...(live && shownView?.capabilities.files ? [gentle('files', 'files', t('palette.commands.files'), t('palette.commands.files_why'), { kind: 'panel', panel: 'files' })] : []),
     ...(live && shownView?.capabilities.exec ? [gentle('git-changes', 'git-branch', t('palette.commands.git_changes'), t('palette.commands.git_changes_why'), { kind: 'panel', panel: 'changes' })] : []),
+    command('center', 'radar', t('command_center.name'), t('palette.commands.command_center_why'), { kind: 'center' }),
     command('open-page', 'globe', t('native.browser.open_page'), t('native.browser.open_page_why'), { kind: 'newPage' }),
     command('scan-machine', 'scan-qr-code', t('native.discovery.scan_qr'), t('native.palette.scan_qr_why'), { kind: 'screen', screen: 'ScanMachine' }),
     command('remote', 'globe', t('settings.nav.remote_access'), t('native.palette.remote_why'), { kind: 'screen', screen: 'RemoteAccess' }),
@@ -387,7 +356,7 @@ function commandRows(needle: string, machines: readonly MachineView[], tabs: Tab
   if (live && shown && slash) {
     const entry = shownView.sessions.find((s) => s.id === shown.sessionId);
     const title = entry?.title.trim() || shown.title || t('native.session.untitled');
-    commands.push(...slashRows(slash, { machineId: shown.machineId, sessionId: shown.sessionId, title, cwd: entry?.cwd ?? shown.cwd }));
+    commands.push(...slashRows(slash, { machineId: shown.machineId, sessionId: shown.sessionId, title, cwd: entry?.cwd ?? shown.cwd }, shownView.capabilities.restartIfIdle));
   }
   const matched = commands
     .map((row, i) => {
@@ -401,35 +370,41 @@ function commandRows(needle: string, machines: readonly MachineView[], tabs: Tab
   return matched.map(([, , row]) => row);
 }
 
-/** The phone can open: the app's own commands, listed before the agent's, worded by their key. */
+const RELOAD = 'reload';
+
 const APP_COMMANDS: readonly (readonly [string, TextKey])[] = [
   ['settings', 'session.builtins.settings'],
   ['resume', 'session.builtins.resume'],
   ['login', 'session.builtins.login'],
+  [RELOAD, 'session.builtins.reload'],
   ['gentle:customize', 'session.builtins.gentle_customize'],
   ['gentle:persona', 'session.builtins.gentle_persona'],
   ['gentle:status', 'session.builtins.gentle_status'],
 ];
 
-/** Channels and terminal surfaces. */
 const HIDDEN = new Set(['gentle:desktop', 'gentle-ui:event', 'gentle:guide', 'gentle:panel']);
 
-/** Known commands the desktop has no implementation for yet. */
 const SOON = new Set(['tree', 'scoped-models', 'import', 'share', 'trust', 'gentle:voice', 'gentle:images']);
 
-/**
- * Commands never sent: the desktop's built-ins and the routed screens the phone has no counterpart
- * for (`route`: Local stats tab, Jobs, the palette itself, Changes, Tower and Music (out of scope),
- * the permission and review pickers).
- */
 const NOT_HERE = new Set([
   'model', 'thinking', 'session', 'fork', 'hotkeys', 'changelog', 'bug', 'history', 'logout', 'new', 'clone',
-  'compact', 'name', 'copy', 'export', 'reload', 'web', 'ui-template',
+  'compact', 'name', 'copy', 'export', 'web', 'ui-template',
   'gentle:stats', 'gentle:jobs', 'gentle:commands', 'gentle:changes', 'gentle:tower', 'gentle:music', 'gentle:mode', 'gentle:yolo', 'gentle:review-mode',
 ]);
 
-function routeOf(name: string, shown: { machineId: string; sessionId: string }): PaletteAction | null {
+interface ShownSession {
+  machineId: string;
+  sessionId: string;
+  title: string;
+  cwd?: string;
+}
+
+const place = ({ machineId, sessionId, title, cwd }: ShownSession) => ({ machineId, sessionId, title, ...(cwd ? { cwd } : {}) });
+
+function routeOf(name: string, shown: ShownSession): PaletteAction | null {
   switch (name) {
+    case RELOAD:
+      return { kind: 'reload', ...place(shown) };
     case 'settings':
     case 'gentle:customize':
       return { kind: 'screen', screen: 'Settings' };
@@ -452,19 +427,14 @@ function routeOf(name: string, shown: { machineId: string; sessionId: string }):
   }
 }
 
-/**
- * For the shown agent: `/name`, its description (the app's own by key), under Skills (`skill:`),
- * Gentle commands (`gentle:`) or Commands; a routed one opens its screen, any other is sent as
- * `/name`.
- */
-function slashRows(commands: readonly SlashCommand[], shown: { machineId: string; sessionId: string; title: string; cwd?: string }): PaletteRow[] {
+function slashRows(commands: readonly SlashCommand[], shown: ShownSession, canReload: boolean): PaletteRow[] {
   const seen = new Set<string>();
   const rows: PaletteRow[] = [];
   const add = (raw: string, detail: string) => {
     const name = commandName(raw);
     if (name === null) return;
     const folded = name.toLowerCase();
-    if (HIDDEN.has(folded) || NOT_HERE.has(folded) || SOON.has(folded) || seen.has(folded)) return;
+    if (HIDDEN.has(folded) || NOT_HERE.has(folded) || SOON.has(folded) || seen.has(folded) || (folded === RELOAD && !canReload)) return;
     seen.add(folded);
     const skill = name.startsWith('skill:');
     rows.push({
@@ -474,7 +444,7 @@ function slashRows(commands: readonly SlashCommand[], shown: { machineId: string
       meta: '',
       detail,
       group: skill ? GROUPS.skills : name.startsWith('gentle:') ? GROUPS.gentleCommands : GROUPS.commands,
-      action: routeOf(name, shown) ?? { kind: 'slash', machineId: shown.machineId, sessionId: shown.sessionId, title: shown.title, ...(shown.cwd ? { cwd: shown.cwd } : {}), text: `/${name}` },
+      action: routeOf(name, shown) ?? { kind: 'slash', ...place(shown), text: `/${name}` },
       current: false,
     });
   };
@@ -483,7 +453,6 @@ function slashRows(commands: readonly SlashCommand[], shown: { machineId: string
   return rows;
 }
 
-/** The shown folder's files, ranked once typed. */
 function fileRows(needle: string, folder: PaletteFolder, limit: number): PaletteRow[] {
   const rows: PaletteRow[] = [];
   {
@@ -506,7 +475,6 @@ function fileRows(needle: string, folder: PaletteFolder, limit: number): Palette
   return rows;
 }
 
-/** The current one first, then by score. */
 function branchRows(needle: string, folder: PaletteFolder, limit: number): PaletteRow[] {
   const rows: PaletteRow[] = [];
   {
@@ -531,48 +499,10 @@ function branchRows(needle: string, folder: PaletteFolder, limit: number): Palet
   return rows;
 }
 
-/**
- * The home's search: the open tabs (`tabRows`), then the sessions of the connected machines no tab
- * holds, by title, "folder title" or machine (`machineRows`' match), best first; nothing until
- * something is typed.
- */
-export function homeRows(query: string, machines: readonly MachineView[], tabs: TabsState): PaletteRow[] {
-  const needle = query.trim().toLowerCase();
-  if (!needle) return [];
-  const open = new Set(tabs.tabs.map(keyOf));
-  const scored: [number, PaletteRow][] = [];
-  for (const view of machines) {
-    if (view.state !== 'connected') continue;
-    const name = view.machine.name;
-    for (const s of view.sessions) {
-      if (open.has(tabKey(view.machine.id, s.id))) continue;
-      const title = s.title.trim() || t('native.session.untitled');
-      const folder = s.cwd ? folderName(s.cwd) : '';
-      const score = fuzzyScore(needle, title) ?? fuzzyScore(needle, `${folder} ${title}`) ?? fuzzyScore(needle, name);
-      if (score === null) continue;
-      scored.push([
-        score,
-        {
-          key: `session:${view.machine.id}/${s.id}`,
-          icon: 'message-square',
-          title,
-          meta: STATUS[s.state ?? ''] ? t(STATUS[s.state ?? '']) : '',
-          detail: [folder, name].filter(Boolean).join(' · '),
-          group: t('native.home.sessions'),
-          action: { kind: 'session', machineId: view.machine.id, sessionId: s.id, title, cwd: s.cwd },
-          current: false,
-        },
-      ]);
-    }
-  }
-  return [...tabRows(needle, machines, tabs), ...scored.sort((a, b) => a[0] - b[0]).map(([, row]) => row)];
-}
-
 function command(key: string, icon: PaletteIcon, title: string, detail: string, action: PaletteAction): PaletteRow {
   return { key: `command:${key}`, icon, title, meta: '', detail, group: GROUPS.commands, action, current: false };
 }
 
-/** Group headers and rows in display order. */
 export function paletteLines(rows: readonly PaletteRow[]): ({ header: string } | { row: PaletteRow })[] {
   const lines: ({ header: string } | { row: PaletteRow })[] = [];
   let group = '';

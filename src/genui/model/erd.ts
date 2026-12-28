@@ -424,7 +424,6 @@ function diff(old: Erd, next: Erd): ErdChange[] {
       push(change);
     }
   }
-  // A relation taken out above may have cleared a key the new version keeps.
   for (const t of next.tables)
     for (const c of t.columns) {
       const was = columnOf(sim, { table: t.id, column: c.name });

@@ -13,7 +13,6 @@ describe('tabs', () => {
     const twice = openTab(openTab(once, b), { ...a, title: '' });
     expect(twice.tabs.map((t) => t.sessionId)).toEqual(['s-a', 's-b']);
     expect(twice.active).toBe(tabKey('m1', 's-a'));
-    // A blank title keeps the one known.
     expect(twice.tabs[0].title).toBe('Fix the form');
   });
 

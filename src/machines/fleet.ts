@@ -10,7 +10,6 @@ import type { Machine, MachineStore } from './store';
 export interface PairingEvents {
   onCode(code: string): void;
   onPaired(machine: Machine): void;
-  /** It ended without pairing; `reason` is the bridge's, never shown as it is. */
   onFailed(kind: PairingFailureKind, reason: string): void;
 }
 
@@ -24,7 +23,6 @@ export interface MachineView {
   machine: Machine;
   state: ConnectionState;
   sessions: SessionEntry[];
-  /** The current connection brought a session list; until then `sessions` is empty or an earlier connection's. */
   listed?: boolean;
   reason: string | null;
   capabilities: Capabilities;
@@ -132,7 +130,6 @@ export class Fleet {
     const machines = this.options.store.machines;
     const keys = new Map(machines.map((m) => [m.id, dialKey(m)]));
     for (const [id, entry] of this.clients) {
-      // Kept while it still dials the same place (a paired machine paired again moves).
       if (keys.get(id) === entry.key) continue;
       entry.stop();
       entry.client.close();

@@ -31,7 +31,6 @@ describe('entry points', () => {
     await fireEvent.press(screen.getByLabelText('Menu'));
     await fireEvent.press(screen.getByLabelText('Profiles'));
     await pump();
-    // `open_providers`: over the shell, not pushed screens.
     expect(screen.getByLabelText('Profiles screen')).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
     await pump();
@@ -66,7 +65,8 @@ describe('entry points', () => {
     );
     await pump();
     expect(screen.getByRole('button', { name: 'balanced, default' })).toBeTruthy();
-    // Not opened from a tab: no session of its own to act on.
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
+    expect(screen.getByRole('button', { name: 'Make default' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Use in this session' })).toBeNull();
   });
 

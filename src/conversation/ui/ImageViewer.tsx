@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { colors, motion } from '../../theme';
 import { Ico } from '../../ui/Lucide';
 import { useBackClose } from '../../ui/useBackClose';
+import { useHidesChat } from './hooks';
 import { clampPan, doubleTap, DOUBLE_TAP_MS, IDENTITY, pan, pinch, spreadOf, stepZoom, TAP_SLOP, type Box, type Point, type Spread, type Zoom } from './zoom';
 import { themed, useTheme } from '../../theme/store';
 
@@ -39,6 +40,7 @@ export function ImageViewer({ uri, label, onClose }: ImageViewerProps) {
   const top = useContext(SafeAreaInsetsContext)?.top ?? 0;
   const reduced = useReducedMotion();
   useBackClose(onClose);
+  useHidesChat();
 
   const box = useRef<Box>({ width: 0, height: 0 });
   const center = useRef<Point>({ x: 0, y: 0 });

@@ -69,7 +69,6 @@ export const textDiff = (file: ReviewFile): DiffLine[] =>
     (l, i, all) => l.kind !== 'ctx' || all.slice(Math.max(0, i - 2), i + 3).some((x) => x.kind !== 'ctx'),
   );
 
-export const filesOf = (spec: ReviewSpec): ReviewFile[] => arr<ReviewFile>(spec.files).filter((f) => isObject(f));
 export const hunksOf = (file: ReviewFile): ReviewHunk[] => arr<ReviewHunk>(file.hunks).filter((h) => isObject(h));
 
 export const hunkName = (file: ReviewFile, at: number): string =>
@@ -86,10 +85,6 @@ export interface HunkAt {
   hunk: ReviewHunk;
 }
 
-/**
- * Every hunk with its id: the agent's, else `h<n>` from the hunk's place in the whole review
- * (1-based), moving on while that id is given to another hunk or already taken.
- */
 export function hunksAt(spec: ReviewSpec): HunkAt[] {
   const files = arr<ReviewFile>(spec.files);
   const given = new Set(files.flatMap((f) => (isObject(f) ? arr<ReviewHunk>(f.hunks) : [])).filter((h) => isObject(h) && identified(h)).map((h) => h.id as string));
@@ -201,15 +196,8 @@ export function reviewEvent(surface: Review, work: ReviewWork): GenUiEvent {
 
 export type Decisions = Record<string, Decision>;
 
-export function decisionsOf(spec: ReviewSpec): Decisions {
-  const out: Decisions = {};
-  for (const [id, pick] of Object.entries(workOf(spec))) if (pick.decision) out[id] = pick.decision;
-  return out;
-}
-
 export function decisionsEvent(surface: Review, decisions: Decisions): GenUiEvent {
   const work = workOf(surface.spec);
   for (const [id, decision] of Object.entries(decisions)) if (work[id]) work[id] = { ...work[id], decision };
   return reviewEvent(surface, work);
 }
-

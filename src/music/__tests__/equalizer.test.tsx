@@ -26,11 +26,9 @@ jest.mock('expo-battery', () => ({
   addLowPowerModeListener: () => ({ remove: () => undefined }),
 }));
 
-/** The equalizer's well is hidden from accessibility. */
 const HIDDEN = { includeHiddenElements: true };
 const PAUSED = '{"ok": true, "running": true, "playing": false, "volume": 80, "name": "Cafe Rain", "genre": "jazz", "mood": "rainy cafe"}';
 
-// The bars move on Reanimated's frames: Jest's timers run them.
 fakeTimeHere();
 
 let app: FakeAppState;
@@ -50,7 +48,6 @@ async function advance(ms: number) {
   await act(async () => void jest.advanceTimersByTime(ms));
 }
 
-/** A bar's height now: its animated style's when it has one, else its style's. */
 function heightOf(el: { props: Record<string, unknown> }): number {
   const animated = (el.props.jestAnimatedStyle as { value?: { height?: number } } | undefined)?.value?.height;
   if (typeof animated === 'number') return animated;
@@ -99,7 +96,6 @@ describe('the player’s equalizer (view.rs `render_equalizer`)', () => {
     await fireEvent.press(screen.getByLabelText('Music'));
     await pump();
     expect(eqHeights()).toHaveLength(EQ_BARS);
-    // The popover's island carries the same label; the ♪ button closes it.
     await fireEvent.press(screen.getByTestId('music-button'));
     await pump();
     expect(eqHeights()).toEqual([]);
@@ -170,8 +166,6 @@ describe('the player’s equalizer (view.rs `render_equalizer`)', () => {
   });
 
   it('leaves no timer once unmounted', async () => {
-    // A first render leaves one timer of the test environment's own, moving or not (a paused,
-    // closed player leaves it too); count from after it.
     const warm = await show(paused(), false);
     await act(async () => warm.unmount());
     await advance(200);
@@ -180,7 +174,6 @@ describe('the player’s equalizer (view.rs `render_equalizer`)', () => {
     await advance(400);
     expect(jest.getTimerCount()).toBeGreaterThan(base);
     await act(async () => view.unmount());
-    // Reanimated's own frame timers drain within a frame or two; the bars' clocks must not outlive them.
     await advance(200);
     expect(jest.getTimerCount()).toBeLessThanOrEqual(base);
     await advance(5000);

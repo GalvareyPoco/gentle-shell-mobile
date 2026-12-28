@@ -1,16 +1,5 @@
 import type { TextKey } from '../i18n';
 import type { MachineView } from '../machines/fleet';
-import type { SessionRowData } from '../shell/sidebar';
-
-export const RECENT = 3;
-
-export function recentSessions(group: { rows: readonly SessionRowData[] }): SessionRowData[] {
-  return group.rows
-    .map((row, i) => [row, i] as const)
-    .sort(([a, i], [b, j]) => (b.session.since ?? 0) - (a.session.since ?? 0) || i - j)
-    .slice(0, RECENT)
-    .map(([row]) => row);
-}
 
 export type HomeSidebar = 'drawer' | 'rail' | 'open';
 

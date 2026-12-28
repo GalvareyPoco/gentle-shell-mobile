@@ -37,7 +37,6 @@ const saved = async (storage: KeyValueStorage) => JSON.parse((await storage.getI
 const at = (pageX: number) => ({ nativeEvent: { pageX, pageY: 400, timestamp: 0 }, touchHistory: { touchBank: [] } });
 const filesHandle = () => screen.getByLabelText('Resize Files sidebar');
 
-/** A live session with a folder (so the right sidebar has something to show), at `width`. */
 async function liveShell(width: number, storage: KeyValueStorage = new MemoryStorage()) {
   await setWindow(width);
   const env = await toolsFleet();
@@ -77,7 +76,6 @@ describe('a medium window (a foldable unfolded, an iPad in portrait or Split Vie
     expect(screen.queryByTestId('drawer-scrim-left')).toBeNull();
     expect(screen.getByTestId('shell-content')).toBeTruthy();
     expect(screen.queryByTestId('docked-right')).toBeNull();
-    // The activity rail's toggle opens it (the only right-sidebar toggle where the rail stands).
     await fireEvent.press(screen.getByLabelText('Show panel'));
     expect(screen.getByTestId('drawer-scrim-right')).toBeTruthy();
   });
@@ -92,7 +90,6 @@ describe('a medium window (a foldable unfolded, an iPad in portrait or Split Vie
     await act(async () => expect(back.press()).toBe(true));
     await fireEvent.press(screen.getByLabelText('Compact workspace sidebar'));
     expect(widthOf('docked-left')).toBe(42);
-    // Not a drawer either.
     expect(screen.queryByTestId('drawer-scrim-left')).toBeNull();
     expect(await saved(storage)).toMatchObject({ left: false });
     await fireEvent.press(screen.getByLabelText('Expand workspace sidebar'));
@@ -139,21 +136,18 @@ describe('an expanded window (an iPad in landscape, a large foldable)', () => {
     expect(handle.props.accessibilityValue).toMatchObject({ min: 200, max: 480, now: 260 });
     const at = (pageX: number) => ({ nativeEvent: { pageX, pageY: 400, timestamp: 0 }, touchHistory: { touchBank: [] } });
 
-    // Leftward widens the right sidebar: 260 + 100.
     await fireEvent(handle, 'responderGrant', at(1340));
     await fireEvent(handle, 'responderMove', at(1240));
     expect(widthOf('docked-right')).toBe(360);
     await fireEvent(handle, 'responderRelease', at(1240));
     expect(await saved(storage)).toMatchObject({ rightWidth: 360 });
 
-    // Far left: held at the maximum.
     await fireEvent(handle, 'responderGrant', at(1240));
     await fireEvent(handle, 'responderMove', at(400));
     expect(widthOf('docked-right')).toBe(480);
     await fireEvent(handle, 'responderRelease', at(400));
     expect(await saved(storage)).toMatchObject({ rightWidth: 480 });
 
-    // Far right: held at the minimum, never collapsed.
     await fireEvent(handle, 'responderGrant', at(1120));
     await fireEvent(handle, 'responderMove', at(1590));
     expect(widthOf('docked-right')).toBe(200);
@@ -271,7 +265,6 @@ it('a double tap saves the default 260 even where it does not fit, and shows it 
     await fireEvent(filesHandle(), 'responderGrant', at(600));
     await fireEvent(filesHandle(), 'responderRelease', at(600));
   }
-  // At 840 the room is 220: shown fitted, saved as the default.
   expect(widthOf('docked-right')).toBe(220);
   expect(layout.snapshot().rightWidth).toBe(260);
   expect(JSON.parse((await storage.getItem(LAYOUT_KEY)) ?? 'null')).toEqual({ version: 1, left: true, right: true, rightWidth: 260, leftWidth: 260, tabs: 'vertical' });
@@ -322,7 +315,6 @@ it('a drawer open before a widening does not come back when the window narrows (
   expect(screen.queryByTestId('drawer-scrim-right')).toBeNull();
 });
 
-/** Two open tabs on a live machine with a folder, the first shown, at `width`. */
 async function framedAt(width: number) {
   await setWindow(width);
   const env = await toolsFleet();
@@ -348,7 +340,6 @@ describe('the frame on a wide window', () => {
     expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ minHeight: 36 });
     const row = screen.getByTestId('docked-row');
     expect(style('docked-row')).toMatchObject({ flexDirection: 'row', paddingHorizontal: 6, paddingBottom: 6, gap: 6 });
-    // The title bar is above the row, not inside a column of it.
     expect(within(row).queryByTestId('title-bar')).toBeNull();
     for (const id of ['docked-left', 'conversation-card', 'docked-right', 'activity-rail']) expect(within(row).getByTestId(id)).toBeTruthy();
     expectCard('docked-left');
@@ -415,12 +406,10 @@ describe('the activity rail at the far right', () => {
     expect(within(card).queryByLabelText('Activity rail')).toBeNull();
     expect(within(card).queryByLabelText('Sidebar views')).toBeNull();
     expect(within(rail).getByRole('tab', { name: 'Files', selected: true })).toBeTruthy();
-    // The card keeps the folder's header, the search, the tree and the branch footer.
     expect(within(card).getByText('shop')).toBeTruthy();
     expect(within(card).getByLabelText('Search files')).toBeTruthy();
     expect(within(card).getAllByTestId('tree-entry').length).toBeGreaterThan(0);
     expect(within(card).getByTestId('files-branch')).toBeTruthy();
-    // The handle stays on the card's inner edge.
     expect(screen.getByLabelText('Resize Files sidebar')).toBeTruthy();
   });
 
@@ -430,7 +419,6 @@ describe('the activity rail at the far right', () => {
     await fireEvent.press(within(rail()).getByRole('tab', { name: 'Git' }));
     expect(within(rail()).getByRole('tab', { name: 'Git', selected: true })).toBeTruthy();
     const card = () => screen.getByTestId('docked-right');
-    // Git keeps its own two sections, as the desktop's Git tool.
     expect(within(card()).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
     expect(within(card()).getByRole('tab', { name: 'Branches' })).toBeTruthy();
     expect(within(card()).queryByRole('tab', { name: 'Files' })).toBeNull();
@@ -449,7 +437,6 @@ describe('the activity rail at the far right', () => {
     expect(screen.getByTestId('activity-rail')).toBeTruthy();
     await fireEvent.press(within(screen.getByTestId('activity-rail')).getByLabelText('Show panel'));
     expect(screen.getByTestId('docked-right')).toBeTruthy();
-    // A docked tool picked while the panel is hidden shows it.
     await fireEvent.press(within(screen.getByTestId('activity-rail')).getByLabelText('Hide panels'));
     await fireEvent.press(within(screen.getByTestId('activity-rail')).getByRole('tab', { name: 'Git' }));
     expect(within(screen.getByTestId('docked-right')).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
@@ -520,15 +507,10 @@ describe('a phone (412 dp) keeps its layout', () => {
     await fireEvent.press(screen.getByLabelText('Show Files sidebar'));
     const files = screen.getByLabelText('Files sidebar');
     expect(within(files).getByLabelText('Activity rail')).toBeTruthy();
-    // One switcher, the rail's row: no tab row of the Files sidebar's own.
     expect(within(files).queryByLabelText('Sidebar views')).toBeNull();
   });
 });
 
-/**
- * Workstation with its two sessions in `shop`, and an open tab in `blog` (a folder of its own: a
- * second workspace); the `shop` tab shown.
- */
 async function workspacesAt(width: number, storage = new MemoryStorage()) {
   await setWindow(width);
   const env = await toolsFleet();
@@ -614,31 +596,26 @@ describe('resizing the left sidebar', () => {
     const handle = () => screen.getByLabelText('Resize sidebar');
     expect(handle().props.accessibilityRole).toBe('adjustable');
     expect(handle().props.accessibilityValue).toMatchObject({ min: 200, max: 480, now: 260 });
-    // Sits on the card's inner edge, in the 6 dp gap: 6 + 260 + 3 − 12.
     expect(StyleSheet.flatten(handle().props.style)).toMatchObject({ position: 'absolute', left: 257, width: 24 });
 
-    // Rightward widens the left sidebar: 260 + 100.
     await fireEvent(handle(), 'responderGrant', at(269));
     await fireEvent(handle(), 'responderMove', at(369));
     expect(widthOf('docked-left')).toBe(360);
     await fireEvent(handle(), 'responderRelease', at(369));
     expect(await saved(storage)).toMatchObject({ leftWidth: 360 });
 
-    // Far right: held at the maximum.
     await fireEvent(handle(), 'responderGrant', at(369));
     await fireEvent(handle(), 'responderMove', at(1500));
     expect(widthOf('docked-left')).toBe(480);
     await fireEvent(handle(), 'responderRelease', at(1500));
     expect(await saved(storage)).toMatchObject({ leftWidth: 480 });
 
-    // Far left: held at the minimum, never collapsed.
     await fireEvent(handle(), 'responderGrant', at(489));
     await fireEvent(handle(), 'responderMove', at(10));
     expect(widthOf('docked-left')).toBe(200);
     await fireEvent(handle(), 'responderRelease', at(10));
     expect(await saved(storage)).toMatchObject({ leftWidth: 200, left: true });
 
-    // A narrower window holds it to 40 %: 400 at 1000.
     await setWindow(1000);
     await fireEvent(handle(), 'responderGrant', at(209));
     await fireEvent(handle(), 'responderMove', at(900));

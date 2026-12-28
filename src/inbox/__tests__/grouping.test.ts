@@ -1,6 +1,5 @@
 import { sessionStatus } from '../grouping';
 
-// 2023-11-14 22:13:20 UTC; the reader is at UTC-6.
 const now = 1_700_000_000_000;
 const offset = -6 * 3600;
 const tenMinAgo = now - 600_000;

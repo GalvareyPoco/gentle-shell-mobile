@@ -13,7 +13,6 @@ const tooLong = (url: string): boolean => typeof url !== 'string' || url.length 
 export interface BrowserPage {
   id: number;
   url: string;
-  /** Gentle Design's canvas (titled by its design), not a web page (titled by its host). */
   design: boolean;
   agent: boolean;
   machineId: string | null;
@@ -44,7 +43,6 @@ export class BrowserStore {
     return store;
   }
 
-  /** Reads the dock choice; a change made meanwhile wins. */
   async load(): Promise<void> {
     let raw: string | null = null;
     try {
@@ -76,7 +74,6 @@ export class BrowserStore {
     return this.add({ url: '', design: false, agent: false, machineId: null, source: '' }, true);
   }
 
-  /** A blank card's (or a header's) address: the card that already has it shows instead (a blank one gives way). */
   address(id: number, url: string): void {
     const page = this.page(id);
     if (!page) return;
@@ -99,10 +96,6 @@ export class BrowserStore {
     return this.add({ url, design: false, agent: false, machineId: null, source: '' }, true);
   }
 
-  /**
-   * A page an agent opened waits in the tray; one already open reloads; -1 for a URL past
-   * `MAX_AGENT_URL`.
-   */
   agentWeb(url: string, machineId: string, source: string): number {
     if (tooLong(url)) return -1;
     const existing = this.agentPage(url, machineId);
@@ -113,7 +106,6 @@ export class BrowserStore {
     return this.add({ url, design: false, agent: true, machineId, source }, false);
   }
 
-  /** Kept in the tray when it opens, reloaded in place, removed when it stops. */
   canvas(notice: CanvasNotice, machineId: string, source: string): void {
     if (notice.kind === 'stopped') {
       const gone = this.state.pages.filter((p) => p.design && p.machineId === machineId).map((p) => p.id);

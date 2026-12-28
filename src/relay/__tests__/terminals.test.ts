@@ -4,7 +4,6 @@ import type { RelayClient } from '../client';
 import { TOOLS_HELLO } from '../fakeToolsSample';
 import { attachTerminal, closeTerminal, listTerminals, openTerminal, resizeTerminal, sendTerminalInput } from '../terminals';
 
-/** A client whose host offers every tool (less `off`) and answers nothing: the test answers. */
 const connected = (off: Record<string, false> = {}) => silentRelay({ hello: { ...TOOLS_HELLO, ...off } });
 
 const answers = <T>(call: (c: RelayClient) => Promise<T>, sent: Record<string, unknown>, answer: (id: string) => Record<string, unknown>, expected: T) =>

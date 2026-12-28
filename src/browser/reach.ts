@@ -1,9 +1,5 @@
-// An agent's loopback URL means the agent's machine, not the phone: it is loaded from the machine's
-// tailnet address only when that answers.
-
 import { hostPort, isLoopbackUrl, withHost } from './url';
 
-/** Whether something answers at `url` (any HTTP answer counts); a probe that throws counts as no. */
 export type Probe = (url: string) => Promise<boolean>;
 
 export type Reach =
@@ -35,7 +31,6 @@ export async function resolvePage(page: { url: string; agent: boolean }, machine
 
 export const PROBE_MS = 4000;
 
-/** The app's probe: a plain GET with no credentials; any answer (even an error status) means the port is reachable. */
 export const fetchProbe: Probe = async (url) => {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), PROBE_MS);

@@ -41,16 +41,15 @@ describe('BotsScreen', () => {
     expect(create().props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.changeText(screen.getByLabelText('Name'), 'Docs');
     await fireEvent.changeText(screen.getByLabelText('What is it for?'), 'Keep the docs fresh');
-    // The folders its sessions and bots use are one tap away.
     expect(screen.getByLabelText('Use /home/me/shop')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Choose a folder'));
     await pump();
     await fireEvent.press(screen.getByLabelText('shop, folder, repository'));
     await pump();
-    await fireEvent.press(screen.getByLabelText('Open a session in shop')); // the picker’s button picks the folder here
+    await fireEvent.press(screen.getByLabelText('Open a session in shop'));
     await pump();
-    expect(env.sent('open')).toEqual([]); // no session was started
-    expect(screen.getAllByText('/home/me/shop')).toHaveLength(2); // chosen, and among the recent ones
+    expect(env.sent('open')).toEqual([]);
+    expect(screen.getAllByText('/home/me/shop')).toHaveLength(2);
     expect(screen.getByLabelText('Use /home/me/shop').props.accessibilityState).toMatchObject({ checked: true });
     expect(create().props.accessibilityState).toMatchObject({ disabled: false });
     await fireEvent.press(create());
@@ -92,7 +91,6 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
     await pump();
     expect(env.sent('bot_assignment_start')).toEqual([{ type: 'bot_assignment_start', id: expect.any(String), botId: SAMPLE_BOT, assignmentId: TAG_RELEASE }]);
     expect(screen.getByLabelText('Tag the release, starting')).toBeTruthy();
-    // A second tap while it starts sends nothing more.
     await fireEvent.press(screen.getByLabelText('Tag the release, starting'));
     await pump();
     expect(env.sent('bot_assignment_start')).toHaveLength(1);
@@ -143,7 +141,6 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
     await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
     await pump();
     env.bots.refuseStart = null;
-    // Submitting reads the list again.
     await fireEvent.changeText(screen.getByLabelText('New assignment'), 'Another');
     await fireEvent.press(screen.getByLabelText('Send assignment'));
     await pump();
@@ -195,7 +192,6 @@ describe('BotScreen', () => {
     const env = await bot();
     expect(env.sent('bot_assignment_list')).toEqual([{ type: 'bot_assignment_list', id: expect.any(String), botId: SAMPLE_BOT }]);
     expect(screen.getByText('Write the 1.4 changelog')).toBeTruthy();
-    // Newest first; the state comes from its session in the machine's list.
     const texts = screen.getAllByTestId('assignment-text').map((t) => t.props.children);
     expect(texts).toEqual(['Tag the release', 'Write the 1.4 changelog']);
     expect(screen.getByText('working')).toBeTruthy();

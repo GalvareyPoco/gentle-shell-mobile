@@ -132,7 +132,6 @@ describe('a handoff store', () => {
     expect(heardFull).toHaveBeenCalledTimes(1);
     expect(heardFlag).toHaveBeenCalledTimes(1);
     expect(heardEmpty).not.toHaveBeenCalled();
-    // Still subscribed after a reset.
     full.set('b', 'two');
     expect(heardFull).toHaveBeenCalledTimes(2);
   });

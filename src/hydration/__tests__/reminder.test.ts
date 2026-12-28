@@ -17,9 +17,7 @@ describe('the reminder’s settings (hydration.rs `Reminder`)', () => {
     expect(readReminder(undefined)).toEqual(DEFAULT_REMINDER);
     expect(readReminder('on')).toEqual(DEFAULT_REMINDER);
     expect(readReminder([])).toEqual(DEFAULT_REMINDER);
-    // An interval the settings don't offer keeps the switch, not the value.
     expect(readReminder({ enabled: false, everyMinutes: 7 })).toEqual({ enabled: false, everyMinutes: DEFAULT_MINUTES });
-    // A switch that isn't a boolean keeps the interval.
     expect(readReminder({ enabled: 'no', everyMinutes: 20 })).toEqual({ enabled: true, everyMinutes: 20 });
     for (const bad of [45.5, -30, '30', null, Number.NaN, Infinity]) expect(readReminder({ enabled: false, everyMinutes: bad }).everyMinutes).toBe(DEFAULT_MINUTES);
   });
@@ -37,9 +35,7 @@ describe('when the next reminder is due (hydration.rs `until_next`)', () => {
     const r = { enabled: true, everyMinutes: 30 };
     expect(untilNext(r, 0)).toBe(30 * MIN);
     expect(untilNext(r, 10 * MIN)).toBe(20 * MIN);
-    // Right on a reminder: the next one is a whole interval away (never zero).
     expect(untilNext(r, 60 * MIN)).toBe(30 * MIN);
-    // A longer interval chosen 50 min in still counts from the start.
     expect(untilNext({ ...r, everyMinutes: 45 }, 50 * MIN)).toBe(40 * MIN);
     expect(untilNext({ ...r, enabled: false }, 10 * MIN)).toBeNull();
   });

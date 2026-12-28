@@ -1,18 +1,7 @@
-// Android's RadialGradient throws, killing the app, on a gradient-filled shape with no size; this
-// scans the sources for such shapes.
-
 import * as ts from 'typescript';
 
 export type Scan = { shapes: number; problems: string[] };
 
-/**
- * Every JSX element in `code` filled with a gradient (`fill` a `url(…)` string, a template literal
- * with `url(`, or a name the file binds to either) must have a static size (a circle an `r` > 0, or
- * one its soft-glow function clamps with `softR`; a rect `width` and `height`; an ellipse `rx` and
- * `ry`, each > 0 when known), and an animated circle's animated-props function must call `softR`
- * (directly or through the file's own functions). Every gradient needs at least two stops. Read
- * with the TypeScript compiler.
- */
 export function gradientShapeProblems(file: string, code: string): Scan {
   const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const all = (n: ts.Node, f: (n: ts.Node) => void) => {
@@ -28,13 +17,11 @@ export function gradientShapeProblems(file: string, code: string): Scan {
     }
     if (ts.isFunctionDeclaration(n) && n.name && n.body) functions.set(n.name.text, n);
   });
-  /** The scope a node lives in: its nearest enclosing function, or the file. */
   const scopeOf = (n: ts.Node): ts.Node => {
     for (let p = n.parent; p; p = p.parent) if (ts.isFunctionLike(p) || ts.isSourceFile(p)) return p;
     return sf;
   };
   const within = (inner: ts.Node, outer: ts.Node) => inner.pos >= outer.pos && inner.end <= outer.end;
-  /** What `id` is bound to in this file: the innermost declaration of its name whose scope holds the use. */
   const bound = (id: ts.Identifier): ts.Expression | undefined => {
     let best: ts.VariableDeclaration | undefined;
     for (const d of bindings) {
@@ -56,7 +43,6 @@ export function gradientShapeProblems(file: string, code: string): Scan {
     if (ts.isIdentifier(e)) return isUrl(bound(e), depth + 1);
     return false;
   };
-  /** A number the file fixes for `e` (a literal, a negated one, or a name bound to one), or undefined. */
   const numberOf = (e: ts.Expression | undefined, depth = 0): number | undefined => {
     if (!e || depth > 8) return undefined;
     e = bare(e);
@@ -69,7 +55,6 @@ export function gradientShapeProblems(file: string, code: string): Scan {
     if (ts.isIdentifier(e)) return numberOf(bound(e), depth + 1);
     return undefined;
   };
-  /** Whether `node` calls `softR`, itself or through a function of this file it calls. */
   const callsSoftR = (node: ts.Node, seen = new Set<ts.Node>()): boolean => {
     if (seen.has(node)) return false;
     seen.add(node);
@@ -104,7 +89,6 @@ export function gradientShapeProblems(file: string, code: string): Scan {
     }
     if (!attrs.has('fill') || !isUrl(valueOf(attrs.get('fill')))) return;
     shapes++;
-    /** Present, and above 0 when the file fixes its value. */
     const sized = (name: string) => {
       const a = attrs.get(name);
       if (!a || !a.initializer) return false;
@@ -115,7 +99,6 @@ export function gradientShapeProblems(file: string, code: string): Scan {
     if (kind === 'circle') {
       const r = valueOf(attrs.get('r'));
       const v = numberOf(r);
-      // A radius the file fixes is above 0; one it computes goes through softR.
       const ok = v !== undefined ? Number.isFinite(v) && v > 0 : !!r && callsSoftR(r);
       if (!ok) problems.push(`${file}: <${tag}> without a static size`);
       const animatedAttr = attrs.get('animatedProps');

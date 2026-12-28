@@ -1,21 +1,3 @@
-// Settings as the desktop's Configuration (crates/app/src/features/settings/
-// navigation.rs, pages/): the categories as a list, each with its icon on
-// an accent tile, then a page of sections. Only categories with something
-// on the phone are listed (`settingsPages.ts`, which says why the others
-// are left out): General (a machine's Gentle Shell status, where agents
-// run, voice dictation, diagnostics), its Voice models page (
-// `settings/VoiceModelsPage.tsx`), Appearance (`AppearancePage.tsx`), Agents (a machine's
-// Gentle AI settings; a pointer to the session's own controls), Models (a
-// machine's profiles and sign-ins), Remote access (the machines),
-// Notifications (this phone's and each machine's ntfy,
-// `settings/NotificationsPage.tsx`), its Water reminder page (
-// `settings/WaterReminderPage.tsx`), Updates (a machine's Gentle Shell and
-// Engram, `settings/UpdatesSection.tsx`) and About
-// (version, transport, third-party licenses). The machine-backed sections
-// live in `src/settings`. About also hides the scene check (`SceneCheck.tsx`,
-// a long press on the version). Usage has its own screen, as on the desktop
-// (palette "Usage & stats").
-
 import Constants from 'expo-constants';
 import { useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -166,10 +148,6 @@ function LanguageSection() {
   );
 }
 
-/**
- * Agents: the desktop's Gentle AI page (persona, permissions, background helpers) is Gentle Shell's
- * configuration on that computer.
- */
 function AgentsPage({ onBack }: { onBack?(): void }) {
   useTheme();
   const t = useT();
@@ -242,11 +220,6 @@ function AboutPage({ demo }: { demo: boolean }) {
   );
 }
 
-/**
- * about.rs `third_party_section`: what the app bundles keeps its own
- * license. The notices in full (xterm.js, its fit addon, Symbols Nerd Font
- * with its icon sets' licenses), then the app's direct dependencies.
- */
 function ThirdParty() {
   useTheme();
   const t = useT();

@@ -9,12 +9,9 @@ async function fill() {
   await fireEvent.changeText(screen.getByLabelText('Project name'), 'Gem');
 }
 
-/** The answers the agent got. */
 const values = (onEvent: jest.Mock) => onlyPrompt(onEvent).changes[0].values as Record<string, unknown>;
 
-/** Lays the slider out `width` wide, then touches it at `x` (and drags to `to`). */
 async function touch(id: string, width: number, x: number, to?: number) {
-  // The track itself: the app's desktop slider (ui/Slider), adjustable.
   const slider = within(screen.getByTestId(id)).getByRole('adjustable');
   await fireEvent(slider, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 32 } } });
   await fireEvent(slider, 'responderGrant', { nativeEvent: { pageX: x, pageY: 100, locationX: x, locationY: 16 } });
@@ -160,7 +157,6 @@ describe('form slider', () => {
     const onEvent = jest.fn();
     await render(<Surface surface={formDetails} onEvent={onEvent} />);
     await fill();
-    // 218 wide: an 18 px thumb leaves 200 px for 0–10, 20 px a step.
     await touch('genui-slider-load', 218, 109, 169);
     expect(screen.getByText('8')).toBeTruthy();
     await fireEvent.press(screen.getByText('Create'));
@@ -198,7 +194,6 @@ describe('form problems', () => {
     await fireEvent.press(screen.getByText('Create'));
     expect(screen.getByTestId('genui-problem-name')).toBeTruthy();
     expect(screen.getByText('Project name is required.')).toBeTruthy();
-    // "1 answer needs a fix" (genui.form.problems.one).
     expect(screen.getByTestId('genui-form-problems').props.children).toMatch(/^1 /);
     expect(onEvent).not.toHaveBeenCalled();
     await fill();

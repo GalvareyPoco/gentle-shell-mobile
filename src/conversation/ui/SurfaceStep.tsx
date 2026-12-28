@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useRef, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Surface } from '../../genui/Surface';
@@ -8,8 +8,8 @@ import { Glyph } from '../../theme/Glyph';
 import { genuiRow, type SurfaceEntry, type SurfaceSends } from '../surfaces';
 import type { ToolItem } from '../types';
 import { themed, useTheme } from '../../theme/store';
+import { HidesChatContext } from './hooks';
 
-/** The transcript's surfaces by the key of the item each is drawn at, kept outside the rows. */
 export class SurfaceBoard {
   private byAnchor = new Map<string, SurfaceEntry>();
   private readonly listeners = new Set<() => void>();
@@ -59,8 +59,18 @@ export function SurfaceStep({ entry }: { entry: SurfaceEntry }) {
   const value = useContext(SurfacesContext);
   const sends = value?.sends;
   const status = useSyncExternalStore(sends ? sends.subscribe : NEVER, sends ? () => sends.status(entry.id) : NONE);
+  const hide = useContext(HidesChatContext);
+  const shows = useRef<() => void>(undefined);
+  const onFull = useCallback(
+    (full: boolean) => {
+      shows.current?.();
+      shows.current = full ? hide() : undefined;
+    },
+    [hide],
+  );
   return (
     <Surface
+      onFull={onFull}
       surface={entry.details}
       onEvent={entry.closed || !sends ? undefined : sends.send}
       status={status ?? IDLE}

@@ -343,11 +343,6 @@ export function addCardChange(spec: KanbanSpec, column: string, title: string): 
   return { op: 'add_card', card: { id, title: clean, column } };
 }
 
-export function addCardEvent(board: Board, column: string, title: string): GenUiEvent | null {
-  const change = addCardChange(board.spec, column, title);
-  return change && changeEvent(boardKind, board, normalBoard(board.spec), change);
-}
-
 export interface CardFields {
   title: string;
   description: string;
@@ -393,13 +388,4 @@ export function updateCardChange(spec: KanbanSpec, id: string, fields: CardField
   if (!same(tags, tagsOf(card))) change.tags = tags;
   if (assignee !== optional(card.assignee)) change.assignee = assignee;
   return Object.keys(change).length > 2 ? change : null;
-}
-
-export function updateCardEvent(board: Board, id: string, fields: CardFields): GenUiEvent | null {
-  const change = updateCardChange(board.spec, id, fields);
-  return change && changeEvent(boardKind, board, normalBoard(board.spec), change);
-}
-
-export function removeCardEvent(board: Board, id: string): GenUiEvent | null {
-  return changeEvent(boardKind, board, normalBoard(board.spec), { op: 'remove_card', card: id });
 }

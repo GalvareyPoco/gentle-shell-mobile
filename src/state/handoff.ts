@@ -1,31 +1,20 @@
 type Listener = () => void;
 
 export interface Handoff<V> {
-  /** Keep `value` for `key`, replacing what was there. */
   set(key: string, value: V, at?: number): void;
-  /** The value kept for `key`; null when none or stale. Leaves it. */
   peek(key: string, at?: number): V | null;
-  /**
-   * The value kept for `key`, taken: null when none or stale (a stale one is dropped), or when
-   * `accept` refuses it (then it stays).
-   */
   take(key: string, at?: number, accept?: (value: V) => boolean): V | null;
   clear(key: string): void;
-  /** Every kept value by key; the same map until something changes. */
   snapshot(): ReadonlyMap<string, V>;
-  /** Hear every change; returns the unsubscribe. */
   subscribe(listener: Listener): () => void;
 }
 
 export interface HandoffOptions<V> {
-  /** How long a value stays (ms); none: until taken or cleared. */
   ttlMs?: number;
   now?: () => number;
-  /** Whether a new value is the same as the kept one: then `set` changes nothing. */
   same?: (kept: V, next: V) => boolean;
 }
 
-/** A single on/off fact (raised once seen, lowered for a new start). */
 export interface Flag {
   raise(): void;
   lower(): void;
@@ -103,7 +92,6 @@ export function createFlag(): Flag {
   };
 }
 
-/** Empty every handoff store (tests: jest.setup.ts, before each test). */
 export function resetForTests(): void {
   for (const store of stores) store.reset();
 }

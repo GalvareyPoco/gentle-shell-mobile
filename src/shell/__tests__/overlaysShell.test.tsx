@@ -37,7 +37,6 @@ async function shell() {
   const { screens } = await mountShell(env.fleet, store);
   await pump();
   const desktop = () => env.sent('desktop').map((m) => JSON.parse(String(m.payload)) as { method: string; params: Rec });
-  /** What was written (or Gentle Shell asked to do) over the Desktop channel: everything but its reads (`get_*`, `list_*`). */
   const writes = () => desktop().filter((d) => !d.method.startsWith('get_') && !d.method.startsWith('list_'));
   return { env, store, screens, writes, key: (id: string) => `${env.machineId}/${id}` };
 }
@@ -67,6 +66,7 @@ const closeOverlay = async () => {
   await pump();
 };
 const editEffort = async () => {
+  await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
   await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Effort for orchestrator: medium' })));
   await pump();
   await act(async () => fireEvent.press(within(screen.getByLabelText('Effort for orchestrator sheet')).getByRole('button', { name: 'high' })));
@@ -89,7 +89,7 @@ describe('opening Profiles and Settings as overlays', () => {
     await menu('Profiles');
     expect(screen.getByLabelText('Profiles screen')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'balanced, default' })).toBeTruthy();
-    // Opened from the shown tab: it acts on that session.
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
     expect(screen.getByRole('button', { name: 'Use in this session' })).toBeTruthy();
     await closeOverlay();
     expect(screen.queryByLabelText('Profiles screen')).toBeNull();
@@ -127,7 +127,6 @@ describe('opening Profiles and Settings as overlays', () => {
     await closeOverlay();
     await palette('appearance', 'Appearance');
     expect(screen.getByLabelText('Appearance screen')).toBeTruthy();
-    // Opened on the page: Back closes it (nothing under it to go back to).
     await act(async () => expect(back.press()).toBe(true));
     await pump();
     expect(screen.queryByLabelText('Appearance screen')).toBeNull();
@@ -162,6 +161,7 @@ describe('opening Profiles and Settings as overlays', () => {
     await pump();
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Edit profiles…' })));
     expect(await screen.findByLabelText('Profiles screen')).toBeTruthy();
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
     expect(screen.getByRole('button', { name: 'Use in this session' })).toBeTruthy();
     expect(screens).toEqual([]);
   });
@@ -173,12 +173,10 @@ describe('Settings walks its pages inside the overlay', () => {
     await menu('Settings');
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'General' })));
     expect(await screen.findByLabelText('General screen')).toBeTruthy();
-    // General's link to Remote access: a page further.
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Remote access' })));
     expect(await screen.findByLabelText('Remote access screen')).toBeTruthy();
     await act(async () => expect(back.press()).toBe(true));
     expect(await screen.findByLabelText('General screen')).toBeTruthy();
-    // The header's back button goes back a page too.
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Back to Settings' })));
     expect(await screen.findByLabelText('Settings screen')).toBeTruthy();
     expect(screen.getAllByTestId('settings-category').length).toBeGreaterThan(0);
@@ -186,7 +184,6 @@ describe('Settings walks its pages inside the overlay', () => {
     await act(async () => expect(back.press()).toBe(true));
     await pump();
     expect(screen.queryByLabelText('Settings screen')).toBeNull();
-    // Then the shell's rule: the tab shown before.
     expect(store.snapshot().active).toBe(key('ws-1'));
     await act(async () => expect(back.press()).toBe(true));
     expect(store.snapshot().active).toBe(key(OTHER));
@@ -206,7 +203,7 @@ describe('Settings walks its pages inside the overlay', () => {
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Manage profiles' })));
     expect(await screen.findByLabelText('Profiles screen')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'balanced, default' })).toBeTruthy();
-    // Opened from Settings: no session of its own.
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'balanced, default' })));
     expect(screen.queryByRole('button', { name: 'Use in this session' })).toBeNull();
     await closeOverlay();
     expect(screen.queryByLabelText('Profiles screen')).toBeNull();
@@ -243,14 +240,12 @@ describe('Profiles’ unsaved edits ask before the overlay closes', () => {
     await menu('Profiles');
     await editEffort();
 
-    // The Close button.
     await closeOverlay();
     await asked();
     await answer('Cancel');
     expect(screen.getByLabelText('Profiles screen')).toBeTruthy();
     expect(screen.getByText('1 unsaved')).toBeTruthy();
 
-    // Android's Back: the sheet asks, Back again cancels it (a sheet closes first).
     await act(async () => expect(back.press()).toBe(true));
     await asked();
     await act(async () => expect(back.press()).toBe(true));
@@ -259,7 +254,6 @@ describe('Profiles’ unsaved edits ask before the overlay closes', () => {
     expect(screen.getByLabelText('Profiles screen')).toBeTruthy();
     expect(screen.getByText('1 unsaved')).toBeTruthy();
 
-    // Another overlay (the menu, the palette).
     await act(async () => fireEvent.press(screen.getByLabelText('Menu')));
     await asked();
     expect(screen.queryByLabelText('Menu sheet')).toBeNull();
@@ -269,12 +263,10 @@ describe('Profiles’ unsaved edits ask before the overlay closes', () => {
     expect(screen.queryByLabelText('Palette')).toBeNull();
     await answer('Cancel');
 
-    // Another tab.
     await act(async () => fireEvent.press(screen.getByTestId(`session-tab-${key(OTHER)}`)));
     await asked();
     await answer('Cancel');
     expect(store.snapshot().active).toBe(key('ws-1'));
-    // The new tab.
     await act(async () => fireEvent.press(screen.getByLabelText('New tab')));
     await asked();
     await answer('Cancel');
@@ -285,7 +277,6 @@ describe('Profiles’ unsaved edits ask before the overlay closes', () => {
     expect(screen.getByRole('button', { name: 'Effort for orchestrator: high' })).toBeTruthy();
     expect(writes()).toEqual([]);
 
-    // Discard closes it, writing nothing.
     await closeOverlay();
     await answer('Discard');
     expect(screen.queryByLabelText('Profiles screen')).toBeNull();
@@ -349,7 +340,6 @@ describe('Profiles’ unsaved edits ask before the overlay closes', () => {
     await answer('Cancel');
     expect(screen.getByLabelText('Profiles screen')).toBeTruthy();
     expect(screen.getByText('1 unsaved')).toBeTruthy();
-    // The header's back button asks as well.
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Back to Models' })));
     await asked();
     await answer('Discard');
@@ -482,7 +472,6 @@ describe('tapping a notification', () => {
     await mountShell(env.fleet, tabs);
     await fireEvent.press(screen.getByLabelText(/^Notifications/));
     await pump();
-    // The notices sheet covers the shell.
     expect(screen.getByText('Notifications')).toBeTruthy();
     await n.tapped({ machineId: env.machineId, sessionId: 'f1', title: 'Broke the build' });
     await pump();

@@ -4,7 +4,6 @@ import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
-/** The combined live update by project. */
 class LiveSummaryFixtureTest {
   private val labels = LiveLabels()
 
@@ -38,13 +37,10 @@ class LiveSummaryFixtureTest {
       assertEquals(name, (listOf(card["text"]) + (card["lines"] as List<*>)).joinToString("\n"), s.card.expanded)
       assertEquals(name, card["chip"], s.card.chip)
       assertEquals(name, card["progress"], s.card.progress?.key)
-      // The same whatever order they come in.
       assertEquals(name, s.lines, LiveModel.summary(entries.reversed(), labels)!!.lines)
-      // Without the card (before Android 16): the compact text first, then every line.
       assertTrue(name, s.promoted)
       assertTrue(name, s.text.length <= LiveModel.COMPACT_CHARS)
       assertEquals(name, s.text + "\n" + s.lines.joinToString("\n"), LiveModel.expandedText(s))
-      // None names a machine by its id.
       for (line in s.lines + s.card.lines + s.title + s.text) for (e in entries) assertFalse("$name: $line", line.contains(e.machine))
     }
   }
@@ -75,7 +71,6 @@ class LiveSummaryFixtureTest {
     )
   }
 
-  /** The fixture, found from the module's folder up to the app's. */
   private fun fixture(): File {
     var dir: File? = File(System.getProperty("user.dir")).absoluteFile
     while (dir != null) {
@@ -86,7 +81,6 @@ class LiveSummaryFixtureTest {
     throw AssertionError("summary.json not found above ${System.getProperty("user.dir")}")
   }
 
-  /** Just enough JSON for the fixture (no org.json in plain JVM tests). */
   private class Json(private val s: String) {
     private var i = 0
 
@@ -169,7 +163,7 @@ class LiveSummaryFixtureTest {
         space()
         val k = str()
         space()
-        i++ // ':'
+        i++
         out[k] = value()
         space()
         if (s[i++] == '}') return out

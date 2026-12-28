@@ -26,12 +26,10 @@ const gutter = (side: 'old' | 'new', row: number) => screen.getByTestId(`diff-${
 describe('DiffView gutters', () => {
   it('numbers context lines on both sides, removed lines on the old one, added on the new one', async () => {
     await render(<DiffView data={{ diff: DIFF }} />);
-    // Row 0 is the first hunk's head.
     expect([gutter('old', 1), gutter('new', 1)]).toEqual(['1', '1']);
     expect([gutter('old', 2), gutter('new', 2)]).toEqual(['2', '']);
     expect([gutter('old', 3), gutter('new', 3)]).toEqual(['', '2']);
     expect([gutter('old', 4), gutter('new', 4)]).toEqual(['3', '3']);
-    // A later hunk starts again from its own head.
     expect([gutter('old', 6), gutter('new', 6)]).toEqual(['40', '40']);
     expect([gutter('old', 7), gutter('new', 7)]).toEqual(['', '41']);
     expect([gutter('old', 8), gutter('new', 8)]).toEqual(['41', '42']);

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { StyleSheet } from 'react-native';
 
 import { fakeRelay, pump } from '../../../testing/relayHarness';
+import { fakeAppState } from '../../../ui/testKeyboard';
 import { ConversationView } from '../ConversationView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -42,6 +43,23 @@ describe('ConversationView', () => {
     expect(screen.queryByLabelText('Message to the agent')).toBeNull();
   });
 
+  it('coming back to the app connects again at once, without waiting for the next retry', async () => {
+    const app = fakeAppState();
+    try {
+      const relay = await open();
+      await app.set('background');
+      await act(async () => relay.conn().drop('the phone was locked'));
+      await pump();
+      expect(relay.client.state).toBe('connecting');
+      await app.set('active');
+      await pump();
+      expect(relay.client.state).toBe('connected');
+      expect(screen.getByLabelText('State: Open')).toBeTruthy();
+    } finally {
+      app.restore();
+    }
+  });
+
   it('under the shell’s tab strip it draws no header of its own (the tab carries title and state)', async () => {
     const relay = fakeRelay({ sessions: [SESSION] });
     await pump();
@@ -51,7 +69,6 @@ describe('ConversationView', () => {
     expect(screen.queryByText('Workstation')).toBeNull();
     expect(screen.queryByLabelText(/^State:/)).toBeNull();
     expect(screen.queryByRole('header')).toBeNull();
-    // The conversation itself is all there.
     expect(screen.getByText('No messages yet. Write the first one below.')).toBeTruthy();
     expect(screen.getByLabelText('Message to the agent')).toBeTruthy();
   });
@@ -66,7 +83,8 @@ describe('ConversationView', () => {
     await act(() => relay.host.conversation('s-1').playUntil('thinking_delta'));
     await pump();
     expect(screen.getByText('List the files')).toBeTruthy();
-    // A live thought reads along, open; the activity line names the turn.
+    expect(screen.queryByLabelText('Thinking…')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Working…' }));
     expect(screen.getByLabelText('Thinking…').props.accessibilityState).toMatchObject({ expanded: true });
     expect(screen.getByLabelText('State: Working')).toBeTruthy();
     expect(screen.getByTestId('activity-row')).toBeTruthy();
@@ -75,11 +93,10 @@ describe('ConversationView', () => {
     await act(() => relay.host.conversation('s-1').playUntil('tool_execution_update'));
     await pump();
     expect(screen.getByText('Let me look at the folder.')).toBeTruthy();
-    // Finished, the thought folds.
     expect(screen.getByLabelText('Thought').props.accessibilityState).toMatchObject({ expanded: false });
     expect(screen.queryByText('The user wants the files listed. I will run ls.')).toBeNull();
     expect(screen.getByLabelText('Bash, ls -la, running')).toBeTruthy();
-    // The activity line: the phase the call implies and the tool at work.
+    expect(screen.getByRole('button', { name: 'Let me look at the folder' })).toBeTruthy();
     expect(screen.getByText('✿ exploring…')).toBeTruthy();
     expect(screen.getByText('Bash ls -la')).toBeTruthy();
 
@@ -87,16 +104,35 @@ describe('ConversationView', () => {
     await pump();
     expect(screen.getByLabelText('Bash, ls -la, done')).toBeTruthy();
     expect(screen.queryByLabelText('Bash, ls -la, running')).toBeNull();
-    expect(screen.getByText('Three entries')).toBeTruthy(); // the reply's markdown heading
+    expect(screen.getByText('Three entries')).toBeTruthy();
     expect(screen.getByLabelText('State: Open')).toBeTruthy();
 
     expect(screen.queryByText(/^✿ /)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ran 1 command' }).props.accessibilityState).toMatchObject({ expanded: true });
 
-    // A thought opens on a tap; a finished step unfolds into its card with its output.
     await fireEvent.press(screen.getByLabelText('Thought'));
     expect(screen.getByText('The user wants the files listed. I will run ls.')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Bash, ls -la, done'));
     expect(screen.getByLabelText('Output')).toBeTruthy();
+  });
+
+  it('the activity line leaves the step to the title that names it, and names it when the title is the agent’s own words', async () => {
+    const relay = await open();
+    const play = async (record: Record<string, unknown>) => {
+      await act(async () => relay.conn().deliver({ type: 'event', session: 's-1', record }));
+      await pump();
+    };
+    await play({ type: 'agent_start' });
+    await play({ type: 'tool_execution_start', toolCallId: '1', toolName: 'read', args: { path: 'src/view.rs' } });
+    const activity = () => within(screen.getByTestId('activity-row'));
+    expect(screen.getByRole('button', { name: 'Reading view.rs' })).toBeTruthy();
+    expect(activity().getByText('✿ exploring…')).toBeTruthy();
+    expect(activity().queryByText('Read src/view.rs')).toBeNull();
+    await play({ type: 'message_start', message: { role: 'assistant', content: [] } });
+    await play({ type: 'message_end', message: { role: 'assistant', stopReason: 'toolUse', content: [{ type: 'text', text: 'Now the tests.' }, { type: 'toolCall', id: '2', name: 'read', arguments: {} }] } });
+    await play({ type: 'tool_execution_start', toolCallId: '2', toolName: 'read', args: { path: 'src/tests.rs' } });
+    expect(screen.getByRole('button', { name: 'Now the tests' })).toBeTruthy();
+    expect(activity().getByText('Read src/tests.rs')).toBeTruthy();
   });
 
   it('a line starting with ! runs as a shell on the machine and shows the desktop’s shell card (submit.rs `run_shell`, view.rs `card_spec` 3386-3410)', async () => {
@@ -104,7 +140,6 @@ describe('ConversationView', () => {
     await type('!ls');
     await fireEvent.press(screen.getByLabelText('Send'));
     await pump();
-    // Only the bash command: no prompt reaches the agent.
     expect(relay.actions()).toEqual([{ type: 'bash', command: 'ls', excludeFromContext: false }]);
     expect(screen.getByText('Shell')).toBeTruthy();
     expect(screen.getByText(/README\.md/)).toBeTruthy();
@@ -121,12 +156,10 @@ describe('ConversationView', () => {
 
     await fireEvent.press(screen.getByLabelText('Stop the agent'));
     await pump();
-    // stop_then: the queue comes out first, so abort does not resume it.
     expect(relay.actions()).toEqual([{ type: 'prompt', message: 'List the files' }, { type: 'clear_queue' }, { type: 'abort' }]);
     expect(screen.getByLabelText('Send')).toBeTruthy();
     expect(screen.getByText('Aborted')).toBeTruthy();
 
-    // Typing while it works steers the turn.
     await type('again');
     await fireEvent.press(screen.getByLabelText('Send'));
     await pump();
@@ -135,9 +168,7 @@ describe('ConversationView', () => {
     await type('only the src folder');
     await fireEvent.press(screen.getByLabelText('Steer the running agent'));
     await pump();
-    // prompt_command: mid-turn, a prompt with streamingBehavior steer.
     expect(relay.actions().at(-1)).toEqual({ type: 'prompt', message: 'only the src folder', streamingBehavior: 'steer' });
-    // The queue: one row per message over the activity line, its count and Send now.
     expect(screen.getByLabelText('Queued: only the src folder. Edit')).toBeTruthy();
     expect(screen.getByText('1 queued')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Send now'));
@@ -145,6 +176,59 @@ describe('ConversationView', () => {
     const types = relay.commands().map((c) => c.type);
     expect(types.lastIndexOf('clear_queue')).toBeGreaterThan(-1);
     expect(types.lastIndexOf('abort')).toBeGreaterThan(types.lastIndexOf('clear_queue'));
+  });
+
+  describe('with a question open', () => {
+    const asked = async () => {
+      const relay = await open();
+      await act(async () =>
+        relay.host.conversation('s-1').ask(
+          { id: 'q1', method: 'select', title: 'Go on?', options: ['Yes', 'No'] },
+          { id: 'q2', method: 'select', title: 'Sure?', options: ['Yes', 'No'] },
+        ),
+      );
+      await pump();
+      expect(screen.getByText('Go on?')).toBeTruthy();
+      return relay;
+    };
+    const gone = (relay: Awaited<ReturnType<typeof asked>>) => {
+      expect(screen.queryByLabelText('Question from the agent')).toBeNull();
+      expect(relay.host.conversation('s-1').answers).toEqual([{ id: 'q1', payload: { cancelled: true } }]);
+    };
+
+    it('Stop ends the turn at once: the question goes, cancelled, for every client', async () => {
+      const relay = await asked();
+      await fireEvent.press(screen.getByLabelText('Stop the agent'));
+      await pump();
+      gone(relay);
+      expect(relay.actions()).toEqual([{ type: 'clear_queue' }, { type: 'abort' }]);
+      expect(relay.host.sessions[0].state).toBe('idle');
+      expect(screen.queryByText('Sure?')).toBeNull();
+      expect(screen.getByLabelText('Send')).toBeTruthy();
+    });
+
+    it('Send now sends the queued message once, as a new prompt, after the turn ended', async () => {
+      const relay = await asked();
+      await act(async () => relay.host.conversation('s-1').command({ type: 'steer', message: 'Do this' }));
+      await pump();
+      const conn = relay.conn();
+      const deliver = conn.deliver.bind(conn);
+      const seen: string[] = [];
+      conn.deliver = (message) => {
+        const record = message.record as { type?: string } | undefined;
+        if (message.type === 'event' && record?.type === 'agent_settled') seen.push(`settled after ${relay.actions().length}`);
+        deliver(message);
+      };
+      relay.host.conversation('s-1').command({ type: 'follow_up', message: 'Then that' });
+      await pump();
+      await fireEvent.press(screen.getByLabelText('Send now'));
+      await pump();
+      gone(relay);
+      const actions = relay.actions();
+      expect(actions.map(({ type }) => type)).toEqual(['clear_queue', 'abort', 'prompt']);
+      expect(actions[2]).toEqual({ type: 'prompt', message: 'Do this\n\nThen that' });
+      expect(seen).toEqual(['settled after 2']);
+    });
   });
 
   it('shows a confirm question as the desktop dialog above the composer; Yes sends confirmed: true', async () => {
@@ -164,12 +248,12 @@ describe('ConversationView', () => {
     await fireEvent.press(within(dialog).getByLabelText('Yes'));
     await pump();
     expect(relay.sent('answer')).toEqual([{ type: 'answer', session: 's-1', id: 'q-1', confirmed: true }]);
-    // The desktop's dialog just closes: no trail line.
     expect(screen.queryByText(/^Approved · /)).toBeNull();
     expect(screen.queryByLabelText('Question from the agent')).toBeNull();
 
     await act(() => relay.host.conversation('s-1').playAll());
     await pump();
+    await fireEvent.press(screen.getByLabelText('Ran 1 command'));
     expect(screen.getByLabelText('Bash, ls -la, done')).toBeTruthy();
   });
 
@@ -201,7 +285,6 @@ describe('ConversationView', () => {
     const jump = screen.getByLabelText('Jump to latest');
     const look = StyleSheet.flatten(typeof jump.props.style === 'function' ? jump.props.style({ pressed: false }) : jump.props.style) as Record<string, number>;
     expect([look.width, look.height, look.borderRadius]).toEqual([32, 32, 16]);
-    // Only its arrow: no word widening it.
     expect(screen.queryByText('Latest')).toBeNull();
     const place = StyleSheet.flatten(screen.getByTestId('jump-latest-place').props.style) as Record<string, number | string>;
     expect(place).toMatchObject({ position: 'absolute', bottom: 12 });
@@ -212,18 +295,14 @@ describe('ConversationView', () => {
     expect(screen.getByLabelText('State: Open')).toBeTruthy();
     const live = (state: string) => act(() => relay.host.setSessions([{ ...SESSION, state }]));
 
-    // The list says working (a subagent or job in the background) but no run is going: the
-    // desktop's tab is not running (`transcript.running`).
     await live('working');
     await pump();
     expect(screen.getByLabelText('State: Open')).toBeTruthy();
 
-    // Waiting-for-you comes from the questions the conversation has open.
     await live('waiting');
     await pump();
     expect(screen.getByLabelText('State: Open')).toBeTruthy();
 
-    // The session failed.
     await live('error');
     await pump();
     expect(screen.getByLabelText('State: Error')).toBeTruthy();

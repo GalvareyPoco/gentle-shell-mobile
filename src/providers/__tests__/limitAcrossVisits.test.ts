@@ -4,7 +4,6 @@ import type { Clock, TimerHandle } from '../../relay/clock';
 import type { RelayMessage } from '../../relay/protocol';
 import { FakeClock } from '../../testing/fakeClock';
 
-/** A manual clock whose time can also step back (a device clock set back), recording every timer's delay and which are still pending. */
 class SteppingClock implements Clock {
   private readonly inner = new FakeClock();
   private offset = 0;
@@ -39,21 +38,17 @@ class SteppingClock implements Clock {
   }
 }
 
-/** The largest delay a JavaScript timer takes as given (2^31-1 ms); a larger one runs at once. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
 const P = { id: 'p', name: 'P', configured: false, source: null, oauth: { label: 'P', subscription: false }, apiKey: { interactive: true } } as unknown as ProviderInfo;
 
 let machines = 0;
 
-// Every machine's limit lives for the app's life: no test inherits another's.
 beforeEach(() => resetHelperLimits());
 
-/** One machine's relay port, shared by every visit; each visit is a new session on it. */
 function machine(clock: Clock & { advance(ms: number): void } = new FakeClock()) {
   const id = `limit-machine-${++machines}`;
   const sent: RelayMessage[] = [];
-  /** When each `login_open` went out (the clock's time). */
   const openedAt: number[] = [];
   let listener: ((m: RelayMessage) => void) | null = null;
   const port: LoginPort = {
@@ -72,7 +67,6 @@ function machine(clock: Clock & { advance(ms: number): void } = new FakeClock())
       listener?.({ type: 'login_opened', id: s.id });
       listener?.({ type: 'login_message', id: s.id, message: { type: 'providers', providers: [P] } });
     };
-    /** Begin a sign-in and cancel it; the helper ends the flow at once, and the fresh helper waits. */
     const cancelFlow = () => {
       const helper = s.id;
       s.begin(P, true);
@@ -111,7 +105,6 @@ describe('the limit on new helpers across visits (per machine)', () => {
     expect(held.s.snapshot().startsIn).toBe(MIN_HELPER_GAP_MS);
     held.s.close();
     m.clock.advance(MIN_HELPER_GAP_MS * 5);
-    // Nothing went out for the held-back helper: no open, no close.
     expect(m.opens()).toHaveLength(1);
     expect(m.sent.filter((x) => x.type === 'login_close')).toHaveLength(1);
   });
@@ -130,20 +123,17 @@ describe('the limit on new helpers across visits (per machine)', () => {
 
     m.clock.advance(MIN_HELPER_GAP_MS);
     const second = m.visit();
-    // Four cancels in a row: 2 s from the last open, though the gap has passed; one of them already went by.
     expect(second.s.snapshot().startsIn).toBe(helperBackoffMs(4) - MIN_HELPER_GAP_MS);
     m.clock.advance(helperBackoffMs(4) - MIN_HELPER_GAP_MS - 1);
     expect(m.opens()).toHaveLength(opened);
     m.clock.advance(1);
     expect(m.opens()).toHaveLength(opened + 1);
 
-    // A fifth cancel, on this visit, counts on: 4 s.
     second.ready();
     second.cancelFlow();
     expect(second.s.snapshot().startsIn).toBe(helperBackoffMs(5));
   });
 
-  /** A visit with four cancels in a row, left right after its last helper opened; returns how many opens went out. */
   function fourCancels(m: ReturnType<typeof machine>): number {
     const first = m.visit();
     first.ready();
@@ -213,7 +203,6 @@ describe('the limit on new helpers across visits (per machine)', () => {
       first.ready();
     }
     first.s.begin(P, true);
-    // The machine's helper reports the sign-in done: the count starts over.
     first.say({ type: 'done', provider: 'p' });
     expect(first.s.snapshot().flow?.finished).toEqual({ ok: true });
     first.s.close();
@@ -243,7 +232,6 @@ describe('the limit on new helpers across visits (per machine)', () => {
     expect(b.s.snapshot().startsIn).toBe(MIN_HELPER_GAP_MS - 500);
     expect(m.opens()).toEqual([first.s.id]);
     clock.advance(MIN_HELPER_GAP_MS - 500);
-    // The first held-back helper went; the other waits a whole gap after it.
     expect(m.opens()).toEqual([first.s.id, b.s.id]);
     expect(c.s.snapshot()).toMatchObject({ phase: 'opening', startsIn: MIN_HELPER_GAP_MS });
     clock.advance(MIN_HELPER_GAP_MS - 1);
@@ -280,7 +268,6 @@ describe('the limit on new helpers across visits (per machine)', () => {
     first.s.close();
     clock.stepBack(2 ** 32);
     const second = m.visit();
-    // The last open, now in the future, counts as now: the gap, whole.
     expect(second.s.snapshot()).toMatchObject({ phase: 'opening', startsIn: MIN_HELPER_GAP_MS });
     expect(Math.max(...clock.delays)).toBeLessThanOrEqual(MAX_TIMER_MS);
     clock.advance(MIN_HELPER_GAP_MS - 1);
@@ -324,7 +311,6 @@ describe('the limit on new helpers across visits (per machine)', () => {
     m.clock.advance(CANCEL_DRAIN_MS);
     first.s.close();
     m.clock.advance(MIN_HELPER_GAP_MS);
-    // One cancel: no backoff, only the gap (passed): it opens at once.
     const second = m.visit();
     expect(second.s.snapshot().startsIn).toBeNull();
     expect(m.opens()).toHaveLength(3);

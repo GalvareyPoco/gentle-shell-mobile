@@ -2,7 +2,7 @@ import { AppState } from 'react-native';
 
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { SPEECH_MODELS } from '../../models/catalog';
-import { appLocalVoice, setAppLocalVoice } from '../app';
+import { appLocalVoice, cleanLeftRecordings, setAppLocalVoice } from '../app';
 import { flush } from '../testing/fakes';
 import { fakeVoice } from '../testing/voice';
 
@@ -14,6 +14,16 @@ const open = (path = 'models/x') => ({ id: TINY.id, engine: TINY.engine, path })
 it('is not there in a build without the native modules', () => {
   setAppLocalVoice(undefined);
   expect(appLocalVoice()).toBeNull();
+});
+
+it('deletes at the start a recording left when the app was closed, and does nothing without the native modules', async () => {
+  const { voice, recorder } = fakeVoice();
+  recorder.files.add('file:///cache/left.wav');
+  setAppLocalVoice(voice);
+  await cleanLeftRecordings();
+  expect([...recorder.files]).toEqual([]);
+  setAppLocalVoice(null);
+  await expect(cleanLeftRecordings()).resolves.toBeUndefined();
 });
 
 it('releases the context when another model is chosen, once its transcription ended', async () => {

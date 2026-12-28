@@ -137,7 +137,6 @@ describe('sequence: details, Ask about and Delete', () => {
     const prompt = onlyPrompt(onEvent);
     expect(prompt.changes).toEqual([{ op: 'remove_message', message: 'm2' }]);
     expect(prompt.summary).toEqual(['removed message “verify”']);
-    // The fragment that started at it shrinks to the next message; its else goes.
     expect(prompt.spec).toEqual({
       participants,
       messages: [m1, m3, m4],

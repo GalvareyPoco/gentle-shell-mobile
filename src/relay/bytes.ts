@@ -1,6 +1,3 @@
-// Base64 and UTF-8 in plain TypeScript: the relay carries terminal output,
-// terminal input and file reads as base64, and Hermes has no TextDecoder.
-
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const LOOKUP = (() => {
   const table = new Int16Array(128).fill(-1);

@@ -6,7 +6,6 @@ const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-/** http(s), something after the scheme, no space or control character. */
 export function isWebUrl(url: string): boolean {
   const lower = url.slice(0, 8).toLowerCase();
   const rest = lower.startsWith('https://') ? url.slice(8) : lower.startsWith('http://') ? url.slice(7) : null;
@@ -55,10 +54,6 @@ function loadable(url: string): boolean {
   return isWebUrl(url) && parts(url) !== null;
 }
 
-/**
- * http(s) URLs as typed (the scheme lowercased), a bare host gets https://, or http:// for local
- * servers (localhost, *.localhost, IP addresses).
- */
 export function typedAddress(text: string): AddressResult {
   const typed = text.trim();
   const lower = typed.toLowerCase();
@@ -68,7 +63,6 @@ export function typedAddress(text: string): AddressResult {
       return loadable(url) ? { ok: true, url } : { ok: false, reason: 'invalid' };
     }
   }
-  // A scheme of its own (`file:`, `content:`, `javascript:`), not a host and port (`localhost:3000`).
   const scheme = /^([a-z][a-z0-9+-]*):(.*)$/i.exec(typed);
   if (scheme && /^[/a-z]/i.test(scheme[2])) return { ok: false, reason: 'scheme', scheme: scheme[1].toLowerCase() };
   const authority = typed.split(/[/?#]/)[0] ?? '';
@@ -115,7 +109,6 @@ export function httpUrl(text: string): string | null {
     }
   }
   let url = rest.slice(0, end).replace(/[.,:;!?]+$/, '');
-  // A log may wrap the URL in brackets, but an IPv6 host keeps its own.
   if (url.endsWith(']')) {
     const authority = url.slice(scheme.length);
     if (!authority.startsWith('[') || authority.split(']').length - 1 > 1) url = url.slice(0, -1);
@@ -153,7 +146,6 @@ export function hostPort(url: string): string {
   return p.port ? `${host}:${p.port}` : host;
 }
 
-/** The same scheme, host and port (any case) and the same rest, a trailing `/` aside. */
 export function samePage(a: string, b: string): boolean {
   const key = (url: string) => {
     const trimmed = url.trim().replace(/\/+$/, '');
@@ -194,10 +186,6 @@ function canvasUrl(url: string): boolean {
   return ['http://127.0.0.1:', 'http://localhost:'].some((prefix) => url.startsWith(prefix) && url.length > prefix.length) && isCanvasUrl(url);
 }
 
-/**
- * "Design canvas: <url>", "Design canvas refreshed: <url>" or "Design canvas stopped." in a notify
- * message or a gentle_design result text.
- */
 export function canvasNotice(text: string): CanvasNotice | null {
   if (text.trimStart().startsWith('Design canvas stopped.')) return { kind: 'stopped' };
   for (const [prefix, refreshed] of [

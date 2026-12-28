@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
+import { busyText } from '../controls';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { Spinner } from '../../ui/motion';
@@ -168,4 +169,4 @@ export function ago(at: number, now = Date.now()): string {
   return h < 24 ? `${h}h ${m % 60}m` : `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
-export const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const message = (error: unknown): string => busyText(error) ?? (error instanceof Error ? error.message : String(error));

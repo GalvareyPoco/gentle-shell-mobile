@@ -13,8 +13,6 @@ type Rec = Record<string, unknown>;
 
 afterEach(() => resetLanguageForTest());
 
-// A rejection no one handled fails the running test.
-
 function setup(clock?: Clock) {
   const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }] });
   const link = new DesktopLink(relay.client, 's1', clock ? { clock } : undefined);
@@ -87,7 +85,6 @@ describe('General › Gentle Shell', () => {
     expect(screen.getByLabelText('Persona: gentleman')).toBeTruthy();
     expect(screen.getByLabelText('Delegation assets: 1 replaced by you')).toBeTruthy();
     expect(screen.getByLabelText('Models: models.json present · routing valid')).toBeTruthy();
-    // The homes and the launcher are that computer's files: no relay message reads them.
     expect(screen.getByText(/Agent dir, Config dir and Launcher/)).toBeTruthy();
     env.stop();
   });
@@ -276,7 +273,6 @@ describe('Agents › Gentle AI: the persona store’s status and one change at a
     expect(screen.getByText(/^The outcome is unknown: .+\. Gentle Shell may or may not have saved the persona; it is being read again before another change\.$/)).toBeTruthy();
     expect(screen.queryByText(/^Not saved/)).toBeNull();
     expect(env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'persona').length).toBe(reads + 1);
-    // The write had landed: the persona read again says so.
     expect(screen.getByRole('radio', { name: 'Neutral' }).props.accessibilityState).toMatchObject({ selected: true });
     expect(writes(env)).toHaveLength(1);
     env.stop();
@@ -307,7 +303,6 @@ describe('Agents › Gentle AI: persona', () => {
 
   it('a conflict puts the previous choice back, re-reads, and asks to choose again', async () => {
     const env = await open();
-    // Someone saved meanwhile: the revision read is stale.
     env.relay.host.desktop.externalEdit('persona', () => (env.relay.host.desktop.persona = 'gentleman'));
     await act(async () => fireEvent.press(screen.getByRole('radio', { name: 'Neutral' })));
     await pump();
@@ -341,7 +336,6 @@ describe('Models › Profiles & providers', () => {
     expect(screen.getByLabelText('Profiles: balanced, deep, fast')).toBeTruthy();
     expect(screen.getByLabelText('Sign-ins: anthropic (oauth), openai (api_key)')).toBeTruthy();
     expect(screen.getByText('Model and sign-in details are read-only here. Use Profiles to edit agent routing and defaults.')).toBeTruthy();
-    // Nothing was written.
     expect(env.desktop().every((d) => d.method.startsWith('get_'))).toBe(true);
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Manage profiles' })));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Providers' })));
@@ -361,7 +355,6 @@ describe('Models › Profiles & providers', () => {
     await pump();
     expect(screen.getByText('Gentle Shell on Workstation sent sign-ins that can’t be read.')).toBeTruthy();
     expect(screen.queryByLabelText(/^Sign-ins:/)).toBeNull();
-    // The profiles read before it still shows.
     expect(screen.getByLabelText('Active profile: balanced')).toBeTruthy();
     await act(async () => setLanguageForTest('es'));
     expect(screen.getByText('Gentle Shell en Workstation envió inicios de sesión que no se pueden leer.')).toBeTruthy();
@@ -408,7 +401,6 @@ describe('Agents › Gentle AI: a background helpers answer that can’t be read
     await pump();
     await render(<GentleAiSection link={env.link} machine="Workstation" />);
     await pump();
-    // The change's answer carries the state, so it can't be read either; the read after it neither.
     env.relay.host.desktop.background = BAD;
     await act(async () => fireEvent.press(screen.getByRole('switch', { name: 'Send helpers to the background' })));
     await pump();
@@ -476,10 +468,6 @@ describe('Agents › Gentle AI: a change never waits on a link that is not live'
 });
 
 describe('Agents › Gentle AI: replies after the section is gone set nothing', () => {
-  /**
-   * Records every state update made once `gone` is set, by wrapping `useState`'s setters (React 19
-   * no longer warns about them, so a spy on console.error alone proves nothing).
-   */
   function watchState() {
     const react = jest.requireActual<typeof import('react')>('react');
     const realUseState = react.useState;
@@ -494,7 +482,6 @@ describe('Agents › Gentle AI: replies after the section is gone set nothing', 
     }) as typeof react.useState);
     return { late, leave: () => (gone = true), restore: () => spy.mockRestore() };
   }
-  /** Holds the answer to `method` (the request still goes out) until `release`. */
   function hold(link: DesktopLink, method: string) {
     const request = link.request.bind(link);
     let release!: () => void;

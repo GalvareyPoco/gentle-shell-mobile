@@ -36,7 +36,7 @@ async function mount() {
   await fake.voice.store.select(BASE);
   setAppLocalVoice(fake.voice);
   const onSend = jest.fn(async () => undefined);
-  const view = await render(<Composer disabled={false} working={false} waits={false} onSend={onSend} onStop={async () => undefined} initialText="Hello world" />);
+  const view = await render(<Composer disabled={false} working={false} onSend={onSend} onStop={async () => undefined} initialText="Hello world" />);
   await fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start: 5, end: 5 } } });
   return { onSend, view };
 }
@@ -205,7 +205,7 @@ describe('the live waveform', () => {
     const renders = jest.fn();
     await render(
       <Profiler id="composer" onRender={renders}>
-        <Composer disabled={false} working={false} waits={false} onSend={async () => undefined} onStop={async () => undefined} />
+        <Composer disabled={false} working={false} onSend={async () => undefined} onStop={async () => undefined} />
       </Profiler>,
     );
     await press(MIC);
@@ -268,7 +268,7 @@ it('shows a warning above the message box, where the listening line was', async 
 it('shows a failed send above the message box too', async () => {
   const onSend = jest.fn().mockRejectedValue(new Error('The machine is offline'));
   setAppLocalVoice(null);
-  await render(<Composer disabled={false} working={false} waits={false} onSend={onSend} onStop={async () => undefined} initialText="Hello" />);
+  await render(<Composer disabled={false} working={false} onSend={onSend} onStop={async () => undefined} initialText="Hello" />);
   await press('Send');
   const shown = JSON.stringify(screen.toJSON());
   expect(shown.indexOf('The machine is offline')).toBeGreaterThan(-1);

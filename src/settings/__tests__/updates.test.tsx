@@ -63,7 +63,6 @@ describe('reading the machine’s update status', () => {
     expect(screen.getByLabelText('Last checked: 2026-12-20 10:30 UTC')).toBeTruthy();
     expect(screen.getByText('Gentle Shell 5.4.0 is available')).toBeTruthy();
     expect(screen.getByText('you have 5.3.0')).toBeTruthy();
-    // Engram comes from GitHub on the phone, and the phone only shows it.
     expect(env.urls).toEqual([ENGRAM_LATEST]);
     expect(screen.getByLabelText('Engram: 3.8.0 (latest; installed version unknown)')).toBeTruthy();
     expect(screen.getByText(/The phone can’t update Engram/)).toBeTruthy();
@@ -175,7 +174,6 @@ describe('Update now', () => {
     expect(screen.getByText('Gentle Shell 5.4.0 is installed')).toBeTruthy();
     expect(screen.getByText('Open agent tabs on Workstation keep the old version until they restart there; the phone can’t restart them.')).toBeTruthy();
     expect(screen.getByText(INSTALLED)).toBeTruthy();
-    // The status is read again, without refresh.
     expect(env.reads()).toEqual([{}, {}]);
     env.stop();
   });

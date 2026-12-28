@@ -30,17 +30,14 @@ const COMMANDS: SlashCommand[] = [
   cmd('gentle:doctor', 'Check the Gentle Shell setup'),
   cmd('skill:docs', 'Writes docs', 'skill'),
   cmd('review', 'Review the uncommitted changes', 'prompt'),
-  // Channels and terminal surfaces: never offered.
   cmd('gentle:desktop'),
   cmd('gentle-ui:event'),
   cmd('gentle:guide'),
   cmd('gentle:panel'),
-  // Native screens the phone has.
   cmd('gentle:usage', 'Subscription usage'),
   cmd('gentle:agents', 'Helpers'),
   cmd('gentle:profiles', 'Profiles'),
   cmd('gentle:persona', 'Persona from the backend'),
-  // Native screens the phone lacks, or the desktop refuses for a remote tab.
   cmd('gentle:stats'),
   cmd('gentle:jobs'),
   cmd('gentle:commands'),
@@ -50,7 +47,6 @@ const COMMANDS: SlashCommand[] = [
   cmd('gentle:mode'),
   cmd('gentle:yolo'),
   cmd('gentle:review-mode'),
-  // Pi's own built-ins: a prompt would hand them to the model.
   cmd('compact', 'Compact the conversation context', 'builtin'),
   cmd('model', 'Pick the model', 'builtin'),
 ];
@@ -105,16 +101,22 @@ describe('paletteRows: slash commands (commands.rs command_row)', () => {
     expect(action('/skill:docs')).toMatchObject({ kind: 'slash', text: '/skill:docs' });
   });
 
+  it('offers /reload only where the server restarts idle sessions, once, and never as a prompt', () => {
+    const reported = [cmd('reload', 'x'), cmd('Reload', 'y'), ...COMMANDS];
+    const reload = (view: MachineView) => paletteRows('', [view], tabs, undefined, 'commands', reported).filter((r) => r.title.toLowerCase() === '/reload');
+    expect(reload(ws)).toEqual([]);
+    expect(reload({ ...ws, capabilities: parseCapabilities({ restartIfIdle: true }) })).toMatchObject([
+      { title: '/reload', detail: 'Restart Gentle Shell, keeping the conversation', group: 'Commands', action: { kind: 'reload', machineId: 'm1', sessionId: 's1', title: 'Fix the login form', cwd: '/home/me/shop' } },
+    ]);
+  });
+
   it('matches with the leading slash dropped, a title before a detail', () => {
     expect(slashRows('/doct').map((r) => r.title)[0]).toBe('/gentle:doctor');
     expect(slashRows('doct').map((r) => r.title)[0]).toBe('/gentle:doctor');
     expect(slashRows('//doct').map((r) => r.title)[0]).toBe('/gentle:doctor');
-    // By position: "doc" is earlier in "/skill:docs" than in "/gentle:doctor".
     expect(slashRows('/doc').map((r) => r.title).slice(0, 2)).toEqual(['/skill:docs', '/gentle:doctor']);
-    // "writes" is only in a detail.
     expect(slashRows('writes').map((r) => r.title)).toEqual(['/skill:docs']);
     expect(slashRows('zzzz')).toEqual([]);
-    // The screens' rows match the same way.
     expect(paletteRows('/usage', [ws], tabs, undefined, 'commands', COMMANDS)[0].title).toBe('Usage & stats');
   });
 
@@ -128,9 +130,7 @@ describe('paletteRows: slash commands (commands.rs command_row)', () => {
   it('lists none without a shown tab on a connected machine', () => {
     expect(slashRows('', COMMANDS, 'commands', { tabs: [], active: null })).toEqual([]);
     expect(paletteRows('', [{ ...ws, state: 'unreachable' }], tabs, undefined, 'commands', COMMANDS).filter((r) => r.title.startsWith('/'))).toEqual([]);
-    // The agent's commands not read yet: none, not even the app's.
     expect(paletteRows('', [ws], tabs, undefined, 'commands').filter((r) => r.title.startsWith('/'))).toEqual([]);
-    // Read and refused (none): the app's own still show.
     expect(slashRows('', []).map((r) => r.title)).toEqual(['/settings', '/resume', '/login', '/gentle:customize', '/gentle:persona', '/gentle:status']);
   });
 });
@@ -167,7 +167,6 @@ describe('PaletteSheet: slash commands', () => {
     const { fleet, machine, ran, requests } = await mount();
     expect(requests().filter((c) => c.type === 'get_commands')).toHaveLength(1);
     await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Commands' })));
-    // The fake agent's prompt template and skill; its built-ins and channel are not offered.
     expect(screen.getByRole('button', { name: '/review' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '/skill:commit' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '/compact' })).toBeNull();
@@ -180,7 +179,6 @@ describe('PaletteSheet: slash commands', () => {
     expect(requests().filter((c) => c.type === 'prompt')).toEqual([{ type: 'prompt', message: '/review' }]);
     expect(ran).toEqual([{ kind: 'session', machineId: machine.id, sessionId: 's1', title: 'Fix the login form', cwd: '/home/me/shop' }]);
 
-    // A routed one goes to the shell as its screen, nothing sent.
     await act(async () => fireEvent.changeText(screen.getByLabelText('Type a command or screen…'), '/resume'));
     await act(async () => fireEvent.press(screen.getByRole('button', { name: '/resume' })));
     expect(ran[1]).toEqual({ kind: 'overlay', overlay: 'sessions' });
@@ -189,7 +187,6 @@ describe('PaletteSheet: slash commands', () => {
   });
 });
 
-/** A hostile or careless `get_commands` reply never reaches the agent as anything but `/name`. */
 describe('paletteRows: what get_commands reports is never sent unchecked', () => {
   const SOON = ['tree', 'scoped-models', 'import', 'share', 'trust', 'gentle:voice', 'gentle:images'];
   const agentRows = (commands: SlashCommand[]) => slashRows('', commands).filter((r) => !['/settings', '/resume', '/login', '/gentle:customize', '/gentle:persona', '/gentle:status'].includes(r.title) || r.action.kind === 'slash');
@@ -226,16 +223,12 @@ describe('paletteRows: what get_commands reports is never sent unchecked', () =>
       for (const text of texts) expect([raw, text]).toEqual([raw, expect.stringMatching(PLAIN)]);
       expect(texts.length).toBeLessThanOrEqual(1);
     }
-    // What normalizes to a plain allowed name is sent as just that name.
     expect(sent([cmd('review --force', 'x')])).toEqual(['/review']);
     expect(sent([cmd('a\nb', 'x')])).toEqual(['/a']);
     expect(sent([cmd('x\n!rm -rf ~', 'x')])).toEqual(['/x']);
     expect(sent([cmd('//skill:docs', 'x')])).toEqual(['/skill:docs']);
-    // Anything else is gone.
     for (const raw of ['!ls', '\u0000x', 'a\u202Eb', '', '/', '   ', '-x', 'é', `a${'b'.repeat(64)}`, 'x\u0007']) expect([raw, sent([cmd(raw, 'x')])]).toEqual([raw, []]);
-    // 64 characters is the most.
     expect(sent([cmd(`a${'b'.repeat(63)}`, 'x')])).toEqual([`/a${'b'.repeat(63)}`]);
-    // The row is titled by the name it sends, once.
     const rows = agentRows([cmd('review --force', 'x'), cmd('/review', 'y')]).filter((r) => r.action.kind === 'slash');
     expect(rows.map((r) => [r.title, r.key])).toEqual([['/review', 'slash:review']]);
   });

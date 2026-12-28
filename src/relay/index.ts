@@ -1,6 +1,3 @@
-// Uses the native relay module when it is linked; otherwise (Jest, Expo Go) the app runs on the
-// demo relay.
-
 import { Paths } from 'expo-file-system';
 import { Platform, TurboModuleRegistry } from 'react-native';
 
@@ -16,10 +13,6 @@ export const NATIVE_RELAY_MODULE = 'GentleShellMobileRelay';
 export type NativeRelayModule = Pick<typeof Bindings, 'connectTailnet'> &
   Partial<Pick<typeof Bindings, 'parsePairingLink' | 'pairHost' | 'connectPaired'>>;
 
-/**
- * Where this phone's pairing key lives: `remote-identity` in a private folder the platform does not
- * back up, found beside the app's cache.
- */
 export function identityDir(cache: string = Paths.cache.uri, os: string = Platform.OS): string {
   const path = decodeURIComponent(cache.replace(/^file:\/\//, '')).replace(/\/+$/, '');
   const parent = path.slice(0, path.lastIndexOf('/'));
@@ -58,7 +51,6 @@ function relayErrorText(error: unknown): string | null {
   }
 }
 
-/** A `PairingError` from `pair_host` as the app's error; the bridge's own words never carry the link. */
 function pairingStartError(error: unknown): PairingStartError | null {
   if (!(error instanceof Error) || !('tag' in error)) return null;
   const kinds: Record<string, PairingStartErrorKind> = { InvalidLink: 'link', InvalidName: 'name', Identity: 'identity' };
@@ -109,7 +101,6 @@ export function fromNative(native: NativeRelayModule, identity: () => string = i
     },
     connectPaired({ host, port, fingerprint }, listener) {
       if (!native.connectPaired) {
-        // Never called back synchronously, as the contract says.
         let closed = false;
         setTimeout(() => {
           if (!closed) listener.onClosed(`failed: ${t('native.pairing.fail_unsupported')}`);
@@ -133,7 +124,6 @@ export function fromNative(native: NativeRelayModule, identity: () => string = i
 
 let demo: FakeTransport | null = null;
 
-/** A build made with EXPO_PUBLIC_DEMO=1 runs on the demo relay even with the native module (for screenshots). */
 const DEMO_BUILD = process.env.EXPO_PUBLIC_DEMO === '1';
 
 export function getTransport(native: NativeRelayModule | null = loadNativeRelay(), demoBuild: boolean = DEMO_BUILD): RelayTransport {

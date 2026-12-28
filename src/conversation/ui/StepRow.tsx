@@ -6,6 +6,7 @@ import { useLanguage, useT, type Translate } from '../../i18n';
 import { Markdown } from '../../markdown/Markdown';
 import { card, codeSize, colors, motion, type, well, withAlpha } from '../../theme';
 import { Glyph, type GlyphName } from '../../theme/Glyph';
+import { Copyable, HeldText } from '../../ui/Copyable';
 import { formatDuration } from '../display';
 import { stepOpenByDefault, type StepKind } from '../steps';
 import type { CustomItem, ShellItem, ToolItem, ToolStatus, TranscriptImage } from '../types';
@@ -97,7 +98,6 @@ function specOf(item: ToolItem | ShellItem, t: Translate): Spec {
           : diff
             ? { text: diff, diff: true }
             : null;
-  // A file tool's result is a one-line receipt; only failures say more.
   const output = (item.name === 'edit' || item.name === 'write') && input && item.status !== 'failed' ? '' : item.output;
   return { glyph: toolGlyph(item.name), title, subject, chip, added, removed, input: input || null, output, status: item.status };
 }
@@ -208,12 +208,11 @@ function CodeWell({ id, text, diff }: { id: string; text: string; diff: boolean 
   const shown = lines.slice(0, open ? 400 : max);
   const more = lines.length - max;
   return (
-    <View style={styles.well}>
+    <Copyable text={text} mono style={styles.well}>
       <View style={styles.wellLines}>
         {shown.map((line, i) => (
-          <Text
+          <HeldText
             key={i}
-            selectable
             style={[
               styles.code,
               diff && line.startsWith('+') && { color: colors.success, backgroundColor: withAlpha(colors.success, 0.08) },
@@ -221,11 +220,11 @@ function CodeWell({ id, text, diff }: { id: string; text: string; diff: boolean 
             ]}
           >
             {line || ' '}
-          </Text>
+          </HeldText>
         ))}
       </View>
       {more > 0 ? <FoldToggle label={open ? t('session.cards.show_less') : `${more} ${t('session.cards.more_lines')}`} up={open} open={open} onPress={toggle} /> : null}
-    </View>
+    </Copyable>
   );
 }
 
@@ -238,15 +237,15 @@ function Output({ id, text }: { id: string; text: string }) {
   const hidden = Math.max(0, lines.length - max);
   const more = lines.length - OUTPUT_LINES;
   return (
-    <View style={styles.output}>
+    <Copyable text={text} mono style={styles.output}>
       {more > 0 ? <FoldToggle label={open ? t('session.view.show_fewer_lines') : `${more} ${t('session.view.earlier_lines')}`} up={!open} open={open} onPress={toggle} /> : null}
       <View style={styles.outputLines}>
         {open && hidden > 0 ? <Text style={[styles.outText, { color: colors.faint }]}>{`… ${hidden} ${t('session.view.earlier_lines_not_shown')}`}</Text> : null}
-        <Text selectable accessibilityLabel={t('session.usage.output')} style={styles.outText}>
+        <HeldText accessibilityLabel={t('session.usage.output')} style={styles.outText}>
           {lines.slice(-max).join('\n')}
-        </Text>
+        </HeldText>
       </View>
-    </View>
+    </Copyable>
   );
 }
 
@@ -316,9 +315,9 @@ export function CustomRow({ item }: { item: CustomItem }) {
         {look.body === 'markdown' ? (
           <Markdown text={item.text} />
         ) : (
-          <Text selectable style={styles.outText}>
-            {(look.body === 'tail' ? lines.slice(-400) : lines.slice(0, 400)).join('\n')}
-          </Text>
+          <Copyable text={item.text} mono>
+            <HeldText style={styles.outText}>{(look.body === 'tail' ? lines.slice(-400) : lines.slice(0, 400)).join('\n')}</HeldText>
+          </Copyable>
         )}
       </View>
     </View>

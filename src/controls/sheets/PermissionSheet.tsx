@@ -19,7 +19,6 @@ export function PermissionSheet({ controls, state, onClose }: { controls: Sessio
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const cancel = useWriteCancel();
-  // The check marks the default in force; a different live mode switches to it when the turn ends.
   const current = state.defaultMode;
   const pending = state.defaultMode !== state.mode ? state.defaultMode : null;
 

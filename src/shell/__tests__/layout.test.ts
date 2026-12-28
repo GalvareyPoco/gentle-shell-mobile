@@ -44,7 +44,6 @@ describe('the desktop’s sidebar widths', () => {
     expect(dragSidebarWidth(-20, 1600)).toBe(200);
     expect(dragSidebarWidth(NaN, 1600)).toBe(200);
     expect(dragSidebarWidth(350, 1600)).toBe(350);
-    // Held to the window's share.
     expect(dragSidebarWidth(470, 1000)).toBe(400);
   });
 
@@ -77,10 +76,8 @@ describe('where the sidebars go', () => {
 
   it('docks the left sidebar at its saved width on a medium window, the right one stays a drawer', () => {
     expect(shellLayout(700, open, true)).toEqual({ windowClass: 'medium', left: 260, compact: false, right: null });
-    // 40 % of 600 is 240.
     expect(shellLayout(600, open, true)).toEqual({ windowClass: 'medium', left: 240, compact: false, right: null });
     expect(shellLayout(1000, { ...open, leftWidth: 380 }, true).left).toBe(380);
-    // Held to 40 % of the window: 280 at 700.
     expect(shellLayout(700, { ...open, leftWidth: 380 }, true).left).toBe(280);
   });
 
@@ -93,24 +90,19 @@ describe('where the sidebars go', () => {
   it('docks both on an expanded window, the right one at its saved width', () => {
     expect(shellLayout(1366, { ...open, rightWidth: 400 }, true)).toEqual({ windowClass: 'expanded', left: 260, compact: false, right: 400 });
     expect(shellLayout(1366, { ...open, right: false }, true)).toEqual({ windowClass: 'expanded', left: 260, compact: false, right: 0 });
-    // Nothing to show on the right (no live session): docked and empty.
     expect(shellLayout(1366, open, false)).toEqual({ windowClass: 'expanded', left: 260, compact: false, right: 0 });
   });
 
   it('lets the right sidebar yield first so the conversation keeps its minimum, down to the sidebar’s own minimum', () => {
-    // 900 − 260 − 360 = 280 for a saved 360.
     expect(shellLayout(900, { ...open, rightWidth: 360 }, true).right).toBe(280);
     expect(shellLayout(840, { ...open, rightWidth: 480 }, true).right).toBe(220);
-    // The compact rail gives the room back.
     expect(shellLayout(900, { ...open, left: false, rightWidth: 360 }, true).right).toBe(360);
-    // A wider left sidebar leaves the right one under its minimum: a drawer (`coexist`).
     expect(shellLayout(900, { ...open, leftWidth: 360 }, true)).toEqual({ windowClass: 'expanded', left: 360, compact: false, right: null });
   });
 });
 
 describe('over every window', () => {
   it('keeps the sidebars within their bounds and the conversation at 360 over every window', () => {
-    // Every breach named, one assertion at the end (an expect per window costs seconds).
     const bad: string[] = [];
     for (let w = 0; w <= 2400; w += 1)
       for (const left of [true, false])

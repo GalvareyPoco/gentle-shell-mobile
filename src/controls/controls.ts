@@ -2,26 +2,36 @@ import { t } from '../i18n';
 import { formatDuration } from '../conversation/display';
 import { LinkDownError, type WriteCancel } from '../conversation/liveWait';
 import { RelayRequestError } from '../relay/client';
+import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
 import { DesktopMethodRefused, DesktopRequestError, type DesktopMethod, type DesktopWriteMethod } from '../relay/desktop';
 import type { RelayMessage } from '../relay/protocol';
+import { profileRoutings, type Route } from '../profiles/document';
 import { parseCommands, type SlashCommand } from './slash';
+import { isActiveStatus } from '../agents/activity';
 
 type Rec = Record<string, unknown>;
 
 export interface ControlsPort {
+  readonly clock?: Clock;
   command(command: Rec, options?: { timeout?: boolean }): Promise<RelayMessage>;
   desktopRequest(method: DesktopMethod, params?: Rec): Promise<unknown>;
   desktopWrite(method: DesktopWriteMethod, params?: Rec, options?: { cancel?: WriteCancel }): Promise<unknown>;
-  /** An RPC command that acts, bounded; `timeout: false`: no request timer once sent (`compact` runs as long as it needs, as on the desktop). */
   commandWrite(command: Rec, options?: { cancel?: WriteCancel; timeout?: boolean }): Promise<RelayMessage>;
 }
 
-export type WriteFailure = 'not-sent' | 'refused' | 'unknown';
+export type WriteFailure = 'not-sent' | 'refused' | 'busy' | 'unknown';
 
-/** A failed write's case (`DesktopLink`'s errors: not sent; Gentle Shell's or the relay's refusal; a timeout or a lost answer: unknown). */
+export function busyText(error: unknown): string | null {
+  if (!(error instanceof DesktopRequestError)) return null;
+  if (error.code === 'session_switching') return t('phone.ui.switching');
+  if (error.code === 'profile_apply_busy') return t('phone.ui.profiles_busy_apply');
+  return null;
+}
+
 export function writeFailure(error: unknown): WriteFailure {
   if (error instanceof LinkDownError || error instanceof DesktopMethodRefused) return 'not-sent';
   if (error instanceof RelayRequestError && error.kind === 'not-connected') return 'not-sent';
+  if (busyText(error)) return 'busy';
   if (error instanceof DesktopRequestError) return 'refused';
   if (error instanceof RelayRequestError && (error.kind === 'host' || error.kind === 'unsupported')) return 'refused';
   return 'unknown';
@@ -46,7 +56,7 @@ function writeError(error: unknown, what: string, refused: (error: unknown) => s
     void reread();
     return new ControlWriteError(t('native.controls.outcome_unknown', { reason: reason(error), what: `${what.charAt(0).toLowerCase()}${what.slice(1)}` }), failure);
   }
-  return new ControlWriteError(refused(error), failure);
+  return new ControlWriteError(busyText(error) ?? refused(error), failure);
 }
 
 export type Read<T> = { status: 'unknown' } | { status: 'ok'; data: T } | { status: 'refused' };
@@ -58,7 +68,7 @@ export interface ModelOption {
   providerName: string;
   contextWindow: number | null;
   reasoning: boolean;
-  images: boolean;
+  images: boolean | null;
 }
 
 export interface SessionStats {
@@ -105,7 +115,6 @@ export interface Job {
   id: string;
   label: string;
   status: string;
-  /** `undefined`: no code recorded; `null`: it exited without one. */
   exitCode: number | null | undefined;
   startedAt: number | null;
   endedAt: number | null;
@@ -136,6 +145,7 @@ export interface ProfileList {
   names: string[];
   active: string | null;
   summary: Record<string, string>;
+  profiles?: [name: string, routes: Record<string, Route>][];
   unavailable?: string | null;
 }
 
@@ -173,6 +183,7 @@ export interface ReviewConfirmation {
 export interface ControlsState {
   model: { id: string; name: string; provider: string; contextWindow?: number | null } | null;
   thinking: string | null;
+  models: ModelOption[] | null;
   modelRefused: boolean;
   effortRefused: boolean;
   stats: Read<SessionStats>;
@@ -202,15 +213,10 @@ export const PROVIDER_NAMES: Record<string, string> = {
 
 export const DEFAULT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high'];
 
-export const isActiveStatus = (status: string): boolean => status === 'running' || status === 'queued' || status === 'waiting';
 export const isLiveAgent = (a: Subagent): boolean => isActiveStatus(a.status);
 
 export type JobOutcome = 'running' | 'succeeded' | 'failed';
 
-/**
- * Running while its status is running, started or empty; succeeded once it exited 0 and its status
- * isn't failed; else failed.
- */
 export function jobOutcome(job: Job): JobOutcome {
   if (job.status === 'running' || job.status === 'started' || job.status === '') return 'running';
   return job.exitCode === 0 && job.status !== 'failed' ? 'succeeded' : 'failed';
@@ -239,8 +245,7 @@ export function modelEffort(model: string | null, effort: string | null): string
   return effort ? `${model} · ${effort}` : model;
 }
 
-/** The host or the agent said no: the session doesn't offer it. */
-export const isRefusal = (error: unknown): boolean => error instanceof RelayRequestError && error.kind === 'host';
+export const isRefusal = (error: unknown): boolean => error instanceof RelayRequestError && error.kind === 'host' && !busyText(error);
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -278,8 +283,13 @@ export function parseModels(data: Rec): ModelOption[] {
       providerName: PROVIDER_NAMES[m.provider as string] ?? (str(m.providerName) || (m.provider as string)),
       contextWindow: num(m.contextWindow),
       reasoning: m.reasoning === true,
-      images: Array.isArray(m.input) && m.input.includes('image'),
+      images: Array.isArray(m.input) && m.input.length ? m.input.includes('image') : null,
     }));
+}
+
+export function modelWithoutImages(models: readonly ModelOption[] | null, model: { id: string; name: string; provider: string } | null): string | null {
+  const listed = models?.find((m) => m.provider === model?.provider && m.id === model.id);
+  return listed?.images === false ? model?.name || listed.name : null;
 }
 
 export function parseAgents(data: unknown): Subagent[] {
@@ -377,14 +387,9 @@ export function parseProfiles(answer: unknown): ProfileList {
     const main = o && typeof o === 'object' ? [str(o.model), str(o.thinking)].filter(Boolean).join(' · ') : t('native.profile.keeps_model');
     summary[name] = [main, agents ? t.n('native.profile.agents', agents) : ''].filter(Boolean).join(' · ');
   }
-  return { names, active: typeof doc.active === 'string' ? doc.active : null, summary, unavailable: null };
+  return { names, active: typeof doc.active === 'string' ? doc.active : null, summary, profiles: profileRoutings(doc), unavailable: null };
 }
 
-/**
- * The model picker's list: the current model first, then providers by name, models in catalog order
- * within; each provider's models together (`group_by_provider`); then the search over name, id and
- * provider.
- */
 export function orderModels(models: readonly ModelOption[], current: { provider: string; id: string } | null, query: string): ModelOption[] {
   const key = (m: ModelOption) => {
     const rank = current && m.provider === current.provider && m.id === current.id ? 0 : 2;
@@ -449,10 +454,13 @@ export function reviewFailure(error: unknown): string {
   return `${t('session.state.review.failed_prefix')} (${error instanceof Error ? error.message : String(error)}).`;
 }
 
+const MODELS_RETRY_MS = [5_000, 20_000, 60_000];
+
 export class SessionControls {
   private _state: ControlsState = {
     model: null,
     thinking: null,
+    models: null,
     modelRefused: false,
     effortRefused: false,
     stats: { status: 'unknown' },
@@ -473,8 +481,16 @@ export class SessionControls {
   private desktopBusy = false;
   private levels = DEFAULT_LEVELS;
   private commandsAsked = false;
+  private modelsWanted = false;
+  private modelsAsking = false;
+  private modelsRetries = 0;
+  private modelsTimer: TimerHandle | null = null;
+  private listing: Promise<ModelOption[]> | null = null;
+  private readonly clock: Clock;
 
-  constructor(private readonly port: ControlsPort) {}
+  constructor(private readonly port: ControlsPort) {
+    this.clock = port.clock ?? systemClock;
+  }
 
   get state(): ControlsState {
     return this._state;
@@ -488,24 +504,21 @@ export class SessionControls {
   snapshot = (): ControlsState => this._state;
 
   refreshAll(): Promise<void> {
-    // The state first (the model the stats are measured against), then the rest.
     return this.readState().then(() => Promise.all([this.readStats(), this.refreshDesktop()])).then(() => undefined);
   }
-
-  private known: ModelOption[] = [];
 
   async readState(): Promise<void> {
     let data: Rec;
     try {
       data = dataOf(await this.port.command({ type: 'get_state' }));
     } catch {
-      return; // Unknown stays unknown: the snapshot's model and a dimmed toggle.
+      return;
     }
     const patch: Partial<ControlsState> = { autoCompaction: typeof data.autoCompactionEnabled === 'boolean' ? data.autoCompactionEnabled : null };
     const m = (data.model ?? null) as Rec | null;
     if (m && typeof m.id === 'string' && m.id && m.id !== 'unknown') {
       const provider = str(m.provider);
-      const listed = this.known.find((k) => k.provider === provider && k.id === m.id);
+      const listed = this._state.models?.find((k) => k.provider === provider && k.id === m.id);
       patch.model = { id: m.id, name: listed?.name ?? (str(m.name) || m.id), provider, contextWindow: num(m.contextWindow) ?? listed?.contextWindow ?? null };
     }
     if (typeof data.thinkingLevel === 'string' && data.thinkingLevel) patch.thinking = data.thinkingLevel;
@@ -516,7 +529,6 @@ export class SessionControls {
     return this.readState();
   }
 
-  /** The toggle moves once Pi took it. */
   async setAutoCompaction(enabled: boolean, cancel?: WriteCancel): Promise<void> {
     try {
       await this.port.commandWrite({ type: 'set_auto_compaction', enabled }, { cancel });
@@ -570,10 +582,6 @@ export class SessionControls {
     return this.read('review', async () => parseReview(await this.port.desktopRequest('get_review_mode')));
   }
 
-  /**
-   * `set_permission_mode` with `persist: true`, as the desktop's picker sends it: the session
-   * switches now and new ones start in it.
-   */
   async setPermission(mode: PermissionMode, cancel?: WriteCancel): Promise<{ persistError: string | null }> {
     let data: Rec;
     try {
@@ -620,17 +628,65 @@ export class SessionControls {
     this.update({ reviewConfirm: null, reviewError: null });
   }
 
-  /** `get_available_models`; a refusal is an empty list (the picker's "No models yet"), the chip stays. */
-  async listModels(): Promise<ModelOption[]> {
+  listModels(): Promise<ModelOption[]> {
+    this.listing ??= this.readModels().finally(() => {
+      this.listing = null;
+    });
+    return this.listing;
+  }
+
+  private async readModels(): Promise<ModelOption[]> {
     try {
       const models = parseModels(dataOf(await this.port.command({ type: 'get_available_models' })));
-      this.known = models;
+      this.update({ models });
       return models;
     } catch (error) {
       if (!isRefusal(error)) throw error;
       this.update({ modelRefused: true });
       return [];
     }
+  }
+
+  loadModels(): () => void {
+    this.modelsWanted = true;
+    this.askModels();
+    return () => {
+      this.modelsWanted = false;
+      this.stopModelsTimer();
+    };
+  }
+
+  reconnected(): void {
+    this.modelsRetries = 0;
+    this.askModels();
+  }
+
+  private askModels(): void {
+    this.stopModelsTimer();
+    if (!this.modelsWanted || this.modelsAsking || this._state.models || this._state.modelRefused) return;
+    this.modelsAsking = true;
+    this.listModels().then(
+      () => {
+        this.modelsAsking = false;
+      },
+      () => {
+        this.modelsAsking = false;
+        this.retryModels();
+      },
+    );
+  }
+
+  private retryModels(): void {
+    if (!this.modelsWanted || this.modelsRetries >= MODELS_RETRY_MS.length) return;
+    this.modelsTimer = this.clock.setTimeout(() => {
+      this.modelsTimer = null;
+      this.askModels();
+    }, MODELS_RETRY_MS[this.modelsRetries++]);
+  }
+
+  private stopModelsTimer(): void {
+    if (this.modelsTimer !== null) this.clock.clearTimeout(this.modelsTimer);
+    this.modelsTimer = null;
   }
 
   async setModel(model: ModelOption, cancel?: WriteCancel): Promise<void> {
@@ -643,10 +699,6 @@ export class SessionControls {
     void this.readStats();
   }
 
-  /**
-   * `get_available_thinking_levels`: an empty or refused answer keeps the levels known, at first
-   * the default five.
-   */
   async listLevels(): Promise<string[]> {
     try {
       const levels = dataOf(await this.port.command({ type: 'get_available_thinking_levels' })).levels;
@@ -669,7 +721,6 @@ export class SessionControls {
 
   async compact(cancel?: WriteCancel): Promise<{ before: number | null; after: number | null }> {
     const known = this._state.stats.status === 'ok' ? this._state.stats.data.tokens : null;
-    // The desktop's remote request has no timer: a compaction takes what it takes, once sent.
     let record: RelayMessage;
     try {
       record = await this.port.commandWrite({ type: 'compact' }, { cancel, timeout: false });
@@ -701,6 +752,7 @@ export class SessionControls {
       case 'applied':
         this.update({ profile });
         void this.readProfiles();
+        void this.readState();
         void this.readStats();
         return { status: 'applied', notes: notes() };
       case 'not_applied':

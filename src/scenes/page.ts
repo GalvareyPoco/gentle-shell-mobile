@@ -654,7 +654,6 @@ function veilStyle(veil: number, bg: unknown): string | null {
   return `#gn-veil{position:fixed;inset:0;pointer-events:none;background:linear-gradient(90deg,${stops.join(',')})}`;
 }
 
-/** The glyph font's two faces, as `data:` fonts (the only fonts the policy lets in). */
 const FONT_FACE_CSS = [
   [400, SCENE_FONT_REGULAR_WOFF2],
   [700, SCENE_FONT_BOLD_WOFF2],
@@ -662,7 +661,6 @@ const FONT_FACE_CSS = [
   .map(([weight, face]) => `@font-face{font-family:"${SCENE_FONT_FAMILY}";font-weight:${weight};src:url(data:font/woff2;base64,${face}) format("woff2")}`)
   .join('');
 
-/** Whether `code` can sit in an inline script as it is: nothing in it may end the script or open an HTML comment. */
 export function embeddable(code: string): boolean {
   return !/<\/script|<!--/i.test(code);
 }
@@ -674,7 +672,6 @@ export function scenePage(options: ScenePageOptions): string | null {
   const before = (sceneLine: number) => {
     const cellScale = SCENE_CELL_SCALES.includes(options.cellScale as SceneCellScale) ? options.cellScale : 'fixed22';
     const settings = { name: options.name, theme: options.theme, motion: options.motion, moving: options.moving, speed: options.speed, cell: options.cell, cellScale, fontFamily: options.fontFamily, sceneLine };
-    // JSON in a non-executed script tag; `<` escaped so nothing in it ends the tag.
     const json = JSON.stringify(settings).replace(/</g, '\\u003c');
     return `<!doctype html>
 <html><head><meta charset="utf-8">

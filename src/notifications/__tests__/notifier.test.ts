@@ -71,7 +71,6 @@ describe('expoNotifier', () => {
     }
     expect(N.scheduleNotificationAsync).toHaveBeenCalledWith({
       identifier: 'm1/a',
-      // No theme applied yet: the default theme's accent.
       content: { title: 'Fix', body: 'Needs you · mac', data: { machineId: 'm1', sessionId: 'a' }, color: '#f095c8' },
       trigger: { channelId: CHANNEL_ID },
     });
@@ -111,7 +110,6 @@ describe('expoNotifier', () => {
       Platform.OS = os;
     }
     expect(N.scheduleNotificationAsync.mock.calls[0][0].trigger).toBeNull();
-    // The accent color is Android's (iOS draws its notifications in the system's look).
     expect(N.scheduleNotificationAsync.mock.calls[0][0].content.color).toBeUndefined();
   });
 
@@ -133,9 +131,6 @@ describe('expoNotifier', () => {
     await expect(expoNotifier().request()).resolves.toBe('granted');
   });
 
-  // The water reminder: a repeating local notification for when the app is in the background or
-  // closed, on its own Android channel; while the app is open the app's own show plays instead, so
-  // it is not shown.
   it('prepares the water reminder’s own Android channel, with the desktop’s page name', async () => {
     const os = Platform.OS;
     Platform.OS = 'android';

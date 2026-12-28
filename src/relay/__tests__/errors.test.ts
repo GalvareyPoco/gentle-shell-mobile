@@ -2,7 +2,6 @@ import { FakeClock } from '../../testing/fakeClock';
 import { connectedRelay, isSettled, silentRelay } from '../../testing/relayHarness';
 import { RelayRequestError } from '../client';
 
-// The host's words.
 const NOT_ATTACHED = 'this client is not attached to that session';
 const ALREADY_ATTACHED = 'this client is already attached to that session';
 

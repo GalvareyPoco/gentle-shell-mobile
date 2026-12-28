@@ -25,8 +25,6 @@ describe('renameProfile (store.rs rename_profile)', () => {
     expect(profileNames(next)).toEqual(['main', 'deep', 'fast']);
   });
 
-  // Reads an empty map as no entries and `serialize_profiles` writes no `workflow` key for none: a
-  // rename leaves no empty `workflow` object behind.
   it('an empty workflow object is not written back', () => {
     const doc = read();
     doc.workflow = {};
@@ -178,11 +176,8 @@ describe('parseProfileExport (store.rs parse_profile_export) and the app’s jso
     expect(() => parseProfileExport(text)).toThrow(`Profile not imported: ${problem} would not come back as read through this app. Import it on the desktop or with /gentle:profiles import.`);
   });
 
-  // The limit is a byte budget: the pasted text is measured in UTF-8 bytes, as a request carries
-  // it, not in JavaScript's UTF-16 units.
   const tooLarge = (bytes: number) => `Profile not imported: the pasted text is ${bytes} bytes as UTF-8, more than the ${IMPORT_MAX_BYTES} bytes Import takes (the most a request to Gentle Shell can carry).`;
   const utf8 = (text: string) => new TextEncoder().encode(text).length;
-  /** SHELL with a `note` of `ch` repeated, padded with spaces to exactly `bytes` UTF-8 bytes. */
   const sized = (ch: string, bytes: number) => {
     const open = SHELL.replace(/}$/, ',"note":"');
     const room = bytes - utf8(open) - utf8('"}');
@@ -237,7 +232,6 @@ describe('importProfile (actions.rs add_import: update_profile or create_profile
   });
 });
 
-// Hostile names, versions, sizes and texts.
 const P = (s: string) => JSON.parse(s) as Rec;
 const exp = (o: Rec) => JSON.stringify({ kind: 'gentle-pi.agent_model_profile', version: 1, name: 'imp', config: { orchestrator: { model: 'a/b' } }, ...o });
 

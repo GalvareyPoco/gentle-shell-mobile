@@ -16,7 +16,6 @@ describe('scenePage', () => {
       "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; img-src 'none'; font-src data:; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'",
     );
     expect(SCENE_CSP).not.toMatch(/unsafe-eval|https?:|\*|blob:/);
-    // data: only for fonts.
     expect(SCENE_CSP.split('; ').filter((d) => d.includes('data:'))).toEqual(['font-src data:']);
   });
 

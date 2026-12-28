@@ -35,7 +35,6 @@ describe('assignmentStatus (the desktop’s Doing)', () => {
     ['its session waits', live, 'waiting', true, 'needs you', 'need', null],
     ['its session failed', live, 'error', true, 'stopped', 'error', null],
     ['its session rests', live, 'idle', true, 'idle', 'open', null],
-    // Activity comes from the machine's session list only, not the run.
     ['not in the list', { ...live, activity: 'working' }, undefined, true, 'idle', 'open', null],
     ['its session is gone', { ...live, sessionAvailable: false, unavailableReason: 'it was closed' }, undefined, true, 'ended', 'offline', 'it was closed'],
   ])('%s', (_, run, session, online, label, tone, reason) => {

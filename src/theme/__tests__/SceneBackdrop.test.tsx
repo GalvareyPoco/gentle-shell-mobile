@@ -10,7 +10,6 @@ import { MemoryStorage } from '../../machines/store';
 import { applyAppearance, DEFAULT_APPEARANCE, setStyle, type Appearance } from '../appearance';
 import { FIRST_FRAME_MS, IDLE_MS, QUIET_MS, SceneBackdrop, STATS_EVERY_MS, useIdleRest } from '../SceneBackdrop';
 
-/** A touchable area with the backdrop behind it, resting as the shell's does. */
 function Area({ clock }: { clock: FakeClock }) {
   const { idle, touched } = useIdleRest(clock);
   return (
@@ -48,7 +47,6 @@ afterEach(() => {
   applyAppearance(DEFAULT_APPEARANCE);
 });
 
-/** The last control the app sent the page. */
 function lastSet() {
   const calls = lastWebView().injected.filter((c) => c.startsWith('window.__gn'));
   const last = calls[calls.length - 1];
@@ -62,7 +60,6 @@ async function shown(props: Partial<Parameters<typeof SceneBackdrop>[0]> = {}, a
   return result;
 }
 
-/** The layer is hidden from accessibility, so queries must look at hidden elements too. */
 const HIDDEN = { includeHiddenElements: true };
 
 const ready = async () => act(async () => pageMessage({ type: 'ready', scene: 'aurora' }));
@@ -218,7 +215,6 @@ describe('SceneBackdrop', () => {
     await act(async () => setStyle(new MemoryStorage(), { sceneScale: 'desktop' }));
     expect(settings()).toMatchObject({ name: 'aurora', cellScale: 'desktop' });
     expect(lastWebView().props.source.html).not.toBe(first);
-    // The rebuilt page waits for its own ready.
     await act(async () => pageMessage({ type: 'stats', frames: 1, average: 3, worst: 3, totalAverage: 6, totalWorst: 6, interval: 50 }));
     expect(onStats).toHaveBeenCalledTimes(1);
     await act(async () => lastWebView().props.onLoadStart());
@@ -334,7 +330,6 @@ describe('SceneBackdrop', () => {
     const onStats = jest.fn();
     const onError = jest.fn();
     await shown({ onReady, onStats, onError, clock });
-    // A ready naming another scene is not this page's.
     await act(async () => pageMessage({ type: 'ready', scene: 'petals' }));
     expect(onReady).not.toHaveBeenCalled();
     expect(lastSet()).toBeNull();
@@ -365,7 +360,6 @@ describe('SceneBackdrop', () => {
     await act(async () => pageMessage({ type: 'stats', frames: 3, average: 2.5, worst: 4, totalAverage: 42.5, totalWorst: 44, interval: 50 }));
     await act(async () => pageMessage({ type: 'link', url: 'https://example.com' }));
     await act(async () => pageMessage({ type: 'stats', frames: 3, average: 2.5, worst: 4, totalAverage: 42.5, totalWorst: 44, interval: 50, extra: 1 }));
-    // The old shape, without the totals, is not taken either.
     await act(async () => pageMessage({ type: 'stats', frames: 3, average: 2.5, worst: 4, interval: 50 }));
     await act(async () => pageMessage({ type: 'error', message: 'Error: broken' }));
     expect(onReady).toHaveBeenCalledWith('aurora');
