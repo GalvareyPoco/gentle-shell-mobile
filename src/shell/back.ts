@@ -29,7 +29,11 @@ export const HISTORY = 20;
 
 export function rememberShown(history: readonly (string | null)[], shown: string | null): (string | null)[] {
   if (history.length && history[history.length - 1] === shown) return history as (string | null)[];
-  return [...history, shown].slice(-HISTORY);
+  const all = [...history, shown];
+  if (all.length <= HISTORY) return all;
+  if (history[0] === null) return [null, ...all.slice(1 - HISTORY)];
+  const last = all.slice(-HISTORY);
+  return last[0] === null ? last.slice(1) : last;
 }
 
 export function tabToGoBackTo(history: readonly (string | null)[], state: TabsState): { key: string | null; history: (string | null)[] } | undefined {

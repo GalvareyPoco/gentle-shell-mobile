@@ -160,6 +160,19 @@ describe('the shown tabs’ history', () => {
     expect(h).toHaveLength(20);
   });
 
+  it('past 20 still knows whether the app started on the Command center, and never takes a visit to it for that', () => {
+    const after = (start: (string | null)[]) => Array.from({ length: 30 }, (_, i) => `m/${i % 2 ? 'a' : 'b'}`).reduce<(string | null)[]>(rememberShown, start);
+    const started = after([null]);
+    expect(started).toHaveLength(20);
+    expect(started[0]).toBeNull();
+    expect(tabToGoBackTo([null, 'm/a'], shown(['a', 'b'], 'a'))).toEqual({ key: null, history: [null] });
+    expect(tabToGoBackTo(started, shown(['a'], 'a'))).toEqual({ key: null, history: [null] });
+    for (let visits = ['m/a', null, 'm/b'] as (string | null)[], i = 0; i < 40; i++) {
+      visits = rememberShown(visits, `m/${i}`);
+      expect(visits[0]).not.toBeNull();
+    }
+  });
+
   it('goes back to the tab shown before, skipping closed ones, and to the first tab when none is left', () => {
     const state = shown(['a', 'b', 'c'], 'c');
     expect(tabToGoBackTo(['m/a', 'm/b', 'm/c'], state)).toEqual({ key: 'm/b', history: ['m/a', 'm/b'] });
