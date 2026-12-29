@@ -24,7 +24,7 @@ export function useKeyboardLift<T = ComponentRef<typeof View>>(): KeyboardLift<T
 export function useKeyboardLift<T = ComponentRef<typeof View>>(options: { animate: LiftShape }): AnimatedKeyboardLift<T>;
 export function useKeyboardLift<T = ComponentRef<typeof View>>(options?: { animate: LiftShape }): KeyboardLift<T> | AnimatedKeyboardLift<T> {
   const measured = useMeasuredLift<T>();
-  if (!options) return { lift: measured.overlap, up: measured.top != null, ref: measured.ref, onLayout: measured.onLayout };
+  if (!options) return { lift: measured.overlap, up: topOf(measured.keyboard) != null, ref: measured.ref, onLayout: measured.onLayout };
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const style = useAnimatedLift(measured, options.animate);
   return { style, ref: measured.ref, onLayout: measured.onLayout };
@@ -49,8 +49,30 @@ const MOVES: KeyboardEventName[] = ['keyboardWillShow', 'keyboardWillChangeFrame
 const HIDES: KeyboardEventName[] = ['keyboardWillHide', 'keyboardDidHide'];
 const MIN_RIDE = 160;
 
-function keyboardTopNow(): number | null {
-  return Keyboard.isVisible() ? keyboardTop(Keyboard.metrics()) : null;
+type ScreenKeyboard = { is: 'up'; top: number | null; shown: 'here' | 'before' | 'away' } | { is: 'down' | 'leftOver' | 'away' };
+
+const HIDDEN = { here: { is: 'down' }, before: { is: 'leftOver' }, away: { is: 'away' } } as const;
+
+function upNow(shown: 'before' | 'away'): ScreenKeyboard | null {
+  return Keyboard.isVisible() ? { is: 'up', top: keyboardTop(Keyboard.metrics()), shown } : null;
+}
+
+const onArrival = (): ScreenKeyboard => upNow('before') ?? HIDDEN.before;
+
+const onForeground = (active: boolean): ScreenKeyboard => (active ? upNow('away') : null) ?? HIDDEN.away;
+
+function onShown(was: ScreenKeyboard, top: number | null): ScreenKeyboard {
+  if (top != null) return { is: 'up', top, shown: 'here' };
+  return was.is === 'up' ? { ...was, top } : was;
+}
+
+const onHidden = (was: ScreenKeyboard): ScreenKeyboard => (was.is === 'up' ? HIDDEN[was.shown] : was);
+
+const topOf = (keyboard: ScreenKeyboard): number | null => (keyboard.is === 'up' ? keyboard.top : null);
+
+function sameKeyboard(a: ScreenKeyboard, b: ScreenKeyboard): boolean {
+  if (a.is === 'up' && b.is === 'up') return a.top === b.top && a.shown === b.shown;
+  return a.is === b.is;
 }
 
 function watchForeground(onChange: (active: boolean) => void): () => void {
@@ -64,16 +86,46 @@ function watchForeground(onChange: (active: boolean) => void): () => void {
   return () => sub?.remove();
 }
 
+function useScreenKeyboard(onMoved: () => void): ScreenKeyboard {
+  const [keyboard, setKeyboard] = useState(onArrival);
+  const current = useRef(keyboard);
+  useEffect(() => {
+    const become = (next: ScreenKeyboard, event?: KeyboardEvent) => {
+      const was = current.current;
+      if (sameKeyboard(was, next)) return;
+      current.current = next;
+      if (event && event.duration > 0 && topOf(was) !== topOf(next)) LayoutAnimation.configureNext({ duration: event.duration, update: { duration: event.duration, type: LayoutAnimation.Types.keyboard } });
+      setKeyboard(next);
+    };
+    const subs = [
+      ...MOVES.map((name) =>
+        Keyboard.addListener(name, (event: KeyboardEvent) => {
+          become(onShown(current.current, keyboardTop(event?.endCoordinates)), event);
+          onMoved();
+        }),
+      ),
+      ...HIDES.map((name) => Keyboard.addListener(name, (event: KeyboardEvent) => become(onHidden(current.current), event))),
+    ];
+    const stop = watchForeground((active) => {
+      become(onForeground(active));
+      if (active) onMoved();
+    });
+    return () => {
+      subs.forEach((sub) => sub.remove());
+      stop();
+    };
+  }, [onMoved]);
+  return keyboard;
+}
+
 interface MeasuredLift<T> extends Measured<T> {
+  keyboard: ScreenKeyboard;
   overlap: number;
-  top: number | null;
   below: number;
 }
 
 function useMeasuredLift<T>(): MeasuredLift<T> {
   const ref = useRef<T | null>(null);
-  const [top, setTopState] = useState<number | null>(keyboardTopNow);
-  const current = useRef(top);
   const [box, setBox] = useState<Box | null>(null);
   const measure = useCallback(() => {
     (ref.current as { measureInWindow?(callback: (x: number, y: number, width: number, height: number) => void): void } | null)?.measureInWindow?.((_x, y, _width, height) => {
@@ -81,71 +133,11 @@ function useMeasuredLift<T>(): MeasuredLift<T> {
       setBox((was) => (was && was.y === y && was.height === height ? was : { y, height }));
     });
   }, []);
-  useEffect(() => {
-    const animate = (event: KeyboardEvent | undefined) => {
-      if (event && event.duration > 0) LayoutAnimation.configureNext({ duration: event.duration, update: { duration: event.duration, type: LayoutAnimation.Types.keyboard } });
-    };
-    const setTop = (next: number | null, event: KeyboardEvent | undefined) => {
-      if (current.current === next) return;
-      current.current = next;
-      animate(event);
-      setTopState(next);
-    };
-    const subs = [
-      ...MOVES.map((name) =>
-        Keyboard.addListener(name, (event: KeyboardEvent) => {
-          setTop(keyboardTop(event?.endCoordinates), event);
-          measure();
-        }),
-      ),
-      ...HIDES.map((name) => Keyboard.addListener(name, (event: KeyboardEvent) => setTop(null, event))),
-    ];
-    const stop = watchForeground((active) => {
-      setTop(active ? keyboardTopNow() : null, undefined);
-      if (active) measure();
-    });
-    return () => {
-      subs.forEach((sub) => sub.remove());
-      stop();
-    };
-  }, [measure]);
+  const keyboard = useScreenKeyboard(measure);
   const window = useWindowDimensions();
-  const overlap = overlapOf(box ?? { y: 0, height: window.height }, top);
+  const overlap = overlapOf(box ?? { y: 0, height: window.height }, topOf(keyboard));
   const below = box ? Math.max(0, Math.round(window.height - (box.y + box.height))) : 0;
-  return { overlap, top, below, ref, onLayout: measure };
-}
-
-function useFrameTrusted(): { live: boolean; shown: boolean } {
-  const [live, setLive] = useState(true);
-  const [shown, setShown] = useState(() => Keyboard.isVisible());
-  useEffect(() => {
-    let resumed = false;
-    let showedHere = false;
-    const shows = MOVES.map((name) =>
-      Keyboard.addListener(name, (event: KeyboardEvent) => {
-        if (keyboardTop(event?.endCoordinates) == null) return;
-        resumed = false;
-        showedHere = true;
-        setLive(true);
-        setShown(true);
-      }),
-    );
-    const hides = HIDES.map((name) =>
-      Keyboard.addListener(name, () => {
-        if (resumed) setLive(false);
-        if (!showedHere) setShown(false);
-      }),
-    );
-    const stop = watchForeground((active) => {
-      resumed = active;
-      setLive(active && Keyboard.isVisible());
-    });
-    return () => {
-      [...shows, ...hides].forEach((sub) => sub.remove());
-      stop();
-    };
-  }, []);
-  return { live, shown };
+  return { keyboard, overlap, below, ref, onLayout: measure };
 }
 
 function shaped(lift: number, height: number, rides: boolean, padding: number, edge: number, room: number, share: number) {
@@ -154,9 +146,8 @@ function shaped(lift: number, height: number, rides: boolean, padding: number, e
   return { paddingBottom: Math.max(padding, lift) };
 }
 
-function useAnimatedLift<T>({ overlap, below }: MeasuredLift<T>, shape: LiftShape): LiftStyle {
-  const keyboard = useAnimatedKeyboard();
-  const { live: trusted, shown } = useFrameTrusted();
+function useAnimatedLift<T>({ keyboard: { is }, overlap, below }: MeasuredLift<T>, shape: LiftShape): LiftStyle {
+  const reanimated = useAnimatedKeyboard();
   const { height } = useWindowDimensions();
   const ride = 'ride' in shape ? shape.ride : null;
   const padding = 'padding' in shape ? shape.padding : 0;
@@ -165,10 +156,10 @@ function useAnimatedLift<T>({ overlap, below }: MeasuredLift<T>, shape: LiftShap
   const share = ride?.share ?? 0;
   const rides = ride != null;
   const following = useAnimatedStyle(() => {
-    const leftOver = !shown && keyboard.state.value === KeyboardState.OPEN;
-    const frame = trusted && !leftOver ? keyboard.height.value : 0;
+    const stale = is === 'away' || (is === 'leftOver' && reanimated.state.value === KeyboardState.OPEN);
+    const frame = stale ? 0 : reanimated.height.value;
     return shaped(frame > 0 ? Math.max(0, frame - below) : overlap, height, rides, padding, edge, room, share);
-  }, [trusted, shown, overlap, below, height, rides, padding, edge, room, share]);
+  }, [is, overlap, below, height, rides, padding, edge, room, share]);
   const resting = useMemo(() => shaped(overlap, height, rides, padding, edge, room, share), [overlap, height, rides, padding, edge, room, share]);
-  return useMemo(() => (trusted ? following : [following, resting]), [trusted, following, resting]);
+  return useMemo(() => (is === 'away' ? [following, resting] : following), [is, following, resting]);
 }

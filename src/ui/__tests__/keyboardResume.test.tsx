@@ -210,4 +210,43 @@ describe.each(OSES)('back from the background on %s', (os) => {
     await keyboard.hide();
     expect(await animated()).toBe(FRAME);
   });
+
+  it('a keyboard up on return counts as shown here, even when none had shown before', async () => {
+    await render(<AnimatedProbe />);
+    expect(await animated()).toBe(0);
+    await app.set('background');
+    keyboard.behind(300);
+    await app.set('active');
+    expect(await animated()).toBe(FRAME);
+    await keyboard.hide();
+    expect(await animated()).toBe(0);
+  });
+
+  it('one that shows again after the return is an ordinary one: Reanimated draws its way down', async () => {
+    await render(<AnimatedProbe />);
+    await awayAndBack(300);
+    await keyboard.show(280);
+    await keyboard.hide();
+    expect(await animated()).toBe(FRAME);
+  });
+
+  it('one that went with the last screen is still not taken after a floating one, nor after a trip to the background', async () => {
+    await render(<AnimatedProbe />);
+    await keyboard.show(0);
+    expect(await animated()).toBe(0);
+    await app.set('background');
+    keyboard.behind(null);
+    await app.set('active');
+    expect(await animated()).toBe(0);
+  });
+
+  it('the lift takes a keyboard already up when the screen comes, and lets it go when it hides', async () => {
+    keyboard.behind(300);
+    await render(<Probe />);
+    expect(read('overlap')).toBe(300);
+    expect(read('up')).toBe('true');
+    await keyboard.hide();
+    expect(read('overlap')).toBe(0);
+    expect(read('up')).toBe('false');
+  });
 });
