@@ -53,8 +53,21 @@ type ScreenKeyboard = { is: 'up'; top: number | null; shown: 'here' | 'before' |
 
 const HIDDEN = { here: { is: 'down' }, before: { is: 'leftOver' }, away: { is: 'away' } } as const;
 
+let knownOnlyFromBefore = false;
+let seeing: { remove(): void }[] = [];
+
+export function screenBegins(): void {
+  knownOnlyFromBefore = true;
+  seeing.forEach((sub) => sub.remove());
+  seeing = MOVES.map((name) =>
+    Keyboard.addListener(name, (event: KeyboardEvent) => {
+      if (keyboardTop(event?.endCoordinates) != null) knownOnlyFromBefore = false;
+    }),
+  );
+}
+
 function upNow(shown: 'before' | 'away'): ScreenKeyboard | null {
-  return Keyboard.isVisible() ? { is: 'up', top: keyboardTop(Keyboard.metrics()), shown } : null;
+  return !knownOnlyFromBefore && Keyboard.isVisible() ? { is: 'up', top: keyboardTop(Keyboard.metrics()), shown } : null;
 }
 
 const onArrival = (): ScreenKeyboard => upNow('before') ?? HIDDEN.before;
