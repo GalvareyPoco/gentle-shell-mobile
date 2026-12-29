@@ -32,7 +32,10 @@ async function openWork(options: DesktopOptions & { selected?: string } = {}) {
   return { ...desktop, work, open, opening, run, effort, said, stored, writtenStores, drawn, questions, shown, cancel };
 }
 
-const setStatus = (env: Awaited<ReturnType<typeof openWork>>, status: string) => (env.link.conversation as unknown as { update(patch: object): void }).update({ status });
+type Env = Awaited<ReturnType<typeof openWork>>;
+type Desktop = Awaited<ReturnType<typeof openDesktop>>;
+
+const setStatus = (env: Env, status: string) => (env.link.conversation as unknown as { update(patch: object): void }).update({ status });
 
 describe('opening', () => {
   it('chooses the default, writes nothing, and is ready once the stores and the binding were read', async () => {
@@ -110,6 +113,119 @@ describe('two operations asked at once', () => {
   });
 });
 
+describe('one operation at a time, its rereads and follow-ups included', () => {
+  const PINNED = { selected: 'fast', prepare: (fake: Desktop['fake']) => void (fake.pins = { local: 'fast', repo: null }) };
+  const HELD: [string, Operation, (r: Sent) => boolean, ((env: Env) => void)?][] = [
+    ['the pins read after a write', { kind: 'rename', name: 'faster' }, reads('pins')],
+    ['the store read after a lost answer', { kind: 'rename', name: 'faster' }, reads('profiles'), (env) => void (env.fake.configAnswer = { surprise: true })],
+    ['the store read after a conflict', { kind: 'rename', name: 'faster' }, reads('profiles'), (env) => env.fake.externalEdit('profiles')],
+    ['the binding read after an apply', { kind: 'use', mode: 'session' }, (r) => r.method === 'get_profile_binding'],
+    ['the binding read after a clear', { kind: 'clear' }, (r) => r.method === 'get_profile_binding'],
+  ];
+
+  it.each(HELD.map(([what, first, held, before]) => [what, { first, held, before }] as const))('during %s: busy, and another change is not made', async (_what, { first, held, before }) => {
+    const env = await openWork(PINNED);
+    before?.(env);
+    env.hold(held);
+    await env.run(first);
+    const sent = env.requests().length;
+    expect(env.work.state.busy).toBe(true);
+    for (const other of [{ kind: 'clear' }, { kind: 'new', name: 'night' }, { kind: 'pin' }, { kind: 'use', mode: 'session' }] as Operation[]) {
+      env.work.say('', 'info');
+      await env.run(other);
+      expect(env.said()).toBe(WAIT);
+    }
+    expect(env.requests()).toHaveLength(sent);
+    await env.release();
+    expect(env.work.state.busy).toBe(false);
+    expect(env.said()).not.toBe(WAIT);
+    await env.run({ kind: 'new', name: 'night' });
+    expect(env.stored('night')).toBeUndefined();
+    expect(env.said()).toBe('Profile "night" created.');
+  });
+
+  it('between a Save and what comes after it: another change is not made', async () => {
+    const env = await openWork({ selected: 'fast' });
+    env.effort('high');
+    env.hold(reads('pins'));
+    await env.run({ kind: 'pin' });
+    await env.run({ kind: 'clear' });
+    expect(env.said()).toBe(WAIT);
+    await env.release();
+    expect(env.writtenStores()).toEqual(['profiles', 'pins']);
+  });
+
+  it.each<[Operation, string]>([
+    [{ kind: 'delete', name: 'fast' }, 'Deleted "fast", but the profile fallbacks were not updated: Wait: the profile_fallbacks store is being read again. Nothing was written. They still list'],
+    [{ kind: 'rename', name: 'faster' }, 'Profile "fast" renamed to "faster". The profile fallbacks were not updated: Wait: the profile_fallbacks store is being read again. Nothing was written. They still list'],
+  ])('a follow-up the guard stops says its reason with one period: %j', async (operation, text) => {
+    const env = await openWork({ selected: 'fast' });
+    env.hold(reads('profile_fallbacks'));
+    env.open();
+    await pump();
+    env.work.leave({ kind: 'switch', name: 'fast' });
+    await env.run(operation);
+    expect(env.said()).toContain(text);
+    expect(env.said()).not.toContain('..');
+    await env.release();
+  });
+});
+
+describe('the Save went and what comes after it fails', () => {
+  const FAILS: [string, Operation, (env: Env) => void, string][] = [
+    ['the pins changed as they were written', { kind: 'pin' }, (env) => env.fake.externalEdit('pins'), 'Saved "fast". The pins store was not written: the repository pins changed in Gentle Shell since Profiles read them.'],
+    ['Gentle Shell is applying a profile', { kind: 'pin' }, (env) => void (env.fake.storeFailures.pins = { code: 'profile_apply_busy', message: 'busy' }), 'Saved "fast". The pins store was not written: Gentle Shell is applying a profile right now.'],
+    ['Gentle Shell does not apply it', { kind: 'use', mode: 'session' }, (env) => void (env.fake.notApplied = { profile: 'fast', notes: [] }), 'Saved "fast". Gentle Shell did not apply "fast".'],
+  ];
+
+  it.each(FAILS)('%s', async (_what, operation, fail, text) => {
+    const env = await openWork({ selected: 'fast' });
+    env.effort('high');
+    const isPin = operation.kind === 'pin';
+    env.hold(isPin ? writesOf('pins') : applies);
+    await env.run(operation);
+    fail(env);
+    await env.release();
+    expect(env.said()).toBe(text);
+    expect(env.work.state.unsaved).toBe(0);
+  });
+
+  it('the pin’s answer is lost: its outcome is unknown, and no edit is said to be waiting', async () => {
+    const env = await openWork({ selected: 'fast' });
+    env.effort('high');
+    env.hold(writesOf('pins'));
+    await env.run({ kind: 'pin' });
+    env.fake.configAnswer = { surprise: true };
+    await env.release();
+    expect(env.said()).toMatch(/^Saved "fast"\. The outcome of writing the pins store is unknown: .+[^.]\. Profiles is reading it again before allowing another change\.$/);
+  });
+
+  it('refused only after Gentle Shell’s question was answered', async () => {
+    const env = await openWork({ selected: 'deep' });
+    env.effort('low');
+    await env.run({ kind: 'use', mode: 'session' });
+    env.fake.applyFailure = { code: 'failed', message: 'no model' };
+    await env.run(env.questions.at(-1) as Operation);
+    expect(env.said()).toBe('Saved "deep". "deep" was not applied: no model');
+  });
+
+  it('with nothing to save, only what failed is said', async () => {
+    const env = await openWork({ selected: 'fast' });
+    env.fake.applyFailure = { code: 'failed', message: 'no model' };
+    await env.run({ kind: 'use', mode: 'session' });
+    expect(env.said()).toBe('"fast" was not applied: no model');
+  });
+
+  it('one that fails later, by itself, does not speak of that Save', async () => {
+    const env = await openWork({ selected: 'fast' });
+    env.effort('high');
+    await env.run({ kind: 'use', mode: 'session' });
+    env.fake.applyFailure = { code: 'failed', message: 'no model' };
+    await env.run({ kind: 'use', mode: 'session' });
+    expect(env.said()).toBe('"fast" was not applied: no model');
+  });
+});
+
 describe('a reread that arrives late', () => {
   it('a write asked meanwhile is not sent, since it would go with an old revision; then it goes with the one read', async () => {
     const env = await openWork({ selected: 'fast' });
@@ -117,7 +233,7 @@ describe('a reread that arrives late', () => {
     env.hold(reads('profiles'));
     await env.run({ kind: 'duplicate', name: '' });
     await env.run({ kind: 'new', name: 'night' });
-    expect(env.said()).toBe('Wait: the profiles store is being read again. Nothing was written.');
+    expect(env.said()).toBe(WAIT);
     expect(env.writes()).toHaveLength(1);
     await env.release();
     await env.run({ kind: 'new', name: 'night' });

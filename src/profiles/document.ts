@@ -323,6 +323,36 @@ export function seedDocument(models: Rec | null): Rec {
   return doc;
 }
 
+export interface ProfileChange {
+  from: string;
+  to?: string;
+  before: Rec;
+  sent: Rec;
+}
+
+function meaningOf(doc: Rec, name: string): string | null {
+  if (!isObject(doc.profiles)) return null;
+  const routing = normalizeRouting(own(doc.profiles, name));
+  if (!routing) return null;
+  const { mode, controlled } = workflowOf(doc, name);
+  return JSON.stringify([Object.keys(routing).sort().map((agent) => [agent, routing[agent]]), mode, controlled]);
+}
+
+export function whatBecame({ from, to, before, sent }: ProfileChange, stored: Rec): 'done' | 'not_done' | 'unknown' {
+  if (validateDocument(stored) !== null) return 'unknown';
+  const names = profileNames(stored);
+  try {
+    const was = meaningOf(before, from);
+    if (was === null) return 'unknown';
+    if (names.includes(from)) return meaningOf(stored, from) === was && (to === undefined || !names.includes(to)) ? 'not_done' : 'unknown';
+    if (to !== undefined) return names.includes(to) && meaningOf(stored, to) === meaningOf(sent, to) ? 'done' : 'unknown';
+    const known = profileNames(before);
+    return names.some((name) => !known.includes(name) && meaningOf(stored, name) === was) ? 'unknown' : 'done';
+  } catch {
+    return 'unknown';
+  }
+}
+
 export const FALLBACKS_KIND = 'gentle-pi.profile_model_fallbacks';
 
 export function followedFallbacks(root: Rec, from: string, to?: string): Rec | null {

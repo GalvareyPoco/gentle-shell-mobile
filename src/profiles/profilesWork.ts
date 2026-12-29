@@ -12,9 +12,11 @@ import {
   newProfile,
   profileNames,
   renameProfile,
+  whatBecame,
   type Draft,
+  type ProfileChange,
 } from './document';
-import { pinsName, pinStatus, REPO_PIN_LABEL } from './pins';
+import { pinsName, pinStatus, REPO_PIN_LABEL, type PinStatus } from './pins';
 import { exportText, importProfile, type ProfileImport } from './transfer';
 
 type Rec = Record<string, unknown>;
@@ -59,7 +61,7 @@ type Confirmation =
   | { kind: 'importConfirm'; imported: ProfileImport; replace: boolean }
   | { kind: 'delete'; name: string }
   | { kind: 'publish'; name: string; declare: boolean; folder: string | null; revision: string | null; saveFirst: number }
-  | { kind: 'apply'; name: string; mode: Mode; title: string; message: string; token: string };
+  | { kind: 'apply'; name: string; mode: Mode; title: string; message: string; token: string; saved: boolean };
 
 export type Question = Confirmation | { kind: 'unsaved'; leave: Leave } | { kind: 'name'; mode: 'new' | 'duplicate' } | { kind: 'import' } | { kind: 'export'; name: string; text: string };
 
@@ -80,7 +82,11 @@ export interface ProfilesView {
 
 type Sent = { ok: true; changed: boolean; state: ConfigState } | Extract<WriteResult, { ok: false }>;
 type Refused = Exclude<Sent, { ok: true }>;
-type WriteOptions = { target?: WriteTarget; select?: string | null; keepDraft?: boolean; kind: WriteKind };
+type Change = ProfileChange & { pins: PinStatus | null };
+type Lost = { change: Change; why: string; found: { became: ReturnType<typeof whatBecame>; chosen: boolean; edits: string } | null };
+type WriteOptions = { target?: WriteTarget; select?: string | null; keepDraft?: boolean; change?: Change; kind: WriteKind };
+
+const withoutPeriod = (why: string) => why.replace(/\.$/, '');
 
 const NOTE_TEXT = (notes: unknown): string =>
   (Array.isArray(notes) ? notes : [])
@@ -106,6 +112,11 @@ export class ProfilesWork {
   private readonly writer: StoreWriter<Store>;
   private now = NOTHING_READ;
   private place = { machine: '', session: false };
+  private underWay = false;
+  private refusedMeanwhile = false;
+  private lastSaid: ProfilesState['status'] = null;
+  private saved: string | null = null;
+  private lost: Lost | null = null;
 
   constructor(
     private readonly link: DesktopLink,
@@ -135,12 +146,13 @@ export class ProfilesWork {
   }
 
   say(text: string, tone: Tone): void {
-    this.update({ status: { text, tone } });
+    this.lastSaid = { text, tone };
+    this.update({ status: this.lastSaid });
   }
 
   leave(to: Leave, unsaved: 'ask' | 'drop' | 'save' = 'ask'): boolean {
     if (unsaved === 'save') {
-      void this.saveThen((saved) => this.goTo(to, saved));
+      void this.alone(() => this.saveThen((saved) => this.goTo(to, saved)));
       return false;
     }
     if (unsaved === 'drop') {
@@ -162,43 +174,74 @@ export class ProfilesWork {
 
   async run(operation: Operation): Promise<void> {
     switch (operation.kind) {
+      case 'askDelete':
+        return this.askDelete();
+      case 'askImportOf':
+        return this.view.ask({ kind: 'importConfirm', imported: operation.imported, replace: this.isTaken(operation.imported) });
+      case 'askPublish':
+        return this.askPublish(operation.folder);
+      case 'askImport':
+        return this.savingFirst(() => this.view.ask({ kind: 'import' }));
+      case 'export':
+        return this.savingFirst(() => this.export());
+      default:
+        return this.alone(() => this.change(operation));
+    }
+  }
+
+  private savingFirst(then: () => void): Promise<void> | void {
+    return this.now.unsaved > 0 ? this.alone(() => this.saveThen(then)) : then();
+  }
+
+  private async alone(operation: () => Promise<void> | void): Promise<void> {
+    if (this.underWay) {
+      this.refusedMeanwhile = true;
+      return this.update({ status: { text: t('native.profiles.under_way'), tone: 'bad' } });
+    }
+    this.underWay = true;
+    this.refusedMeanwhile = false;
+    this.lastSaid = this.now.status;
+    this.saved = null;
+    this.update({ busy: true });
+    try {
+      await operation();
+    } finally {
+      this.underWay = false;
+      this.update({ busy: false, ...(this.refusedMeanwhile ? { status: this.lastSaid } : {}) });
+    }
+  }
+
+  private async change(operation: Exclude<Operation, { kind: 'askDelete' | 'askImportOf' | 'askPublish' | 'askImport' | 'export' }>): Promise<void> {
+    switch (operation.kind) {
       case 'save':
         return this.saveThen();
       case 'discard':
         this.update({ draft: EMPTY_DRAFT });
         return this.say(t('native.profiles.discarded'), 'info');
       case 'reread':
-        return this.rereadStale();
+        await this.rereadStale();
+        return this.goOnFromLost();
       case 'seed':
-        if ((await this.write('profiles', operation.document, { select: 'current', kind: 'seed' })).ok) this.say(t('profiles.notice.seeded'), 'info');
+        if ((await this.writeStore('profiles', operation.document, { select: 'current', kind: 'seed' })).ok) this.say(t('profiles.notice.seeded'), 'info');
         return;
       case 'new':
       case 'duplicate':
         return this.add(operation.kind, operation.name);
       case 'rename':
         return this.rename(operation.name);
-      case 'askDelete':
-        return this.askDelete();
       case 'delete':
         return this.remove(operation.name);
-      case 'export':
-        return this.export();
-      case 'askImport':
-        return this.now.selected ? this.saveThen(() => this.view.ask({ kind: 'import' })) : this.view.ask({ kind: 'import' });
-      case 'askImportOf':
-        return this.view.ask({ kind: 'importConfirm', imported: operation.imported, replace: this.isTaken(operation.imported) });
       case 'importConfirm':
         return this.addImport(operation.imported, operation.replace);
       case 'use':
         return this.use(operation.mode);
       case 'apply':
+        if (operation.saved) this.saved = operation.name;
         return this.apply(operation.name, operation.mode, operation.token);
       case 'clear':
         return this.clearBinding();
       case 'pin':
         return this.pin();
-      case 'askPublish':
-        return this.askPublish(operation.folder);
       case 'publish':
         return this.publish(operation);
     }
@@ -226,6 +269,25 @@ export class ProfilesWork {
     if (current && state.status === 'ok' && state.value && !profileNames(state.value).includes(current)) {
       this.update({ selected: null, draft: EMPTY_DRAFT, notice: t('native.profiles.gone', { name: current }) });
     }
+  }
+
+  private adoptLost({ change }: Lost, state: ConfigState): Lost['found'] {
+    const { from, to } = change;
+    const stored = state.status === 'ok' ? state.value : null;
+    const became = stored ? whatBecame(change, stored) : 'unknown';
+    const names = stored ? profileNames(stored) : [];
+    const { selected, unsaved } = this.now;
+    const chosen = selected === from;
+    if (chosen && became === 'done') {
+      this.adopt('profiles', state, to ?? names[0] ?? null, to !== undefined);
+    } else if (chosen && unsaved > 0 && stored && !names.includes(from)) {
+      const moved = to !== undefined && names.includes(to);
+      this.update({ stores: { ...this.now.stores, profiles: state }, selected: moved ? to : from });
+      return { became, chosen, edits: ` ${moved ? t('native.profiles.edits_moved', { to }) : t('native.profiles.edits_alone', { name: from })}` };
+    } else {
+      this.adopt('profiles', state);
+    }
+    return { became, chosen, edits: this.now.unsaved > 0 ? ` ${t('native.profiles.edits_stay')}` : '' };
   }
 
   private async readAll(live: () => boolean): Promise<boolean> {
@@ -259,7 +321,10 @@ export class ProfilesWork {
 
   private async read(store: Store): Promise<void> {
     try {
-      await this.writer.read(store, (state) => this.adopt(store, state));
+      await this.writer.read(store, (state) => {
+        if (store === 'profiles' && this.lost) this.lost.found = this.adoptLost(this.lost, state);
+        else this.adopt(store, state);
+      });
     } catch (error) {
       if (store !== 'profiles') this.update({ failures: { ...this.now.failures, [store]: errorText(error) } });
       throw error;
@@ -298,43 +363,63 @@ export class ProfilesWork {
     }
   }
 
-  private async send(store: Store, data: Rec, { target, kind, select, keepDraft }: WriteOptions): Promise<Sent> {
-    if (this.writer.locked) return { ok: false, kind: 'locked', why: t('native.profiles.under_way').replace(/\.$/, '') };
-    this.update({ busy: true });
-    try {
-      const sent = await this.writer.write(store, data, { target, kind });
-      if (sent.ok) {
-        this.adopt(store, sent.result.state, select, keepDraft);
-        if (store === 'profiles') await this.tryRead('pins');
-        return { ok: true, changed: sent.result.changed, state: sent.result.state };
-      }
-      if (sent.kind === 'unknown') {
-        this.markStale(this.writer.stale);
-        await this.rereadStale();
-      } else if (sent.kind === 'conflict') {
-        await this.tryRead(store);
-      }
-      return sent;
-    } finally {
-      this.update({ busy: this.writer.locked });
+  private async send(store: Store, data: Rec, { target, kind, select, keepDraft, change }: WriteOptions): Promise<Sent> {
+    const sent = await this.writer.write(store, data, { target, kind });
+    if (sent.ok) {
+      this.adopt(store, sent.result.state, select, keepDraft);
+      if (store === 'profiles') await this.tryRead('pins');
+      return { ok: true, changed: sent.result.changed, state: sent.result.state };
     }
-  }
-
-  private async write(store: Store, data: Rec, options: WriteOptions): Promise<Sent> {
-    const { unreachable } = this;
-    const sent = await this.send(store, data, options);
-    if (!sent.ok) this.say(this.refusal(store, sent, unreachable), 'bad');
+    if (sent.kind === 'unknown') {
+      if (change) this.lost = { change, why: withoutPeriod(sent.why), found: null };
+      this.markStale(this.writer.stale);
+      await this.rereadStale();
+    } else if (sent.kind === 'conflict') {
+      await this.tryRead(store);
+    }
     return sent;
   }
 
-  private refusal(store: Store, { kind, why }: Refused, unreachable: string): string {
+  private async writeStore(store: Store, data: Rec, options: WriteOptions): Promise<Sent> {
+    const { unreachable } = this;
+    const editing = this.now.selected !== null && this.now.unsaved > 0;
+    const sent = await this.send(store, data, options);
+    if (sent.ok) return sent;
+    if (this.saved !== null) this.fail(this.refusalAfterSave(store, sent, unreachable));
+    else if (!this.lost?.found) this.say(this.refusal(store, sent, unreachable, editing && this.now.selected === null), 'bad');
+    return sent;
+  }
+
+  private fail(text: string, tone: Tone = 'bad'): void {
+    this.say(this.saved === null ? text : `${t('profiles.say.saved_prefix')}${this.saved}${t('profiles.say.named_suffix')} ${text}`, tone);
+  }
+
+  private refusalAfterSave(store: Store, { kind, why }: Refused, unreachable: string): string {
+    const notWritten = (reason: string) => t('native.profiles.store_not_written', { store, why: withoutPeriod(reason) });
     switch (kind) {
       case 'conflict':
-        return `${t('profiles.error.conflict_prefix')}${store}${t('profiles.error.conflict_suffix')}`;
+        return notWritten(t('native.profiles.pins_store_changed'));
+      case 'busy':
+        return notWritten(t('native.profiles.applying_now'));
+      case 'unknown':
+        return t('native.profiles.store_write_unknown', { store, why: withoutPeriod(why) });
+      case 'blocked':
+        return why;
+      case 'unreachable':
+        return notWritten(unreachable);
+      default:
+        return notWritten(why);
+    }
+  }
+
+  private refusal(store: Store, { kind, why }: Refused, unreachable: string, gone: boolean): string {
+    switch (kind) {
+      case 'conflict':
+        return `${t('profiles.error.conflict_prefix')}${store}${t(gone ? 'profiles.error.conflict_deleted_suffix' : 'profiles.error.conflict_suffix')}`;
       case 'busy':
         return `${t('profiles.error.busy_save_prefix')}${store}${t('profiles.error.busy_save_suffix')}`;
       case 'unknown':
-        return t('native.profiles.write_unknown', { why, store });
+        return t(gone ? 'native.profiles.write_unknown_gone' : 'native.profiles.write_unknown', { why: withoutPeriod(why), store });
       case 'locked':
         return t('native.profiles.under_way');
       case 'blocked':
@@ -357,11 +442,12 @@ export class ProfilesWork {
     } catch (error) {
       return this.say(`${t('profiles.error.not_saved_prefix')} ${errorText(error)}`, 'bad');
     }
-    const sent = await this.write('profiles', data, { kind: 'replace' });
+    const sent = await this.writeStore('profiles', data, { kind: 'replace' });
     if (!sent.ok) return;
     this.update({ draft: EMPTY_DRAFT, notice: null });
     const rewritten = JSON.stringify(sent.state.value) !== JSON.stringify(data);
     this.say(`${t('profiles.say.saved_prefix')}${name}${t('profiles.say.named_suffix')}${rewritten ? t('native.profiles.rewritten') : ''}`, 'good');
+    this.saved = name;
     await then?.(true);
   }
 
@@ -382,19 +468,12 @@ export class ProfilesWork {
 
   private async apply(name: string, mode: Mode, token?: string): Promise<void> {
     this.view.ask(null);
-    if (this.writer.locked) return this.say(t('native.profiles.under_way'), 'bad');
     const { profiles } = this.now.stores;
-    if (mode === 'default' && (!profiles || carryProblem(profiles))) return this.say(t('native.profiles.make_default_off'), 'bad');
-    if (this.writer.stale) return this.say(this.writer.why('profiles')!, 'bad');
-    this.update({ busy: true });
+    if (mode === 'default' && (!profiles || carryProblem(profiles))) return this.fail(t('native.profiles.make_default_off'));
+    if (this.writer.stale) return this.fail(this.writer.why('profiles')!);
     this.say(`${t('profiles.say.applying_prefix')}${name}${t('profiles.say.applying_suffix')}`, 'info');
-    await this.writer.exclusive(() => this.applyLocked(name, mode, token));
-    this.update({ busy: this.writer.locked });
-  }
-
-  private async applyLocked(name: string, mode: Mode, token?: string): Promise<void> {
     const { unreachable } = this;
-    const notApplied = (why: string) => this.say(`"${name}"${t('profiles.say.not_applied_mid')} ${why}`, 'bad');
+    const notApplied = (why: string) => this.fail(`"${name}"${t('profiles.say.not_applied_mid')} ${why}`);
     let result: Rec;
     try {
       result = ((await this.link.write('apply_profile', token ? { profile: name, mode, confirmation: token } : { profile: name, mode }, { cancel: this.cancel() })) ?? {}) as Rec;
@@ -402,29 +481,30 @@ export class ProfilesWork {
       if (error instanceof WriteCancelledError) return;
       if (error instanceof LinkNotLiveError) return notApplied(unreachable);
       if (writeOutcome(error) === 'unknown') {
-        this.say(t('native.profiles.apply_unknown', { name, error: errorText(error) }), 'bad');
+        this.fail(t('native.profiles.apply_unknown', { name, error: errorText(error) }));
         this.markStale(['profiles', 'pins']);
         await this.rereadStale();
         return this.readBinding();
       }
       const busy = busyText(error);
-      return busy === null ? notApplied(errorText(error)) : this.say(busy, 'bad');
+      return busy === null ? notApplied(errorText(error)) : this.fail(busy);
     }
     if (result.profile !== name || result.mode !== mode) {
-      this.say(t('native.profiles.apply_mismatch', { name }), 'bad');
+      this.fail(t('native.profiles.apply_mismatch', { name }));
       return this.rereadApplied(true);
     }
     if (result.status === 'confirmation_required') {
       const c = (result.confirmation ?? {}) as Rec;
       if (typeof c.token !== 'string' || !c.token) return notApplied(t('native.profiles.no_token'));
+      this.lastSaid = null;
       this.update({ status: null });
-      this.view.ask({ kind: 'apply', name, mode, title: String(c.title ?? ''), message: String(c.message ?? ''), token: c.token });
+      this.view.ask({ kind: 'apply', name, mode, title: String(c.title ?? ''), message: String(c.message ?? ''), token: c.token, saved: this.saved !== null });
     } else if (result.status === 'applied') {
       this.say(NOTE_TEXT(result.notes) || `${t('profiles.say.applied_prefix')}${name}${t('profiles.say.named_suffix')}`, 'good');
       await this.rereadApplied(mode === 'default');
     } else if (result.status === 'not_applied') {
       const failed = (Array.isArray(result.notes) ? (result.notes as Rec[]) : []).some((n) => n.level !== 'info');
-      this.say(NOTE_TEXT(result.notes) || `${t('profiles.say.shell_did_not_apply_prefix')}${name}${t('profiles.say.named_suffix')}`, failed ? 'bad' : 'info');
+      this.fail(NOTE_TEXT(result.notes) || `${t('profiles.say.shell_did_not_apply_prefix')}${name}${t('profiles.say.named_suffix')}`, failed ? 'bad' : 'info');
     } else {
       notApplied(t('native.profiles.unknown_status', { status: String(result.status) }));
     }
@@ -439,15 +519,12 @@ export class ProfilesWork {
   }
 
   private async clearBinding(): Promise<void> {
-    if (this.writer.locked) return this.say(t('native.profiles.under_way'), 'bad');
-    this.update({ busy: true });
     this.say(t('native.profiles.clearing'), 'info');
-    await this.writer.exclusive(() => this.clearLocked());
-    this.update({ busy: this.writer.locked });
+    await this.sendClear();
     await this.readBinding();
   }
 
-  private async clearLocked(): Promise<void> {
+  private async sendClear(): Promise<void> {
     const { unreachable } = this;
     try {
       const d = ((await this.link.write('clear_profile_binding', {}, { cancel: this.cancel() })) ?? {}) as Rec;
@@ -478,13 +555,13 @@ export class ProfilesWork {
     const set = !pinsName(pin.local, name);
     const revision = writeRevisionOf(stores.pins, 'local');
     const problem = pinsProblem(this.now);
-    await this.saveThen(async (saved) => {
-      if (problem) return this.say(problem, 'bad');
+    await this.saveThen(async () => {
+      if (problem) return this.fail(problem);
       const pins = this.now.stores.pins;
       const now = pinStatus(pins);
-      if (!now || !pins) return this.say(t('profiles.pin.not_a_worktree'), 'bad');
+      if (!now || !pins) return this.fail(t('profiles.pin.not_a_worktree'));
       if (writeRevisionOf(pins, 'local') !== revision || !pinsName(now.local, name) !== set) {
-        return this.say(`${this.savedFirst(saved, name)}${t('native.profiles.pins_changed_pressed')}`, 'warn');
+        return this.fail(t('native.profiles.pins_changed_pressed'), 'warn');
       }
       if (!(await this.writePin('local', set ? name : null)).ok) return;
       this.say(set ? `${t('profiles.pin.pinned_rpc_prefix')}${name}${t('profiles.pin.pinned_rpc_mid')}` : t('profiles.pin.removed_clone_rpc'), 'good');
@@ -500,15 +577,15 @@ export class ProfilesWork {
 
   private async publish({ name, declare, folder, revision }: Extract<Confirmation, { kind: 'publish' }>): Promise<void> {
     const problem = pinsProblem(this.now);
-    await this.saveThen(async (saved) => {
+    await this.saveThen(async () => {
       if (!folder) return;
-      if (problem) return this.say(problem, 'bad');
+      if (problem) return this.fail(problem);
       const pins = this.now.stores.pins;
       const now = pinStatus(pins);
-      if (!now || !pins) return this.say(t('native.profiles.not_a_worktree_publish'), 'bad');
+      if (!now || !pins) return this.fail(t('native.profiles.not_a_worktree_publish'));
       const declareNow = !pinsName(now.repo, name);
       if (writeRevisionOf(pins, 'repo') !== revision || declareNow !== declare) {
-        this.say(`${this.savedFirst(saved, name)}${t('native.profiles.pins_changed_asked')}`, 'warn');
+        this.fail(t('native.profiles.pins_changed_asked'), 'warn');
         return this.view.ask({ kind: 'publish', name, declare: declareNow, folder, revision: writeRevisionOf(pins, 'repo'), saveFirst: 0 });
       }
       const sent = await this.writePin('repo', declare ? name : null);
@@ -524,12 +601,8 @@ export class ProfilesWork {
     });
   }
 
-  private savedFirst(saved: boolean, name: string): string {
-    return saved ? `${t('profiles.say.saved_prefix')}${name}${t('profiles.say.named_suffix')} ` : '';
-  }
-
   private writePin(source: 'local' | 'repo', profile: string | null): Promise<Sent> {
-    return this.write('pins', { source, profile }, { target: source, kind: 'field' });
+    return this.writeStore('pins', { source, profile }, { target: source, kind: 'field' });
   }
 
   private async add(how: 'new' | 'duplicate', typed: string): Promise<void> {
@@ -543,7 +616,7 @@ export class ProfilesWork {
     } catch (error) {
       return this.say(errorText(error), 'bad');
     }
-    const sent = await this.write('profiles', next, { select: name, kind: 'replace' });
+    const sent = await this.writeStore('profiles', next, { select: name, kind: 'replace' });
     if (!sent.ok) return;
     this.view.show(true);
     this.update({ notice: null });
@@ -578,8 +651,37 @@ export class ProfilesWork {
     return this.followed(from, to) ? carryProblem(this.now.stores.profile_fallbacks!) : null;
   }
 
-  private async remove(name: string): Promise<void> {
+  private async writeChange(change: Change, select: string | null): Promise<void> {
+    const sent = await this.writeStore('profiles', change.sent, { select, keepDraft: change.to !== undefined, change, kind: 'replace' });
+    if (sent.ok) return this.follow(change, true);
+    if (sent.kind === 'unknown') return this.goOnFromLost();
+  }
+
+  private async goOnFromLost(): Promise<void> {
+    const { lost } = this;
+    if (!lost?.found) return;
+    this.lost = null;
+    const { change, why, found } = lost;
+    const { from, to } = change;
+    if (found.became === 'done') {
+      await this.tryRead('pins');
+      return this.follow(change, found.chosen, `${t('native.profiles.lost_done', { why })} `);
+    }
     const { machine } = this.place;
+    const text =
+      found.became === 'not_done'
+        ? t(to === undefined ? 'native.profiles.lost_not_deleted' : 'native.profiles.lost_not_renamed', { name: from, why })
+        : to === undefined
+          ? t('native.profiles.lost_delete_unknown', { name: from, why, machine })
+          : t('native.profiles.lost_rename_unknown', { from, to, why, machine });
+    this.say(`${text}${found.edits}`, 'bad');
+  }
+
+  private follow(change: Change, chosen: boolean, lead = ''): Promise<void> {
+    return change.to === undefined ? this.followDelete(change.from, chosen, lead) : this.followRename(change, change.to, lead);
+  }
+
+  private async remove(name: string): Promise<void> {
     const current = this.document;
     if (!current) return;
     let next: Rec;
@@ -588,21 +690,23 @@ export class ProfilesWork {
     } catch (error) {
       return this.say(`${t('profiles.delete.not_deleted_prefix')} ${errorText(error)}`, 'bad');
     }
-    const sent = await this.write('profiles', next, { select: profileNames(next)[0] ?? null, kind: 'replace' });
-    if (!sent.ok) return;
-    this.view.show(false);
-    const deleted = `${t('profiles.delete.deleted_prefix')}${name}${t('profiles.say.named_suffix')}`;
+    await this.writeChange({ from: name, before: current, sent: next, pins: null }, profileNames(next)[0] ?? null);
+  }
+
+  private async followDelete(name: string, chosen: boolean, lead: string): Promise<void> {
+    const { machine } = this.place;
+    if (chosen) this.view.show(false);
+    const deleted = `${lead}${t('profiles.delete.deleted_prefix')}${name}${t('profiles.say.named_suffix')}`;
     if (!this.now.stores.profile_fallbacks) return this.say(`${deleted} ${t('native.profiles.deleted_fallbacks_unread', { name, machine })}`, 'warn');
     const followed = this.followed(name);
     const second = followed && (await this.send('profile_fallbacks', followed, { kind: 'replace' }));
     if (!second || second.ok) return this.say(deleted, 'good');
-    if (second.kind === 'unknown') return this.say(`${deleted} ${t('native.profiles.deleted_fallbacks_unknown', { name, machine, why: second.why })}`, 'bad');
-    this.say(t('native.profiles.deleted_fallbacks_failed', { name, machine, why: second.kind === 'conflict' ? t('native.profiles.fallbacks_changed') : second.why }), 'bad');
+    if (second.kind === 'unknown') return this.say(`${deleted} ${t('native.profiles.deleted_fallbacks_unknown', { name, machine, why: withoutPeriod(second.why) })}`, 'bad');
+    this.say(`${lead}${t('native.profiles.deleted_fallbacks_failed', { name, machine, why: second.kind === 'conflict' ? t('native.profiles.fallbacks_changed') : withoutPeriod(second.why) })}`, 'bad');
   }
 
   private async rename(answer: string): Promise<void> {
     const { selected: from, stores, failures } = this.now;
-    const { machine } = this.place;
     const current = this.document;
     if (!from || !current) return;
     let next: Rec;
@@ -616,11 +720,13 @@ export class ProfilesWork {
     if (!stores.profile_fallbacks && !failures.profile_fallbacks) return this.say(t('native.profiles.rename_waits_fallbacks'), 'info');
     const problem = this.fallbacksProblem(from, to);
     if (problem) return this.say(t('native.profiles.rename_fallbacks_read_only', { name: from, problem }), 'bad');
-    const pinBefore = pinStatus(stores.pins);
-    const sent = await this.write('profiles', next, { select: to, keepDraft: true, kind: 'replace' });
-    if (!sent.ok) return;
+    await this.writeChange({ from, to, before: current, sent: next, pins: pinStatus(stores.pins) }, to);
+  }
+
+  private async followRename({ from, pins: pinBefore }: Change, to: string, lead: string): Promise<void> {
+    const { machine } = this.place;
     this.update({ notice: null });
-    let message = `${t('profiles.name.renamed_prefix')}${from}${t('profiles.name.renamed_mid')}${to}${t('profiles.say.named_suffix')}`;
+    let message = `${lead}${t('profiles.name.renamed_prefix')}${from}${t('profiles.name.renamed_mid')}${to}${t('profiles.say.named_suffix')}`;
     let tone: Tone = 'good';
     if (pinBefore && pinsName(pinBefore.repo, from)) {
       message += `${t('profiles.name.declaration_still_names_prefix')}${REPO_PIN_LABEL}${t('profiles.name.declaration_still_names_mid')}${from}${t('profiles.name.declaration_still_names_suffix')}`;
@@ -635,11 +741,11 @@ export class ProfilesWork {
         tone = 'bad';
         message +=
           second.kind === 'unknown'
-            ? t('native.profiles.renamed_fallbacks_unknown', { why: second.why, from, to, machine })
-            : ` ${t('profiles.import.fallbacks_failed_prefix')} ${second.kind === 'conflict' ? t('native.profiles.fallbacks_changed') : second.why}.${t('native.profiles.renamed_fallbacks_tail', { from, to, machine })}`;
+            ? t('native.profiles.renamed_fallbacks_unknown', { why: withoutPeriod(second.why), from, to, machine })
+            : ` ${t('profiles.import.fallbacks_failed_prefix')} ${second.kind === 'conflict' ? t('native.profiles.fallbacks_changed') : withoutPeriod(second.why)}.${t('native.profiles.renamed_fallbacks_tail', { from, to, machine })}`;
       }
     }
-    if (pinBefore && pinsName(pinBefore.local, from)) {
+    if (pinBefore && pinsName(pinBefore.local, from) && this.clonePinStillNames(from)) {
       const third = await this.send('pins', { source: 'local', profile: to }, { target: 'local', kind: 'field' });
       if (third.ok) {
         message += t('profiles.name.clone_pin_followed');
@@ -647,26 +753,31 @@ export class ProfilesWork {
         tone = 'bad';
         message +=
           third.kind === 'unknown'
-            ? t('native.profiles.renamed_pin_unknown', { why: third.why, from, to })
-            : t('native.profiles.renamed_pin_failed', { why: third.kind === 'conflict' ? t('native.profiles.pins_store_changed') : third.why.replace(/\.$/, ''), from, to });
+            ? t('native.profiles.renamed_pin_unknown', { why: withoutPeriod(third.why), from, to })
+            : t('native.profiles.renamed_pin_failed', { why: third.kind === 'conflict' ? t('native.profiles.pins_store_changed') : withoutPeriod(third.why), from, to });
       }
     }
     this.say(message, tone);
   }
 
-  private async export(): Promise<void> {
-    await this.saveThen(() => {
-      const { selected: name, stores } = this.now;
-      if (!name || !stores.profiles?.value) return;
-      const notExported = (why: string) => this.say(`${t('profiles.export.not_exported_prefix')} ${why}`, 'bad');
-      const problem = carryProblem(stores.profiles);
-      if (problem) return notExported(t('native.profiles.export_unsafe', { problem }));
-      try {
-        this.view.ask({ kind: 'export', name, text: exportText(stores.profiles.value, name) });
-      } catch (error) {
-        notExported(errorText(error));
-      }
-    });
+  private clonePinStillNames(name: string): boolean {
+    const { pins } = this.now.stores;
+    if (pins?.layers.find((layer) => layer.source === 'local')?.status !== 'ok') return false;
+    const local = pinStatus(pins)?.local;
+    return local?.kind !== 'valid' || local.profile === name;
+  }
+
+  private export(): void {
+    const { selected: name, stores } = this.now;
+    if (!name || !stores.profiles?.value) return;
+    const notExported = (why: string) => this.fail(`${t('profiles.export.not_exported_prefix')} ${why}`);
+    const problem = carryProblem(stores.profiles);
+    if (problem) return notExported(t('native.profiles.export_unsafe', { problem }));
+    try {
+      this.view.ask({ kind: 'export', name, text: exportText(stores.profiles.value, name) });
+    } catch (error) {
+      notExported(errorText(error));
+    }
   }
 
   private isTaken(imported: ProfileImport): boolean {
@@ -683,7 +794,7 @@ export class ProfilesWork {
     } catch (error) {
       return this.say(`${t('profiles.import.not_imported_prefix')} ${errorText(error)}`, 'bad');
     }
-    const sent = await this.write('profiles', next, { select: imported.name, kind: 'replace' });
+    const sent = await this.writeStore('profiles', next, { select: imported.name, kind: 'replace' });
     if (!sent.ok) return;
     this.view.show(true);
     this.update({ notice: null });

@@ -128,10 +128,10 @@ keeps a second draft or decides alone what happens on leaving.
 
 One module without React, `src/profiles/profilesWork.ts`, owns what the
 Profiles screen writes: what was read of each store and its revision, one
-change at a time, the unsaved edits, the rereads after a conflict or an
-unknown outcome, the writes that follow a rename or a delete, and what is
-said of each. `ProfilesEditor.tsx` draws its state and its questions, and
-tells it what the person chose:
+change at a time from start to end, the unsaved edits, the rereads after a
+conflict or an unknown outcome, whether a rename or a delete whose answer was
+lost did land, the writes that follow them, and what is said of each.
+`ProfilesEditor.tsx` draws its state and its questions, and tells it what the person chose:
 
 | Call | For |
 | --- | --- |

@@ -279,6 +279,75 @@ describe('Agents › Gentle AI: the persona store’s status and one change at a
   });
 });
 
+describe('Agents › Gentle AI: a change asked while another one is under way', () => {
+  const WAIT = 'Wait: another change is still under way, so this one was not made.';
+  const answers = async () => {
+    const env = setup();
+    await pump();
+    await render(<GentleAiSection link={env.link} machine="Workstation" />);
+    await pump();
+    const held: (() => void)[] = [];
+    const relayed = env.relay.host as unknown as { desktopRequest(conn: unknown, message: unknown): void };
+    const serve = relayed.desktopRequest.bind(env.relay.host);
+    const hold = () => void (relayed.desktopRequest = (conn, message) => held.push(() => serve(conn, message)));
+    const release = async () => {
+      relayed.desktopRequest = serve;
+      await act(async () => held.splice(0).forEach((go) => go()));
+      await pump();
+    };
+    return { ...env, hold, release };
+  };
+  const twice = async (role: 'radio' | 'switch' | 'button', name: string) => {
+    const target = screen.getByRole(role, { name });
+    await act(async () => {
+      fireEvent.press(target);
+      fireEvent.press(target);
+    });
+    await pump();
+  };
+  const sent = (env: ReturnType<typeof setup>, method: string) => env.desktop().filter((d) => d.method === method);
+
+  it('persona: says why and sends nothing; what the first one says comes after', async () => {
+    const env = await answers();
+    env.hold();
+    await twice('radio', 'Neutral');
+    expect(screen.getByText(WAIT)).toBeTruthy();
+    await env.release();
+    expect(sent(env, 'set_config')).toHaveLength(1);
+    expect(screen.queryByText(WAIT)).toBeNull();
+    expect(screen.getByText('Saved. Reload or start a new session for the persona to take effect.')).toBeTruthy();
+    env.stop();
+  });
+
+  it('background helpers: the same, with Gentle Shell’s question and with its answer', async () => {
+    const env = await answers();
+    env.hold();
+    await twice('switch', 'Send helpers to the background');
+    expect(screen.getByText(WAIT)).toBeTruthy();
+    await env.release();
+    expect(sent(env, 'set_background_subagents')).toHaveLength(1);
+    expect(screen.queryByText(WAIT)).toBeNull();
+    env.hold();
+    await twice('button', 'Turn on');
+    expect(screen.getByText(WAIT)).toBeTruthy();
+    await env.release();
+    expect(sent(env, 'set_background_subagents')).toHaveLength(2);
+    expect(screen.queryByText(WAIT)).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Send helpers to the background' }).props.accessibilityState).toMatchObject({ checked: true, disabled: false });
+    env.stop();
+  });
+
+  it('in Spanish', async () => {
+    setLanguageForTest('es');
+    const env = await answers();
+    env.hold();
+    await twice('radio', 'Neutral');
+    expect(screen.getByText('Espera: hay otro cambio en curso, así que este no se hizo.')).toBeTruthy();
+    await env.release();
+    env.stop();
+  });
+});
+
 describe('Agents › Gentle AI: persona', () => {
   async function open() {
     const env = setup();

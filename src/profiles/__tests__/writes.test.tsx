@@ -159,7 +159,7 @@ const UNKNOWN = (store: string) =>
   new RegExp(`^The outcome is unknown: .+\\. Gentle Shell may or may not have written the ${store} store\\. Profiles is reading it again before allowing another change; your unsaved edits stay\\.$`);
 
 describe('each store write whose outcome is unknown', () => {
-  it.each(STORE_OPERATIONS)('%s: said so, the %s store read again, nothing sent twice, no follow-up, and changes are allowed again', async (name, store) => {
+  it.each(STORE_OPERATIONS.filter(([name]) => name !== 'Rename' && name !== 'Delete'))('%s: said so, the %s store read again, nothing sent twice, no follow-up, and changes are allowed again', async (name, store) => {
     const env = await openEditor({ selected: 'fast' });
     env.fake.configAnswer = { surprise: true };
     await run(operation(name));
@@ -169,24 +169,28 @@ describe('each store write whose outcome is unknown', () => {
     expect(isOff('New profile')).toBe(false);
   });
 
-  it.each(['Rename', 'Delete'])('%s that did land: the old name is gone, so nothing is chosen, and its fallbacks are not followed', async (name) => {
+  it.each<[string, string, Rec]>([
+    ['Rename', 'faster', { deep: DEEP_CHAINS, faster: FAST_CHAINS }],
+    ['Delete', 'balanced', { deep: DEEP_CHAINS }],
+  ])('%s that did land: %s is chosen, as when it is answered, and its fallbacks are followed', async (name, chosen, chains) => {
     const env = await openEditor({ selected: 'fast' });
     env.fake.configAnswer = { surprise: true };
     await run(operation(name));
-    said('"fast" is no longer in Gentle Shell’s profiles store (deleted or renamed elsewhere), so it is no longer selected and its unsaved edits were dropped.');
-    expect(env.fake.fallbacks).toEqual(fallbacksOf({ fast: FAST_CHAINS, deep: DEEP_CHAINS }));
-    expect(screen.queryByTestId('route-orchestrator')).toBeNull();
+    expect(screen.queryByText(/^"fast" is no longer in Gentle Shell’s profiles store/)).toBeNull();
+    expectWrites(env, [FIRST_WRITE[name], setFallbacks(chains)]);
+    expect(env.fake.fallbacks).toEqual(fallbacksOf(chains));
+    expectSelected(chosen);
   });
 
-  it('Rename with unsaved edits that did land: the edits are dropped with the old name', async () => {
+  it('Rename with unsaved edits that did land: the edits stay, on the new name', async () => {
     const env = await openEditor({ selected: 'fast' });
     await editEffort('low', 'high');
     env.fake.configAnswer = { surprise: true };
     await run(operation('Rename'));
-    said(UNKNOWN('profiles'));
-    expect(screen.queryByText('1 unsaved')).toBeNull();
-    await press('faster');
-    expect(button('Effort for orchestrator: low')).toBeTruthy();
+    said(/the change was made\. Profile "fast" renamed to "faster"\.$/);
+    said('1 unsaved');
+    expectSelected('faster');
+    expect(button('Effort for orchestrator: high')).toBeTruthy();
   });
 
   it.each(['New', 'Duplicate', 'Import'])('%s that did land: the new profile is listed, the old one stays chosen', async (name) => {
@@ -347,18 +351,17 @@ describe('unsaved edits: saved first, then the operation', () => {
   });
 
   it.each<[string, (fake: FakeDesktop) => void, string]>([
-    ['Use in this repo', (fake) => (fake.storeFailures.pins = { code: 'write_failed', message: 'git is busy' }), 'Not saved: git is busy'],
-    ['Publish to repo', (fake) => (fake.storeFailures.pins = { code: 'write_failed', message: 'git is busy' }), 'Not saved: git is busy'],
-    ['Make default', (fake) => (fake.applyFailure = { code: 'failed', message: 'no model' }), '"fast" was not applied: no model'],
-    ['Use in this session', (fake) => (fake.applyFailure = { code: 'failed', message: 'no model' }), '"fast" was not applied: no model'],
-  ])('%s refused after its Save went: the edits are saved, and it says only what failed', async (name, prepare, text) => {
+    ['Use in this repo', (fake) => (fake.storeFailures.pins = { code: 'write_failed', message: 'git is busy' }), 'Saved "fast". The pins store was not written: git is busy.'],
+    ['Publish to repo', (fake) => (fake.storeFailures.pins = { code: 'write_failed', message: 'git is busy' }), 'Saved "fast". The pins store was not written: git is busy.'],
+    ['Make default', (fake) => (fake.applyFailure = { code: 'failed', message: 'no model' }), 'Saved "fast". "fast" was not applied: no model'],
+    ['Use in this session', (fake) => (fake.applyFailure = { code: 'failed', message: 'no model' }), 'Saved "fast". "fast" was not applied: no model'],
+  ])('%s refused after its Save went: the edits are saved, and it says so and what failed', async (name, prepare, text) => {
     const env = await openEditor({ selected: 'fast' });
     await editEffort('low', 'high');
     prepare(env.fake);
     await run(operation(name));
     expectWrites(env, [SAVED_FAST, FIRST_WRITE[name]]);
     said(text);
-    expect(screen.queryByText(/^Saved/)).toBeNull();
     expect(screen.queryByText('1 unsaved')).toBeNull();
   });
 

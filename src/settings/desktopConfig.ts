@@ -290,16 +290,6 @@ export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
       this.lock = false;
     }
   }
-
-  async exclusive<T>(fn: () => Promise<T>): Promise<T | 'locked'> {
-    if (this.lock) return 'locked';
-    this.lock = true;
-    try {
-      return await fn();
-    } finally {
-      this.lock = false;
-    }
-  }
 }
 
 export function writeOutcome(error: unknown): 'refused' | 'unknown' {

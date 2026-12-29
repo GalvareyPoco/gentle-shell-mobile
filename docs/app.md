@@ -593,9 +593,10 @@ panel is a sheet and the field is at the bottom.
   opens it over the map, which stays where it was. It has its own field, Open
   session and Later at its bottom. The next question comes in the same sheet,
   and it closes when none is left. Closing it gives the field at the bottom
-  back to who it wrote to. It is still open, with what was written, when Android
-  makes the screen again (a change of the system's text size): `Talk.sheetLeft`,
-  in memory only. While it is open the screen reader goes to it and not to what
+  back to who it wrote to. Going to a conversation with it open leaves it closed
+  on coming back, and the field at the bottom writes to its session. It is still
+  open, with what was written, when Android makes the screen again (a change of
+  the system's text size): `Talk.sheetLeft`, in memory only. While it is open the screen reader goes to it and not to what
   is under it, and it comes back to the card after. Back closes it.
 - **What a question is about** (`About.tsx`) comes before it: what you asked,
   then what the agent says of it; when it says nothing, the last it said and
@@ -993,9 +994,13 @@ which borrows a session there.
   timeout, a detach, a stopped link, an answer that can't be read) says
   "The outcome is unknown", keeps the draft and reads the store again;
   nothing else is written until that read worked ("Read again"). One
-  write at a time: a lock taken before anything is sent. A change asked
+  change at a time, from its start to its end: the Save before it, its
+  rereads and the writes that follow it included. A change asked
   while another one is under way is not made, and says so ("Wait: another
-  change is still under way, so this one was not made."). A write (a
+  change is still under way, so this one was not made."); the persona and
+  the background helpers in Settings do the same. When the Save before an
+  action went and the action fails, it says both ("Saved "fast". The pins
+  store was not written: …"). A write (a
   store, an apply, a clear, the persona, the background helpers) waits
   at most 5 seconds for the session to be live (`DesktopLink.write`,
   `WRITE_LIVE_LIMIT_MS`); past that nothing is sent, the lock is let go
@@ -1009,7 +1014,18 @@ which borrows a session there.
   the profile's chains are removed in a second `set_config`; a missing or
   invalid fallbacks store is left alone, as on the desktop; an unreadable
   one is named in the confirmation and the result; a failed second write
-  says the profile is gone and its chains are still listed. An
+  says the profile is gone and its chains are still listed. Rename writes
+  the store, then the chains under the new name, then the clone pin when it
+  named the profile; unsaved edits go with it to the new name, and each
+  write that fails is named in the result. When the answer to a Rename or a
+  Delete is lost, what the store says of that profile decides
+  (`whatBecame`, `document.ts`): the old name gone and the new one there
+  with what was sent means that it landed, and its follow-up writes go on;
+  the old one there as it was, that it didn't; anything else can't be
+  known, and nothing more is written. The rest of the store isn't compared,
+  since Gentle Shell may rewrite it and another device may change it. It
+  says which of the three. The unsaved edits stay, unless the profile was
+  deleted. An
   `apply_profile` answer that doesn't name the profile and mode asked is
   not taken as success (env.rs `land` 652-664). Make default and Use in this session
   save first, then `apply_profile` (`mode` `default` / `session`) with
@@ -1030,13 +1046,15 @@ which borrows a session there.
   actions and in Publish's sheet; opened from Settings (a borrowed
   session) the editor has no folder of its own to name, and the pin
   actions are off with the reason.
+- Export and Import carry one profile as the desktop's file does
+  (`transfer.ts`, `TransferSheets.tsx`): Export copies its JSON or opens the
+  share sheet, and Import reads the JSON pasted. Both save the unsaved edits
+  first.
 - Import never replaces a profile without its warning: if one of that name
   was read while "Import profile?" was open, it writes nothing and asks
   "Replace profile?" instead.
-- Left out: Rename (several writes that follow the fallbacks and the clone
-  pin), Import and Export (the desktop's file dialogs; no phone meaning),
-  typing a custom model id, editing the profile fallbacks, and the Sign in
-  offer in the status line.
+- Left out: typing a custom model id, editing the profile fallbacks, and the
+  Sign in offer in the status line.
 
 ## Providers
 
