@@ -1,9 +1,6 @@
-import { Platform } from 'react-native';
-
 import { chatKey } from '../../conversation/chatWork';
-import { appChats } from '../../conversation/ui/appChats';
-import { appUpdates, setAppUpdates } from '../app';
 import { RELEASE_CERTIFICATE } from '../appBuild';
+import type { AppUpdates } from '../appUpdates';
 import { RELEASE, FakeInstallerNative } from '../../testing/updates/testInstaller';
 
 let mockNative: FakeInstallerNative;
@@ -13,27 +10,32 @@ jest.mock('../../../modules/gentle-update', () => ({
 }));
 jest.mock('../../relay', () => ({ getTransport: () => null, isDemoTransport: () => false }));
 
-const os = Platform.OS;
 beforeEach(() => {
-  Platform.OS = 'android';
   mockNative = new FakeInstallerNative();
   mockCertificate = RELEASE_CERTIFICATE;
-  setAppUpdates(null);
 });
-afterEach(() => {
-  Platform.OS = os;
-  setAppUpdates(null);
-});
+
+function androidApp() {
+  let started!: { updates: AppUpdates; chats: ReturnType<typeof import('../../conversation/ui/appChats').appChats> };
+  jest.isolateModules(() => {
+    jest.requireActual<typeof import('react-native')>('react-native').Platform.OS = 'android';
+    const updates = jest.requireActual<typeof import('../app')>('../app').appUpdates();
+    const chats = jest.requireActual<typeof import('../../conversation/ui/appChats')>('../../conversation/ui/appChats').appChats();
+    started = { updates, chats };
+  });
+  return started;
+}
 
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 it('the app’s own installer waits for a message on its way in any chat, and keeps the drafts first', async () => {
-  const { installer } = appUpdates();
+  const { updates, chats } = androidApp();
+  const { installer } = updates;
   void installer!.download(RELEASE);
   await settle();
   mockNative.end('done');
   await settle();
-  const chat = appChats().chat(chatKey('box:1', 's1'));
+  const chat = chats.chat(chatKey('box:1', 's1'));
   chat.write('hello');
   let arrive!: () => void;
   const sending = chat.send(() => new Promise<void>((resolve) => (arrive = resolve)));
@@ -42,7 +44,7 @@ it('the app’s own installer waits for a message on its way in any chat, and ke
   expect(mockNative.calls).toHaveLength(1);
   arrive();
   await sending;
-  const save = jest.spyOn(appChats(), 'save');
+  const save = jest.spyOn(chats, 'save');
   await installer!.install(RELEASE);
   expect(save).toHaveBeenCalled();
   expect(mockNative.calls.slice(1)).toEqual(['prepare 0.1.6', 'confirm']);
@@ -50,5 +52,5 @@ it('the app’s own installer waits for a message on its way in any chat, and ke
 
 it('a build not signed for release has no installer', () => {
   mockCertificate = 'ab'.repeat(32);
-  expect(appUpdates().installer).toBeNull();
+  expect(androidApp().updates.installer).toBeNull();
 });

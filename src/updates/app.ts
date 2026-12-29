@@ -42,10 +42,6 @@ export function appUpdates(): AppUpdates {
   return app;
 }
 
-export function setAppUpdates(updates: AppUpdates | null): void {
-  app = updates;
-}
-
 export function useAppUpdate(updates: AppUpdates): AppUpdateView {
   return useSyncExternalStore(updates.subscribe, updates.view, updates.view);
 }
