@@ -193,6 +193,17 @@ describe.each(OSES)('back from the background on %s', (os) => {
     expect(await animated()).toBe(FRAME);
   });
 
+  it('nor when the last screen says late, once this one is here, that its keyboard went', async () => {
+    keyboard.behind(300);
+    await render(<AnimatedProbe />);
+    await keyboard.hide();
+    expect(await animated()).toBe(0);
+    await keyboard.show(300);
+    expect(await animated()).toBe(FRAME);
+    await keyboard.hide();
+    expect(await animated()).toBe(FRAME);
+  });
+
   it('an ordinary hide (no trip to the background) keeps Reanimated in charge of the way down', async () => {
     await render(<AnimatedProbe />);
     await keyboard.show(300);

@@ -120,10 +120,12 @@ function useFrameTrusted(): { live: boolean; shown: boolean } {
   const [shown, setShown] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     let resumed = false;
+    let showedHere = false;
     const shows = MOVES.map((name) =>
       Keyboard.addListener(name, (event: KeyboardEvent) => {
         if (keyboardTop(event?.endCoordinates) == null) return;
         resumed = false;
+        showedHere = true;
         setLive(true);
         setShown(true);
       }),
@@ -131,6 +133,7 @@ function useFrameTrusted(): { live: boolean; shown: boolean } {
     const hides = HIDES.map((name) =>
       Keyboard.addListener(name, () => {
         if (resumed) setLive(false);
+        if (!showedHere) setShown(false);
       }),
     );
     const stop = watchForeground((active) => {
