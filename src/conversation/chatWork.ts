@@ -101,6 +101,11 @@ export class ChatWork<I = unknown> {
     return this.picks.add(read);
   }
 
+  notAttached(why: string): void {
+    this.tell([why]);
+    void this.store.flush();
+  }
+
   stopAttaching = (): void => this.picks.cancel();
 
   removeImage(image: I): void {
@@ -258,10 +263,13 @@ export class ChatWork<I = unknown> {
     const { images: before = [], files: held = [] } = this.draft ?? {};
     const fits = fitting(held, files);
     this.store.change(this.key, { images: [...before, ...images], files: [...held, ...fits.files] });
-    const why = [...errors, ...fits.errors];
+    this.tell([...errors, ...fits.errors]);
+    void this.store.flush();
+  }
+
+  private tell(why: string[]): void {
     if (!this.say) this.store.note(this.key, why);
     else if (why.length) this.say(why.join(' '), true);
-    void this.store.flush();
   }
 }
 

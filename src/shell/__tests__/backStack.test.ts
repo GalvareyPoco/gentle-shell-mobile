@@ -173,6 +173,17 @@ describe('the shown tabs’ history', () => {
     }
   });
 
+  it('past 20 keeps no two visits to the Command center in a row', () => {
+    const walk = [null, 'm/a', null, ...Array.from({ length: 40 }, (_, i) => (i % 3 === 2 ? null : `m/${i % 3 ? 'a' : 'b'}`))];
+    let history: (string | null)[] = [];
+    for (const key of walk) {
+      history = rememberShown(history, key);
+      expect(history.length).toBeLessThanOrEqual(20);
+      expect(history[0]).toBeNull();
+      expect(history.some((shownThen, i) => i > 0 && shownThen === history[i - 1])).toBe(false);
+    }
+  });
+
   it('goes back to the tab shown before, skipping closed ones, and to the first tab when none is left', () => {
     const state = shown(['a', 'b', 'c'], 'c');
     expect(tabToGoBackTo(['m/a', 'm/b', 'm/c'], state)).toEqual({ key: 'm/b', history: ['m/a', 'm/b'] });

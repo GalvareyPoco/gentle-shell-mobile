@@ -189,6 +189,8 @@ export class FakeHost {
   private readonly extras: boolean;
   private readonly chat: FakeHostOptions['chat'];
   private opened = 0;
+  private talking = false;
+  private saidOfChat = 0;
   attachCount = 0;
 
   isAttached(id: string, conn: FakeConnection): boolean {
@@ -243,7 +245,7 @@ export class FakeHost {
     this.clients.add(conn);
     conn.onSend = (message) => this.handle(conn, message);
     conn.accept(this.hello);
-    if (this.chat) void this.talkTo(conn);
+    if (this.chat && !this.talking) void this.talk(this.chat);
   }
 
   enablePairing(fingerprint: string, code: string, shows?: string): FakePairing {
@@ -251,12 +253,14 @@ export class FakeHost {
     return this.pairing;
   }
 
-  private async talkTo(conn: FakeConnection): Promise<void> {
-    for (const [session, message] of this.chat?.said ?? []) {
-      await new Promise((done) => setTimeout(done, this.chat!.everyMs));
-      if (conn.isClosed) return;
-      this.tell(session, message);
+  private async talk({ said, everyMs }: NonNullable<FakeHostOptions['chat']>): Promise<void> {
+    this.talking = true;
+    while (this.saidOfChat < said.length) {
+      await new Promise((done) => setTimeout(done, everyMs));
+      if (![...this.clients].some((conn) => !conn.isClosed)) break;
+      this.tell(...said[this.saidOfChat++]);
     }
+    this.talking = false;
   }
 
   setSessions(sessions: FakeEntry[]): void {

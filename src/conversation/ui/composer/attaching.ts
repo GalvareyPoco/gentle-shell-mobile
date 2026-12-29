@@ -39,7 +39,7 @@ export function useAttaching(work: ChatWork<PickedImage>, { filePicker, camera, 
       if (read) await work.attach(read);
     } catch (e) {
       if (e instanceof CameraRefused) return setAsked((now) => (now.work === work ? { work, open: false, refused: true } : now));
-      say(e instanceof Error ? e.message : String(e));
+      work.notAttached(e instanceof Error ? e.message : String(e));
     }
   };
   const room = () => FILES_LIMIT - (work.draft?.files ?? []).reduce((sum, file) => sum + file.size, 0);
