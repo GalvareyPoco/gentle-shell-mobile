@@ -59,6 +59,8 @@ const NO_FOLDS: Folds = new Map();
 
 const makeDefaultOffText = (t: Translate) => t('native.profiles.make_default_off');
 
+const underWayText = (t: Translate) => t('native.profiles.under_way');
+
 const invalidStoreText = (t: Translate) => t('native.profiles.invalid_store');
 
 type Leave = { kind: 'switch'; name: string } | { kind: 'new' } | { kind: 'duplicate' } | { kind: 'away'; what: 'screen' | 'machine'; go(): void };
@@ -338,7 +340,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   };
 
   const send = async (store: Store, data: Rec, opts: { target?: WriteTarget; select?: string | null; keepDraft?: boolean; kind: WriteKind }): Promise<Sent> => {
-    if (writer.locked) return { ok: false, kind: 'locked', why: '' };
+    if (writer.locked) return { ok: false, kind: 'locked', why: underWayText(t).replace(/\.$/, '') };
     setBusy(true);
     try {
       const sent = await writer.write(store, data, { target: opts.target, kind: opts.kind });
@@ -367,6 +369,8 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
         return `${t('profiles.error.busy_save_prefix')}${store}${t('profiles.error.busy_save_suffix')}`;
       case 'unknown':
         return t('native.profiles.write_unknown', { why: sent.why, store });
+      case 'locked':
+        return underWayText(t);
       case 'blocked':
         return sent.why;
       case 'unreachable':
@@ -378,7 +382,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
 
   const write = async (store: Store, data: Rec, opts: { target?: WriteTarget; select?: string | null; keepDraft?: boolean; kind: WriteKind }): Promise<Sent> => {
     const sent = await send(store, data, opts);
-    if (!sent.ok && sent.kind !== 'locked') say(failed(store, sent), 'bad');
+    if (!sent.ok) say(failed(store, sent), 'bad');
     return sent;
   };
 
@@ -515,7 +519,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
 
   const apply = async (name: string, mode: 'session' | 'default', token?: string) => {
     setSheet(null);
-    if (writer.locked) return;
+    if (writer.locked) return say(underWayText(t), 'bad');
     const state = storesRef.current.profiles;
     if (mode === 'default' && (!state || carryProblem(state, t))) return say(makeDefaultOffText(t), 'bad');
     if (writer.stale) return say(writer.why('profiles')!, 'bad');
@@ -605,7 +609,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
 
   const clearBinding = async () => {
     setSheet(null);
-    if (writer.locked) return;
+    if (writer.locked) return say(underWayText(t), 'bad');
     setBusy(true);
     say(t('native.profiles.clearing'), 'info');
     await writer.exclusive(clearLocked);
@@ -790,7 +794,11 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
     ].join('\n');
   };
 
-  const addImport = async (imported: ProfileImport) => {
+  const isTaken = (imported: ProfileImport) => profileNames(storesRef.current.profiles?.value ?? {}).includes(imported.name);
+  const askImport = (imported: ProfileImport) => setSheet({ kind: 'importConfirm', imported, replace: isTaken(imported) });
+
+  const addImport = async (imported: ProfileImport, replace: boolean) => {
+    if (!replace && isTaken(imported)) return askImport(imported);
     setSheet(null);
     const current = storesRef.current.profiles?.value;
     if (!current) return;
@@ -1083,11 +1091,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
         />
       ) : null}
       {sheet?.kind === 'import' ? (
-        <ImportSheet
-          check={importProblem}
-          onClose={() => setSheet(null)}
-          onParsed={(imported) => setSheet({ kind: 'importConfirm', imported, replace: profileNames(storesRef.current.profiles?.value ?? {}).includes(imported.name) })}
-        />
+        <ImportSheet check={importProblem} onClose={() => setSheet(null)} onParsed={askImport} />
       ) : null}
       {sheet?.kind === 'importConfirm' ? (
         <ConfirmSheet
@@ -1096,7 +1100,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
           confirm={sheet.replace ? t('profiles.confirm.replace_ok') : t('profiles.import.prompt')}
           kind={sheet.replace ? 'danger' : 'primary'}
           onCancel={() => setSheet(null)}
-          onConfirm={() => void addImport(sheet.imported)}
+          onConfirm={() => void addImport(sheet.imported, sheet.replace)}
         />
       ) : null}
       {sheet?.kind === 'delete' ? (

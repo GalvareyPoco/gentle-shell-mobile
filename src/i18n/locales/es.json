@@ -1253,6 +1253,7 @@
   "native.profiles.shadowed": "Este repositorio también tiene una declaración comprometida ({file}); el pin del clon tiene prioridad, así que Gentle Shell no informa qué perfil declara.",
   "native.profiles.shell_on": "Gentle Shell en {machine}",
   "native.profiles.store_missing": "Gentle Shell en {machine} todavía no tiene store de perfiles. Créalo para empezar a editar perfiles; no se escribe nada hasta que lo hagas.",
+  "native.profiles.under_way": "Espera: hay otro cambio en curso, así que este no se hizo.",
   "native.profiles.unchecked": "no se pudo comprobar el texto que envió Gentle Shell",
   "native.profiles.unknown_effort": "Esfuerzo desconocido \"{value}\".",
   "native.profiles.unknown_status": "Gentle Shell respondió a la aplicación con un estado desconocido: {status}.",

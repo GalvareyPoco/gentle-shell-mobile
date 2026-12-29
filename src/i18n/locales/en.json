@@ -1253,6 +1253,7 @@
   "native.profiles.shadowed": "This repository also has a committed declaration ({file}); the clone pin takes precedence, so Gentle Shell does not report which profile it declares.",
   "native.profiles.shell_on": "Gentle Shell on {machine}",
   "native.profiles.store_missing": "Gentle Shell on {machine} has no profiles store yet. Create it to start editing profiles; nothing is written until you do.",
+  "native.profiles.under_way": "Wait: another change is still under way, so this one was not made.",
   "native.profiles.unchecked": "the text Gentle Shell sent could not be checked",
   "native.profiles.unknown_effort": "Unknown effort \"{value}\".",
   "native.profiles.unknown_status": "Gentle Shell answered the apply with an unknown status: {status}.",

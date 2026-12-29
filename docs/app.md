@@ -993,7 +993,9 @@ which borrows a session there.
   timeout, a detach, a stopped link, an answer that can't be read) says
   "The outcome is unknown", keeps the draft and reads the store again;
   nothing else is written until that read worked ("Read again"). One
-  write at a time: a lock taken before anything is sent. A write (a
+  write at a time: a lock taken before anything is sent. A change asked
+  while another one is under way is not made, and says so ("Wait: another
+  change is still under way, so this one was not made."). A write (a
   store, an apply, a clear, the persona, the background helpers) waits
   at most 5 seconds for the session to be live (`DesktopLink.write`,
   `WRITE_LIVE_LIMIT_MS`); past that nothing is sent, the lock is let go
@@ -1028,6 +1030,9 @@ which borrows a session there.
   actions and in Publish's sheet; opened from Settings (a borrowed
   session) the editor has no folder of its own to name, and the pin
   actions are off with the reason.
+- Import never replaces a profile without its warning: if one of that name
+  was read while "Import profile?" was open, it writes nothing and asks
+  "Replace profile?" instead.
 - Left out: Rename (several writes that follow the fallbacks and the clone
   pin), Import and Export (the desktop's file dialogs; no phone meaning),
   typing a custom model id, editing the profile fallbacks, and the Sign in
