@@ -163,6 +163,7 @@ describe.each(OSES)('back from the background on %s', (os) => {
   });
 
   it('the animated lift does not follow Reanimated’s frame while away nor after a return without a keyboard, until the keyboard shows again', async () => {
+    keyboard.behind(300);
     await render(<AnimatedProbe />);
     expect(await animated()).toBe(FRAME);
     await keyboard.show(300);
@@ -180,6 +181,13 @@ describe.each(OSES)('back from the background on %s', (os) => {
     await awayAndBack(300);
     expect(await animated()).toBe(FRAME);
     await keyboard.hide();
+    expect(await animated()).toBe(0);
+    await keyboard.show(300);
+    expect(await animated()).toBe(FRAME);
+  });
+
+  it('the animated lift does not take the frame of a keyboard that went with the last screen, until one shows here', async () => {
+    await render(<AnimatedProbe />);
     expect(await animated()).toBe(0);
     await keyboard.show(300);
     expect(await animated()).toBe(FRAME);

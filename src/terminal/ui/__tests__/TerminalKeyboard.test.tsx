@@ -25,6 +25,7 @@ const screenBottom = () => (StyleSheet.flatten(screen.getByTestId('terminal-scre
 describe.each(['ios', 'android'] as const)('TerminalScreen back from the background on %s', (os) => {
   const trip = async (shownOnReturn: number | null) => {
     const keyboard = fakeKeyboard(os);
+    keyboard.behind(300);
     const app = fakeAppState();
     const env = await toolsFleet();
     stop = env.stop;

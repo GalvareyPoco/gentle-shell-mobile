@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Keyboard, StyleSheet } from 'react-native';
 
 import { focusCalls, keyboardUp } from '../../../testing/keyboard';
 import { fakeAppState, fakeKeyboard } from '../../../testing/ui/testKeyboard';
@@ -24,8 +24,14 @@ async function open() {
   return relay;
 }
 
+let up: jest.SpyInstance | null = null;
+const shownNow = () => {
+  up = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+};
 afterEach(() => {
   mockKeyboardHeight = 0;
+  up?.mockRestore();
+  up = null;
 });
 
 const CHIPS: [string, string][] = [
@@ -78,6 +84,7 @@ describe('sheets opened from the composer with the keyboard up', () => {
 
   it('the composer sits above the keyboard', async () => {
     mockKeyboardHeight = 300;
+    shownNow();
     await open();
     expect(await column()).toBe(300);
   });
@@ -127,6 +134,7 @@ describe('sheets opened from the composer with the keyboard up', () => {
   it('an island sits above the keyboard’s frame, not under it (the model search raises the keyboard inside the sheet)', async () => {
     await open();
     mockKeyboardHeight = 300;
+    shownNow();
     await fireEvent.press(screen.getByLabelText('Model: Claude Sonnet 4.5. Change it'));
     await pump();
     const place = StyleSheet.flatten(screen.getByTestId('island-place').props.style) as { bottom: number };

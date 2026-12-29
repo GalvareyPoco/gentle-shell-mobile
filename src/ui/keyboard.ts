@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { AppState, Keyboard, LayoutAnimation, useWindowDimensions, type AppStateStatus, type View, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics, type ViewStyle } from 'react-native';
-import { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import { KeyboardState, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
 
 export type LiftShape = { padding: number } | { ride: { edge: number; room: number; share: number } };
 
@@ -115,8 +115,9 @@ function useMeasuredLift<T>(): MeasuredLift<T> {
   return { overlap, top, below, ref, onLayout: measure };
 }
 
-function useFrameTrusted(): boolean {
+function useFrameTrusted(): { live: boolean; shown: boolean } {
   const [live, setLive] = useState(true);
+  const [shown, setShown] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     let resumed = false;
     const shows = MOVES.map((name) =>
@@ -124,6 +125,7 @@ function useFrameTrusted(): boolean {
         if (keyboardTop(event?.endCoordinates) == null) return;
         resumed = false;
         setLive(true);
+        setShown(true);
       }),
     );
     const hides = HIDES.map((name) =>
@@ -140,7 +142,7 @@ function useFrameTrusted(): boolean {
       stop();
     };
   }, []);
-  return live;
+  return { live, shown };
 }
 
 function shaped(lift: number, height: number, rides: boolean, padding: number, edge: number, room: number, share: number) {
@@ -151,7 +153,7 @@ function shaped(lift: number, height: number, rides: boolean, padding: number, e
 
 function useAnimatedLift<T>({ overlap, below }: MeasuredLift<T>, shape: LiftShape): LiftStyle {
   const keyboard = useAnimatedKeyboard();
-  const trusted = useFrameTrusted();
+  const { live: trusted, shown } = useFrameTrusted();
   const { height } = useWindowDimensions();
   const ride = 'ride' in shape ? shape.ride : null;
   const padding = 'padding' in shape ? shape.padding : 0;
@@ -160,9 +162,10 @@ function useAnimatedLift<T>({ overlap, below }: MeasuredLift<T>, shape: LiftShap
   const share = ride?.share ?? 0;
   const rides = ride != null;
   const following = useAnimatedStyle(() => {
-    const frame = trusted ? keyboard.height.value : 0;
+    const leftOver = !shown && keyboard.state.value === KeyboardState.OPEN;
+    const frame = trusted && !leftOver ? keyboard.height.value : 0;
     return shaped(frame > 0 ? Math.max(0, frame - below) : overlap, height, rides, padding, edge, room, share);
-  }, [trusted, overlap, below, height, rides, padding, edge, room, share]);
+  }, [trusted, shown, overlap, below, height, rides, padding, edge, room, share]);
   const resting = useMemo(() => shaped(overlap, height, rides, padding, edge, room, share), [overlap, height, rides, padding, edge, room, share]);
   return useMemo(() => (trusted ? following : [following, resting]), [trusted, following, resting]);
 }
