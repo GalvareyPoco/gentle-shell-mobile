@@ -38,7 +38,7 @@ import { saidBy, screenOf, takesWords } from './question';
 import { RecipientSheet } from './RecipientSheet';
 import { centerSessions, defaultPlace, forYou, mapBeside, PANEL_WIDTH, places, totals, type CenterSession, type Place } from './rules';
 import type { Reading } from './SessionPanel';
-import { askKey, type Recipient, type SessionRef, type TalkState } from './talk';
+import { askKey, fieldsOf, laidOut, type Recipient, type SessionRef, type TalkState } from './talk';
 import { withWholeTexts } from './told';
 import { joined, newSessionIn, placeOf } from './words';
 
@@ -86,7 +86,7 @@ const only = (touches: Touches) => {
 
 const aboutSizes = ({ card, question }: PanelDetails, heard: Heard | null) => [card?.asked, card?.said, card?.steps.length, question?.context.length, heard?.said].map((part) => (typeof part === 'string' ? part.length : part));
 
-const at = (to: Recipient | null): string => (to ? JSON.stringify([to.key, to.subagent?.id]) : '');
+const at = (to: Pick<Recipient, 'key' | 'subagent'> | null): string => (to ? JSON.stringify([to.key, to.subagent?.id]) : '');
 
 const samePlace = (a: Place, b: Place) => a.machineId === b.machineId && a.root === b.root;
 
@@ -99,7 +99,6 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const remembered = useRememberedHere();
   const { attention } = useCenter();
   const { finished, later } = useAttention();
-  const { talk, state } = useTalk();
   const { letters, scene } = useLetters();
   const { ties } = scene;
   const now = useNow(TICK_MS);
@@ -109,18 +108,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const [measured, setMeasured] = useState<number | null>(null);
   const width = measured ?? guess;
   const phone = !mapBeside(width);
-  const [left] = useState(() => (phone ? talk.sheetLeft() : null));
-  const [sheet, setSheet] = useState(left !== null);
-  const [dockTo, setDockTo] = useState<Recipient | null>(left?.recipient ?? null);
-  useEffect(() => talk.keepSheet(sheet ? { recipient: dockTo } : null), [talk, sheet, dockTo]);
-  const [wasPhone, setWasPhone] = useState(phone);
-  if (wasPhone !== phone) {
-    setWasPhone(phone);
-    setSheet(phone && state.chosen !== null);
-    setDockTo(null);
-  }
-  const read = !phone || sheet;
-  const told = read ? state.chosen : null;
+  const { talk, screen: drawnOn, state } = useTalk(!phone);
+  const told = !phone || state.sheet ? state.chosen : null;
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const sessions = useMemo(() => centerSessions(machines, finished, names), [machines, finished, names, t]);
@@ -146,16 +135,18 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const asking = useMemo(() => forYou(view.sessions, view.later), [view.sessions, view.later]);
   const counts = useMemo(() => totals(view.sessions), [view.sessions]);
 
-  const { chosen: recipient, note, sending } = view.state;
+  const talking = laidOut(view.state, drawnOn);
+  const { chosen: recipient, note, sending } = talking;
+  const sheet = talking.sheet !== null;
+  const { dock, over: inSheet } = fieldsOf(talking, view.sessions);
   const chosen = recipient ? (view.sessions.find((session) => session.key === recipient.key) ?? null) : null;
   const chosenKey = recipient?.key ?? null;
-  const title = recipient ? (chosen?.title ?? recipient.title) : null;
   const draft = recipient?.draft ?? NEW_CHAT;
   const listed = view.state.reading;
   const reading = listed && (view.details.whole ?? listed);
   const stands = standingOf(view.state, chosen);
   const standing = stands === 'current' && reading?.id !== listed?.id ? 'next' : stands;
-  const answers = read && !!reading && takesWords(reading) && standing !== 'answered' && standing !== 'next' && standing !== 'passing';
+  const answers = (!phone || inSheet !== null) && !!reading && takesWords(reading) && standing !== 'answered' && standing !== 'next' && standing !== 'passing';
   const screen = listed && screenOf(listed);
   const asked = recipient && screen !== null ? askKey(recipient.key, screen) : null;
   const question = view.details.question;
@@ -191,7 +182,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const [saying, setSaying] = useState<{ between: Message | null } | null>(null);
   const whoNames = useNames(view.sessions);
   const lastLine = useRef<Pressed>(null);
-  const watched = seen && !(phone && sheet && chosen) && !asksWho && !saying;
+  const watched = seen && !inSheet && !asksWho && !saying;
   const underSheet = seen && !watched;
   useEffect(() => letters.watch(watched, underSheet), [letters, watched, underSheet]);
   useEffect(() => () => letters.watch(false), [letters]);
@@ -218,83 +209,59 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     side.current?.scrollTo?.({ y: 0, animated: false });
   }, [onTop]);
 
-  const goOn = useCallback(
-    (to: CenterSession, subagent?: SessionSubagent) => {
-      talk.choose(to, fleet, subagent);
-    },
-    [talk, fleet],
-  );
   const from = useRef<Pressed>(null);
   const openSheet = useCallback(
     (to: CenterSession, pressedOn: Pressed, subagent?: SessionSubagent) => {
       Keyboard.dismiss();
       from.current = pressedOn;
-      setDockTo(talk.snapshot().chosen);
-      setSheet(true);
-      goOn(to, subagent);
+      talk.open(to, fleet, subagent);
       lift();
     },
-    [talk, goOn, lift],
+    [talk, fleet, lift],
   );
   const closeSheet = () => {
-    const { note: said } = talk.snapshot();
-    talk.choose(dockTo, fleet, dockTo?.subagent);
-    if (said?.kind === 'sent') talk.say(said);
-    setSheet(false);
-    setDockTo(null);
+    if (talk.snapshot().sheet) talk.choose(null, fleet);
+    if (sheet) lift();
   };
-  if (phone && sheet && !recipient && !state.chosen) setSheet(false);
-  const wasOpen = useRef(left !== null);
+  const wasOpen = useRef(sheet);
   useEffect(() => {
     const closes = wasOpen.current && !sheet;
     wasOpen.current = sheet;
-    if (!closes || !phone) return;
-    if (from.current) AccessibilityInfo.sendAccessibilityEvent(from.current, 'focus');
-    const { chosen: to, note: said } = talk.snapshot();
-    if (to || !dockTo) return;
-    talk.choose(dockTo, fleet, dockTo.subagent);
-    talk.say(said);
-  }, [sheet, phone, talk, fleet, dockTo]);
-  const choose = useCallback(
-    (to: CenterSession) => {
-      const was = talk.snapshot().chosen;
-      if (was?.key === to.key && !was.subagent) return talk.choose(null, fleet);
-      goOn(to);
-    },
-    [talk, fleet, goOn],
-  );
+    if (closes && phone && from.current) AccessibilityInfo.sendAccessibilityEvent(from.current, 'focus');
+  }, [sheet, phone]);
+  const isChosen = useCallback((to: Pick<Recipient, 'key' | 'subagent'> | null) => at(talk.snapshot().chosen) === at(to), [talk]);
+  const choose = useCallback((to: CenterSession) => talk.choose(isChosen({ key: to.key }) ? null : to, fleet), [talk, fleet, isChosen]);
   const chooseSubagent = useCallback(
-    (of: CenterSession, subagent: SessionSubagent) => {
-      const was = talk.snapshot().chosen;
-      if (was?.key === of.key && was.subagent?.id === subagent.id) return talk.choose(null, fleet);
-      goOn(of, subagent);
-    },
-    [talk, fleet, goOn],
+    (of: CenterSession, subagent: SessionSubagent) => (isChosen({ key: of.key, subagent }) ? talk.choose(null, fleet) : talk.choose(of, fleet, subagent)),
+    [talk, fleet, isChosen],
   );
   const showSession = useCallback(
     (to: CenterSession) => {
-      const was = talk.snapshot().chosen;
-      if (was?.key === to.key && !was.subagent) return;
-      goOn(to);
+      if (!isChosen({ key: to.key })) talk.choose(to, fleet);
     },
-    [talk, goOn],
+    [talk, fleet, isChosen],
   );
+  const moveSheet = (to: CenterSession, subagent?: SessionSubagent) => {
+    if (talk.snapshot().sheet) talk.choose(to, fleet, subagent);
+    else talk.open(to, fleet, subagent);
+  };
   const leave = () => {
     if (phone) return closeSheet();
     talk.choose(null, fleet);
   };
   const openSession = (to: SessionRef) => {
-    if (phone && sheet) closeSheet();
+    closeSheet();
     onOpen(to);
   };
   const pick = (to: CenterSession) => {
     if (!phone) return choose(to);
     if (chosenKey === to.key) return talk.choose(null, fleet);
     if (to.state === 'needs') return openSheet(to, null);
+    closeSheet();
     talk.choose(to, fleet);
   };
   const onNoModel = () => {
-    if (phone && sheet) closeSheet();
+    closeSheet();
     openVoiceModels?.();
   };
   const putOff = (session: CenterSession) => {
@@ -318,17 +285,16 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     Keyboard.dismiss();
     setAsksWho(true);
   };
-  const mayAct = (): boolean => {
+  const mayAct = (answering = false): boolean => {
     const press = pressed.take();
-    if (press === 'changed') talk.say({ kind: 'refused', text: t('command_center.not_sent') });
-    return press === 'yes';
+    const moved = !isChosen(recipient);
+    if (press === 'changed' || (press === 'yes' && moved && answering && talk.snapshot().chosen)) talk.say({ kind: 'refused', text: t('command_center.not_sent') });
+    return press === 'yes' && !moved;
   };
   const more = !!question && question.number < question.of;
-  const send = () => {
-    if (!mayAct()) return;
-    if (talk.snapshot().chosen?.draft !== recipient?.draft) return;
-    if (recipient && reading && answers) void talk.answerWith(reading, fleet, asking, more);
-    else if (recipient) void talk.send({ ...recipient, title: title ?? recipient.title }, fleet);
+  const titleOf = (to: Recipient) => view.sessions.find((other) => other.key === to.key)?.title ?? to.title;
+  const send = (to: Recipient | null) => {
+    if (to) void talk.send({ ...to, title: titleOf(to) }, fleet);
     else if (place) void talk.send(place, fleet);
     else askWho();
   };
@@ -352,10 +318,10 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           details: about,
           loading: view.details.reading,
           onOption: (value) => {
-            if (mayAct()) void talk.answer(reading, { value }, saidBy(reading, value), fleet, asking, more);
+            if (mayAct(true)) void talk.answer(reading, { value }, saidBy(reading, value), fleet, asking, more);
           },
           onConfirm: (yes) => {
-            if (mayAct()) void talk.answer(reading, { confirmed: yes }, t(yes ? 'session.dialogs.yes' : 'session.dialogs.no'), fleet, asking, more);
+            if (mayAct(true)) void talk.answer(reading, { confirmed: yes }, t(yes ? 'session.dialogs.yes' : 'session.dialogs.no'), fleet, asking, more);
           },
           onKeepWords: () => {
             if (chosenKey && pressed.take() !== 'again') talk.keepWords(chosenKey);
@@ -364,19 +330,32 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           onInstead:
             written && recipient
               ? () => {
-                  if (mayAct() && talk.snapshot().chosen?.key === recipient.key) void talk.send({ ...recipient, title: title ?? recipient.title }, fleet);
+                  if (mayAct()) send(recipient);
                 }
               : null,
         }
       : null;
   const newQuestion = !reading && chosen?.question && !talk.isAnswered(chosen.key, chosen.question.id) ? readOn : null;
   const subagent = recipient?.subagent;
-  const nameOf = (to: Recipient | null, session: CenterSession | null) => {
+  const nameOf = (to: Recipient | null) => {
     if (!to) return place ? newSessionIn(t, place, several) : t('command_center.new_session');
-    const named = session?.title ?? to.title;
-    return to.subagent ? joined(to.subagent.name, named) : joined(named, session && placeOf(session, several));
+    const session = view.sessions.find((other) => other.key === to.key);
+    return to.subagent ? joined(to.subagent.name, titleOf(to)) : joined(titleOf(to), session ? placeOf(session, several) : null);
   };
-  const target = nameOf(recipient, chosen);
+  const fieldTo = (to: Recipient | null, answering: boolean) => ({
+    talk,
+    draft: to?.draft ?? NEW_CHAT,
+    title: to && titleOf(to),
+    aboutSubagent: !!to?.subagent,
+    answers: answering,
+    sending: sending.includes(to?.draft ?? NEW_CHAT),
+    onSend: () => {
+      if (!mayAct() || at(to) !== at(recipient)) return;
+      if (reading && answering) void talk.answerWith(reading, fleet, asking, more);
+      else send(to);
+    },
+    onNoModel,
+  });
 
   const onTouches = {
     onTouchStart: () => {
@@ -401,7 +380,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           {t('command_center.question')}
         </Text>
       ) : null}
-      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} unseenBy={unseenBy} onTarget={askWho} onSend={send} shown={shownHere} inSight={shownHere && !asksWho && !saying} dictates onNoModel={onNoModel} />
+      <Field {...fieldTo(dock, answers)} target={nameOf(dock)} unseenBy={unseenBy} onTarget={askWho} shown={shownHere} inSight={shownHere && !asksWho && !saying} dictates />
       <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );
@@ -462,11 +441,6 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   );
   const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && standing !== 'passing'} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
   const spoken = !!note || !!why || going;
-  const reads = phone && sheet && chosen !== null;
-  const writing = { talk, sending: going, onSend: send, onNoModel };
-  const dockRecipient = reads ? dockTo : recipient;
-  const dockSession = view.sessions.find((other) => other.key === dockRecipient?.key) ?? null;
-  const dockTitle = dockRecipient ? (dockSession?.title ?? dockRecipient.title) : null;
   const phonePart = (
     <>
       <Animated.View testID="center-frame" style={[styles.fill, sheet ? { paddingBottom: bottom } : overKeyboard]}>
@@ -484,14 +458,14 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           onFold={fold}
           chosen={chosenKey}
           subagent={subagent?.id ?? null}
-          under={reads || !!saying}
+          under={!!inSheet || !!saying}
           still={still}
           ties={view.ties}
           names={whoNames}
           dock={
             <>
-              {!reads && spoken ? talkLine : lastPart}
-              <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} unseenBy={null} shown={shownHere && !reads} inSight={shownHere && !reads && !asksWho && !saying} dictates={!reads} />
+              {!inSheet && spoken ? talkLine : lastPart}
+              <WriteCard {...fieldTo(dock, false)} to={{ name: nameOf(dock), onPress: askWho }} unseenBy={null} shown={shownHere && !inSheet} inSight={shownHere && !inSheet && !asksWho && !saying} dictates={!inSheet} />
             </>
           }
           footer={footer}
@@ -499,7 +473,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           onSaid={saidOf}
         />
       </Animated.View>
-      {reads ? (
+      {inSheet && chosen ? (
         <CenterSheet
           session={chosen}
           subagent={subagent ? { chosen: subagent, reading: view.subagentReading } : null}
@@ -515,13 +489,13 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           field={
             <>
               {spoken ? talkLine : null}
-              <WriteCard {...writing} draft={draft} title={title} to={null} answers={answers} aboutSubagent={!!subagent} unseenBy={unseenBy} shown={shownHere} inSight={shownHere && !asksWho} dictates />
+              <WriteCard {...fieldTo(inSheet, answers)} to={null} unseenBy={unseenBy} shown={shownHere} inSight={shownHere && !asksWho} dictates />
             </>
           }
           scrollViewRef={side}
           touches={only(onTouches)}
-          onSession={showSession}
-          onSubagent={chooseSubagent}
+          onSession={moveSheet}
+          onSubagent={moveSheet}
           onOpen={openSession}
           onLater={putOff}
           onClose={closeSheet}

@@ -149,7 +149,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const inFront = useAppInFront();
   useEffect(() => {
     center.attention.follow(machines, inFront ? tabs.active : null);
-    center.talk.follow(machines);
   }, [center, machines, tabs.active, inFront]);
   useEffect(() => center.letters.follow(fleet), [center, fleet]);
 
@@ -421,9 +420,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   useNativeKeys(onKeyDown);
 
   const centerShown = !shown && !sessions.form;
-  useEffect(() => {
-    if (!centerShown) center.talk.keepSheet(null);
-  }, [center, centerShown]);
+  useEffect(() => center.talk.follow(machines, centerShown), [center, machines, centerShown]);
   const centerEntry = { shown: centerShown, onShow: sessions.center };
   const sidebarPanel = (inset: number, card = false) => (
     <Sidebar

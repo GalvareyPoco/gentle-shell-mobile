@@ -7,7 +7,7 @@ import type { MachineView } from '../machines/fleet';
 import type { RelayClient } from '../relay/client';
 import { systemClock, type Clock } from '../relay/clock';
 import { notDone, RelayRequestError } from '../relay/errors';
-import type { SessionQuestion, SessionSubagent } from '../relay/protocol';
+import type { SessionEntry, SessionQuestion, SessionSubagent } from '../relay/protocol';
 import { tabKey } from '../state/tabs';
 import { answerInWords, answerQuestion, type WordsReply } from './answer';
 import { deliver, reasonOf } from './deliver';
@@ -52,8 +52,15 @@ export interface Answered {
   behind: readonly string[];
 }
 
+export interface Screen {
+  id: object;
+  wide: boolean;
+}
+
 export interface TalkState {
   chosen: Recipient | null;
+  sheet: { under: Recipient | null } | null;
+  screen: Screen | null;
   reading: SessionQuestion | null;
   answered: Answered | null;
   replying: readonly string[];
@@ -71,12 +78,25 @@ export interface TalkOptions {
 
 export const askKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
 
+export function laidOut(state: TalkState, screen: Screen): TalkState {
+  const { chosen, screen: was } = state;
+  if (was?.id === screen.id && was.wide === screen.wide) return state;
+  const narrowed = was?.id === screen.id && was.wide;
+  const kept = narrowed ? chosen && { under: null } : state.sheet;
+  return { ...state, screen, sheet: screen.wide ? null : kept };
+}
+
+export function fieldsOf({ chosen, sheet }: TalkState, sessions: readonly CenterSession[]): { dock: Recipient | null; over: Recipient | null } {
+  const drawn = sheet && chosen && sessions.some((session) => session.key === chosen.key);
+  return drawn ? { dock: sheet.under, over: chosen } : { dock: chosen, over: null };
+}
+
 function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
   return task ? t('command_center.about_task', { name: agent, task, text }) : t('command_center.about', { name: agent, text });
 }
 
 export class Talk {
-  private state: TalkState = { chosen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
+  private state: TalkState = { chosen: null, sheet: null, screen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
   private readonly out = new Map<string, Held<PickedImage>>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
   private readonly done = new Set<string>();
@@ -86,7 +106,6 @@ export class Talk {
   private readonly onSent: NonNullable<TalkOptions['onSent']>;
   private machines: readonly MachineView[] | null = null;
   private said: { draft: string; text: string } | null = null;
-  private sheet: { recipient: Recipient | null } | null = null;
 
   constructor(options: TalkOptions) {
     this.chats = options.chats;
@@ -126,21 +145,42 @@ export class Talk {
     return off;
   }
 
+  drawnOn(screen: Screen): void {
+    this.set({ screen, sheet: laidOut(this.state, screen).sheet });
+  }
+
+  open(session: SessionRef, hosts: TalkHosts, subagent?: SessionSubagent): void {
+    const { chosen: under, screen } = this.state;
+    const to = this.talkTo(session, hosts, subagent);
+    this.set(to ? { ...to, sheet: screen?.wide ? null : { under }, note: null } : { note: null });
+  }
+
   choose(session: SessionRef | null, hosts: TalkHosts, subagent?: SessionSubagent): void {
-    const client = session ? hosts.client(session.machineId) : undefined;
-    const chosen = session && this.recipient(session, client, subagent);
-    const reading = chosen && !subagent ? this.toRead(chosen.key, asksNow(client, chosen.sessionId)) : null;
-    this.set({ chosen, reading, answered: null, note: null });
+    const to = session && this.talkTo(session, hosts, subagent);
+    if (to) return this.set({ ...to, note: null });
+    const { sheet, note } = this.state;
+    this.set({ ...this.under(), note: sheet && note?.kind === 'sent' ? note : null });
+    this.leaveGone();
   }
 
-  keepSheet(over: { recipient: Recipient | null } | null): void {
-    this.sheet = over;
+  private talkTo(session: SessionRef, hosts: TalkHosts, subagent?: SessionSubagent): Pick<TalkState, 'chosen' | 'reading' | 'answered'> | null {
+    const client = hosts.client(session.machineId);
+    const chosen = this.recipient(session, client, subagent);
+    return chosen && { chosen, reading: this.asksOf(chosen, client?.sessions), answered: null };
   }
 
-  sheetLeft = (): { recipient: Recipient | null } | null => this.sheet;
+  private under(): Pick<TalkState, 'chosen' | 'sheet' | 'reading' | 'answered'> {
+    const chosen = this.state.sheet?.under ?? null;
+    const listed = this.machines?.find((view) => view.machine.id === chosen?.machineId)?.sessions;
+    return { chosen, sheet: null, reading: chosen && this.asksOf(chosen, listed), answered: null };
+  }
+
+  private asksOf(to: Recipient, listed: readonly SessionEntry[] | null | undefined): SessionQuestion | null {
+    return to.subagent ? null : this.toRead(to.key, asksNow(listed, to.sessionId));
+  }
 
   setPlace(place: Place): void {
-    this.set({ place, chosen: null, reading: null, answered: null, note: null });
+    this.set({ place, chosen: null, sheet: null, reading: null, answered: null, note: null });
   }
 
   readOn(sessions: readonly CenterSession[]): void {
@@ -168,21 +208,29 @@ export class Talk {
     if (writing || session.state === 'needs') return this.set({ reading: null, answered: null });
     const next = answered.behind.map((key) => asking.find((other) => other.key === key)).find(Boolean) ?? asking[0];
     const to = next ? this.recipient(next, hosts.client(next.machineId)) : null;
-    this.set({ chosen: to, reading: to && next ? this.toRead(to.key, next.question) : null, answered: null });
+    if (to && next) return this.set({ chosen: to, reading: this.toRead(to.key, next.question), answered: null });
+    this.set(this.under());
+    this.leaveGone();
   }
 
   say(note: Note | null): void {
     this.set({ note });
   }
 
-  follow(machines: readonly MachineView[]): void {
+  follow(machines: readonly MachineView[], shown = true): void {
     this.machines = machines;
+    if (!shown && this.state.sheet) this.set({ sheet: null });
     for (const { ref, stop } of [...this.passing.values()]) if (isGone(machines, ref.machineId, ref.sessionId)) stop('lost');
+    this.leaveGone();
+  }
+
+  private leaveGone(lostBefore = false): void {
     const { chosen } = this.state;
-    if (!chosen || !isGone(machines, chosen.machineId, chosen.sessionId)) return;
-    const { lost } = this.chats.chat(chosen.draft).close(NEW_CHAT);
+    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return;
+    const lost = this.chats.chat(chosen.draft).close(NEW_CHAT).lost || lostBefore;
     const closed = t('command_center.closed');
-    this.set({ chosen: null, reading: null, answered: null, note: { kind: 'info', text: lost ? `${closed} ${t('native.center.attached_lost')}` : closed } });
+    this.set({ ...this.under(), note: { kind: 'info', text: lost ? `${closed} ${t('native.center.attached_lost')}` : closed } });
+    this.leaveGone(lost);
   }
 
   private whyNotYet(draft: string): string | null {
@@ -205,12 +253,12 @@ export class Talk {
     return held;
   }
 
-  async send(to: (SessionRef & Pick<Recipient, 'subagent'>) | Place, hosts: TalkHosts): Promise<void> {
+  async send(to: (SessionRef & Partial<Pick<Recipient, 'subagent' | 'draft'>>) | Place, hosts: TalkHosts): Promise<void> {
     const client = hosts.client(to.machineId);
     if (!client || client.state !== 'connected') return this.set({ note: { kind: 'refused', text: t('command_center.refused.away') } });
     const isNew = 'root' in to;
     const subagent = isNew ? undefined : to.subagent;
-    const from = isNew ? NEW_CHAT : chatKey(client, to.sessionId, subagent?.id);
+    const from = isNew ? NEW_CHAT : (to.draft ?? chatKey(client, to.sessionId, subagent?.id));
     const text = this.text(from).trim();
     if (this.out.has(from) || !(this.holds(from) || this.chats.chat(from).attaching)) return;
     if (!subagent && OWN_SCREEN.has(text)) return this.set({ note: { kind: 'refused', text: t('native.center.command_refused', { command: text }), open: isNew ? undefined : refOf(to) } });
@@ -311,7 +359,7 @@ export class Talk {
       this.set({ note: { kind: 'refused', text: t('command_center.away') } });
       return null;
     }
-    if (reading?.id === question.id && asksNow(client, to.sessionId)?.id === question.id) return { to, client, ask };
+    if (reading?.id === question.id && asksNow(client.sessions, to.sessionId)?.id === question.id) return { to, client, ask };
     this.set({ note: { kind: 'refused', text: t('command_center.not_sent') } });
     return null;
   }
@@ -401,8 +449,8 @@ function refOf({ machineId, sessionId, title, cwd }: SessionRef): SessionRef {
   return cwd === undefined ? { machineId, sessionId, title } : { machineId, sessionId, title, cwd };
 }
 
-function asksNow(client: RelayClient | undefined, sessionId: string): SessionQuestion | undefined {
-  const entry = client?.sessions?.find((session) => session.id === sessionId);
+function asksNow(listed: readonly SessionEntry[] | null | undefined, sessionId: string): SessionQuestion | undefined {
+  const entry = listed?.find((session) => session.id === sessionId);
   return entry?.state === 'waiting' ? entry.question : undefined;
 }
 

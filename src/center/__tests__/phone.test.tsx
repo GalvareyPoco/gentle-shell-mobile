@@ -3,6 +3,7 @@ import { AccessibilityInfo, Dimensions, ScrollView, StyleSheet } from 'react-nat
 
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { FakeAsk } from '../../relay/fakeConversation';
+import { FakeHost } from '../../relay/fakeTransport';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
 import { fakeBack } from '../../testing/shell/testBack';
 import { PHONE, restoreWindow } from '../../testing/shell/testWindow';
@@ -483,6 +484,25 @@ describe('the field at the bottom', () => {
     expect(sheet()).toBeNull();
     expect(target().props.accessibilityLabel).toMatch(/^Broke the build/);
     expect(within(home()).getByTestId('center-field').props.value).toBe('Try again');
+  });
+
+  it('writes to who is chosen in “To” while the sheet has no list yet, and opens nothing on it', async () => {
+    const env = await phone();
+    env.transport.addHost('lap', 47471, new FakeHost({ sessions: [s('far', 'Far one', 'idle')] }));
+    await act(async () => void (await env.fleet.store.add({ name: 'Laptop', address: 'lap' })));
+    await pump();
+    await press(card('Broke the build'));
+    later(1000);
+    Object.defineProperty(env.fleet.client(env.boxId)!, 'sessions', { configurable: true, get: () => null });
+    await act(async () => env.host.dropAll());
+    await pump();
+    await press(target());
+    await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Far one/ }));
+    expect(sheet()).toBeNull();
+    expect(target().props.accessibilityLabel).toMatch(/^Far one/);
+    await fireEvent.changeText(within(home()).getByTestId('center-field'), 'Go on');
+    await press(within(home()).getByRole('button', { name: 'Send' }));
+    expect(env.transport.sent('request').filter((m) => (m.command as RelayMessage).type === 'prompt').map((m) => m.session)).toEqual(['far']);
   });
 
   it('goes back to who it wrote to when the session of the open sheet is closed', async () => {

@@ -130,6 +130,24 @@ keeps a second draft or decides alone what happens on leaving.
 compositions. Both show the same map and use the same `Talk`
 (`center/talk.ts`): who is chosen, what is written and what is sent.
 
+`Talk`, without React, is the one owner of who is being talked to: who is
+chosen, whether that is in a sheet and who the field at the bottom goes back
+to when it closes, the question being read, what is sent and what is said of
+it. `CommandCenter` draws that and reports touches; `Shell` only tells it the
+machines and whether the Center is shown.
+
+| Call | For |
+| --- | --- |
+| `open(session)` | A row or a card on the phone: its sheet, over whoever the field had. |
+| `choose(session)` | Someone else in the same place: the field, the panel or the open sheet. `choose(null)` leaves them, which closes an open sheet and gives the field back. |
+| `setPlace(place)` | A new session, with no sheet. |
+| `drawnOn(screen)` | Which screen draws it and whether it is wide. The same screen made narrow puts the panel in a sheet; another one (Android made it again) finds the sheet as it was. |
+| `follow(machines, shown)` | Sessions that closed, and leaving the Center, which closes the sheet and stays with its session. |
+| `fieldsOf(state, sessions)` | Who each field writes to. That one value gives a field its name, its draft and where it sends; a sheet whose session isn't listed yet isn't drawn, and the field at the bottom names that session. |
+
+The list of recipients and "What they said" being open stay in
+`CommandCenter`: they change nobody's recipient.
+
 | Part | Path | Owns |
 | --- | --- | --- |
 | On a phone (under 880 dp) | `src/center/phone/` | `PhoneCenter.tsx`: the five counts, who needs you, the map, and the field at the bottom; a session opens in a sheet (`CenterSheet.tsx`). |
