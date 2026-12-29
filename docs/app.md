@@ -360,8 +360,8 @@ xcrun simctl launch booted com.gentlemobile.app
 The desktop's first screen (`crates/app/src/features/command_center/`,
 `crates/core/src/command_center.rs`), shown with no tab open. From 880 dp of
 its own width it has the desktop's regions: the field on top, the boxes and
-the panel (400 dp) beside them. Narrower than that it is one screen of the
-phone's own, over the same logic ("On a phone" below).
+the panel (400 dp) beside them ("In a wide window" below). Narrower than that
+it is one screen of the phone's own, over the same logic ("On a phone" below).
 
 It is also the first screen each time the app's process starts, whatever tab
 was shown before; the tabs stay open. The start forgets which one was shown
@@ -407,8 +407,12 @@ counts as finished unseen until it is shown.
   comes back with the reason: to the new session's draft if that one had
   started. The form that "Choose a folder" opens takes it along too. An answer
   to a question takes words only: with something attached nothing is sent, all
-  of it stays, and it says so with Open session. The field doesn't say when the
-  session's model takes no images; its conversation does. A photo taken when
+  of it stays, and it says so with Open session. With images attached it
+  warns, in the chat's words, when the chosen session's model takes none. The model comes with the conversation
+  the panel or the sheet follows (`heard.ts`), so nothing more is asked for;
+  without one (a subagent, a session asleep, the phone's field at the bottom) it
+  isn't known and nothing is said. A pick that fails says why with who it was
+  for. A photo taken when
   Android had closed the app waits in the field it was for. If that session closes, the text
   comes back to the field and it says that the rest wasn't kept, what was
   still being read included. A text whose files a restart of the app left
@@ -517,6 +521,8 @@ counts as finished unseen until it is shown.
 - The demo relay serves two questions in a row, a confirmation, to-dos, a
   failure, and a session at work with a last answer, five tasks (one blocked)
   and four subagents (working, waiting, finished and failed) with details.
+  What its sessions tell each other is said once, going on after a
+  reconnection.
 
 ### On a phone
 
@@ -545,7 +551,8 @@ panel is a sheet and the field is at the bottom.
   first list after connecting has is only written. The server doesn't keep them,
   so what was said while the app was away is not known. A message both ends
   tell counts once, by its id; one between linked machines is whole when both
-  told it. What the person writes from here is told when the machine confirms
+  told it. The last 64 ids of each machine are remembered, so one that lists a
+  lot doesn't make another's old messages new. What the person writes from here is told when the machine confirms
   it, once, also when the server says it too. Sent or answered with a sheet
   open, its light goes when the sheet closes (`Letters.watch`); what others said
   meanwhile is only written.
@@ -572,8 +579,8 @@ panel is a sheet and the field is at the bottom.
   only a box, the run of an arrow and the end of the map change height. Nothing
   moves out of sight, under a sheet, on another screen or in the background: it
   is there at once, and nothing but what the person sent from a sheet waits to
-  be shown after. The wide layout has
-  neither arrows nor this motion yet.
+  be shown after. Which working dots breathe is looked at again when the scroll
+  rests, a count goes somewhere or the map changes height (`sight.ts`).
 - **The field** (`WriteCard.tsx`) at the bottom, over the keyboard, with "To …"
   over it, the clip at its left and the microphone beside Send, also in a
   sheet. With a sheet open only the sheet's field dictates. The sheet of
@@ -592,7 +599,32 @@ panel is a sheet and the field is at the bottom.
   then what the agent says of it; when it says nothing, the last it said and
   did before asking. Only what is known: with nothing, there is no such part.
 
-The tests of the panel, the questions and the subagents run in both layouts:
+### In a wide window
+
+`MachineMap.tsx` draws the same map, with the phone's own pieces, its motion,
+arrows, lights, last message and "What they said". The five counts at the top
+and the sheet of a session are only the phone's: here the panel does that.
+
+- `layoutMap` gets how many cards go side by side (`columns` in `rules.ts`: up
+  to three, 176 dp at least and 54 between them, where the arrows go). The
+  cards of a row are as tall as the tallest, and the next row starts under all
+  that hangs from it. A card that changes place goes to its column and its row
+  together. Why one failed is in the panel, not on its card.
+- An arrow goes straight to the card beside it, else by the room between the
+  columns and the rows; to another machine, by the left of the boxes
+  (`byTheColumns` in `ways.ts`). It is drawn in pieces, each hung from the card
+  it is by, and pressed in the room beside who got the message.
+- What the person writes comes down from the field, by the left of the boxes.
+- The last message is under the map. The panel doesn't cover the map, so its
+  lights go on with a session chosen; "What they said" does.
+
+Against the desktop: no line from the field to the boxes nor dots behind them,
+the folded sessions are rows of 44 dp instead of pills, a press on the last
+message opens what was said instead of choosing who got it, and what is under
+the finger isn't kept in place when something comes over it.
+
+The tests of the map's motion, the panel, the questions and the subagents run
+in both layouts:
 `src/center/__tests__/wide/` runs the same files in a wide window.
 
 ## Structure: the desktop's window on a phone

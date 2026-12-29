@@ -22,6 +22,7 @@ export interface Seeing {
 }
 
 export const tracks = {
+  x: (item: string) => `x ${item}`,
   y: (item: string) => `y ${item}`,
   seen: (item: string) => `seen ${item}`,
   box: (machineId: string) => `box ${machineId}`,
@@ -46,12 +47,13 @@ export function planMoves(was: MapLayout | null, now: MapLayout, { still, sight 
   const seen = (one: number, other: number, height: number) => Math.min(one, other) < sight.bottom && Math.max(one, other) + height > sight.top;
   const before = new Map(goes ? was.items.map((item) => [item.key, item]) : []);
 
-  for (const { key, kind, machineId, top, height } of now.items) {
+  for (const { key, kind, machineId, left, top, height } of now.items) {
     const had = before.get(key);
     const out = kind === 'quiet' && pressed?.opens && pressed.machineId === machineId ? pressed.top : null;
     const comes = goes && !had && seen(top, out ?? top, height);
-    const moves = !!had && had.top !== top && seen(had.top, top, height);
-    plan.set(tracks.y(key), comes && out !== null ? { from: out, to: top, ms } : { to: top, ms: moves ? ms : 0 });
+    const shows = !!had && seen(had.top, top, height);
+    plan.set(tracks.x(key), { to: left, ms: shows && had.left !== left ? ms : 0 });
+    plan.set(tracks.y(key), comes && out !== null ? { from: out, to: top, ms } : { to: top, ms: shows && had.top !== top ? ms : 0 });
     plan.set(tracks.seen(key), comes ? { from: 0, to: 1, ms } : { to: 1, ms: 0 });
   }
   const boxes = new Map(goes ? was.boxes.map((spot) => [spot.box.machineId, spot]) : []);

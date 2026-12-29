@@ -92,8 +92,8 @@ export class Letters {
     const ends = [letter.from.at, letter.to.at];
     const ofTwo = ends.includes('session') || ends.includes('linked');
     const id = letter.id === undefined || ofTwo ? letter.id : JSON.stringify([here.machineId, here.sessionId, letter.id]);
-    if (ends.includes('linked')) this.traffic.tellEnd(message, { id, seen }, now);
-    else this.traffic.tell(message, { id, seen }, now);
+    if (ends.includes('linked')) this.traffic.tellEnd(message, { id, by: here.machineId, seen }, now);
+    else this.traffic.tell(message, { id, by: here.machineId, seen }, now);
   }
 
   private end(end: LetterEnd, { machineId, sessionId }: Here, machines: readonly MachineView[]): [Party, string] {

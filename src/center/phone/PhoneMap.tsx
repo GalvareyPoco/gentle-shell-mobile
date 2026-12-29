@@ -40,14 +40,16 @@ export interface PhoneMapProps {
   onChoose(session: CenterSession, from: Pressed, subagent?: SessionSubagent): void;
   onFold(machineId: string): void;
   onMore(list: string): void;
+  onCrew(session: CenterSession, from: Pressed): void;
   onSaid(between: Message): void;
 }
 
-export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, names, seenAt, look, onChoose, onFold, onMore, onSaid }: PhoneMapProps) {
+export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, names, seenAt, look, onChoose, onFold, onMore, onCrew, onSaid }: PhoneMapProps) {
   useTheme();
   const t = useT();
   const numbers = useMemo(() => new Map(asking.map((session, i) => [session.key, i + 1])), [asking]);
   const lines = layout.titleLines;
+  const inColumns = layout.columns.count > 1;
   const at = useStage(layout, still, look);
   const { letters, scene } = useLetters();
   const { ties, gone } = scene;
@@ -68,6 +70,8 @@ export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, na
             titleLines={lines}
             since={ago(item.session.since, now)}
             told={item.told}
+            why={item.why}
+            headRoom={inColumns && item.kind === 'card' ? layout.head : undefined}
             breathes={!still && top < seenAt.bottom && top + height > seenAt.top}
             number={numbers.get(item.session.key) ?? 0}
             total={asking.length}
@@ -78,7 +82,7 @@ export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, na
       case 'agent':
         return <MapAgent {...place} session={item.session} subagent={item.subagent} chosen={item.session.key === chosen && item.subagent.id === subagent} onChoose={onChoose} />;
       case 'more':
-        return <Line {...place} words={moreWords(t, item.count)} lines={lines} onPress={(from) => onChoose(item.session, from)} />;
+        return <Line {...place} words={moreWords(t, item.count)} lines={lines} onPress={(from) => onCrew(item.session, from)} />;
       case 'rest':
         return <Line {...place} words={t('command_center.news.more', item.sessions.length)} lines={lines} onPress={() => onMore(item.list)} />;
       case 'retry':
@@ -90,7 +94,7 @@ export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, na
 
   return (
     <Tall height={at(tracks.map)} label={t('command_center.map')}>
-      <ArrowTaps arrows={arrows} rail={layout.rail} onPress={onSaid} />
+      <ArrowTaps arrows={arrows} layout={layout} onPress={onSaid} />
       {layout.boxes.map((spot) => {
         const { machineId, name } = spot.box;
         return (
@@ -101,7 +105,7 @@ export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, na
               .map((item) => {
                 const line = layout.lines.find((one) => one.to === item.key);
                 return (
-                  <Placed key={item.key} item={item} y={at(tracks.y(item.key))} seen={at(tracks.seen(item.key))}>
+                  <Placed key={item.key} item={item} x={at(tracks.x(item.key))} y={at(tracks.y(item.key))} seen={at(tracks.seen(item.key))}>
                     {line ? <Tie line={line} item={item} dim={!lights(lit, item)} /> : null}
                     {draw(item)}
                   </Placed>
@@ -125,9 +129,9 @@ function Tall({ height, label, children }: { height: SharedValue<number>; label:
   );
 }
 
-function Placed({ item: { left, width, height }, y, seen, children }: { item: MapItem; y: SharedValue<number>; seen: SharedValue<number>; children: ReactNode }) {
-  const placed = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: y.value }] }));
-  return <Animated.View style={[styles.placed, { left, width, height }, placed]}>{children}</Animated.View>;
+function Placed({ item: { width, height }, x, y, seen, children }: { item: MapItem; x: SharedValue<number>; y: SharedValue<number>; seen: SharedValue<number>; children: ReactNode }) {
+  const placed = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: y.value }, { translateX: x.value }] }));
+  return <Animated.View style={[styles.placed, styles.fromLeft, { width, height }, placed]}>{children}</Animated.View>;
 }
 
 function Box({ spot: { box, head, left, width }, lines, y, high }: { spot: BoxSpot; lines: number; y: SharedValue<number>; high: SharedValue<number> }) {
@@ -220,6 +224,7 @@ function Line({ width, height, dim, words, lines, open, onPress }: LineProps) {
 const styles = themed(() =>
   StyleSheet.create({
     placed: { position: 'absolute', top: 0 },
+    fromLeft: { left: 0 },
     box: { position: 'absolute', left: 0, top: 0, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.panel },
     head: { position: 'absolute', top: 0, flexDirection: 'row', alignItems: 'center', columnGap: space.gap },
     stacked: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center' },

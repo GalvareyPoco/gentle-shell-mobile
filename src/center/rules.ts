@@ -251,8 +251,8 @@ export function defaultPlace(known: readonly Place[], machines: readonly Machine
 
 export const PANEL_WIDTH = 400;
 const MAP_MIN_WIDTH = 480;
-const CARD_MIN_WIDTH = 184;
-export const CARD_GAP = 8;
+const CARD_MIN_WIDTH = 176;
+export const COLUMN_GAP = 54;
 const COLUMNS_MOST = 3;
 
 export function mapBeside(width: number): boolean {
@@ -260,5 +260,5 @@ export function mapBeside(width: number): boolean {
 }
 
 export function columns(width: number): number {
-  return Math.max(1, Math.min(COLUMNS_MOST, Math.floor((width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP))));
+  return Math.max(1, Math.min(COLUMNS_MOST, Math.floor((width + COLUMN_GAP) / (CARD_MIN_WIDTH + COLUMN_GAP))));
 }

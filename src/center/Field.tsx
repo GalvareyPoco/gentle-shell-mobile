@@ -24,17 +24,18 @@ export interface FieldProps extends Showing {
   answers: boolean;
   aboutSubagent: boolean;
   sending: boolean;
+  unseenBy: string | null;
   onTarget(): void;
   onSend(): void;
 }
 
-export function Field({ talk, draft, title, target, answers, aboutSubagent, sending, onTarget, onSend, ...showing }: FieldProps) {
+export function Field({ talk, draft, title, target, answers, aboutSubagent, sending, unseenBy, onTarget, onSend, ...showing }: FieldProps) {
   useTheme();
   const t = useT();
   const text = useSyncExternalStore(talk.subscribe, () => talk.text(draft));
   useEffect(() => talk.receives(draft), [talk, draft]);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const { above, attach, mic, holds, waits, onSelect } = useExtras({ talk, draft, sending, input, ...showing });
+  const { above, attach, mic, holds, waits, onSelect } = useExtras({ talk, draft, sending, unseenBy, input, ...showing });
   const hint = title === null ? t('command_center.placeholder') : t(aboutSubagent ? 'command_center.hint.subagent' : answers ? 'command_center.hint.answer' : 'command_center.hint.write', title);
   return (
     <View style={styles.box}>

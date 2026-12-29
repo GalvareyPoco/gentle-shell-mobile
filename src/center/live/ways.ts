@@ -1,5 +1,5 @@
-import { agentKey, cardsShown, type MapItem, type MapLayout, type Spot } from '../phone/mapLayout';
-import type { MachineBox } from '../rules';
+import { agentKey, BETWEEN_CARDS, cardsShown, INSET, type MapItem, type MapLayout, type Spot } from '../phone/mapLayout';
+import { COLUMN_GAP, type MachineBox } from '../rules';
 import { along, type Message, type Party, type Tie } from './traffic';
 
 export type At = readonly [x: number, y: number];
@@ -9,14 +9,18 @@ export interface Sight {
   bottom: number;
 }
 
-export interface Arrow {
+interface Way {
+  way: readonly At[];
+  turn: number;
+}
+
+export interface Arrow extends Way {
   id: number;
   message: Message;
   since: number;
   leaving: boolean;
   from: MapItem;
   to: MapItem;
-  way: readonly At[];
   words: Spot | null;
 }
 
@@ -32,7 +36,7 @@ const DASH = 6;
 const DASH_GAP = 5;
 export const HEAD = 8;
 const FIELD_WAY = 6;
-const ROW_GAP = 16;
+const REACH = 22;
 const NOTE = { width: 236, height: 40, edges: 8, over: 4 };
 const EDGE = 8;
 
@@ -60,19 +64,51 @@ function overEachOther(one: readonly At[], other: readonly At[]): boolean {
   );
 }
 
-function wayBetween(from: MapItem, to: MapItem, layout: MapLayout, others: readonly (readonly At[])[]): At[] {
-  const { left } = layout.rail;
-  const ways = LANES.map((lane, i): At[] => {
-    const x = left + FIRST_LANE + i * LANE;
-    const middle = (item: MapItem) => item.top + layout.head / 2 + lane * LANE;
-    return [
-      [left, middle(from)],
-      [x, middle(from)],
-      [x, middle(to)],
-      [left, middle(to)],
-    ];
-  });
-  return ways.find((way) => !others.some((other) => overEachOther(way, other))) ?? ways[0];
+function byTheRight(from: MapItem, to: MapItem, { rail: { left }, head }: MapLayout, lane: number, i: number): Way {
+  const x = left + FIRST_LANE + i * LANE;
+  const middle = (item: MapItem) => item.top + head / 2 + lane * LANE;
+  const way: At[] = [
+    [left, middle(from)],
+    [x, middle(from)],
+    [x, middle(to)],
+    [left, middle(to)],
+  ];
+  return { way, turn: 2 };
+}
+
+function roomsBetween(one: number, other: number, apart: boolean, count: number): readonly [leaves: number, comes: number] {
+  if (apart) return [one, Math.max(1, other)];
+  if (one < other) return [one + 1, other];
+  if (one > other) return [one, other + 1];
+  return one + 1 < count ? [one + 1, one + 1] : [one, one];
+}
+
+function byTheColumns(from: MapItem, to: MapItem, { columns: { count, left, step }, head }: MapLayout, lane: number): Way {
+  const columnOf = (item: MapItem) => Math.round((item.left - left) / step);
+  const [one, other] = [columnOf(from), columnOf(to)];
+  const apart = from.machineId !== to.machineId;
+  const [leaves, comes] = roomsBetween(one, other, apart, count);
+  const off = lane * LANE;
+  const side = (item: MapItem, column: number, room: number) => (room === column ? item.left : item.left + item.width);
+  const roomAt = (room: number) => (room ? left + room * step - COLUMN_GAP / 2 + off : left - INSET / 2 + off / 4);
+  const middle = (item: MapItem) => item.top + head / 2 + off;
+  const above = (item: MapItem) => item.top - BETWEEN_CARDS / 2 + off / 3;
+  const start: At = [side(from, one, leaves), middle(from)];
+  const end: At = [side(to, other, comes), middle(to)];
+  if (from.top === to.top && Math.abs(one - other) === 1) return { way: [start, end], turn: 1 };
+  const [down, up] = [roomAt(leaves), roomAt(comes)];
+  const out: At[] = [start, [down, middle(from)]];
+  if (apart && leaves > 0) out.push([down, above(from)], [roomAt(0), above(from)]);
+  const into: At[] = [[up, middle(to)], end];
+  if (apart) into.unshift([roomAt(0), above(to)], [up, above(to)]);
+  else if (leaves !== comes) into.unshift([down, above(to)], [up, above(to)]);
+  return { way: [...out, ...into], turn: out.length };
+}
+
+function wayBetween(from: MapItem, to: MapItem, layout: MapLayout, others: readonly (readonly At[])[]): Way {
+  const by = layout.columns.count > 1 ? byTheColumns : byTheRight;
+  const ways = LANES.map((lane, i) => by(from, to, layout, lane, i));
+  return ways.find(({ way }) => !others.some((other) => overEachOther(way, other))) ?? ways[0];
 }
 
 function goesThrough(way: readonly At[], { left, top, width, height }: Spot): boolean {
@@ -80,18 +116,20 @@ function goesThrough(way: readonly At[], { left, top, width, height }: Spot): bo
 }
 
 function wordsOf(way: readonly At[], ways: readonly (readonly At[])[], layout: MapLayout, taken: readonly Spot[]): Spot | null {
-  const [, end] = way[way.length - 1];
+  const [[before], [side, end]] = way.slice(-2);
   const { width, height } = WORDS;
-  const at = (top: number): Spot => ({ left: layout.rail.right - width, top, width, height });
+  const middle = side + ((side < before ? 1 : -1) * COLUMN_GAP) / 2;
+  const left = layout.columns.count > 1 ? middle - width / 2 : layout.rail.right - width;
+  const at = (top: number): Spot => ({ left, top, width, height });
   const spots = Array.from({ length: LANES.length + 1 }, (_, i) => WORDS.past + i * LANE).flatMap((past) => [at(end - height - past), at(end + past)]);
-  return spots.find((spot) => taken.every((other) => Math.abs(other.top - spot.top) >= height) && !ways.some((other) => goesThrough(other, spot))) ?? null;
+  return spots.find((spot) => taken.every((other) => Math.abs(other.left - spot.left) >= width || Math.abs(other.top - spot.top) >= height) && !ways.some((other) => goesThrough(other, spot))) ?? null;
 }
 
 export function arrowsOn(layout: MapLayout, ties: readonly Tie[], gone: readonly Tie[]): Arrow[] {
   const placed = (tie: Tie, leaving: boolean, others: readonly (readonly At[])[]): Arrow | null => {
     const { id, message, since } = tie;
     const [from, to] = [cardOf(message.from, layout), cardOf(message.to, layout)];
-    return from && to ? { id, message, since, leaving, from, to, way: wayBetween(from, to, layout, others), words: null } : null;
+    return from && to ? { id, message, since, leaving, from, to, ...wayBetween(from, to, layout, others), words: null } : null;
   };
   const arrows: Arrow[] = [];
   for (const tie of [...ties].sort((a, b) => a.joined - b.joined)) {
@@ -114,6 +152,15 @@ export function arrowsOn(layout: MapLayout, ties: readonly Tie[], gone: readonly
     return arrow ? [{ ...arrow, words: wordsOf(arrow.way, [...others, arrow.way], layout, []) }] : [];
   });
   return [...arrows, ...leaving];
+}
+
+export function tapOf({ way }: Pick<Arrow, 'way'>, { rail, columns }: MapLayout): Spot {
+  const [side, y] = way[way.length - 1];
+  const [before] = way[way.length - 2];
+  const from = way.length > 2 ? way[way.length - 3][1] : y;
+  const [top, height] = [Math.min(from, y) - REACH, Math.abs(from - y) + 2 * REACH];
+  if (columns.count === 1) return { left: rail.left, width: rail.right - rail.left, top, height };
+  return { left: side < before ? side : side - COLUMN_GAP, width: COLUMN_GAP, top, height };
 }
 
 export function tiedKeys(ties: readonly Tie[], sessions: readonly { key: string }[]): Set<string> {
@@ -142,11 +189,14 @@ export function wayOf(message: Message, layout: MapLayout, arrows: readonly Arro
   const { from, to } = message;
   const at = standsAt(to, layout);
   if (from.at === 'you') {
+    if (!at) return [];
+    const inColumns = layout.columns.count > 1;
     const bottom = Number.isFinite(sight.bottom) ? sight.bottom : layout.height;
-    if (!at || at.top >= bottom) return [];
-    const [x, over, middle] = [at.left - FIELD_WAY, at.top - ROW_GAP / 2, at.left + at.width / 2];
+    if (!inColumns && at.top >= bottom) return [];
+    const x = inColumns ? layout.columns.left - INSET / 2 : at.left - FIELD_WAY;
+    const [over, middle] = [at.top - BETWEEN_CARDS / 2, at.left + at.width / 2];
     return [
-      [x, bottom],
+      [x, inColumns ? 0 : bottom],
       [x, over],
       [middle, over],
       [middle, at.top],
@@ -218,6 +268,7 @@ export function twoLines(text: string, most: number): [string, string] {
     const letters = Array.from(word);
     return letters.length > most ? `${letters.slice(0, most - 1).join('')}…` : word;
   };
+  const cut = (line: string) => (line.endsWith('…') ? line : `${Array.from(line).slice(0, most - 1).join('')}…`);
   const lines: [string, string] = ['', ''];
   let at: 0 | 1 = 0;
   for (const word of text.split(/\s+/).filter(Boolean)) {
@@ -228,7 +279,7 @@ export function twoLines(text: string, most: number): [string, string] {
       at = 1;
       lines[at] = fit(word);
     } else {
-      if (!line.endsWith('…')) lines[at] = `${line}…`;
+      lines[at] = cut(line);
       break;
     }
   }

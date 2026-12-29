@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import type { Selection } from '../conversation/caret';
 import { useAttaching } from '../conversation/ui/composer/attaching';
-import { AttachButton, AttachMenu, CameraRefusedLine, FileTiles, ImageTiles, PreparingLine, SendingLine } from '../conversation/ui/composer/Attachments';
+import { AttachButton, AttachMenu, CameraRefusedLine, FileTiles, ImagesUnseenLine, ImageTiles, PreparingLine, SendingLine } from '../conversation/ui/composer/Attachments';
 import { DictationLine, DictationNoticeLine, MicButton, useEscapeCancels } from '../conversation/ui/composer/DictationControls';
 import { useComposerDraft } from '../conversation/ui/composer/draft';
 import { systemFilePicker } from '../conversation/ui/files';
@@ -23,6 +23,7 @@ export interface ExtrasOptions extends Showing {
   talk: Talk;
   draft: string;
   sending: boolean;
+  unseenBy: string | null;
   input: RefObject<object | null>;
 }
 
@@ -35,7 +36,7 @@ export interface Extras {
   onSelect(selection: Selection): void;
 }
 
-export function useExtras({ talk, draft, sending, input, shown, inSight, dictates, onNoModel }: ExtrasOptions): Extras {
+export function useExtras({ talk, draft, sending, unseenBy, input, shown, inSight, dictates, onNoModel }: ExtrasOptions): Extras {
   const work = talk.chat(draft);
   const { draft: written } = useComposerDraft(work, input);
   const images = useSyncExternalStore(talk.subscribe, () => talk.images(draft));
@@ -53,6 +54,7 @@ export function useExtras({ talk, draft, sending, input, shown, inSight, dictate
         {attaching.open && !sending ? <AttachMenu {...attaching.menu} /> : null}
         {preparing ? <PreparingLine onCancel={work.stopAttaching} /> : null}
         {attaching.refused ? <CameraRefusedLine /> : null}
+        {images.length && unseenBy ? <ImagesUnseenLine model={unseenBy} /> : null}
         {dictation.notice ? <DictationNoticeLine notice={dictation.notice} /> : null}
         {dictating ? <DictationLine state={dictation.state} levels={dictation.levels} onCancel={dictation.cancel} /> : null}
         {holds ? (

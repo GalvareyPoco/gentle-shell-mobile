@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT, type TextKey } from '../i18n';
@@ -7,7 +7,7 @@ import { card, colors, radius, space, touch, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Button } from '../ui/common';
 import { Ico } from '../ui/Lucide';
-import { crewOf, onCard, type Crew } from './crew';
+import { crewOf, type Crew } from './crew';
 import { Fold } from './motion';
 import { Heading } from './parts';
 import type { CenterSession } from './rules';
@@ -77,38 +77,6 @@ function SubagentCard({ subagent, chosen, onPress }: { subagent: SessionSubagent
   );
 }
 
-export interface CardCrewProps {
-  session: CenterSession;
-  chosen: string | null;
-  onSubagent(session: CenterSession, subagent: SessionSubagent): void;
-  onMore(session: CenterSession): void;
-}
-
-function sameCrew(a: CardCrewProps, b: CardCrewProps): boolean {
-  if (a.chosen !== b.chosen || a.onSubagent !== b.onSubagent || a.onMore !== b.onMore) return false;
-  const [was, is] = [a.session, b.session];
-  return was.key === is.key && was.title === is.title && JSON.stringify(was.subagents) === JSON.stringify(is.subagents);
-}
-
-export const CardCrew = memo(function CardCrew({ session, chosen, onSubagent, onMore }: CardCrewProps) {
-  useTheme();
-  const t = useT();
-  const { subagents } = session;
-  if (!subagents) return null;
-  return (
-    <View accessibilityLabel={t('command_center.subagents')} style={styles.hung}>
-      {onCard(subagents).map((one) => (
-        <SubagentCard key={one.id} subagent={one} chosen={one.id === chosen} onPress={() => onSubagent(session, one)} />
-      ))}
-      {subagents.more ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={moreWords(t, subagents.more)} onPress={() => onMore(session)} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
-          <Text style={styles.task}>{moreWords(t, subagents.more)}</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}, sameCrew);
-
 export interface PanelCrewProps {
   session: CenterSession;
   all: readonly SessionSubagent[];
@@ -141,7 +109,6 @@ export function PanelCrew({ session, all, onSubagent }: PanelCrewProps) {
 
 const styles = themed(() =>
   StyleSheet.create({
-    hung: { gap: 4, marginTop: 4, marginLeft: space.inset, paddingLeft: space.gap, borderLeftWidth: 1, borderLeftColor: colors.borderStrong },
     list: { gap: 6 },
     card: { ...card(), flexDirection: 'row', alignItems: 'center', gap: space.gap, minHeight: touch, paddingHorizontal: space.gap, paddingVertical: 5, borderRadius: radius.row },
     chosen: { backgroundColor: colors.raised, borderColor: colors.petal },
@@ -151,7 +118,6 @@ const styles = themed(() =>
     name: { flex: 1, minWidth: 0, color: colors.fg, fontSize: type.tab, fontWeight: '500' },
     task: { color: colors.muted, fontSize: type.tab },
     state: { flexShrink: 0, fontSize: type.tab },
-    more: { minHeight: touch, justifyContent: 'center', paddingHorizontal: space.gap, borderRadius: radius.row },
     fold: { alignSelf: 'flex-start' },
   }),
 );

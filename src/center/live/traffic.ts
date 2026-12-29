@@ -49,8 +49,15 @@ export interface Scene {
 
 export interface Telling {
   id?: string;
+  by?: string;
   seen: boolean;
   lit?: boolean;
+}
+
+interface Half {
+  id: string;
+  by: string;
+  written: Written;
 }
 
 const NOTHING: Scene = { ties: [], gone: [], lights: [], latest: null, before: null, told: -ARRIVAL, written: [] };
@@ -80,19 +87,16 @@ export const settled = (since: number, now: number): boolean => now >= since + A
 export class Traffic {
   private current: Scene = NOTHING;
   private waiting: Light[] = [];
-  private known: string[] = [];
-  private halves: { id: string; written: Written }[] = [];
+  private readonly known = new Map<string, string[]>();
+  private halves: Half[] = [];
   private count = 0;
 
   get scene(): Scene {
     return this.current;
   }
 
-  tell(message: Message, { id, seen, lit = seen }: Telling, now: number): void {
-    if (id !== undefined) {
-      if (this.known.includes(id)) return;
-      this.known = lastOf([...this.known, id], REMEMBERED);
-    }
+  tell(message: Message, { id, by = '', seen, lit = seen }: Telling, now: number): void {
+    if (id !== undefined && !this.remember(id, by)) return;
     const written = { id: ++this.count, message };
     const { latest, written: all } = this.current;
     const since = seen ? now : now - ARRIVAL;
@@ -106,12 +110,14 @@ export class Traffic {
     this.queue({ id: ++this.count, message }, now);
   }
 
-  tellEnd(message: Message, { id, seen }: Telling, now: number): void {
+  tellEnd(message: Message, { id, by = '', seen }: Telling, now: number): void {
     if (id === undefined) return this.tell(message, { seen, lit: false }, now);
-    if (this.known.includes(id)) return;
-    const half = this.halves.find((other) => other.id === id)?.written;
+    if (this.knows(id)) return void this.remember(id, by);
+    const { written: half, by: first = by } = this.halves.find((other) => other.id === id) ?? {};
     if (!half) {
-      this.halves = lastOf([...this.halves, { id, written: { id: this.count + 1, message } }], REMEMBERED);
+      const mine = this.halves.filter((other) => other.by === by);
+      const over = mine.length < REMEMBERED ? null : mine[0];
+      this.halves = [...this.halves.filter((other) => other !== over), { id, by, written: { id: this.count + 1, message } }];
       return this.tell(message, { seen, lit: false }, now);
     }
     const wrote = message.to.at === 'away';
@@ -119,7 +125,8 @@ export class Traffic {
     this.halves = this.halves.filter((other) => other.id !== id);
     this.set({ ties: this.current.ties.filter((tie) => tie.message !== half.message), written: this.current.written.filter((one) => one.id !== half.id) });
     const [from, to] = wrote ? [message, half.message] : [half.message, message];
-    this.tell({ ...from, to: to.to, names: [from.names[0], to.names[1]] }, { id, seen }, now);
+    this.tell({ ...from, to: to.to, names: [from.names[0], to.names[1]] }, { id, by, seen }, now);
+    this.remember(id, first);
   }
 
   step(now: number, found: (message: Message) => boolean): void {
@@ -173,6 +180,17 @@ export class Traffic {
       ...(this.waiting.length ? lights.filter((light) => moves(light, now)).map(({ since }) => since + TRAVEL + ARRIVAL) : []),
     ];
     return at.length ? Math.max(0, Math.min(...at) - now) : null;
+  }
+
+  private knows(id: string): boolean {
+    return [...this.known.values()].some((ids) => ids.includes(id));
+  }
+
+  private remember(id: string, by: string): boolean {
+    const known = this.knows(id);
+    const mine = this.known.get(by) ?? [];
+    if (!mine.includes(id)) this.known.set(by, lastOf([...mine, id], REMEMBERED));
+    return !known;
   }
 
   private join(written: Written, since: number, seen: boolean): void {

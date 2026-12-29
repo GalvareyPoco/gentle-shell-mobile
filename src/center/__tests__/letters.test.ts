@@ -71,6 +71,17 @@ describe('what the sessions tell, as their machines push it', () => {
     expect(letters.snapshot().written).toHaveLength(3);
   });
 
+  it('is never told again, however much another machine told meanwhile', async () => {
+    const { start, push, letters } = await world();
+    await start();
+    const linked = letter({ id: 'l1', to: { linked: true, name: 'Api · far' }, text: 'Linked' });
+    push('box', 'a', letter({ text: 'Old' }), linked);
+    for (let i = 0; i < 17; i++) push('lap', 'c', ...Array.from({ length: 8 }, (_, j) => letter({ id: `c${i}-${j}`, to: j % 2 ? { linked: true, name: 'Api · far' } : { session: 'pi-c' }, text: `${i}-${j}` })));
+    expect(letters.snapshot().latest?.message.text).toBe('16-7');
+    push('box', 'a', letter({ text: 'Old' }), linked);
+    expect(letters.snapshot().latest?.message.text).toBe('16-7');
+  });
+
   it('is whole between linked machines when both ends told it', async () => {
     const { start, push, letters, key } = await world();
     await start();

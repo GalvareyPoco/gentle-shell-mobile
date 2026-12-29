@@ -1,6 +1,6 @@
 import type { SessionSubagent } from '../../relay/protocol';
 import { Traffic, type Message, type Party } from '../live/traffic';
-import { arrowsOn, dashesOf, inSight, noteAt, pointAt, standsAt, toldInWords, twoLines, wayOf, type At } from '../live/ways';
+import { arrowsOn, dashesOf, inSight, noteAt, pointAt, standsAt, tiedKeys, toldInWords, twoLines, wayOf, type At } from '../live/ways';
 import { agentKey, layoutMap, type MapLayout, type MapWanted } from '../phone/mapLayout';
 import type { CenterSession, MachineBox } from '../rules';
 
@@ -101,6 +101,25 @@ describe('the words of an arrow', () => {
     expect(twoLines('Changed how people pay', 9)).toEqual(['Changed', 'how…']);
     expect(twoLines('Internationalization', 9)).toEqual(['Internat…', '']);
     expect(twoLines('Hi', 9)).toEqual(['Hi', '']);
+    expect(twoLines('Something wonderful happened', 9)).toEqual(['Something', 'wonderfu…']);
+    expect(twoLines('Something wonderful', 9)).toEqual(['Something', 'wonderful']);
+  });
+});
+
+describe('the sessions tied by arrows', () => {
+  it('are both ends of each, when both are there, whoever wrote', () => {
+    const traffic = new Traffic();
+    const there = ['a', 'b', 'c', 'd'].map((id) => session(id));
+    for (const [from, to] of [
+      [at('a'), at('b')],
+      [at('b'), at('a')],
+      [at('c'), at('gone')],
+      [{ at: 'away' }, at('c')],
+      [{ at: 'you' }, at('d')],
+      [{ at: 'agent', key: 'd', id: '1' }, at('d')],
+    ] as [Party, Party][]) traffic.tell(says(from, to), { seen: false }, 0);
+    expect([...tiedKeys(traffic.scene.ties, there)].sort()).toEqual(['a', 'b']);
+    expect(tiedKeys([], there).size).toBe(0);
   });
 });
 

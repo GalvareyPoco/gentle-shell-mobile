@@ -9,9 +9,10 @@ import { fakeBack } from '../../shell/testBack';
 import { restoreWindow, setWindow } from '../../shell/testWindow';
 import { pump } from '../../testing/relayHarness';
 import { setAppLocalVoice } from '../../voice/local/app';
+import { deferred } from '../../voice/local/testing/fakes';
 import { fakeVoice, type FakeVoice } from '../../voice/local/testing/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../voice/settings';
-import { bench, card, home, note, press, s } from '../testBench';
+import { agent, bench, card, crew, home, note, press, s } from '../testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -116,6 +117,20 @@ describe('attaching from the field at the bottom', () => {
     expect(draft(NEW_CHAT)).toBeNull();
   });
 
+  it('says why a pick failed with who it was for, though another one was chosen meanwhile', async () => {
+    await open();
+    await writeTo(/^Fix the form/);
+    const gallery = deferred<never>();
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockReturnValueOnce(gallery.promise);
+    await attach(dock, 'Attach images');
+    await writeTo(/^Write the docs/);
+    await act(async () => gallery.reject(new Error('No gallery')));
+    await pump();
+    expect(note()).toBeNull();
+    await writeTo(/^Fix the form/);
+    expect(note()).toHaveTextContent('No gallery');
+  });
+
   it('says why a pick failed', async () => {
     await open();
     jest.mocked(ImagePicker.launchImageLibraryAsync).mockRejectedValueOnce(new Error('No gallery'));
@@ -125,6 +140,16 @@ describe('attaching from the field at the bottom', () => {
 });
 
 describe('attaching from a sheet', () => {
+  it('a photo with no text for a subagent goes to its session, naming it', async () => {
+    const env = await open();
+    await env.change('docs', { subagents: crew(1, 0, agent('1', 'running')) });
+    await press(within(home()).getByTestId('center-agent'));
+    await attach(sheet, 'Attach images');
+    await tap(sheet, 'Send');
+    expect(env.sent()).toEqual([{ type: 'prompt', message: 'About your subagent gentle-ai-worker 1 (Task 1): ', images: [PNG] }]);
+    expect(sheet().queryByRole('button', { name: 'Remove image 1' })).toBeNull();
+  });
+
   it('is for its session, and an answer takes words only, saying so', async () => {
     const env = await open();
     await act(async () => env.host.conversation('docs').ask({ id: 'q1', method: 'input', title: 'Which name?' }));
@@ -140,6 +165,58 @@ describe('attaching from a sheet', () => {
     await tap(sheet, 'Remove image 1');
     await tap(sheet, 'Answer');
     expect(env.host.conversation('docs').answers.map(({ payload }) => payload)).toEqual([{ value: 'Rosa' }]);
+  });
+});
+
+describe('images for a model that doesn’t take them', () => {
+  const WARNING = 'GPT-5 mini doesn’t take images, so it won’t see the ones you attached.';
+  const model = (input?: string[]) => ({ id: 'gpt-5-mini', name: 'GPT-5 mini', provider: 'openai', contextWindow: 400000, ...(input ? { input } : {}) });
+  const withModel = async (input?: string[]) => {
+    const env = await open();
+    env.host.conversation('docs').controls.model = model(input);
+    return env;
+  };
+  const asked = (env: Awaited<ReturnType<typeof open>>) => env.transport.sent('request').map((m) => (m.command as RelayMessage).type);
+
+  it('says so in the session’s sheet while there are images, asks the machine for nothing more, and sends them', async () => {
+    const env = await withModel(['text']);
+    await press(card('Write the docs'));
+    expect(sheet().queryByText(WARNING)).toBeNull();
+    await attach(sheet, 'Attach images');
+    expect(sheet().getByText(WARNING)).toBeTruthy();
+    expect(asked(env)).not.toContain('get_available_models');
+    expect(asked(env)).not.toContain('get_state');
+    await tap(sheet, 'Remove image 1');
+    expect(sheet().queryByText(WARNING)).toBeNull();
+    await attach(sheet, 'Attach images');
+    await tap(sheet, 'Send');
+    expect(env.sent()).toHaveLength(1);
+    expect(sheet().queryByText(WARNING)).toBeNull();
+  });
+
+  it('says so in a wide window’s field', async () => {
+    await setWindow(1300);
+    await withModel(['text']);
+    await press(card('Write the docs'));
+    await attach(() => within(home()), 'Attach images');
+    expect(within(home()).getByText(WARNING)).toBeTruthy();
+  });
+
+  it.each([
+    ['takes them', ['text', 'image']],
+    ['doesn’t say', undefined],
+  ])('says nothing of one that %s', async (_what, input) => {
+    await withModel(input);
+    await press(card('Write the docs'));
+    await attach(sheet, 'Attach images');
+    expect(sheet().queryByText(/take images/)).toBeNull();
+  });
+
+  it('says nothing in the field at the bottom, which isn’t told the model of who it writes to', async () => {
+    await withModel(['text']);
+    await writeTo(/^Write the docs/);
+    await attach(dock, 'Attach images');
+    expect(dock().queryByText(/take images/)).toBeNull();
   });
 });
 
@@ -182,6 +259,34 @@ describe('dictating', () => {
     await tap(sheet, 'Close');
     await heard('chapter two');
     expect(text(dock)).toBe('chapter two');
+    expect(fake.recorder.capturing).toBe(false);
+  });
+
+  it('in the field at the bottom, ends when a card’s sheet opens, and its words wait in that field', async () => {
+    await open();
+    await writeTo(/^Fix the form/);
+    await tap(dock, 'Voice dictation');
+    expect(fake.recorder.capturing).toBe(true);
+    await press(card('Write the docs'));
+    expect(fake.recorder.capturing).toBe(false);
+    expect(sheet().getByRole('button', { name: 'Voice dictation' })).toBeTruthy();
+    await heard('the button');
+    expect([text(sheet), draft(DOCS)]).toEqual(['', null]);
+    await tap(sheet, 'Close');
+    expect(text(dock)).toBe('the button');
+  });
+
+  it('stops when a page of the app covers the Center, and its words wait in the field', async () => {
+    await open();
+    await writeTo(/^Fix the form/);
+    await tap(dock, 'Voice dictation');
+    await press(screen.getByLabelText('Search'));
+    expect(screen.getByLabelText('Palette')).toBeTruthy();
+    expect(fake.recorder.capturing).toBe(false);
+    await heard('the button');
+    await act(async () => void back.press());
+    await pump();
+    expect(text(dock)).toBe('the button');
     expect(fake.recorder.capturing).toBe(false);
   });
 

@@ -1,15 +1,15 @@
 import type { SessionSubagent } from '../../relay/protocol';
 import { onCard } from '../crew';
-import { outOfReach, type CenterSession, type MachineBox } from '../rules';
+import { COLUMN_GAP, outOfReach, type CenterSession, type MachineBox } from '../rules';
 
 const EDGE = 8;
-const INSET = 12;
+export const INSET = 12;
 const GUTTER = 54;
 const RAIL_EDGE = 2;
 const HANG = 8;
 const HANGS_IN = 26;
 const LINE_IN = 13;
-const BETWEEN_CARDS = 16;
+export const BETWEEN_CARDS = 16;
 const BETWEEN_BOXES = 27;
 const TOUCH = 44;
 const LINE = 18;
@@ -33,7 +33,7 @@ interface Standing extends Spot {
 }
 
 type Kind =
-  | { kind: 'card' | 'quiet'; session: CenterSession; told?: string }
+  | { kind: 'card' | 'quiet'; session: CenterSession; told?: string; why?: string }
   | { kind: 'agent'; session: CenterSession; subagent: SessionSubagent }
   | { kind: 'more'; session: CenterSession; count: number }
   | { kind: 'retry'; name: string }
@@ -66,6 +66,7 @@ export interface MapLayout {
   titleLines: number;
   head: number;
   rail: { left: number; right: number };
+  columns: { count: number; left: number; step: number };
 }
 
 export interface MapWanted {
@@ -75,6 +76,7 @@ export interface MapWanted {
   told?: ReadonlyMap<string, string>;
   width: number;
   scale: number;
+  across?: number;
 }
 
 const cardList = (machineId: string): string => `${machineId}/cards`;
@@ -99,14 +101,16 @@ function sizesAt(scale: number) {
   };
 }
 
-export function layoutMap({ boxes: wanted, open, most, told, width, scale }: MapWanted): MapLayout {
+export function layoutMap({ boxes: wanted, open, most, told, width, scale, across: count = 1 }: MapWanted): MapLayout {
   const sizes = sizesAt(scale);
   const boxes: BoxSpot[] = [];
   const items: MapItem[] = [];
   const lines: MapLine[] = [];
-  const across = width - 2 * EDGE;
-  const whole = { left: EDGE + INSET, width: across - 2 * INSET };
-  const cards = { left: whole.left, width: whole.width - GUTTER };
+  const edge = count > 1 ? 0 : EDGE;
+  const across = width - 2 * edge;
+  const whole = { left: edge + INSET, width: across - 2 * INSET };
+  const cards = { left: whole.left, width: count > 1 ? Math.floor((whole.width - COLUMN_GAP * (count - 1)) / count) : whole.width - GUTTER };
+  const step = cards.width + COLUMN_GAP;
   let y = 0;
 
   const put = (what: Omit<Standing, keyof Spot> & Kind, place: Pick<Spot, 'left' | 'width'>, height: number): MapItem => {
@@ -148,13 +152,21 @@ export function layoutMap({ boxes: wanted, open, most, told, width, scale }: Map
     y += sizes.head;
     if (outOfReach(box.connection)) put({ kind: 'retry', key: `${machineId}/retry`, machineId, name: box.name, sessions: [] }, whole, sizes.line);
     const shown = cardsShown(box, most);
-    shown.forEach((session, i) => {
-      if (i) y += BETWEEN_CARDS;
-      const says = told?.get(session.key);
-      const height = sizes.card + (session.todo ? sizes.tasks : 0) + (session.why ? sizes.says : 0) + (says ? sizes.says : 0);
-      const what = { kind: 'card', key: session.key, machineId, session, sessions: [session], ...(says ? { told: says } : {}) } as const;
-      hang(put(what, cards, height), session);
-    });
+    for (let first = 0; first < shown.length; first += count) {
+      if (first) y += BETWEEN_CARDS;
+      const row = shown.slice(first, first + count).map((session) => ({ session, says: told?.get(session.key), why: count > 1 ? undefined : session.why }));
+      const room = (has: (one: (typeof row)[number]) => unknown, size: number) => (row.some(has) ? size : 0);
+      const height = sizes.card + room(({ session }) => session.todo, sizes.tasks) + room(({ why }) => why, sizes.says) + room(({ says }) => says, sizes.says);
+      const from = y;
+      let under = y;
+      row.forEach(({ session, says, why }, column) => {
+        y = from;
+        const what = { kind: 'card', key: session.key, machineId, session, sessions: [session], ...(says ? { told: says } : {}), ...(why ? { why } : {}) } as const;
+        hang(put(what, { ...cards, left: cards.left + column * step }, height), session);
+        under = Math.max(under, y);
+      });
+      y = under;
+    }
     if (box.cards.length) y += HANG;
     rest(cardList(machineId), machineId, box.cards.slice(shown.length));
     if (box.folded.length) {
@@ -168,9 +180,9 @@ export function layoutMap({ boxes: wanted, open, most, told, width, scale }: Map
       }
     }
     y += box.count ? HANG / 2 : INSET;
-    boxes.push({ box, head: sizes.head, left: EDGE, top, width: across, height: y - top });
+    boxes.push({ box, head: sizes.head, left: edge, top, width: across, height: y - top });
     y += BETWEEN_BOXES;
   }
-  const rail = { left: cards.left + cards.width, right: EDGE + across - RAIL_EDGE };
-  return { boxes, items, lines, width, height: boxes.length ? y - BETWEEN_BOXES : 0, scale, titleLines: sizes.titleLines, head: sizes.card, rail };
+  const rail = { left: cards.left + cards.width, right: edge + across - RAIL_EDGE };
+  return { boxes, items, lines, width, height: boxes.length ? y - BETWEEN_BOXES : 0, scale, titleLines: sizes.titleLines, head: sizes.card, rail, columns: { count, left: cards.left, step } };
 }

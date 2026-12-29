@@ -14,14 +14,14 @@ const TITLE_LETTERS = 48;
 
 export type WriteCardProps = Omit<FieldProps, 'target' | 'onTarget'> & { to: { name: string; onPress(): void } | null };
 
-export function WriteCard({ talk, draft, title, to, answers, aboutSubagent, sending, onSend, ...showing }: WriteCardProps) {
+export function WriteCard({ talk, draft, title, to, answers, aboutSubagent, sending, unseenBy, onSend, ...showing }: WriteCardProps) {
   useTheme();
   const t = useT();
   const [focused, setFocused] = useState(false);
   const text = useSyncExternalStore(talk.subscribe, () => talk.text(draft));
   useEffect(() => talk.receives(draft), [talk, draft]);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const { above, attach, mic, holds, waits, onSelect } = useExtras({ talk, draft, sending, input, ...showing });
+  const { above, attach, mic, holds, waits, onSelect } = useExtras({ talk, draft, sending, unseenBy, input, ...showing });
   const hintFor = (name: string) => t(aboutSubagent ? 'command_center.hint.subagent' : answers ? 'command_center.hint.answer' : 'command_center.hint.write', name);
   const off = sending || waits || !(text.trim() || holds);
   return (

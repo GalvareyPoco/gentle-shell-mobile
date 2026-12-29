@@ -17,6 +17,7 @@ import type { Spot } from './mapLayout';
 
 export const DIM = 0.28;
 const DOT = 7;
+const BORDER = 1;
 
 interface Placed extends Spot {
   dim: boolean;
@@ -29,19 +30,21 @@ export interface MapCardProps extends Placed {
   titleLines: number;
   since: string;
   told?: string;
+  why?: string;
+  headRoom?: number;
   breathes: boolean;
   number: number;
   total: number;
   onChoose(session: CenterSession, from: Pressed): void;
 }
 
-export const MapCard = memo(function MapCard({ session, quiet, titleLines, since, told, breathes, number, total, dim, chosen, onChoose, ...spot }: MapCardProps) {
+export const MapCard = memo(function MapCard({ session, quiet, titleLines, since, told, why: failure, headRoom, breathes, number, total, dim, chosen, onChoose, ...spot }: MapCardProps) {
   useTheme();
   const t = useT();
   const me = useRef<Pressed>(null);
   const { title, folder, state } = session;
   const todo = quiet ? undefined : session.todo;
-  const why = quiet ? undefined : session.why?.split('\n')[0];
+  const why = failure?.split('\n')[0];
   const color = stateColor(state);
   const word = stateWord(t, state);
   const place = number ? fillEach(t('command_center.position'), number, total) : '';
@@ -54,9 +57,9 @@ export const MapCard = memo(function MapCard({ session, quiet, titleLines, since
       accessibilityLabel={[title, folder, word, since, place, ...tasks, why, told].filter(Boolean).join(', ')}
       accessibilityState={{ selected: chosen }}
       onPress={() => onChoose(session, me.current)}
-      style={({ pressed }) => [quiet ? styles.quiet : styles.card, !quiet && state === 'needs' && styles.needs, chosen && styles.chosen, pressed && styles.pressed, styles.placed, spot, dim && styles.dim]}
+      style={({ pressed }) => [quiet ? styles.quiet : styles.card, !quiet && state === 'needs' && styles.needs, chosen && styles.chosen, pressed && styles.pressed, headRoom !== undefined && styles.fromTop, styles.placed, spot, dim && styles.dim]}
     >
-      <View style={styles.head}>
+      <View style={[styles.head, headRoom !== undefined && { height: headRoom - 2 * BORDER }]}>
         <View style={[styles.robot, { backgroundColor: alpha(color, 0.14) }]}>
           <Ico name="bot" color={color} size={16} />
         </View>
@@ -146,6 +149,7 @@ const styles = themed(() =>
   StyleSheet.create({
     placed: { position: 'absolute' },
     dim: { opacity: DIM },
+    fromTop: { justifyContent: 'flex-start', gap: 0 },
     card: { ...card(), justifyContent: 'center', gap: 2, paddingHorizontal: space.gap, overflow: 'hidden' },
     quiet: { justifyContent: 'center', paddingHorizontal: space.gap, borderRadius: radius.row, borderWidth: 1, borderColor: 'transparent' },
     agent: { ...card(), flexDirection: 'row', alignItems: 'center', gap: space.gap, paddingHorizontal: space.gap, borderRadius: radius.row, overflow: 'hidden' },

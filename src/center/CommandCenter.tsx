@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
-import { AccessibilityInfo, Keyboard, StyleSheet, Text, View, type GestureResponderEvent, type ScrollView } from 'react-native';
+import { AccessibilityInfo, Keyboard, StyleSheet, Text, View, type GestureResponderEvent, type ScrollView, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
@@ -189,8 +189,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const [saying, setSaying] = useState<{ between: Message | null } | null>(null);
   const whoNames = useNames(view.sessions);
   const lastLine = useRef<Pressed>(null);
-  const watched = phone && seen && !(sheet && chosen) && !asksWho && !saying;
-  const underSheet = phone && seen && !watched;
+  const watched = seen && !(phone && sheet && chosen) && !asksWho && !saying;
+  const underSheet = seen && !watched;
   useEffect(() => letters.watch(watched, underSheet), [letters, watched, underSheet]);
   useEffect(() => () => letters.watch(false), [letters]);
   const saidOf = useCallback((between: Message) => {
@@ -391,6 +391,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     },
   };
 
+  const unseenBy = view.heard?.unseenBy ?? null;
   const talkPart = (
     <View style={styles.talk}>
       {bare ? (
@@ -398,7 +399,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           {t('command_center.question')}
         </Text>
       ) : null}
-      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} onTarget={askWho} onSend={send} shown={shownHere} inSight={shownHere && !asksWho} dictates onNoModel={onNoModel} />
+      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} unseenBy={unseenBy} onTarget={askWho} onSend={send} shown={shownHere} inSight={shownHere && !asksWho} dictates onNoModel={onNoModel} />
       <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );
@@ -426,23 +427,36 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       onLater={putOff}
     />
   );
-  const mapPart = (room: number) => (
-    <MachineMap
-      machines={view.machines}
-      sessions={view.sessions}
-      asking={asking}
-      chosen={chosenKey}
-      now={now}
-      width={room}
-      query={query}
-      onQuery={setQuery}
-      open={open}
-      onFold={fold}
-      onChoose={choose}
-      subagent={subagent?.id ?? null}
-      onSubagent={chooseSubagent}
-      onSession={showSession}
-    />
+  const still = reduced || !watched;
+  const lastPart = <LastLine scene={scene} names={whoNames} still={still} fresh={letters.fresh} pressed={lastLine} onPress={saidAll} />;
+  const mapPart = (room: number, contentStyle: StyleProp<ViewStyle>, over?: ReactNode) => (
+    <>
+      <MachineMap
+        machines={view.machines}
+        sessions={view.sessions}
+        asking={asking}
+        chosen={chosenKey}
+        subagent={subagent?.id ?? null}
+        now={now}
+        width={room}
+        reduced={reduced}
+        still={still}
+        query={query}
+        onQuery={setQuery}
+        open={open}
+        onFold={fold}
+        ties={view.ties}
+        names={whoNames}
+        over={over}
+        footer={footer}
+        contentStyle={contentStyle}
+        onChoose={choose}
+        onSubagent={chooseSubagent}
+        onSession={showSession}
+        onSaid={saidOf}
+      />
+      {scene.latest ? <View style={[contentStyle === styles.column && styles.lastAlone, { paddingBottom: Math.max(space.gap, bottom) }]}>{lastPart}</View> : null}
+    </>
   );
   const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && standing !== 'passing'} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
   const spoken = !!note || !!why || going;
@@ -469,13 +483,13 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           chosen={chosenKey}
           subagent={subagent?.id ?? null}
           under={reads || !!saying}
-          still={reduced || !watched}
+          still={still}
           ties={view.ties}
           names={whoNames}
           dock={
             <>
-              {!reads && spoken ? talkLine : <LastLine scene={scene} names={whoNames} still={reduced || !watched} fresh={letters.fresh} pressed={lastLine} onPress={saidAll} />}
-              <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} shown={shownHere && !reads} inSight={shownHere && !reads && !asksWho && !saying} dictates={!reads} />
+              {!reads && spoken ? talkLine : lastPart}
+              <WriteCard {...writing} draft={dockRecipient?.draft ?? NEW_CHAT} title={dockTitle} to={{ name: nameOf(dockRecipient, dockSession), onPress: askWho }} answers={false} aboutSubagent={!!dockRecipient?.subagent} unseenBy={null} shown={shownHere && !reads} inSight={shownHere && !reads && !asksWho && !saying} dictates={!reads} />
             </>
           }
           footer={footer}
@@ -483,7 +497,6 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           onSaid={saidOf}
         />
       </Animated.View>
-      {saying ? <SaidSheet written={scene.written} between={saying.between} names={whoNames} now={now} onClose={closeSaid} /> : null}
       {reads ? (
         <CenterSheet
           session={chosen}
@@ -500,7 +513,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           field={
             <>
               {spoken ? talkLine : null}
-              <WriteCard {...writing} draft={draft} title={title} to={null} answers={answers} aboutSubagent={!!subagent} shown={shownHere} inSight={shownHere && !asksWho} dictates />
+              <WriteCard {...writing} draft={draft} title={title} to={null} answers={answers} aboutSubagent={!!subagent} unseenBy={unseenBy} shown={shownHere} inSight={shownHere && !asksWho} dictates />
             </>
           }
           scrollViewRef={side}
@@ -529,29 +542,33 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     >
       {phone ? (
         phonePart
-      ) : beside ? (
-        <>
-          <View style={styles.top}>{talkPart}</View>
-          <View style={styles.beside}>
-            <FormScrollView style={styles.fill} contentContainerStyle={styles.part} keyboardShouldPersistTaps="handled">
-              {mapPart(width - PANEL_WIDTH - 3 * space.section)}
-              {footer}
-            </FormScrollView>
-            <View testID="center-side" style={styles.side}>
-              <FormScrollView scrollViewRef={side} contentContainerStyle={styles.part} keyboardShouldPersistTaps="handled">
-                {panelPart}
-              </FormScrollView>
-            </View>
-          </View>
-        </>
       ) : (
-        <FormScrollView contentContainerStyle={styles.column} keyboardShouldPersistTaps="handled">
-          {talkPart}
-          {panelPart}
-          {mapPart(Math.min(width, COLUMN_MOST) - 2 * space.section)}
-          {footer}
-        </FormScrollView>
+        <View style={styles.fill} accessibilityElementsHidden={!!saying} importantForAccessibility={saying ? 'no-hide-descendants' : 'auto'}>
+          {beside ? (
+            <>
+              <View style={styles.top}>{talkPart}</View>
+              <View style={styles.beside}>
+                <View style={styles.fill}>{mapPart(width - PANEL_WIDTH - 3 * space.section, styles.part)}</View>
+                <View testID="center-side" style={styles.side}>
+                  <FormScrollView scrollViewRef={side} contentContainerStyle={styles.part} keyboardShouldPersistTaps="handled">
+                    {panelPart}
+                  </FormScrollView>
+                </View>
+              </View>
+            </>
+          ) : (
+            mapPart(
+              Math.min(width, COLUMN_MOST) - 2 * space.section,
+              styles.column,
+              <>
+                {talkPart}
+                {panelPart}
+              </>,
+            )
+          )}
+        </View>
       )}
+      {saying ? <SaidSheet written={scene.written} between={saying.between} names={whoNames} now={now} onClose={closeSaid} /> : null}
       {asksWho ? (
         <RecipientSheet
           sessions={sessions}
@@ -581,6 +598,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
 const styles = themed(() =>
   StyleSheet.create({
     column: { padding: space.section, gap: space.section, maxWidth: COLUMN_MOST, width: '100%', alignSelf: 'center' },
+    lastAlone: { paddingHorizontal: space.section, maxWidth: COLUMN_MOST, width: '100%', alignSelf: 'center' },
     talk: { gap: space.gap },
     question: { color: colors.fg, fontSize: type.title * 1.25, fontWeight: '600' },
     quiet: { color: colors.muted, fontSize: type.tab },
