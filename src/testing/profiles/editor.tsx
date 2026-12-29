@@ -12,14 +12,17 @@ export type Sent = { method: string; params: Rec };
 
 export const FOLDER = '/home/me/shop';
 
-export interface EditorOptions {
+export interface DesktopOptions {
   prepare?(fake: FakeDesktop): void;
-  selected?: string;
   clock?: Clock;
   holding?(request: Sent): boolean;
 }
 
-export async function openEditor(options: EditorOptions = {}) {
+export interface EditorOptions extends DesktopOptions {
+  selected?: string;
+}
+
+export async function openDesktop(options: DesktopOptions = {}) {
   const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: FOLDER, state: 'idle' }] });
   await pump();
   const fake = relay.host.desktop;
@@ -53,12 +56,18 @@ export async function openEditor(options: EditorOptions = {}) {
     await pump();
   };
 
+  return { relay, fake, link, requests, writes, readsOf, hold, release };
+}
+
+export async function openEditor(options: EditorOptions = {}) {
+  const desktop = await openDesktop(options);
+  const { link, requests } = desktop;
   const view = await render(<ProfilesEditor link={link} machine="Workstation" session folder={FOLDER} />);
   await pump();
   if (options.selected) await press(new RegExp(`^${options.selected}(,|$)`));
   const loaded = requests().length;
   const since = () => requests().slice(loaded).map((r) => (r.method === 'get_config' ? `get_config ${String(r.params.store)}` : r.method === 'set_config' ? `set_config ${String(r.params.store)}` : r.method));
-  return { relay, fake, link, view, requests, writes, readsOf, since, hold, release };
+  return { ...desktop, view, since };
 }
 
 export type Editor = Awaited<ReturnType<typeof openEditor>>;

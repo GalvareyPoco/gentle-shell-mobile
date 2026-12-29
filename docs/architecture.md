@@ -124,6 +124,26 @@ keeps a second draft or decides alone what happens on leaving.
 `drafts.ts` (what is stored, and what an answer takes out of a text) and
 `picks.ts` (what is still being read) are its internals.
 
+### Changing the profiles
+
+One module without React, `src/profiles/profilesWork.ts`, owns what the
+Profiles screen writes: what was read of each store and its revision, one
+change at a time, the unsaved edits, the rereads after a conflict or an
+unknown outcome, the writes that follow a rename or a delete, and what is
+said of each. `ProfilesEditor.tsx` draws its state and its questions, and
+tells it what the person chose:
+
+| Call | For |
+| --- | --- |
+| `open(place)` | Reading the stores and the session's binding. |
+| `edit(change)` | Changing the unsaved edits. |
+| `run(operation)` | Everything that writes, and what saves or checks first. One that needs an answer asks a question; running that question goes on with it. |
+| `leave(to)` | Going to another profile, screen or machine: it asks first while there are unsaved edits. |
+| `say(text, tone)` | What the editor itself has to say, on the same line. |
+
+The document rules are `document.ts` and `transfer.ts`; the guard of each
+write is `StoreWriter` (`src/settings/desktopConfig.ts`).
+
 ## The bridge contract
 
 Rust side (UniFFI-exported, names in Rust form):
@@ -253,7 +273,7 @@ All paths are under `src`.
 | Music player (remote control) | `music/` |
 | Notifications (local, ntfy), UnifiedPush registration, Android live updates and their answers | `notifications/` (`push/`, `live/`, `answers.ts`) |
 | iOS Live Activity driver | `liveActivity/` |
-| Profiles, providers, sessions browser, usage | `profiles/`, `providers/`, `sessions/`, `usage/` |
+| Profiles, providers, sessions browser, usage | `profiles/` (its writes: [`profilesWork.ts`](#changing-the-profiles)), `providers/`, `sessions/`, `usage/` |
 | Agents dock | `agents/` |
 | Water reminder | `hydration/` |
 | Updates: the app's own, and Gentle Shell, Pi and Engram on a machine | `updates/`, shown by `settings/` |
