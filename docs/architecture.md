@@ -191,8 +191,11 @@ lost did land, the writes that follow them, and what is said of each.
 | `leave(to)` | Going to another profile, screen or machine: it asks first while there are unsaved edits. |
 | `say(text, tone)` | What the editor itself has to say, on the same line. |
 
-The document rules are `document.ts` and `transfer.ts`; the guard of each
-write is `StoreWriter` (`src/settings/desktopConfig.ts`).
+The document rules are `document.ts` and `transfer.ts`; `refusals.ts` says why
+a write was not made. The guard of each write and the one lock are
+`StoreWriter`'s (`src/settings/desktopConfig.ts`): `begin()` gives the
+operation that may write until its `end()`, its follow-ups included, or nothing
+while another one is under way; `write()` alone is an operation of one write.
 
 ## The bridge contract
 

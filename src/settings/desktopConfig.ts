@@ -204,9 +204,14 @@ export async function writeConfig(port: DesktopConfigWritePort, token: WritableS
   return parseSetConfigResult(await port.configWrite(CONFIG_WRITE, params, { confirm, cancel: options.cancel }), store);
 }
 
-export type WriteResult =
-  | { ok: true; result: SetConfigResult }
-  | { ok: false; kind: 'locked' | 'blocked' | 'refused' | 'conflict' | 'busy' | 'unknown' | 'unreachable'; why: string };
+export type Written = { ok: true; result: SetConfigResult };
+export type Unwritten = { ok: false; kind: 'blocked' | 'refused' | 'conflict' | 'busy' | 'unknown' | 'unreachable'; why: string };
+export type WriteResult = Written | Unwritten | { ok: false; kind: 'locked'; why: string };
+
+export interface StoreOperation<S extends ConfigStoreName> {
+  write(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<Written | Unwritten>;
+  end(): void;
+}
 
 export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
   private lock = false;
@@ -267,11 +272,30 @@ export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
     return writeProblem(now, store, target, kind);
   }
 
+  begin(): StoreOperation<S> | null {
+    if (this.lock) return null;
+    this.lock = true;
+    return {
+      write: (store, data, opts) => this.send(store, data, opts),
+      end: () => {
+        this.lock = false;
+      },
+    };
+  }
+
   async write(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<WriteResult> {
-    if (this.lock) return { ok: false, kind: 'locked', why: '' };
+    const operation = this.begin();
+    if (!operation) return { ok: false, kind: 'locked', why: '' };
+    try {
+      return await operation.write(store, data, opts);
+    } finally {
+      operation.end();
+    }
+  }
+
+  private async send(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<Written | Unwritten> {
     const guarded = this.guard(store, opts.target ?? 'global', opts.kind);
     if ('why' in guarded) return { ok: false, kind: 'blocked', why: guarded.why };
-    this.lock = true;
     try {
       return { ok: true, result: await writeConfig(this.port, guarded.token, data, { cancel: this.cancel?.() }) };
     } catch (error) {
@@ -287,7 +311,6 @@ export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
       return { ok: false, kind: code === 'profile_apply_busy' ? 'busy' : 'refused', why };
     } finally {
       minted.delete(guarded.token);
-      this.lock = false;
     }
   }
 }

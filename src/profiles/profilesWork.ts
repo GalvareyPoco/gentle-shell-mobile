@@ -1,7 +1,7 @@
 import { busyText } from '../controls/controls';
 import { linkFailure, LinkNotLiveError, WRITE_LIVE_LIMIT_MS, WriteCancelledError, type DesktopLink, type WriteCancel } from '../controls/desktopLink';
 import { t } from '../i18n';
-import { errorText, readConfig, StoreWriter, writeOutcome, writeRevisionOf, type ConfigState, type WriteKind, type WriteResult, type WriteTarget } from '../settings/desktopConfig';
+import { errorText, readConfig, StoreWriter, writeOutcome, writeRevisionOf, type ConfigState, type StoreOperation, type Unwritten, type WriteKind, type WriteTarget } from '../settings/desktopConfig';
 import {
   changeCount,
   deleteProfile,
@@ -17,6 +17,7 @@ import {
   type ProfileChange,
 } from './document';
 import { pinsName, pinStatus, REPO_PIN_LABEL, type PinStatus } from './pins';
+import { followUpReason, notSaved, notWrittenAfterSave, withoutPeriod } from './refusals';
 import { exportText, importProfile, type ProfileImport } from './transfer';
 
 type Rec = Record<string, unknown>;
@@ -80,13 +81,10 @@ export interface ProfilesView {
   show(editor: boolean): void;
 }
 
-type Sent = { ok: true; changed: boolean; state: ConfigState } | Extract<WriteResult, { ok: false }>;
-type Refused = Exclude<Sent, { ok: true }>;
+type Sent = { ok: true; changed: boolean; state: ConfigState } | Unwritten;
 type Change = ProfileChange & { pins: PinStatus | null };
 type Lost = { change: Change; why: string; found: { became: ReturnType<typeof whatBecame>; chosen: boolean; edits: string } | null };
 type WriteOptions = { target?: WriteTarget; select?: string | null; keepDraft?: boolean; change?: Change; kind: WriteKind };
-
-const withoutPeriod = (why: string) => why.replace(/\.$/, '');
 
 const NOTE_TEXT = (notes: unknown): string =>
   (Array.isArray(notes) ? notes : [])
@@ -112,7 +110,7 @@ export class ProfilesWork {
   private readonly writer: StoreWriter<Store>;
   private now = NOTHING_READ;
   private place = { machine: '', session: false };
-  private underWay = false;
+  private operation: StoreOperation<Store> | null = null;
   private refusedMeanwhile = false;
   private lastSaid: ProfilesState['status'] = null;
   private saved: string | null = null;
@@ -193,20 +191,21 @@ export class ProfilesWork {
     return this.now.unsaved > 0 ? this.alone(() => this.saveThen(then)) : then();
   }
 
-  private async alone(operation: () => Promise<void> | void): Promise<void> {
-    if (this.underWay) {
+  private async alone(run: () => Promise<void> | void): Promise<void> {
+    const held = this.writer.begin();
+    if (!held) {
       this.refusedMeanwhile = true;
       return this.update({ status: { text: t('native.profiles.under_way'), tone: 'bad' } });
     }
-    this.underWay = true;
+    this.operation = held;
     this.refusedMeanwhile = false;
     this.lastSaid = this.now.status;
     this.saved = null;
     this.update({ busy: true });
     try {
-      await operation();
+      await run();
     } finally {
-      this.underWay = false;
+      held.end();
       this.saved = null;
       this.update({ busy: false, ...(this.refusedMeanwhile ? { status: this.lastSaid } : {}) });
     }
@@ -365,7 +364,7 @@ export class ProfilesWork {
   }
 
   private async send(store: Store, data: Rec, { target, kind, select, keepDraft, change }: WriteOptions): Promise<Sent> {
-    const sent = await this.writer.write(store, data, { target, kind });
+    const sent = await this.operation!.write(store, data, { target, kind });
     if (sent.ok) {
       this.adopt(store, sent.result.state, select, keepDraft);
       if (store === 'profiles') await this.tryRead('pins');
@@ -386,50 +385,13 @@ export class ProfilesWork {
     const editing = this.now.selected !== null && this.now.unsaved > 0;
     const sent = await this.send(store, data, options);
     if (sent.ok) return sent;
-    if (this.saved !== null) this.fail(this.refusalAfterSave(store, sent, unreachable));
-    else if (!options.change || !this.lost?.found) this.say(this.refusal(store, sent, unreachable, editing && this.now.selected === null), 'bad');
+    if (this.saved !== null) this.fail(notWrittenAfterSave(store, sent, unreachable));
+    else if (!options.change || !this.lost?.found) this.say(notSaved(store, sent, unreachable, editing && this.now.selected === null), 'bad');
     return sent;
   }
 
   private fail(text: string, tone: Tone = 'bad'): void {
     this.say(this.saved === null ? text : `${t('profiles.say.saved_prefix')}${this.saved}${t('profiles.say.named_suffix')} ${text}`, tone);
-  }
-
-  private refusalAfterSave(store: Store, { kind, why }: Refused, unreachable: string): string {
-    const notWritten = (reason: string) => t('native.profiles.store_not_written', { store, why: withoutPeriod(reason) });
-    switch (kind) {
-      case 'conflict':
-        return notWritten(t('native.profiles.pins_store_changed'));
-      case 'busy':
-        return notWritten(t('native.profiles.applying_now'));
-      case 'unknown':
-        return t('native.profiles.store_write_unknown', { store, why: withoutPeriod(why) });
-      case 'blocked':
-        return why;
-      case 'unreachable':
-        return notWritten(unreachable);
-      default:
-        return notWritten(why);
-    }
-  }
-
-  private refusal(store: Store, { kind, why }: Refused, unreachable: string, gone: boolean): string {
-    switch (kind) {
-      case 'conflict':
-        return `${t('profiles.error.conflict_prefix')}${store}${t(gone ? 'profiles.error.conflict_deleted_suffix' : 'profiles.error.conflict_suffix')}`;
-      case 'busy':
-        return `${t('profiles.error.busy_save_prefix')}${store}${t('profiles.error.busy_save_suffix')}`;
-      case 'unknown':
-        return t(gone ? 'native.profiles.write_unknown_gone' : 'native.profiles.write_unknown', { why: withoutPeriod(why), store });
-      case 'locked':
-        return t('native.profiles.under_way');
-      case 'blocked':
-        return why;
-      case 'unreachable':
-        return `${t('profiles.error.not_saved_prefix')} ${unreachable}${store === 'profiles' ? t('native.profiles.edits_stay_until_back') : ''}`;
-      default:
-        return `${t('profiles.error.not_saved_prefix')} ${why}`;
-    }
   }
 
   private async saveThen(then?: (saved: boolean) => Promise<void> | void): Promise<void> {
@@ -703,7 +665,7 @@ export class ProfilesWork {
     const second = followed && (await this.send('profile_fallbacks', followed, { kind: 'replace' }));
     if (!second || second.ok) return this.say(deleted, 'good');
     if (second.kind === 'unknown') return this.say(`${deleted} ${t('native.profiles.deleted_fallbacks_unknown', { name, machine, why: withoutPeriod(second.why) })}`, 'bad');
-    this.say(`${lead}${t('native.profiles.deleted_fallbacks_failed', { name, machine, why: second.kind === 'conflict' ? t('native.profiles.fallbacks_changed') : withoutPeriod(second.why) })}`, 'bad');
+    this.say(`${lead}${t('native.profiles.deleted_fallbacks_failed', { name, machine, why: followUpReason(second, t('native.profiles.fallbacks_changed')) })}`, 'bad');
   }
 
   private async rename(answer: string): Promise<void> {
@@ -743,7 +705,7 @@ export class ProfilesWork {
         message +=
           second.kind === 'unknown'
             ? t('native.profiles.renamed_fallbacks_unknown', { why: withoutPeriod(second.why), from, to, machine })
-            : ` ${t('profiles.import.fallbacks_failed_prefix')} ${second.kind === 'conflict' ? t('native.profiles.fallbacks_changed') : withoutPeriod(second.why)}.${t('native.profiles.renamed_fallbacks_tail', { from, to, machine })}`;
+            : ` ${t('profiles.import.fallbacks_failed_prefix')} ${followUpReason(second, t('native.profiles.fallbacks_changed'))}.${t('native.profiles.renamed_fallbacks_tail', { from, to, machine })}`;
       }
     }
     if (pinBefore && pinsName(pinBefore.local, from) && this.clonePinStillNames(from)) {
@@ -755,7 +717,7 @@ export class ProfilesWork {
         message +=
           third.kind === 'unknown'
             ? t('native.profiles.renamed_pin_unknown', { why: withoutPeriod(third.why), from, to })
-            : t('native.profiles.renamed_pin_failed', { why: third.kind === 'conflict' ? t('native.profiles.pins_store_changed') : withoutPeriod(third.why), from, to });
+            : t('native.profiles.renamed_pin_failed', { why: followUpReason(third, t('native.profiles.pins_store_changed')), from, to });
       }
     }
     this.say(message, tone);
