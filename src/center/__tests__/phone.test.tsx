@@ -260,6 +260,45 @@ describe('a session’s sheet', () => {
     expect(inSheet().getByRole('header', { name: 'Worker 1, Task 1' })).toBeTruthy();
   });
 
+  it('offers to go only to another one: of a subagent it lists none, of a session it has no “See”, and both keep the field under it', async () => {
+    const env = await phone();
+    await press(target());
+    await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Quiet one/ }));
+    await press(within(home()).getAllByTestId('center-agent')[0]);
+    expect(inSheet().queryAllByTestId('center-agent')).toEqual([]);
+    await press(inSheet().getByRole('button', { name: 'See “Write the notes”' }));
+    expect(inSheet().queryByRole('button', { name: /^See “/ })).toBeNull();
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'Skip the lint');
+    await press(inSheet().getByRole('button', { name: 'Send' }));
+    expect(inSheet().getByTestId('center-note')).toHaveTextContent(/^Sent to “Write the notes”/);
+    expect(inSheet().queryByRole('button', { name: /^See “/ })).toBeNull();
+    await press(inSheet().getAllByTestId('center-agent')[0]);
+    expect(inSheet().getByRole('header', { name: 'Worker 1, Task 1' })).toBeTruthy();
+    expect(inSheet().queryAllByTestId('center-agent')).toEqual([]);
+    await close();
+    expect(target().props.accessibilityLabel).toBe('Quiet one · shop');
+    expect(env.prompts()).toEqual(['Skip the lint']);
+  });
+
+  it('goes once where it is told, also pressed twice before it is drawn again', async () => {
+    await phone();
+    const twice = async (find: () => Parameters<typeof fireEvent.press>[0]) => {
+      const found = find();
+      await act(async () => {
+        fireEvent.press(found);
+        fireEvent.press(found);
+      });
+      await pump();
+    };
+    await press(card('Write the notes'));
+    await twice(() => inSheet().getAllByTestId('center-agent')[0]);
+    expect(inSheet().getByRole('header', { name: 'Worker 1, Task 1' })).toBeTruthy();
+    await twice(() => inSheet().getByRole('button', { name: 'See “Write the notes”' }));
+    expect(inSheet().getByRole('header', { name: 'Write the notes' })).toBeTruthy();
+    await close();
+    expect(target().props.accessibilityLabel).toMatch(/^New session in shop/);
+  });
+
   it('opens on the session with the rest of its subagents', async () => {
     await phone();
     await press(within(home()).getByRole('button', { name: '1 more subagent' }));
@@ -484,6 +523,73 @@ describe('the field at the bottom', () => {
     expect(sheet()).toBeNull();
     expect(target().props.accessibilityLabel).toMatch(/^Broke the build/);
     expect(within(home()).getByTestId('center-field').props.value).toBe('Try again');
+  });
+
+  it('sends as a message, never as an answer, while the sheet of a question has no list yet', async () => {
+    const env = await phone(EVERY(), { asks: { ask: [{ ...COLOR, method: 'input', options: undefined, own: undefined }] } });
+    await press(rows()[0]);
+    expect(inSheet().getByTestId('center-field').props.placeholder).toMatch(/answer/i);
+    later(1000);
+    const client = env.fleet.client(env.boxId)!;
+    const host = env.host as unknown as { handle(conn: unknown, message: RelayMessage): void };
+    const serve = host.handle.bind(env.host);
+    host.handle = (conn, message) => (message.type === 'list' ? undefined : serve(conn, message));
+    Object.defineProperty(client, 'sessions', { configurable: true, get: () => null });
+    await act(async () => env.host.dropAll());
+    await pump();
+    await act(async () => env.clock.advance(60_000));
+    await pump();
+    expect(client.state).toBe('connected');
+    expect(sheet()).toBeNull();
+    expect(target().props.accessibilityLabel).toMatch(/^Pick a color/);
+    expect(within(home()).getByTestId('center-field').props.placeholder).toBe('Write to “Pick a color”');
+    await fireEvent.changeText(within(home()).getByTestId('center-field'), 'Use the brand one');
+    await press(within(home()).getByRole('button', { name: 'Send' }));
+    expect(env.prompts()).toEqual(['Use the brand one']);
+    expect(env.answers('ask')).toEqual([]);
+  });
+
+  describe('with a finger down while the sheet over it closes', () => {
+    const quiet = { stopPropagation: () => undefined };
+    async function overWriteTheNotes() {
+      const env = await phone(EVERY(), { asks: { ask: [COLOR] } });
+      await press(target());
+      await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Write the notes/ }));
+      await fireEvent.changeText(within(home()).getByTestId('center-field'), 'Skip the lint');
+      await press(rows()[0]);
+      later(1000);
+      return env;
+    }
+    const writesToTheNotes = async (env: Awaited<ReturnType<typeof overWriteTheNotes>>) => {
+      expect(sheet()).toBeNull();
+      expect(target().props.accessibilityLabel).toBe('Write the notes · shop');
+      expect(within(home()).getByTestId('center-field').props.value).toBe('Skip the lint');
+      later(1000);
+      await press(within(home()).getByRole('button', { name: 'Send' }));
+      expect(env.transport.sent('request').filter((m) => (m.command as RelayMessage).type === 'prompt').map((m) => m.session)).toEqual(['busy']);
+      expect(env.prompts()).toEqual(['Skip the lint']);
+    };
+
+    it.each(['Close', 'Later'])('by its %s, names who it writes to before the finger is up', async (name) => {
+      const env = await overWriteTheNotes();
+      await fireEvent(sheet()!, 'touchStart', quiet);
+      await press(inSheet().getByRole('button', { name }));
+      expect(sheet()).toBeNull();
+      expect(target().props.accessibilityLabel).toBe('Write the notes · shop');
+      await fireEvent(home(), 'touchEnd', quiet);
+      await writesToTheNotes(env);
+    });
+
+    it.each(['Close', 'Later'])('because its session closed, and %s is what the finger was on, keeps who it writes to', async (name) => {
+      const env = await overWriteTheNotes();
+      await fireEvent(sheet()!, 'touchStart', quiet);
+      await env.change('ask', null);
+      expect(inSheet().getByRole('header', { name: 'Pick a color' })).toBeTruthy();
+      await press(inSheet().getByRole('button', { name }));
+      await fireEvent(home(), 'touchEnd', quiet);
+      await pump();
+      await writesToTheNotes(env);
+    });
   });
 
   it('writes to who is chosen in “To” while the sheet has no list yet, and opens nothing on it', async () => {
