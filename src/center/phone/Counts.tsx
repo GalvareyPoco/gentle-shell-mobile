@@ -5,6 +5,7 @@ import { useT, type TextKey } from '../../i18n';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { GROUPS, type Group } from '../map/groups';
+import { groupColor } from '../words';
 
 const WORDS = {
   needs: 'native.center.count.needs',
@@ -17,20 +18,7 @@ const WORDS = {
 const WORD_GROWS = 1.3;
 const DOT = 8;
 
-function dotOf(group: Group) {
-  switch (group) {
-    case 'needs':
-      return { backgroundColor: colors.warning };
-    case 'failed':
-      return { backgroundColor: colors.danger };
-    case 'working':
-      return { backgroundColor: colors.accent };
-    case 'review':
-      return { backgroundColor: colors.success };
-    default:
-      return { borderWidth: 1.5, borderColor: colors.faint };
-  }
-}
+const dotOf = (group: Group) => (group === 'paused' ? { borderWidth: 1.5, borderColor: groupColor(group) } : { backgroundColor: groupColor(group) });
 
 export type CountsProps = Record<Group, number> & { lit: Group | null; onPress(group: Group): void };
 

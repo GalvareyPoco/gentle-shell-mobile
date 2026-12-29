@@ -30,9 +30,11 @@ import { useIdleRest } from '../theme/idle';
 import type { SceneBackdropProps } from '../theme/SceneBackdrop';
 import { Notice } from '../ui/common';
 import { ConfirmSheet } from '../ui/ConfirmSheet';
+import { useCovered } from '../ui/covers';
 import { RemoveMachineSheet, RenameMachineSheet } from '../ui/MachineSheets';
 import { useShellBack } from './backStack';
 import { barSwipe, Drawer } from './Drawer';
+import { useTells } from './CenterButton';
 import { CompactSidebar } from './CompactSidebar';
 import { Docked, ResizeHandle, ROW_GAP } from './Docked';
 import { rightRoom, shellLayout } from './layout';
@@ -151,6 +153,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     center.attention.follow(machines, inFront ? tabs.active : null);
   }, [center, machines, tabs.active, inFront]);
   useEffect(() => center.letters.follow(fleet), [center, fleet]);
+  useEffect(() => center.flashes.follow(fleet), [center, fleet]);
 
   const lastActive = useRef(tabs.active);
   useEffect(
@@ -373,7 +376,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const contentCovered = !!overlay && FULL_SCREENS.has(overlay.kind);
   const covered = overlay !== null || drawer !== null || (docked && floating.showing);
   const pageCovers = !!shownPage && placement.kind === 'sheet';
-  const inSight = useOnScreen(covered || pageCovers);
+  const onScreenNow = useOnScreen(false);
+  const inSight = onScreenNow && !covered && !pageCovers;
+  const sheetOpen = useCovered();
+  const barInSight = onScreenNow && overlay === null && drawer === null && !sheetOpen;
+  const tells = useTells(center, machines);
   const talkAsks = useSyncExternalStore(center.talk.subscribe, () => !shown && center.talk.snapshot().reading !== null);
   const openTerminal = terminalMachine
     ? () => {
@@ -593,6 +600,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         docked={docked}
         swipeHandlers={barPan.panHandlers}
         top={top}
+        center={{ tells, letters: center.flashes, onScreen: barInSight, ...centerEntry }}
         name={shown ? (shownWorkspace?.name ?? (shownCwd ? folderName(shownCwd) : shownView?.machine.name ?? null)) : null}
         elsewhere={elsewhere}
         unread={notices.length}

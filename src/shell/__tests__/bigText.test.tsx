@@ -57,6 +57,7 @@ const bar = (docked: boolean) => (
   <TopBar
     top={0}
     docked={docked}
+    center={{ tells: { group: 'needs', count: 12, moves: 'beats' }, shown: false, onScreen: true, onShow: nothing }}
     name={null}
     elsewhere={null}
     unread={7}
@@ -99,7 +100,7 @@ describe.each([100, 150])('the largest text of the system, with the app’s at %
     ['the thin bar of the docked layout', true, 36],
   ])('in %s, as tall as ever', async (_what, docked, height) => {
     await render(bar(docked));
-    areWhole(...['Workspaces and bots', '7', '3'].map((text) => screen.getByText(text)));
+    areWhole(...['Workspaces and bots', '12', '7', '3'].map((text) => screen.getByText(text)));
     expect(styleOf(screen.getByTestId('title-bar') as never)!.minHeight).toBe(height);
     expect(styleOf(screen.getByTestId('workspace-chip') as never)!.height).toBe(28);
   });

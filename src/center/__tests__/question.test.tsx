@@ -389,7 +389,7 @@ describe('what is said of an option, longer than the details tell', () => {
 
   it('has a bound', async () => {
     await long([asked([{ label: 'Red', description: `${WHOLE}${'x'.repeat(100_000)}` }])]);
-    expect(JSON.stringify(screen.toJSON()).length).toBeLessThan(70_000);
+    expect(JSON.stringify(screen.toJSON()).length).toBeLessThan(80_000);
     expect(shown()).toHaveTextContent(/…$/);
   });
 

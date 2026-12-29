@@ -12,13 +12,18 @@ export interface Center {
   attention: AttentionStore;
   talk: Talk;
   letters: Letters;
+  flashes: Letters;
 }
 
 export function createCenter(storage: KeyValueStorage): Center {
   const attention = new AttentionStore(storage);
   void attention.load();
   const letters = new Letters();
-  return { attention, letters, talk: new Talk({ chats: appChats(), onSent: (to, text, sent) => letters.wrote(to, text, sent) }) };
+  const flashes = new Letters();
+  const onSent = (to: { key: string; title: string }, text: string, sent?: string) => {
+    for (const one of [letters, flashes]) one.wrote(to, text, sent);
+  };
+  return { attention, letters, flashes, talk: new Talk({ chats: appChats(), onSent }) };
 }
 
 let app: Center | null = null;

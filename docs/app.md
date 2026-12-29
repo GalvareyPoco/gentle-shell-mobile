@@ -640,14 +640,41 @@ workspace` at desktop commit `d67fc27`, the design measurement point; the `pi-rp
 bottom tab bar.
 
 - `src/shell/Shell.tsx`, the root screen, top to bottom:
-  - `TopBar.tsx`, the title bar (view.rs 92-205): the workspace chip (the
+  - `TopBar.tsx`, the title bar (view.rs 92-205): the Command center's button
+    (below), then the workspace chip (the
     shown session's folder, a dot when agents in other folders need you or
     work, a chevron) opens the left drawer; then the Files sidebar button,
     the notices bell with its petal count, the palette and a menu
     (Sessions, Profiles, Providers, Settings, Usage & stats, About).
     Its height and the tab strip's are fixed, so the system's text size grows
     their text only as far as it fits (`growthIn` in `src/theme/tokens.ts`),
-    as in the other rows of a fixed height of the shell.
+    as in the other rows of a fixed height of the shell. On a phone the chip
+    shrinks before a button leaves the bar, and to keep room for its name it
+    drops its dot first, then its folder icon, then its chevron (`chipShows`);
+    its label says the same words either way.
+  - `CenterButton.tsx`, the phone app's own: the Command center's icon at the
+    left of the title bar, on a phone and in the thin bar of the docked layout.
+    It does what the sidebar's "Command center" row does and is selected while
+    the Center shows. `beaconOf` (`center/beacon.ts`) decides what it tells
+    from the Center's own sessions and count groups:
+    - Its border has the colour of the most urgent group there is: needs you
+      (warning), failed (danger), working (accent), to review (success),
+      paused (faint); with no sessions in reach it is the chip's plain border.
+      Colours cross-fade in 220 ms.
+    - While someone needs the person the border beats (it grows 14 % every
+      2.4 s) and a badge has their number. Otherwise, while a session works, it
+      breathes as the working dot does (`usePulse` in `src/ui/motion.tsx`),
+      also when the colour is the one of a failure.
+    - When a message's light would arrive, the icon flashes once in the
+      message's colour, also with a chat shown. It follows the sessions'
+      letters with an engine of its own (`flashes` in `center/context.ts`), so
+      the Center's lights run only while the Center is seen. One flash at a
+      time: of those that come during one, only the last flashes after it.
+    - With reduced motion there is the colour and the number, no motion. In
+      the background, or with a sheet, a drawer or another screen over the bar,
+      nothing moves, and what came meanwhile isn't flashed after.
+    - A screen reader hears its name and the most urgent state with its number
+      ("Command center · 2 working"); the motion says nothing.
   - `TabStrip.tsx`, the session tabs (view.rs 206-510): one per open
     session, scrolling sideways with the selected one kept in sight until the
     person scrolls, each with its state mark (`StateMark.tsx`:

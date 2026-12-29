@@ -4,7 +4,7 @@ import type { Letter, LetterEnd } from '../../relay/protocol';
 import { sessionTitle } from '../../shell/sidebar';
 import { tabKey } from '../../state/tabs';
 import { oneLine } from '../text';
-import { settled, Traffic, type Message, type Party, type Scene } from './traffic';
+import { settled, Traffic, TRAVEL, type Light, type Message, type Party, type Scene } from './traffic';
 
 const LETTERS_MOST = 160;
 const NAME_LETTERS = 80;
@@ -57,6 +57,8 @@ export class Letters {
   }
 
   fresh = (since: number): boolean => !settled(since, this.clock.now());
+
+  arrivesIn = ({ since }: Light): number => Math.max(0, since + TRAVEL - this.clock.now());
 
   watch(seen: boolean, under = false): void {
     this.under = !seen && under;
