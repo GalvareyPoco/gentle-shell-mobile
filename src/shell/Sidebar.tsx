@@ -12,6 +12,7 @@ import { colors, field, growthIn, lineText, space, touch, type } from '../theme'
 import { SectionLabel, styles as common } from '../ui/common';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { Appear, Spinner } from '../ui/motion';
+import { Tile } from '../ui/Tile';
 import { CenterEntry } from './CenterEntry';
 import {
   botGroups,
@@ -287,27 +288,6 @@ export function Sidebar(props: SidebarProps) {
         />
       ) : null}
     </View>
-  );
-}
-
-export function Tile({ icon, label, hint, onPress }: { icon: IcoName; label: string; hint: string; onPress: (() => void) | null }) {
-  useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={onPress ? undefined : { disabled: true }}
-      disabled={!onPress}
-      onPress={onPress ?? undefined}
-      hitSlop={5}
-      style={({ pressed }) => [styles.tile, pressed && styles.tilePressed, !onPress && styles.tileOff]}
-    >
-      <Ico name={icon} color={colors.muted} size={14} />
-      <Text style={styles.tileText} numberOfLines={1} maxFontSizeMultiplier={growthIn(TILE, type.tab)}>
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -651,7 +631,6 @@ function BotLines({ group: g, onBot, onNew }: BotsProps) {
 }
 
 const SEARCH = 38;
-const TILE = 34;
 
 const styles = themed(() => StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.gap, paddingTop: space.gap, paddingBottom: 6 },
@@ -695,8 +674,4 @@ const styles = themed(() => StyleSheet.create({
   linkText: { color: colors.muted, fontSize: type.tab },
   cardBody: { backgroundColor: 'transparent' },
   foot: { flexDirection: 'row', gap: 6, paddingHorizontal: space.gap, paddingTop: space.gap },
-  tile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: TILE, paddingHorizontal: space.gap, borderRadius: 8, backgroundColor: colors.surface },
-  tilePressed: { backgroundColor: colors.surfaceHover },
-  tileOff: { opacity: 0.45 },
-  tileText: { flexShrink: 1, color: colors.muted, fontSize: type.tab },
 }));
