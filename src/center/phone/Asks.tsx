@@ -1,18 +1,17 @@
-import { useRef, type ComponentRef } from 'react';
+import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ago } from '../../inbox/grouping';
 import { card, colors, space, touch, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { Ico } from '../../ui/Lucide';
+import type { Pressed } from '../map/MapCard';
 import { NumberBadge, Some } from '../parts';
 import type { CenterSession } from '../rules';
 import { clean } from '../text';
 import { joined, placeOf } from '../words';
 
 const FIRST = 3;
-
-export type Pressed = ComponentRef<typeof View> | null;
 
 export interface AsksProps {
   asking: readonly CenterSession[];

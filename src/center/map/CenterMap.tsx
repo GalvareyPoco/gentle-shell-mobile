@@ -20,13 +20,12 @@ import { useReconnect } from '../reconnect';
 import { totals, type CenterSession } from '../rules';
 import { countWords, joined } from '../words';
 import { Arrows, ArrowTaps } from './Arrows';
-import type { Pressed } from './Asks';
 import { lights, type Group } from './groups';
 import { Lights } from './Lights';
-import { DIM, MapAgent, MapCard } from './MapCard';
+import { DIM, MapAgent, MapCard, type Pressed } from './MapCard';
 import type { BoxSpot, MapItem, MapLayout, MapLine } from './mapLayout';
 
-export interface PhoneMapProps {
+export interface CenterMapProps {
   layout: MapLayout;
   asking: readonly CenterSession[];
   chosen: string | null;
@@ -44,7 +43,7 @@ export interface PhoneMapProps {
   onSaid(between: Message): void;
 }
 
-export function PhoneMap({ layout, asking, chosen, subagent, lit, now, still, names, seenAt, look, onChoose, onFold, onMore, onCrew, onSaid }: PhoneMapProps) {
+export function CenterMap({ layout, asking, chosen, subagent, lit, now, still, names, seenAt, look, onChoose, onFold, onMore, onCrew, onSaid }: CenterMapProps) {
   useTheme();
   const t = useT();
   const numbers = useMemo(() => new Map(asking.map((session, i) => [session.key, i + 1])), [asking]);

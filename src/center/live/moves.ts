@@ -1,4 +1,4 @@
-import type { MapLayout } from '../phone/mapLayout';
+import type { MapLayout } from '../map/mapLayout';
 import type { Sight } from './ways';
 
 const UNFOLDS = 340;

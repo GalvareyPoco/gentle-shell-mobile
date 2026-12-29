@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useT, type TextKey } from '../../i18n';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
-import { GROUPS, type Group } from './groups';
+import { GROUPS, type Group } from '../map/groups';
 
 const WORDS = {
   needs: 'native.center.count.needs',

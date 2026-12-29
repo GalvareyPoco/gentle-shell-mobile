@@ -1,4 +1,4 @@
-import { agentKey, BETWEEN_CARDS, cardsShown, INSET, type MapItem, type MapLayout, type Spot } from '../phone/mapLayout';
+import { agentKey, BETWEEN_CARDS, cardsShown, INSET, type MapItem, type MapLayout, type Spot } from '../map/mapLayout';
 import { COLUMN_GAP, type MachineBox } from '../rules';
 import { along, type Message, type Party, type Tie } from './traffic';
 

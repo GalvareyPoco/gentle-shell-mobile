@@ -1,4 +1,4 @@
-import { memo, useRef } from 'react';
+import { memo, useRef, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
@@ -8,16 +8,16 @@ import { themed, useTheme } from '../../theme/store';
 import { Ico } from '../../ui/Lucide';
 import { PulseDot } from '../../ui/motion';
 import { crewColor, STATES, SubagentWord } from '../CrewCards';
-import { sameCard } from '../MachineMap';
 import { NumberBadge, TodoLine } from '../parts';
 import type { CenterSession } from '../rules';
 import { fillEach, stateColor, stateWord } from '../words';
-import type { Pressed } from './Asks';
 import type { Spot } from './mapLayout';
 
 export const DIM = 0.28;
 const DOT = 7;
 const BORDER = 1;
+
+export type Pressed = ComponentRef<typeof View> | null;
 
 interface Placed extends Spot {
   dim: boolean;
@@ -96,6 +96,19 @@ export const MapCard = memo(function MapCard({ session, quiet, titleLines, since
     </Pressable>
   );
 }, sameCard);
+
+function sameFields<T extends object>(a: T, b: T): boolean {
+  const fields = Object.keys(a) as (keyof T)[];
+  return fields.length === Object.keys(b).length && fields.every((name) => a[name] === b[name]);
+}
+
+function sameCard<T extends { session: CenterSession }>({ session, ...rest }: T, { session: next, ...others }: T): boolean {
+  return (session === next || sameSession(session, next)) && sameFields(rest, others);
+}
+
+function sameSession({ question: _, subagents, todo, ...session }: CenterSession, { question: __, subagents: nextSubagents, todo: nextTodo, ...next }: CenterSession): boolean {
+  return sameFields(session, next) && !subagents === !nextSubagents && (todo === nextTodo || (!!todo && !!nextTodo && sameFields(todo, nextTodo)));
+}
 
 function WorkingDot({ color, breathes }: { color: string; breathes: boolean }) {
   if (!breathes) return <View style={[styles.dot, { backgroundColor: color }]} />;

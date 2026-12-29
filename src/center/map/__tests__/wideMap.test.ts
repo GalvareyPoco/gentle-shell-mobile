@@ -1,9 +1,9 @@
-import type { SessionSubagent } from '../../relay/protocol';
-import { planMoves } from '../live/moves';
-import { Traffic, type Message, type Party } from '../live/traffic';
-import { arrowsOn, tapOf, wayOf, type Arrow, type At } from '../live/ways';
-import { layoutMap, type MapLayout, type MapWanted, type Spot } from '../phone/mapLayout';
-import type { CenterSession, MachineBox } from '../rules';
+import type { SessionSubagent } from '../../../relay/protocol';
+import { planMoves } from '../../live/moves';
+import { Traffic, type Message, type Party } from '../../live/traffic';
+import { arrowsOn, tapOf, wayOf, type Arrow, type At } from '../../live/ways';
+import { layoutMap, type MapLayout, type MapWanted, type Spot } from '../mapLayout';
+import type { CenterSession, MachineBox } from '../../rules';
 
 const session = (id: string, over: Partial<CenterSession> = {}): CenterSession => ({ key: id, machineId: 'm1', machineName: 'Box', sessionId: id, title: id, folder: 'shop', state: 'working', ...over });
 const agents = (count: number, more = 0) => ({ rev: 1, more, shown: Array.from({ length: count }, (_, i): SessionSubagent => ({ id: `${i}`, name: `W${i}`, agent: 'w', state: 'running' })) });

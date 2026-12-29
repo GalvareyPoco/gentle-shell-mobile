@@ -10,14 +10,15 @@ import { FormScrollView } from '../../ui/FormScrollView';
 import { useKeyboardLift } from '../../ui/keyboard';
 import type { Names } from '../live/names';
 import type { Message, Tie } from '../live/traffic';
-import { NothingFound, Search } from '../MachineMap';
+import { CenterMap } from '../map/CenterMap';
+import { countGroups, firstLit, type Group } from '../map/groups';
+import type { Pressed } from '../map/MapCard';
+import { NothingFound, Search } from '../map/Search';
+import { useMapLayout } from '../map/useMapLayout';
 import type { CenterSession } from '../rules';
 import { useSight } from '../sight';
-import { Asks, type Pressed } from './Asks';
+import { Asks } from './Asks';
 import { Counts } from './Counts';
-import { countGroups, firstLit, type Group } from './groups';
-import { PhoneMap } from './PhoneMap';
-import { useMapLayout } from './useMapLayout';
 
 export const COLUMN_MOST = 760;
 const SHORT = 560;
@@ -97,7 +98,7 @@ export function PhoneCenter({ machines, sessions, asking, several, now, width, r
           {boxes.length ? null : <NothingFound query={query} onQuery={onQuery} />}
         </View>
         <View {...placed}>
-          <PhoneMap layout={layout} asking={asking} chosen={chosen} subagent={subagent} lit={lit} now={now} still={still} names={names} seenAt={seenAt} look={look} onChoose={onChoose} onFold={onFold} onMore={more} onCrew={onChoose} onSaid={onSaid} />
+          <CenterMap layout={layout} asking={asking} chosen={chosen} subagent={subagent} lit={lit} now={now} still={still} names={names} seenAt={seenAt} look={look} onChoose={onChoose} onFold={onFold} onMore={more} onCrew={onChoose} onSaid={onSaid} />
         </View>
         <View style={styles.inset}>{footer}</View>
       </FormScrollView>

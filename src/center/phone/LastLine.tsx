@@ -8,7 +8,7 @@ import { themed, useTheme } from '../../theme/store';
 import type { Names } from '../live/names';
 import { QUINT } from '../live/stage';
 import { ARRIVAL, type Message, type Scene } from '../live/traffic';
-import type { Pressed } from './Asks';
+import type { Pressed } from '../map/MapCard';
 
 const RISES = 6;
 const TALL = 1.9;
