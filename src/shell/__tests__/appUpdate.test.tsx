@@ -9,7 +9,7 @@ import { TabsProvider } from '../../state/TabsContext';
 import { TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
-import { setAppUpdates } from '../../updates/app';
+import * as updatesApp from '../../updates/app';
 import { SETTLE_MS } from '../../updates/AppUpdateNotice';
 import { fakeUpdates, RELEASE_BUILD } from '../../testing/updates/testReleases';
 import { Shell } from '../Shell';
@@ -20,10 +20,11 @@ jest.mock('react-native-webview', () => jest.requireActual('../../testing/webvie
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 let stop: (() => void) | null = null;
+const appHas = ({ updates }: ReturnType<typeof fakeUpdates>) => jest.spyOn(updatesApp, 'appUpdates').mockReturnValue(updates);
 afterEach(async () => {
   await act(async () => stop?.());
   stop = null;
-  setAppUpdates(null);
+  jest.restoreAllMocks();
   await restoreWindow();
 });
 
@@ -38,7 +39,7 @@ const settle = () => act(async () => void (await new Promise((resolve) => setTim
 async function conversation(width: number, options: Parameters<typeof fakeUpdates>[0] = {}) {
   await setWindow(width);
   const env = fakeUpdates(options);
-  setAppUpdates(env.updates);
+  appHas(env);
   const fleet = await toolsFleet();
   stop = fleet.stop;
   const tabs = await TabStore.load(new MemoryStorage());
@@ -95,7 +96,7 @@ it('waits while the floating terminal is in use', async () => {
 
 it('waits while the Command center has a question open', async () => {
   await setWindow(PHONE.width);
-  setAppUpdates(fakeUpdates().updates);
+  appHas(fakeUpdates());
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
   const question = { id: 'q1', method: 'confirm', title: 'Deploy now?', message: '', options: [] };
   transport.addHost('box', 47471, new FakeHost({ sessions: [{ id: 's1', title: 'Ship it', cwd: '/home/me/shop', state: 'waiting', since: 1, question } as never] }));
@@ -117,7 +118,7 @@ it('waits while the Command center has a question open', async () => {
 });
 
 it('waits while another screen, as the full-screen terminal, is over the shell', async () => {
-  setAppUpdates(fakeUpdates().updates);
+  appHas(fakeUpdates());
   const fleet = await toolsFleet();
   stop = fleet.stop;
   const tabs = await TabStore.load(new MemoryStorage());

@@ -526,19 +526,20 @@ counts as finished unseen until it is shown.
 
 ### On a phone
 
-`src/center/phone/`, under 880 dp of the Center's own width. What the rest of
-this section says of what is known, sent and answered holds here too; the
-panel is a sheet and the field is at the bottom.
+`src/center/phone/` around the map of `src/center/map/`, under 880 dp of the
+Center's own width. What the rest of this section says of what is known, sent
+and answered holds here too; the panel is a sheet and the field is at the
+bottom.
 
-- **Counts** (`Counts.tsx`, `groups.ts`), fixed at the top: for you, failed,
+- **Counts** (`Counts.tsx`, `map/groups.ts`), fixed at the top: for you, failed,
   working, review and paused (idle or asleep), always five. A tap dims the
   other cards and goes to the first one; another tap undoes it. One at zero
   does nothing. What is on a machine out of reach is in none: its box says it.
 - **Who needs you** (`Asks.tsx`): a row each with the question in two lines
   (whole for a screen reader), its session, place and wait, in the order of the
   line; more than three behind "N more". Nothing when nobody does.
-- **The map** (`PhoneMap.tsx`, `MapCard.tsx`), always there, under the search.
-  `layoutMap` in `mapLayout.ts` says where every box, card, subagent, fold and
+- **The map** (`map/CenterMap.tsx`, `map/MapCard.tsx`), always there, under the search.
+  `layoutMap` in `map/mapLayout.ts` says where every box, card, subagent, fold and
   line goes for a width and a text size, in one space of coordinates; nothing
   else places anything. A card is 52 dp, 32 more with tasks and 22 more with
   why it failed; a subagent 44, up to three and "N more". They grow with the
@@ -604,7 +605,7 @@ panel is a sheet and the field is at the bottom.
 
 ### In a wide window
 
-`MachineMap.tsx` draws the same map, with the phone's own pieces, its motion,
+`MachineMap.tsx` draws the same map (`src/center/map/`), with its motion,
 arrows, lights, last message and "What they said". The five counts at the top
 and the sheet of a session are only the phone's: here the panel does that.
 
@@ -1707,8 +1708,8 @@ the relay:
   server answered in an `Attached files:` block as the desktop does; the
   conversation and the queue show the names. If a file can't be saved, the
   message is refused or the conversation is left, nothing is sent, the text
-  and the files stay and it says why. Trying again saves only what is
-  missing, and an answer that comes late still counts. If the connection
+  and the files stay and it says why, and which files are already on the
+  machine. Trying again saves only what is missing, and an answer that comes late still counts. If the connection
   drops before the answer, whether the file was saved can't be known, so it
   is saved again. A server from before `save_file` passes it to the agent,
   which refuses it: the app asks to update that machine. After the app

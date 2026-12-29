@@ -124,6 +124,38 @@ keeps a second draft or decides alone what happens on leaving.
 `drafts.ts` (what is stored, and what an answer takes out of a text) and
 `picks.ts` (what is still being read) are its internals.
 
+### The Command center's two compositions
+
+`src/center/CommandCenter.tsx` measures its own width and draws one of two
+compositions. Both show the same map and use the same `Talk`
+(`center/talk.ts`): who is chosen, what is written and what is sent.
+
+| Part | Path | Owns |
+| --- | --- | --- |
+| On a phone (under 880 dp) | `src/center/phone/` | `PhoneCenter.tsx`: the five counts, who needs you, the map, and the field at the bottom; a session opens in a sheet (`CenterSheet.tsx`). |
+| In a wide window | `src/center/MachineMap.tsx`, `Panel.tsx` | The map in columns, with the chosen session and the field in a panel beside it. |
+| The map, for both | `src/center/map/` | Where everything goes (`mapLayout.ts`, no React; `useMapLayout.ts`), what draws it (`CenterMap.tsx`, `MapCard.tsx`, `Arrows.tsx`, `Lights.tsx`), its search, and the groups its cards are dimmed by. |
+| What moves on it | `src/center/live/` | The messages between sessions as they come (`letters.ts`), what is shown of them and for how long (`traffic.ts`), the way each arrow takes (`ways.ts`), and the map's own moves (`moves.ts`, `stage.ts`). |
+
+`phone/` and `MachineMap.tsx` import `map/`, never the other way round.
+
+### The keyboard's one state
+
+`src/ui/keyboard.ts` keeps one state of the soft keyboard for each view that
+asks (`useKeyboardLift`), from one subscription to React Native's keyboard
+events and to the app going away and coming back:
+
+| State | When | What it lifts by |
+| --- | --- | --- |
+| up | It shows here, was up when the screen came, or is up on return from the background | What it covers of the view; animated, Reanimated's frame |
+| down | It showed here and hid | Nothing; animated, Reanimated draws the way down |
+| left over | None has shown here since the screen came | Nothing, whatever Reanimated still holds as open from the last screen |
+| away | The app is in the background, or came back without a keyboard | Nothing, until one shows |
+
+Both answers come from that state: a number (`lift`, `up`) and an animated
+style (`animate`). Where Reanimated reports no height, as on an iPad, the
+animated one uses the measured cover too.
+
 ### Changing the profiles
 
 One module without React, `src/profiles/profilesWork.ts`, owns what the
@@ -248,9 +280,9 @@ All paths are under `src`.
 | --- | --- |
 | Frame: title bar, tab strip, drawers, palette, notices, Back | `shell/` (`Shell.tsx`, `TopBar.tsx`, `TabStrip.tsx`, `Drawer.tsx`, `PaletteSheet.tsx`, `back.ts`), `state/tabs.ts` |
 | Wide layout: docked sidebars, compact sidebar rail, activity rail, layout and workspace menus, floating terminal, shortcuts | `shell/` (`layout.ts`, `Docked.tsx`, `CompactSidebar.tsx`, `ActivityRail.tsx`, `LayoutMenu.tsx`, `WorkspaceMenu.tsx`, `SidebarMenus.tsx`, `FloatingTerminal.tsx`, `keys.ts`) |
-| Command center (no tab open): one field for every session, who needs you and their questions answered in place, a box per machine; what the chosen session was last asked, did and said, its tasks and its subagents; Later and finished unseen | `center/`, framed by `home/` (Terminal, Add a machine) |
+| Command center (no tab open): one field for every session, who needs you and their questions answered in place, a box per machine; what the chosen session was last asked, did and said, its tasks and its subagents; Later and finished unseen | `center/` ([its two compositions](#the-command-centers-two-compositions)), framed by `home/` (Terminal, Add a machine) |
 | Sheets drawn at the app root, above drawers (one host, a stack; Back closes the top one) | `ui/SheetHost.tsx`, `ui/BottomSheet.tsx` |
-| How much of a view the soft keyboard covers (`useKeyboardLift`) | `ui/keyboard.ts` |
+| How much of a view the soft keyboard covers (`useKeyboardLift`) | `ui/keyboard.ts` ([its state](#the-keyboards-one-state)) |
 | Screens: session, new session, Settings, machines, usage | `screens/` |
 | Conversation: transcript model, composer, questions, queued prompts (`PromptQueue`) | `conversation/` (`queue.ts`) |
 | One session followed over the relay | `conversation/session.ts`; inside it, the history read back (`paging.ts`) and what waits for the machine's answer (`requests.ts`) |
