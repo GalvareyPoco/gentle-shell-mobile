@@ -284,8 +284,8 @@ describe('a session’s sheet', () => {
 
 describe('a sheet that was open when the screen went', () => {
   const field = () => within(home()).getByTestId('center-field');
-  async function writingInBoth() {
-    const env = await phone();
+  async function writingInBoth(options?: { hosted: boolean }) {
+    const env = await phone(EVERY(), options);
     await press(target());
     await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Write the notes/ }));
     await fireEvent.changeText(field(), 'Skip the lint');
@@ -316,6 +316,50 @@ describe('a sheet that was open when the screen went', () => {
     const env = await writingInBoth();
     await env.madeAgain(() => env.host.setSessions(env.host.sessions.filter(({ id }) => id !== 'bad')));
     backToWhoItWroteTo();
+  });
+
+  describe('and the person went to a conversation with it open', () => {
+    async function gone(hosted: boolean) {
+      const env = await writingInBoth({ hosted });
+      expect(inSheet().getByRole('header', { name: 'Broke the build' })).toBeTruthy();
+      await act(async () => void env.store.open({ machineId: env.boxId, sessionId: 'calm', title: 'Quiet one' }));
+      await pump();
+      expect(screen.queryByTestId('home')).toBeNull();
+      expect(sheet()).toBeNull();
+      return env;
+    }
+    const comesBack = async (env: Awaited<ReturnType<typeof gone>>) => {
+      await act(async () => env.store.activate(null));
+      await pump();
+    };
+
+    const closedOnItsSession = () => {
+      expect(sheet()).toBeNull();
+      expect(target().props.accessibilityLabel).toBe('Broke the build · shop');
+      expect(field().props.value).toBe('Try again');
+    };
+
+    it.each([false, true])('is closed on coming back, and the field at the bottom has its session and what was written to it (hosted: %s)', async (hosted) => {
+      const env = await gone(hosted);
+      await comesBack(env);
+      closedOnItsSession();
+    });
+
+    it('opened again on coming back, it is there when the system makes the screen again', async () => {
+      const env = await gone(false);
+      await comesBack(env);
+      await press(card('Broke the build'));
+      await env.madeAgain();
+      expect(inSheet().getByRole('header', { name: 'Broke the build' })).toBeTruthy();
+      expect(inSheet().getByTestId('center-field').props.value).toBe('Try again');
+    });
+
+    it('stays closed when the system makes the screen again while in the conversation', async () => {
+      const env = await gone(false);
+      await env.madeAgain();
+      await comesBack(env);
+      closedOnItsSession();
+    });
   });
 
   it('once closed stays closed when the system makes the screen again', async () => {

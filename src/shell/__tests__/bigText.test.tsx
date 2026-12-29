@@ -38,7 +38,7 @@ function lineAt(text: Node, systemText: number): number {
 const cut = (texts: unknown[]) =>
   (texts as Node[]).flatMap((text) => {
     const [line, room] = [lineAt(text, SYSTEM_TEXT), roomOf(text)];
-    return line > room ? [`${String(text.props.children ?? text.props.placeholder)}: ${line} in ${room}`] : [];
+    return line > room ? [`${String(text.props.children ?? text.props.placeholder ?? text.props.accessibilityLabel)}: ${line} in ${room}`] : [];
   });
 
 const shrunk = (texts: unknown[]) => (texts as Node[]).filter(({ props }) => ((props.maxFontSizeMultiplier as number | undefined) ?? 1) < 1);
@@ -131,6 +131,19 @@ describe.each([100, 150])('the largest text of the system, with the app’s at %
       await press(within(screen.getByTestId('activity-rail')).getByLabelText('Git'));
       const tab = within(screen.getByTestId('docked-right')).getByRole('tab', { name: 'Changes, 3' });
       areWhole(...['Agent', 'Terminal'].map((tile) => left.getByText(tile)), left.getByPlaceholderText('Search tabs'), within(tab).getByText('Changes'), within(tab).getByText('3'));
+    });
+
+    it('in the search of Files', async () => {
+      await press(within(screen.getByTestId('activity-rail')).getByLabelText('Files'));
+      areWhole(within(screen.getByTestId('docked-right')).getByPlaceholderText('Search files'));
+    });
+
+    it('in the name a workspace is given in the palette', async () => {
+      await press(screen.getByLabelText('Search'));
+      const palette = within(screen.getByTestId('palette-panel'));
+      await press(palette.getByRole('tab', { name: 'Workspaces' }));
+      await press(palette.getAllByRole('button', { name: 'Rename' })[0]);
+      areWhole(palette.getByLabelText('Workspace name'));
     });
 
     it('in the rail of sessions', async () => {
