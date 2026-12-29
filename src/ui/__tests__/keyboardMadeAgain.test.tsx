@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, * as reanimated from 'react-native-reanimated';
 
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../testing/ui/testKeyboard';
@@ -9,7 +9,8 @@ import { screenBegins, useKeyboardLift } from '../keyboard';
 const FRAME = 333;
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
-  return { __esModule: true, ...actual, useAnimatedKeyboard: () => ({ height: { value: 333 }, state: { value: 2 } }) };
+  const frame = { height: actual.makeMutable(333), state: actual.makeMutable(2) };
+  return { __esModule: true, ...actual, mockFrame: frame, useAnimatedKeyboard: () => frame };
 });
 
 function Probe({ id }: { id: string }) {
@@ -20,6 +21,7 @@ function Probe({ id }: { id: string }) {
     </View>
   );
 }
+const frame = (reanimated as unknown as { mockFrame: { height: { value: number } } }).mockFrame;
 const lift = async (id = 'first') => {
   await act(async () => {
     jest.advanceTimersByTime(50);
@@ -62,6 +64,7 @@ describe('the whole screen begins', () => {
   });
 
   it('made again, the animated frame is from the screen before and is not taken while it has not moved: the field rests, and rises by what the system says', async () => {
+    screenBegins();
     await keyboard.show(300);
     await keyboard.hide();
     screenBegins();
@@ -71,5 +74,19 @@ describe('the whole screen begins', () => {
     expect(await lift()).toBe(300);
     await keyboard.hide();
     expect(await lift()).toBe(0);
+  });
+
+  it('and is taken again once it moves', async () => {
+    screenBegins();
+    screenBegins();
+    const shown = await render(<Probe id="first" />);
+    await keyboard.show(300);
+    expect(await lift()).toBe(300);
+    await act(async () => {
+      frame.height.value = 320;
+      frame.height.value = FRAME;
+    });
+    await shown.rerender(<Probe id="first" />);
+    expect(await lift()).toBe(FRAME);
   });
 });
