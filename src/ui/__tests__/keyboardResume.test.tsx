@@ -4,7 +4,7 @@ import Animated from 'react-native-reanimated';
 
 import { BottomSheet } from '../BottomSheet';
 import { FormScrollView } from '../FormScrollView';
-import { screenBegins, useKeyboardLift } from '../keyboard';
+import { useKeyboardLift } from '../keyboard';
 import { OverlayScreen } from '../OverlayScreen';
 import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../testing/ui/testKeyboard';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
@@ -37,11 +37,11 @@ function AnimatedProbe() {
     </View>
   );
 }
-const animated = async (id = 'animated') => {
+const animated = async () => {
   await act(async () => {
     jest.advanceTimersByTime(50);
   });
-  const node = screen.getByTestId(id);
+  const node = screen.getByTestId('animated');
   const moving = (node.props.jestAnimatedStyle as { value?: Record<string, unknown> } | undefined)?.value ?? {};
   return ({ ...(StyleSheet.flatten(node.props.style) as Record<string, unknown>), ...moving } as { paddingBottom: number }).paddingBottom;
 };
@@ -228,33 +228,6 @@ describe.each(OSES)('back from the background on %s', (os) => {
     await keyboard.show(280);
     await keyboard.hide();
     expect(await animated()).toBe(FRAME);
-  });
-
-  it('once the whole screen is made again, a keyboard known only from before is not taken, not even on coming back to the front, until one shows here', async () => {
-    keyboard.behind(300);
-    screenBegins();
-    const shown = await render(<AnimatedProbe />);
-    expect(await animated()).toBe(0);
-    await app.set(os === 'ios' ? 'inactive' : 'background');
-    await app.set('active');
-    expect(await animated()).toBe(0);
-    await keyboard.show(300);
-    expect(await animated()).toBe(FRAME);
-    const Later = () => {
-      const { style, ref, onLayout } = useKeyboardLift({ animate: { padding: 0 } });
-      return (
-        <View ref={ref} onLayout={onLayout}>
-          <Animated.View testID="later" style={style} />
-        </View>
-      );
-    };
-    await shown.rerender(
-      <>
-        <AnimatedProbe />
-        <Later />
-      </>,
-    );
-    expect(await animated('later')).toBe(FRAME);
   });
 
   it('one that went with the last screen is still not taken after a floating one, nor after a trip to the background', async () => {

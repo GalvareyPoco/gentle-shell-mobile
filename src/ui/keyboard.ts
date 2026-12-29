@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from 'react';
 import { AppState, Keyboard, LayoutAnimation, useWindowDimensions, type AppStateStatus, type View, type KeyboardEvent, type KeyboardEventName, type KeyboardMetrics, type ViewStyle } from 'react-native';
-import { KeyboardState, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import { KeyboardState, makeMutable, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
 
 export type LiftShape = { padding: number } | { ride: { edge: number; room: number; share: number } };
 
@@ -54,10 +54,13 @@ type ScreenKeyboard = { is: 'up'; top: number | null; shown: 'here' | 'before' |
 const HIDDEN = { here: { is: 'down' }, before: { is: 'leftOver' }, away: { is: 'away' } } as const;
 
 let knownOnlyFromBefore = false;
+let screens = 0;
+const frameMoved = makeMutable(true);
 let seeing: { remove(): void }[] = [];
 
 export function screenBegins(): void {
   knownOnlyFromBefore = true;
+  if (screens++ > 0) frameMoved.value = false;
   seeing.forEach((sub) => sub.remove());
   seeing = MOVES.map((name) =>
     Keyboard.addListener(name, (event: KeyboardEvent) => {
@@ -168,8 +171,15 @@ function useAnimatedLift<T>({ keyboard: { is }, overlap, below }: MeasuredLift<T
   const room = ride?.room ?? 0;
   const share = ride?.share ?? 0;
   const rides = ride != null;
+  useAnimatedReaction(
+    () => reanimated.height.value,
+    (now, was) => {
+      if (was !== null && was !== now) frameMoved.value = true;
+    },
+    [reanimated],
+  );
   const following = useAnimatedStyle(() => {
-    const stale = is === 'away' || (is === 'leftOver' && reanimated.state.value === KeyboardState.OPEN);
+    const stale = is === 'away' || !frameMoved.value || (is === 'leftOver' && reanimated.state.value === KeyboardState.OPEN);
     const frame = stale ? 0 : reanimated.height.value;
     return shaped(frame > 0 ? Math.max(0, frame - below) : overlap, height, rides, padding, edge, room, share);
   }, [is, overlap, below, height, rides, padding, edge, room, share]);
