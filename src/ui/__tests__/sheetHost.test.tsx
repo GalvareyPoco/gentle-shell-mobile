@@ -4,13 +4,13 @@ import { AccessibilityInfo, Dimensions, Pressable, StyleSheet, Text, TextInput, 
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../theme/appearance';
-import { fakeBack } from '../../shell/testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 import { space } from '../../theme';
 import { BottomSheet, type BottomSheetProps } from '../BottomSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { useCovered } from '../covers';
 import { SheetHost } from '../SheetHost';
-import { boxesInWindow, fakeKeyboard } from '../testKeyboard';
+import { boxesInWindow, fakeKeyboard } from '../../testing/ui/testKeyboard';
 
 let back: ReturnType<typeof fakeBack>;
 beforeEach(() => {

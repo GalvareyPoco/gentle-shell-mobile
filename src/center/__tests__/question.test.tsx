@@ -9,14 +9,14 @@ import { RETRY_MS } from '../../relay/client';
 import type { FakeAsk } from '../../relay/fakeConversation';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { mountShell } from '../../shell/testShell';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { tabKey } from '../../state/tabs';
 import { FakeClock } from '../../testing/fakeClock';
 import { pump } from '../../testing/relayHarness';
 
-import { CARDS_HELLO, inThisLayout, WIDE } from '../testBench';
+import { CARDS_HELLO, inThisLayout, WIDE } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

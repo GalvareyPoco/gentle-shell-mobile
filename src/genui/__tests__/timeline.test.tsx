@@ -3,9 +3,9 @@ import Svg, { Path } from 'react-native-svg';
 
 import { alpha, colors } from '../../theme';
 import { Surface } from '../Surface';
-import { timelineDetails } from '../testing/fixtures';
-import { drag, finger, tap } from '../testing/gesture';
-import { canvasScroll, drawnScale, lastEvent, onlyPrompt } from '../testing/surface';
+import { timelineDetails } from '../../testing/genui/fixtures';
+import { drag, finger, tap } from '../../testing/genui/gesture';
+import { canvasScroll, drawnScale, lastEvent, onlyPrompt } from '../../testing/genui/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const withTasks = (tasks: unknown[]) => ({ ...timelineDetails, spec: { tasks } });

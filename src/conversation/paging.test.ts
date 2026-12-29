@@ -1,6 +1,6 @@
 import type { RelayMessage } from '../relay/protocol';
 import { HistoryPaging, NO_HISTORY, type HistoryView } from './paging';
-import { snapshot, STATE, userMessage } from './testFixtures';
+import { snapshot, STATE, userMessage } from '../testing/conversation/testFixtures';
 import { applyRecord, emptyTranscript, loadSnapshot } from './transcript';
 import type { TranscriptState } from './types';
 

@@ -2,7 +2,7 @@ import { FakeClock } from '../testing/fakeClock';
 import { PortRelay as FakeRelay } from '../testing/portRelay';
 import { RelayRequestError } from '../relay/client';
 import { ConversationSession, type ConversationView } from './session';
-import { assistantMessage, confirmRequest, event, PNG, selectRequest, SESSION, snapshot, STATE, toolCall, toolResult, userMessage } from './testFixtures';
+import { assistantMessage, confirmRequest, event, PNG, selectRequest, SESSION, snapshot, STATE, toolCall, toolResult, userMessage } from '../testing/conversation/testFixtures';
 import type { ToolItem } from './types';
 
 const RECORD_DROPPED = "Part of this session's output was over 32 MiB and was dropped. The session keeps running; the conversation was reloaded without it.";

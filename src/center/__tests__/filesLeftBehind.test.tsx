@@ -5,7 +5,7 @@ import { AttachedFile } from '../../conversation/files';
 import type { PickedImage } from '../../conversation/ui/images';
 import { MemoryStorage } from '../../machines/store';
 import { put } from '../../testing/chatWork';
-import { bench, card, field, home, note, press, s } from '../testBench';
+import { bench, card, field, home, note, press, s } from '../../testing/center/testBench';
 
 let mockDrafts: ChatWorks<PickedImage>;
 jest.mock('../../conversation/ui/appChats', () => ({ appChats: () => mockDrafts }));

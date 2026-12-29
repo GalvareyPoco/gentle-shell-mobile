@@ -1,7 +1,7 @@
 import type { GentleUnifiedPushModule, PushDistributor, PushLook, PushNativeState, PushSubscriptionRemove } from '../../../../modules/gentle-unifiedpush';
 import type { FleetSnapshot, MachineView } from '../../../machines/fleet';
 import { NO_CAPABILITIES } from '../../../relay/capabilities';
-import type { Http, HttpRequest } from '../api';
+import type { Http, HttpRequest } from '../../../notifications/push/api';
 
 export const NTFY: PushDistributor = { id: 'io.heckel.ntfy', label: 'ntfy' };
 export const KEYS = { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg' };

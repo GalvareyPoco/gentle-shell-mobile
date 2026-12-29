@@ -2,16 +2,16 @@ import { NavigationContext } from '@react-navigation/native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { NativeKeyEvent } from '../../../../modules/gentle-keys';
-import { kanbanDetails } from '../../../genui/testing/fixtures';
+import { kanbanDetails } from '../../../testing/genui/fixtures';
 import { MemoryStorage } from '../../../machines/store';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { setAppLocalVoice } from '../../../voice/local/app';
-import { fakeVoice, type FakeVoice } from '../../../voice/local/testing/voice';
+import { fakeVoice, type FakeVoice } from '../../../testing/voice/local/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../../voice/settings';
 import { requestDictationToggle } from '../../../voice/shortcut';
 import { chatKey, ChatWorks } from '../../chatWork';
 import { sharedConversation } from '../../follow';
-import { assistantMessage, PNG, toolCall, toolResult, userMessage } from '../../testFixtures';
+import { assistantMessage, PNG, toolCall, toolResult, userMessage } from '../../../testing/conversation/testFixtures';
 import { ConversationView } from '../ConversationView';
 import type { PickedImage } from '../images';
 

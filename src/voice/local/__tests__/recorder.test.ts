@@ -1,7 +1,7 @@
 import type { GentleRecorderModule } from '../../../../modules/gentle-recorder';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { dictationRecorder } from '../recorder';
-import { deferred, flush } from '../testing/fakes';
+import { deferred, flush } from '../../../testing/voice/local/fakes';
 
 function setup(clean: () => Promise<void> = async () => undefined) {
   const log: string[] = [];

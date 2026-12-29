@@ -5,13 +5,13 @@ import { EMPTY_TABS } from '../../../state/tabs';
 import { FakeClock } from '../../../testing/fakeClock';
 import { takePendingAnswer } from '../../answers';
 import type { LocalNotification, Notifier, TapTarget } from '../../notifier';
-import { fakeFleet, fakeLinking, machineView } from '../../push/testing/fakes';
+import { fakeFleet, fakeLinking, machineView } from '../../../testing/notifications/push/fakes';
 import { PhoneNotifications } from '../../service';
 import { LiveUpdates } from '../controller';
 import type { OpenAsk } from '../asks';
 import type { LiveStored } from '../../../../modules/gentle-unifiedpush';
 import { KEEP_MS, REPOST_MS } from '../model';
-import { FakeLive } from '../testing/fakes';
+import { FakeLive } from '../../../testing/notifications/live/fakes';
 import { flush } from '../../../testing/relayHarness';
 
 function m1(sessions: SessionEntry[], extra: Partial<MachineView> = {}) {

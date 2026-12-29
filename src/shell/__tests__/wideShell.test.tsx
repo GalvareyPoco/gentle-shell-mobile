@@ -12,9 +12,9 @@ import { toolsFleet } from '../../testing/toolsHost';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { ResizeHandle } from '../Docked';
 import { windowClass } from '../layout';
-import { fakeBack } from '../testBack';
-import { mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

@@ -625,7 +625,8 @@ the finger isn't kept in place when something comes over it.
 
 The tests of the map's motion, the panel, the questions and the subagents run
 in both layouts:
-`src/center/__tests__/wide/` runs the same files in a wide window.
+`src/center/__tests__/wide/` runs the same files in a wide window, on the bench
+in `src/testing/center/testBench.tsx`.
 
 ## Structure: the desktop's window on a phone
 

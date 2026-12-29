@@ -2,7 +2,7 @@ import { RelayRequestError } from '../relay/client';
 import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { ConversationSession } from './session';
-import { assistantMessage, confirmRequest, event, SESSION, snapshot, STATE, toolCall, toolResult, userMessage } from './testFixtures';
+import { assistantMessage, confirmRequest, event, SESSION, snapshot, STATE, toolCall, toolResult, userMessage } from '../testing/conversation/testFixtures';
 
 const flush = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();

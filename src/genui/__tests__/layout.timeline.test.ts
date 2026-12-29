@@ -1,5 +1,5 @@
 import { axisLabels, DAY, DAY_W, timelineLayout, timelineRows, todayChip } from '../layout/timeline';
-import { timelineDetails } from '../testing/fixtures';
+import { timelineDetails } from '../../testing/genui/fixtures';
 import type { TimelineSpec } from '../types';
 
 describe('timelineRows and timelineLayout', () => {

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { MemoryStorage } from '../../machines/store';
-import { marksFleet, mountShell } from '../../shell/testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
 import { TabStrip } from '../../shell/TabStrip';
 import { foreignColors } from '../../testing/themeColors';

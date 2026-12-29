@@ -1,13 +1,13 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
-import { Fleet } from '../machines/fleet';
-import { MachineStore, MemoryStorage } from '../machines/store';
-import { FakeHost, FakeTransport } from '../relay/fakeTransport';
-import type { RelayMessage, SessionEntry } from '../relay/protocol';
+import { Fleet } from '../../machines/fleet';
+import { MachineStore, MemoryStorage } from '../../machines/store';
+import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
+import type { RelayMessage, SessionEntry } from '../../relay/protocol';
 import { mountShell } from '../shell/testShell';
 import { setWindow } from '../shell/testWindow';
-import { FakeClock } from '../testing/fakeClock';
-import { pump } from '../testing/relayHarness';
+import { FakeClock } from '../fakeClock';
+import { pump } from '../relayHarness';
 
 const WIDE_WINDOW = 1300;
 

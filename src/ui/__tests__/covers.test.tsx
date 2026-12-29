@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 
 import { ImageViewer } from '../../conversation/ui/ImageViewer';
 import { IslandSheet } from '../../controls/IslandSheet';
-import { fakeBack } from '../../shell/testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 import { WorkspaceMenu } from '../../shell/WorkspaceMenu';
 import { BottomSheet } from '../BottomSheet';
 import { useCovered, cover } from '../covers';

@@ -4,7 +4,7 @@ import { DesktopLink } from '../../controls/desktopLink';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { MemoryStorage } from '../../machines/store';
 import { fakeRelay, pump } from '../../testing/relayHarness';
-import { fakeUpdateHost } from '../../updates/fakeUpdateHost';
+import { fakeUpdateHost } from '../../testing/updates/fakeUpdateHost';
 import { ENGRAM_LATEST, NPM_LATEST, type Fetcher } from '../../updates/latest';
 import { SKIP_KEY } from '../../updates/skip';
 import { UpdatesSection } from '../UpdatesSection';

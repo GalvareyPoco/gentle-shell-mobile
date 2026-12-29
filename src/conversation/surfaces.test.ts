@@ -1,7 +1,7 @@
-import { formDetails, tableDetails } from '../genui/testing/fixtures';
+import { formDetails, tableDetails } from '../testing/genui/fixtures';
 import { FakeClock } from '../testing/fakeClock';
 import { eventCardTitle, genuiRow, selectSurfaces, SURFACE_ANSWER_LIMIT_MS, surfaceOutcome, SurfaceSends } from './surfaces';
-import { assistantMessage, SESSION, toolCall } from './testFixtures';
+import { assistantMessage, SESSION, toolCall } from '../testing/conversation/testFixtures';
 import { loadSnapshot } from './transcript';
 import type { CustomItem, Item, ToolItem } from './types';
 

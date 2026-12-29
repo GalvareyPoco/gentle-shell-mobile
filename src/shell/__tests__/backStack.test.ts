@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { keyOf, type TabRef, type TabsState } from '../../state/tabs';
 import { backStep, rememberShown, tabToGoBackTo } from '../back';
 import { useShellBack, type BackActions, type BackInput } from '../backStack';
-import { fakeBack } from '../testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 
 const tab = (id: string): TabRef => ({ machineId: 'box', sessionId: id, title: id });
 const A = tab('a');

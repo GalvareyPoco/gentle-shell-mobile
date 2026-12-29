@@ -4,7 +4,7 @@ import { RelayRequestError } from '../relay/client';
 import { checkDesktopPayload, claimConfigWrite, DesktopMethodRefused, type DesktopMethod, type DesktopWriteMethod } from '../relay/desktop';
 import { WRITE_LIVE_LIMIT_MS, WriteCancel, WriteCancelledError } from './liveWait';
 import { ConversationSession } from './session';
-import { event, SESSION, snapshot } from './testFixtures';
+import { event, SESSION, snapshot } from '../testing/conversation/testFixtures';
 
 const SCHEMA = 'gentle-shell.desktop-rpc/v1';
 

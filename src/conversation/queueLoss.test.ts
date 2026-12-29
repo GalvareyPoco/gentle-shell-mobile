@@ -2,7 +2,7 @@ import { RelayRequestError } from '../relay/client';
 import { PortRelay } from '../testing/portRelay';
 import { retainConversation, sharedConversation } from './follow';
 import { PromptQueue } from './queue';
-import { event, SESSION, snapshot, STATE, userMessage } from './testFixtures';
+import { event, SESSION, snapshot, STATE, userMessage } from '../testing/conversation/testFixtures';
 import type { OutgoingImage } from './types';
 
 const photo = (data: string): OutgoingImage => ({ type: 'image', mimeType: 'image/png', data });

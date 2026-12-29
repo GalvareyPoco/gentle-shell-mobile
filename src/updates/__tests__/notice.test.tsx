@@ -3,16 +3,16 @@ import { Linking } from 'react-native';
 
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { setOpenAsk } from '../../notifications/live/asks';
-import { fakeBack } from '../../shell/testBack';
-import { fakeKeyboard, type FakeKeyboard } from '../../ui/testKeyboard';
+import { fakeBack } from '../../testing/shell/testBack';
+import { fakeKeyboard, type FakeKeyboard } from '../../testing/ui/testKeyboard';
 import { cover } from '../../ui/covers';
 import { AppUpdateSection } from '../../settings/AppUpdateSection';
 import { SheetHost } from '../../ui/SheetHost';
 import { appLocalVoice, setAppLocalVoice } from '../../voice/local/app';
-import { fakeVoice } from '../../voice/local/testing/voice';
+import { fakeVoice } from '../../testing/voice/local/voice';
 import { AppUpdateNotice, SETTLE_MS } from '../AppUpdateNotice';
 import { CHECK_EVERY_MS } from '../appUpdates';
-import { fakeGithub, fakeUpdates, releaseAnswer } from '../testReleases';
+import { fakeGithub, fakeUpdates, releaseAnswer } from '../../testing/updates/testReleases';
 
 const TITLE = 'Gentle Shell Mobile 0.1.6 is available';
 const PAGE = 'https://github.com/GalvareyPoco/gentle-shell-mobile/releases/tag/v0.1.6';

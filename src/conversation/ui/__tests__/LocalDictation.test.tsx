@@ -5,7 +5,7 @@ import { AppState, StyleSheet } from 'react-native';
 import { MemoryStorage } from '../../../machines/store';
 import { chatWith } from '../../../testing/chatWork';
 import { setAppLocalVoice } from '../../../voice/local/app';
-import { fakeVoice, type FakeVoice } from '../../../voice/local/testing/voice';
+import { fakeVoice, type FakeVoice } from '../../../testing/voice/local/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../../voice/settings';
 import { Composer } from '../Composer';
 

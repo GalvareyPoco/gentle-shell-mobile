@@ -4,7 +4,7 @@ import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { WRITE_LIVE_LIMIT_MS, WriteCancel } from './liveWait';
 import { RUN_START_LIMIT_MS, SessionRequests } from './requests';
-import { confirmRequest, event, SESSION, snapshot } from './testFixtures';
+import { confirmRequest, event, SESSION, snapshot } from '../testing/conversation/testFixtures';
 import { loadSnapshot } from './transcript';
 
 const CONFIG = claimConfigWrite();

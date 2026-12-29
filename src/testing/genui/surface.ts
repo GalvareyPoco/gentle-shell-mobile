@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react-native';
 
-import { type Change, EVENT_COMMAND, eventPrompt, type GenUiEvent } from '../events';
+import { type Change, EVENT_COMMAND, eventPrompt, type GenUiEvent } from '../../genui/events';
 
 export const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 

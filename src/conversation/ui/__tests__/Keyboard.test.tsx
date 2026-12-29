@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { StyleSheet } from 'react-native';
 
 import { focusCalls, keyboardUp } from '../../../testing/keyboard';
-import { fakeAppState, fakeKeyboard } from '../../../ui/testKeyboard';
+import { fakeAppState, fakeKeyboard } from '../../../testing/ui/testKeyboard';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { ConversationView } from '../ConversationView';
 

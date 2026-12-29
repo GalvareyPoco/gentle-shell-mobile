@@ -259,6 +259,7 @@ All paths are under `src`.
 | Updates: the app's own, and Gentle Shell, Pi and Engram on a machine | `updates/`, shown by `settings/` |
 | Languages (English, Spanish) | `i18n/` |
 | Shared components (sheets, buttons, the sandboxed HTML view) | `ui/` |
+| Test helpers, never shipped | `testing/` ([below](#test-helpers)) |
 
 Each folder's detail, and every known difference from the desktop, is in
 [`docs/app.md`](app.md).
@@ -271,3 +272,18 @@ Each folder's detail, and every known difference from the desktop, is in
 | App | `pnpm test` (Jest, jest-expo): the relay client, rules and screens against the in-memory demo relay (`src/relay/fakeTransport.ts`). |
 | Android modules | Kotlin unit tests of `gentle-unifiedpush` (Web Push decryption, live-update model), `gentle-widget` (widget model), `gentle-recorder` (recording, model files) and `gentle-update` (download, the refusals of an APK), run by Gradle ([development](development.md#tests)). |
 | On a device | The device check in [`development.md`](development.md#the-device-check). |
+
+### Test helpers
+
+What only tests use lives in `src/testing`: what several features share at its
+top (`relayHarness.ts`, `fakeClock.ts`), and the rest in a folder named as the
+one it helps to test (`testing/shell/testShell.tsx` for `shell/`). The demo
+relay's fakes (`src/relay/fake*.ts`) are not test helpers: the app ships them.
+
+Two checks keep it so:
+
+- The lint rule `local/no-test-helpers` (`eslint.config.js`) refuses an import
+  of `src/testing` or of a test file from the app's code.
+- `src/__tests__/shippedFiles.test.ts` follows the imports from `index.ts`: it
+  must reach no test helper, and must reach every other file of `src`, so a
+  helper left in an app folder fails.

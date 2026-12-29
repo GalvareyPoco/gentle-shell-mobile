@@ -7,7 +7,7 @@ import { TabsProvider } from '../../state/TabsContext';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { pageMessage } from '../../testing/webviewMock';
-import { marksFleet } from '../../shell/testShell';
+import { marksFleet } from '../../testing/shell/testShell';
 import { RootNavigator } from '../RootNavigator';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));

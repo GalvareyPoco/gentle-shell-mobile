@@ -3,12 +3,12 @@ import { AppState, StyleSheet } from 'react-native';
 
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { RelayMessage } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { tabKey } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { space } from '../../theme';
-import { agent, agentRow, bench, card, crew, home, inPanel, inThisLayout, leave, panel, press, reads, s, said, WIDE } from '../testBench';
+import { agent, agentRow, bench, card, crew, home, inPanel, inThisLayout, leave, panel, press, reads, s, said, WIDE } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

@@ -2,7 +2,7 @@ import { SYMBOLS_FONT_BASE64, SYMBOLS_FONT_VERSION } from '../../../assets/termi
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../theme/appearance';
 import { fontChoices } from '../../theme/fonts';
 import { terminalPage } from '../page';
-import { bridgeScript, runPage } from '../testPage';
+import { bridgeScript, runPage } from '../../testing/terminal/testPage';
 
 const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
 

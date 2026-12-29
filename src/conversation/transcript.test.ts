@@ -12,7 +12,7 @@ import {
   update,
   userMessage,
   assistantMessage,
-} from './testFixtures';
+} from '../testing/conversation/testFixtures';
 import {
   addCommandOutput,
   addNotice,

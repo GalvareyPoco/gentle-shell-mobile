@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { Surface } from '../Surface';
-import { ALL_DETAILS, checklistDetails, diagramDetails, formDetails, tableDetails } from '../testing/fixtures';
+import { ALL_DETAILS, checklistDetails, diagramDetails, formDetails, tableDetails } from '../../testing/genui/fixtures';
 
 describe('Surface', () => {
   it('shows an error card for an unknown kind', async () => {

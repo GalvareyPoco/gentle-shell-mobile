@@ -7,7 +7,7 @@ import { MemoryStorage } from '../../machines/store';
 import { setStyle } from '../../theme/appearance';
 import * as SurgeModule from '../Surge';
 import { SurgeLayer, useSurge } from '../Surge';
-import { marksFleet, mountShell } from '../testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, ...jest.requireActual('react-native-reanimated'), useReducedMotion: jest.fn(() => false) }));

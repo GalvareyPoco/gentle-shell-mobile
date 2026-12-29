@@ -2,10 +2,10 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { resetLanguageForTest } from '../../i18n/store';
-import { fakeBack } from '../../shell/testBack';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { pump } from '../../testing/relayHarness';
-import { agent, agentRow, agents, bench, card, crew, field, home, inPanel, inThisLayout, leave, map, note, panel, press, s, WIDE, wideIt, write } from '../testBench';
+import { agent, agentRow, agents, bench, card, crew, field, home, inPanel, inThisLayout, leave, map, note, panel, press, s, WIDE, wideIt, write } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

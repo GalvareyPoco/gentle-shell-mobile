@@ -1,6 +1,6 @@
 import { RelayRequestError } from '../../relay/client';
 import { confirmUpdate, isUpdateArgv, runUpdate, UPDATE_TIMEOUT_MS, updateArgv } from '../ctl';
-import { fakeUpdateHost } from '../fakeUpdateHost';
+import { fakeUpdateHost } from '../../testing/updates/fakeUpdateHost';
 
 describe('the allow-list (isUpdateArgv)', () => {
   it('accepts exactly gentle-shell upgrade and gentle-shell update', () => {

@@ -1,5 +1,5 @@
 import { KINDS, parseSurface } from '../types';
-import { ALL_DETAILS, diagramDetails, tableDetails } from '../testing/fixtures';
+import { ALL_DETAILS, diagramDetails, tableDetails } from '../../testing/genui/fixtures';
 
 describe('parseSurface', () => {
   it.each(ALL_DETAILS.map((d) => [d.kind, d] as const))('reads a valid %s spec', (kind, details) => {

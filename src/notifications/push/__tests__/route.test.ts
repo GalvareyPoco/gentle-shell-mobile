@@ -1,5 +1,5 @@
 import { changeState, dedupeKey, defaultWebAddress, phoneWebAddress, tapOfPushLink } from '../route';
-import { machineView } from '../testing/fakes';
+import { machineView } from '../../../testing/notifications/push/fakes';
 
 describe('phoneWebAddress', () => {
   it.each([

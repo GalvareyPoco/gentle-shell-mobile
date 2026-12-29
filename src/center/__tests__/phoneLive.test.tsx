@@ -4,10 +4,10 @@ import * as Reanimated from 'react-native-reanimated';
 
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { pump } from '../../testing/relayHarness';
-import { agent, bench, card, crew, home, inThisLayout, phoneIt, press, s, wideIt } from '../testBench';
+import { agent, bench, card, crew, home, inThisLayout, phoneIt, press, s, wideIt } from '../../testing/center/testBench';
 import { stateColor } from '../words';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));

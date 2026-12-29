@@ -1,6 +1,6 @@
 import { KIT_JS } from '../kit.generated';
 import { SCENE_CSP, SCENE_RUNTIME_JS, sceneCall, scenePage } from '../page';
-import { PAGE_DEFAULTS } from '../testing/sceneHarness';
+import { PAGE_DEFAULTS } from '../../testing/scenes/sceneHarness';
 
 const CODE = "SCENES.dots = { draw(g, t) { g.circle(10, 10, 4, g.theme.accent); } };";
 const page = () => scenePage({ ...PAGE_DEFAULTS, name: 'dots', code: CODE })!;

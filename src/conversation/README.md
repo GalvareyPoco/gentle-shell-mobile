@@ -495,7 +495,8 @@ The screen, top to bottom:
   `parseIncremental` parses again only from the block before the last.
 
 The demo relay and the tests run a scripted agent per session
-(`src/relay/fakeConversation.ts`).
+(`src/relay/fakeConversation.ts`). What only the tests use is in
+`src/testing/conversation`, `chatWork.ts` and `portRelay.ts` in `src/testing`.
 
 ## Differences from the desktop, and why
 

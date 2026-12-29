@@ -1,6 +1,6 @@
 import type { AppRelease } from '../appRelease';
 import { RESUME_MS } from '../installer';
-import { fakeInstaller, RELEASE } from '../testInstaller';
+import { fakeInstaller, RELEASE } from '../../testing/updates/testInstaller';
 
 const ORDER = 'arm64-v8a 77723605 a1a1';
 const settle = async () => {

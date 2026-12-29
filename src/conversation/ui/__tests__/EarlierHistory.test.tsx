@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react-native';
 
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { userMessage } from '../../testFixtures';
+import { userMessage } from '../../../testing/conversation/testFixtures';
 import { ConversationView } from '../ConversationView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

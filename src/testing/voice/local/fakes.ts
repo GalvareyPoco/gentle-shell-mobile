@@ -1,6 +1,6 @@
-import type { DictationState } from '../../dictation';
-import type { EndReason } from '../recorder';
-import type { SpeechContext, TranscriptResult } from '../transcriber';
+import type { DictationState } from '../../../voice/dictation';
+import type { EndReason } from '../../../voice/local/recorder';
+import type { SpeechContext, TranscriptResult } from '../../../voice/local/transcriber';
 
 export interface Deferred<T> {
   promise: Promise<T>;

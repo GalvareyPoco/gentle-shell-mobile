@@ -1,11 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { eventPrompt } from '../events';
 import { Surface } from '../Surface';
-import { checklistDetails, diagramDetails, erdDetails, kanbanDetails, sequenceDetails, stateDetails, timelineDetails } from '../testing/fixtures';
-import { drag, finger } from '../testing/gesture';
-import { flatStyle, onlyEvent, onlyPrompt } from '../testing/surface';
+import { checklistDetails, diagramDetails, erdDetails, kanbanDetails, sequenceDetails, stateDetails, timelineDetails } from '../../testing/genui/fixtures';
+import { drag, finger } from '../../testing/genui/gesture';
+import { flatStyle, onlyEvent, onlyPrompt } from '../../testing/genui/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const first = (id: string) => screen.getAllByTestId(id)[0];

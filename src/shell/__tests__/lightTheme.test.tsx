@@ -13,7 +13,7 @@ const { applyAppearance, current, DEFAULT_APPEARANCE } = require('../../theme/ap
 applyAppearance({ ...DEFAULT_APPEARANCE, theme: 'Studio Light' });
 const { colors } = require('../../theme/colors') as typeof import('../../theme/colors');
 const { palette } = require('../../theme/palette') as typeof import('../../theme/palette');
-const { marksFleet, mountShell } = require('../testShell') as typeof import('../testShell');
+const { marksFleet, mountShell } = require('../../testing/shell/testShell') as typeof import('../../testing/shell/testShell');
 const { pump } = require('../../testing/relayHarness') as typeof import('../../testing/relayHarness');
 const { toolsFleet } = require('../../testing/toolsHost') as typeof import('../../testing/toolsHost');
 const { FleetProvider } = require('../../state/FleetContext') as typeof import('../../state/FleetContext');

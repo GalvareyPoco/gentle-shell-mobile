@@ -7,7 +7,7 @@ import { fakeRelay, flush } from '../testing/relayHarness';
 import { followConversation } from './follow';
 import { LinkDownError } from './liveWait';
 import { ConversationSession, SHELL_ATTACHMENTS } from './session';
-import { event, PNG, SESSION, snapshot } from './testFixtures';
+import { event, PNG, SESSION, snapshot } from '../testing/conversation/testFixtures';
 
 const SESSIONS = [{ id: 's-1', title: 'Tidy', cwd: '/home/me/shop', state: 'working', since: 1 }];
 

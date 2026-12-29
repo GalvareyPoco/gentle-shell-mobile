@@ -1,6 +1,6 @@
-import { MemoryStorage, type KeyValueStorage } from '../machines/store';
-import type { AppRelease } from './appRelease';
-import { AppInstaller, type InstallerNative } from './installer';
+import { MemoryStorage, type KeyValueStorage } from '../../machines/store';
+import type { AppRelease } from '../../updates/appRelease';
+import { AppInstaller, type InstallerNative } from '../../updates/installer';
 
 type Said<K extends 'download' | 'prepare' | 'confirm'> = Awaited<ReturnType<InstallerNative[K]>>;
 

@@ -6,7 +6,7 @@ import { BottomSheet } from '../BottomSheet';
 import { FormScrollView } from '../FormScrollView';
 import { useKeyboardLift } from '../keyboard';
 import { OverlayScreen } from '../OverlayScreen';
-import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../testKeyboard';
+import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../testing/ui/testKeyboard';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const H = Dimensions.get('window').height;

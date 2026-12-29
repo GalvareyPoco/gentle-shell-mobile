@@ -1,6 +1,6 @@
 import app from '../../../app.json';
 import { ANSWER_LIMIT, APK_LIMIT, APP_LATEST, apkName, fetchAppRelease, NOTES_LIMIT, releasePage } from '../appRelease';
-import { fakeGithub, releaseAnswer } from '../testReleases';
+import { fakeGithub, releaseAnswer } from '../../testing/updates/testReleases';
 
 /* eslint-disable @typescript-eslint/no-require-imports -- plain files read only by this test */
 const fs = require('fs') as { readFileSync(p: string, encoding: 'utf8'): string };

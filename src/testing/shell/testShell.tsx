@@ -1,21 +1,21 @@
 import { render } from '@testing-library/react-native';
 
-import { createCenter } from '../center/context';
-import { NEW_CHAT } from '../conversation/chatWork';
-import { appChats } from '../conversation/ui/appChats';
-import { Fleet } from '../machines/fleet';
-import { MachineStore, MemoryStorage } from '../machines/store';
-import { FakeHost, FakeTransport } from '../relay/fakeTransport';
-import type { SessionEntry } from '../relay/protocol';
-import { FleetProvider } from '../state/FleetContext';
-import { SheetHost } from '../ui/SheetHost';
-import type { BrowserStore } from '../browser/store';
-import { LayoutStore } from '../state/layout';
-import { TabStore } from '../state/tabs';
-import { TabsProvider } from '../state/TabsContext';
-import { pump } from '../testing/relayHarness';
-import { Shell } from './Shell';
-import type { ScreenRoute } from './routes';
+import { createCenter } from '../../center/context';
+import { NEW_CHAT } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
+import { Fleet } from '../../machines/fleet';
+import { MachineStore, MemoryStorage } from '../../machines/store';
+import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
+import type { SessionEntry } from '../../relay/protocol';
+import { FleetProvider } from '../../state/FleetContext';
+import { SheetHost } from '../../ui/SheetHost';
+import type { BrowserStore } from '../../browser/store';
+import { LayoutStore } from '../../state/layout';
+import { TabStore } from '../../state/tabs';
+import { TabsProvider } from '../../state/TabsContext';
+import { pump } from '../relayHarness';
+import { Shell } from '../../shell/Shell';
+import type { ScreenRoute } from '../../shell/routes';
 import { phoneWindow } from './testWindow';
 
 phoneWindow();

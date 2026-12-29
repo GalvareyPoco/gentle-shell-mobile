@@ -4,7 +4,7 @@ import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { RelayRequestError } from '../../relay/client';
 import { FakeClock } from '../../testing/fakeClock';
 import { pump } from '../../testing/relayHarness';
-import { PLAYER, SNAPSHOT, STOPPED, fakeMusicHost, type FakeMusicHost } from '../fakeMusicHost';
+import { PLAYER, SNAPSHOT, STOPPED, fakeMusicHost, type FakeMusicHost } from '../../testing/music/fakeMusicHost';
 import { MusicButton } from '../MusicButton';
 
 

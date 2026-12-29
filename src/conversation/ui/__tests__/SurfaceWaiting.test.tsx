@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { systemClock } from '../../../relay/clock';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { fakeAppState, type FakeAppState } from '../../../ui/testKeyboard';
+import { fakeAppState, type FakeAppState } from '../../../testing/ui/testKeyboard';
 import { ConversationView } from '../ConversationView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

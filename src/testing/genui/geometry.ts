@@ -1,4 +1,4 @@
-import type { Area, Point } from '../layout/graph';
+import type { Area, Point } from '../../genui/layout/graph';
 
 export const orthogonal = (points: Point[]) => points.every((p, i) => i === 0 || p.x === points[i - 1].x || p.y === points[i - 1].y);
 

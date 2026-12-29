@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { TextInput } from 'react-native';
 
-import { tableDetails } from '../../../genui/testing/fixtures';
+import { tableDetails } from '../../../testing/genui/fixtures';
 import { MemoryStorage } from '../../../machines/store';
 import { ChatWorks } from '../../chatWork';
 import type { PickedImage } from '../images';
 import { PortRelay } from '../../../testing/portRelay';
-import { assistantMessage, SESSION, snapshot, toolCall } from '../../testFixtures';
+import { assistantMessage, SESSION, snapshot, toolCall } from '../../../testing/conversation/testFixtures';
 import { ConversationView } from '../ConversationView';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 

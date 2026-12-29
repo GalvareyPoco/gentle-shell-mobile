@@ -1,8 +1,8 @@
 import { MemoryStorage } from '../../../machines/store';
-import { SPEECH_MODELS } from '../../models/catalog';
-import type { DownloadOptions, ModelFiles } from '../../models/files';
-import { ModelStore } from '../../models/store';
-import { createLocalVoice, type LocalVoice } from '../app';
+import { SPEECH_MODELS } from '../../../voice/models/catalog';
+import type { DownloadOptions, ModelFiles } from '../../../voice/models/files';
+import { ModelStore } from '../../../voice/models/store';
+import { createLocalVoice, type LocalVoice } from '../../../voice/local/app';
 import { deferred, FakeRecorder, FakeSpeech, type Deferred } from './fakes';
 
 export class FakeModelFiles implements ModelFiles {

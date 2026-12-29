@@ -11,10 +11,10 @@ import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { setAppUpdates } from '../../updates/app';
 import { SETTLE_MS } from '../../updates/AppUpdateNotice';
-import { fakeUpdates, RELEASE_BUILD } from '../../updates/testReleases';
+import { fakeUpdates, RELEASE_BUILD } from '../../testing/updates/testReleases';
 import { Shell } from '../Shell';
-import { mountShell } from '../testShell';
-import { PHONE, restoreWindow, setWindow } from '../testWindow';
+import { mountShell } from '../../testing/shell/testShell';
+import { PHONE, restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

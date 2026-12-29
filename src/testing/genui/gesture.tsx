@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react-native';
 import { createGestureController, type GestureController } from 'react-native-gesture-handler/jest-utils';
 
-import { LONG_PRESS_MS, TOUCH_SLOP } from '../ui/drag';
+import { LONG_PRESS_MS, TOUCH_SLOP } from '../../genui/ui/drag';
 
 type Element = { props: Record<string, unknown>; parent?: Element | null };
 type Point = { x: number; y: number };

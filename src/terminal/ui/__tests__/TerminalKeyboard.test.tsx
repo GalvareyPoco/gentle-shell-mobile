@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 import { FleetProvider } from '../../../state/FleetContext';
 import { pump } from '../../../testing/relayHarness';
 import { toolsFleet } from '../../../testing/toolsHost';
-import { fakeAppState, fakeKeyboard } from '../../../ui/testKeyboard';
+import { fakeAppState, fakeKeyboard } from '../../../testing/ui/testKeyboard';
 import { TerminalScreen } from '../TerminalScreen';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../../testing/webviewMock'));

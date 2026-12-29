@@ -6,7 +6,7 @@ import { DesktopLink, WRITE_LIVE_LIMIT_MS } from '../../controls/desktopLink';
 import type { Clock } from '../../relay/clock';
 import * as desktopAnswers from '../../relay/desktop';
 import type { FakeDesktop } from '../../relay/fakeControls';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { ProfilesEditor } from '../ProfilesEditor';
 

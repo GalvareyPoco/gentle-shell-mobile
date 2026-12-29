@@ -1,5 +1,5 @@
 import { hunkLine, reviewEvent, workOf } from '../model/review';
-import { reviewDetails } from '../testing/fixtures';
+import { reviewDetails } from '../../testing/genui/fixtures';
 import { parseSurface, type SurfaceOf } from '../types';
 
 describe('hunkLine: the desktop’s line kinds', () => {

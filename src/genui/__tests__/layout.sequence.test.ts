@@ -1,5 +1,5 @@
 import { sequenceLayout } from '../layout/sequence';
-import { sequenceDetails } from '../testing/fixtures';
+import { sequenceDetails } from '../../testing/genui/fixtures';
 import type { SequenceSpec } from '../types';
 
 describe('sequenceLayout', () => {

@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { MemoryStorage } from '../../../machines/store';
 import type { RelayMessage } from '../../../relay/protocol';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { fakeAppState } from '../../../ui/testKeyboard';
+import { fakeAppState } from '../../../testing/ui/testKeyboard';
 import { ChatWorks } from '../../chatWork';
 import { ConversationView } from '../ConversationView';
 import type { PickedImage } from '../images';

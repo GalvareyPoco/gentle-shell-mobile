@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { MemoryStorage } from '../../machines/store';
-import { fakeGithub, fakeUpdates, RELEASE_BUILD, releaseAnswer } from '../../updates/testReleases';
+import { fakeGithub, fakeUpdates, RELEASE_BUILD, releaseAnswer } from '../../testing/updates/testReleases';
 import { AppUpdateSection } from '../AppUpdateSection';
 
 const press = (name: string) => act(async () => void fireEvent.press(screen.getByRole('button', { name })));

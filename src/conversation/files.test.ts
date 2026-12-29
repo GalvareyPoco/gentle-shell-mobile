@@ -3,7 +3,7 @@ import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { AttachedFile, cleanName, FILES_LIMIT, joinTexts, messageLine, SAVE_TIMEOUT_MS, sendWithFiles, serverPath, splitFiles, withFiles, type FileSource } from './files';
 import { ConversationSession } from './session';
-import { SESSION, snapshot } from './testFixtures';
+import { SESSION, snapshot } from '../testing/conversation/testFixtures';
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();

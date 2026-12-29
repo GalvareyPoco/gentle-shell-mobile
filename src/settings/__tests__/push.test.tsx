@@ -5,7 +5,7 @@ import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { setPhonePush } from '../../notifications/push';
 import { PhonePush } from '../../notifications/push/controller';
-import { ENDPOINT, FakeUnifiedPush, NTFY, fakeHttp, type Seen } from '../../notifications/push/testing/fakes';
+import { ENDPOINT, FakeUnifiedPush, NTFY, fakeHttp, type Seen } from '../../testing/notifications/push/fakes';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import { FleetProvider } from '../../state/FleetContext';
 import { pump } from '../../testing/relayHarness';

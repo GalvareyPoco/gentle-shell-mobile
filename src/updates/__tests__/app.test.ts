@@ -4,7 +4,7 @@ import { chatKey } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { appUpdates, setAppUpdates } from '../app';
 import { RELEASE_CERTIFICATE } from '../appBuild';
-import { RELEASE, FakeInstallerNative } from '../testInstaller';
+import { RELEASE, FakeInstallerNative } from '../../testing/updates/testInstaller';
 
 let mockNative: FakeInstallerNative;
 let mockCertificate = '';

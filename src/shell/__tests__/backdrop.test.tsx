@@ -10,7 +10,7 @@ import { navigationTheme, stackOptions } from '../../navigation/RootNavigator';
 import { RENDERER_RESTARTS } from '../../ui/SandboxedHtml';
 import { Drawer } from '../Drawer';
 import { forgetSceneFailures } from '../sceneFailures';
-import { marksFleet, mountShell } from '../testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));

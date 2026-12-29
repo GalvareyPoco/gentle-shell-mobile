@@ -1,4 +1,4 @@
-import { terminalPage } from './page';
+import { terminalPage } from '../../terminal/page';
 
 export interface PageRow {
   text: string;

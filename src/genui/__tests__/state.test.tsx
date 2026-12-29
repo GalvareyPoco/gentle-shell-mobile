@@ -3,9 +3,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { stateCanvas } from '../layout/state';
 import { parseMachine } from '../model/state';
 import { Surface } from '../Surface';
-import { stateDetails } from '../testing/fixtures';
-import { drag, tap } from '../testing/gesture';
-import { flatStyle, lastEvent, onlyPrompt, zoomDrawing } from '../testing/surface';
+import { stateDetails } from '../../testing/genui/fixtures';
+import { drag, tap } from '../../testing/genui/gesture';
+import { flatStyle, lastEvent, onlyPrompt, zoomDrawing } from '../../testing/genui/surface';
 import { snap } from '../ui/drag';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 

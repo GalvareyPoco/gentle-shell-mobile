@@ -1,8 +1,8 @@
-import { utf8Encode } from '../relay/bytes';
-import { MemoryStorage, type KeyValueStorage } from '../machines/store';
-import { AppUpdates, type AppUpdatesOptions } from './appUpdates';
+import { utf8Encode } from '../../relay/bytes';
+import { MemoryStorage, type KeyValueStorage } from '../../machines/store';
+import { AppUpdates, type AppUpdatesOptions } from '../../updates/appUpdates';
 import { fakeInstaller, type FakeInstaller } from './testInstaller';
-import type { StreamFetcher } from './latest';
+import type { StreamFetcher } from '../../updates/latest';
 
 const DIGEST = 'a1'.repeat(32);
 

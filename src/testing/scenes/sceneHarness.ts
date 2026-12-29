@@ -1,5 +1,5 @@
-import { KIT_JS } from '../kit.generated';
-import { SCENE_LIMITS, SCENE_RUNTIME_JS, scenePage, type ScenePageOptions } from '../page';
+import { KIT_JS } from '../../scenes/kit.generated';
+import { SCENE_LIMITS, SCENE_RUNTIME_JS, scenePage, type ScenePageOptions } from '../../scenes/page';
 
 export interface KitApi {
   pick(): boolean;

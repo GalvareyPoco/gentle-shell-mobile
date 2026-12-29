@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
-import { tableDetails } from '../../../genui/testing/fixtures';
+import { tableDetails } from '../../../testing/genui/fixtures';
 import { RelayRequestError } from '../../../relay/client';
 import type { RelayMessage } from '../../../relay/protocol';
 import { PortRelay } from '../../../testing/portRelay';
-import { assistantMessage, event, SESSION, snapshot, toolCall } from '../../testFixtures';
+import { assistantMessage, event, SESSION, snapshot, toolCall } from '../../../testing/conversation/testFixtures';
 import { ConversationView } from '../ConversationView';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 

@@ -1,8 +1,8 @@
-import { RelayRequestError } from '../relay/client';
-import { parseCapabilities } from '../relay/capabilities';
-import type { Folder } from '../relay/protocol';
-import type { ExecRequest, ExecResult } from '../relay/tools';
-import type { UpdateHost } from './ctl';
+import { RelayRequestError } from '../../relay/client';
+import { parseCapabilities } from '../../relay/capabilities';
+import type { Folder } from '../../relay/protocol';
+import type { ExecRequest, ExecResult } from '../../relay/tools';
+import type { UpdateHost } from '../../updates/ctl';
 
 export const HOME = '/home/me';
 

@@ -9,7 +9,7 @@ import { WaterReminderLayer } from '../../hydration/WaterReminder';
 import { MemoryStorage } from '../../machines/store';
 import { chooseLanguage } from '../../i18n';
 import { forgetPower } from '../../theme/power';
-import { marksFleet, mountShell } from '../testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 jest.mock('react-native-reanimated', () => ({ __esModule: true, ...jest.requireActual('react-native-reanimated'), useReducedMotion: jest.fn(() => false) }));

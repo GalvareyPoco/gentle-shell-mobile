@@ -1,6 +1,6 @@
 import { MemoryStorage } from '../../machines/store';
 import { APP_UPDATE_KEY, CHECK_EVERY_MS } from '../appUpdates';
-import { fakeGithub, fakeUpdates, RELEASE_BUILD, releaseAnswer } from '../testReleases';
+import { fakeGithub, fakeUpdates, RELEASE_BUILD, releaseAnswer } from '../../testing/updates/testReleases';
 
 const settle = async () => {
   for (let i = 0; i < 400; i++) await Promise.resolve();

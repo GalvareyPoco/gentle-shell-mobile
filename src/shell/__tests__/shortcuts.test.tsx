@@ -7,10 +7,10 @@ import { TabStore } from '../../state/tabs';
 import { toolsFleet } from '../../testing/toolsHost';
 import { onDictationToggle } from '../../voice/shortcut';
 import { forgetHardwareKeyboard } from '../keys';
-import { fakeBack } from '../testBack';
-import { mountShell } from '../testShell';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
-import { restoreWindow, setWindow } from '../testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

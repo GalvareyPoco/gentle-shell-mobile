@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
-import { fakeBack } from '../../shell/testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 import { IslandSheet } from '../IslandSheet';
 
 describe('IslandSheet', () => {

@@ -1,4 +1,4 @@
-import { runPage, type PageRow } from '../testPage';
+import { runPage, type PageRow } from '../../testing/terminal/testPage';
 
 type Found = { type: string; url?: string; path?: string; line?: number; column?: number };
 

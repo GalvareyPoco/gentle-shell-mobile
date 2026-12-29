@@ -4,12 +4,12 @@ import { AccessibilityInfo, Dimensions, ScrollView, StyleSheet } from 'react-nat
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { FakeAsk } from '../../relay/fakeConversation';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { PHONE, restoreWindow } from '../../shell/testWindow';
-import { boxesInWindow, fakeKeyboard } from '../../ui/testKeyboard';
+import { fakeBack } from '../../testing/shell/testBack';
+import { PHONE, restoreWindow } from '../../testing/shell/testWindow';
+import { boxesInWindow, fakeKeyboard } from '../../testing/ui/testKeyboard';
 import { tabKey } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
-import { agent, bench, card, crew, home, note, press, s, said } from '../testBench';
+import { agent, bench, card, crew, home, note, press, s, said } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

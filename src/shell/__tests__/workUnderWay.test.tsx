@@ -12,9 +12,9 @@ import type { RelayMessage } from '../../relay/protocol';
 import { tabKey, TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { setAppLocalVoice } from '../../voice/local/app';
-import { fakeVoice, type FakeVoice } from '../../voice/local/testing/voice';
+import { fakeVoice, type FakeVoice } from '../../testing/voice/local/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../voice/settings';
-import { mountShell } from '../testShell';
+import { mountShell } from '../../testing/shell/testShell';
 
 const DRAFTS = 'gentle-shell-mobile/drafts/v1';
 const box = (session: string) => JSON.stringify(['box:47471', session]);

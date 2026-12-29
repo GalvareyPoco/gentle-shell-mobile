@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 
-import { fakeBack } from '../../../shell/testBack';
+import { fakeBack } from '../../../testing/shell/testBack';
 import type { ToolItem, UserItem } from '../../types';
 import { Expanded, ExpandedContext } from '../hooks';
 import { ImageFetchContext, ImageFetches } from '../RefImage';

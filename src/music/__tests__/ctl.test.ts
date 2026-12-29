@@ -1,6 +1,6 @@
 import { RelayRequestError, type RelayClient } from '../../relay/client';
 import { CONTROL_TIMEOUT_MS, MOOD_MAX, SLOW_TIMEOUT_MS, MUSIC_ACTIONS, MusicCtl, clampVolume, ctlArgv, isMusicArgv, playerCandidates, sanitizeMood, type MusicCommand, type MusicHost } from '../ctl';
-import { HOME, PLAYER, STOPPED, fakeMusicHost } from '../fakeMusicHost';
+import { HOME, PLAYER, STOPPED, fakeMusicHost } from '../../testing/music/fakeMusicHost';
 
 describe('the allowed actions', () => {
   it('are exactly the desktop ctl actions the app drives', () => {

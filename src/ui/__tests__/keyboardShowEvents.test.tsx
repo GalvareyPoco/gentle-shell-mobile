@@ -3,7 +3,7 @@ import { StyleSheet, Text, View, type KeyboardEventName } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useKeyboardLift } from '../keyboard';
-import { boxesInWindow, fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../testKeyboard';
+import { boxesInWindow, fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../testing/ui/testKeyboard';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 let mockFrame = 320;

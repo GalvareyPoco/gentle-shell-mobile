@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react-native';
 import { Dimensions, StyleSheet, Text } from 'react-native';
 
-import { fakeAppState, fakeKeyboard } from '../../ui/testKeyboard';
+import { fakeAppState, fakeKeyboard } from '../../testing/ui/testKeyboard';
 import { IslandSheet } from '../IslandSheet';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 

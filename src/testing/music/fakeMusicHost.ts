@@ -1,8 +1,8 @@
-import { RelayRequestError } from '../relay/client';
-import { parseCapabilities } from '../relay/capabilities';
-import type { Folder } from '../relay/protocol';
-import type { ExecRequest, ExecResult } from '../relay/tools';
-import type { MusicHost } from './ctl';
+import { RelayRequestError } from '../../relay/client';
+import { parseCapabilities } from '../../relay/capabilities';
+import type { Folder } from '../../relay/protocol';
+import type { ExecRequest, ExecResult } from '../../relay/tools';
+import type { MusicHost } from '../../music/ctl';
 
 export const HOME = '/home/me';
 export const PLAYER = `${HOME}/.local/share/gentle-shell-gpui/toolchain/music/bin/gentle-stream`;

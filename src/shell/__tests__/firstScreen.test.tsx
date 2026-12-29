@@ -6,10 +6,10 @@ import { PhoneNotifications } from '../../notifications/service';
 import type { Notifier } from '../../notifications/notifier';
 import { TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
-import { fakeAppState } from '../../ui/testKeyboard';
-import { fakeBack } from '../testBack';
-import { marksFleet, mountShell } from '../testShell';
-import { PHONE, restoreWindow, setWindow } from '../testWindow';
+import { fakeAppState } from '../../testing/ui/testKeyboard';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
+import { PHONE, restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

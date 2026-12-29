@@ -1,5 +1,5 @@
 import { diagramKind, freshId, parseDiagram, summarize } from '../model/diagram';
-import { diagramDetails } from '../testing/fixtures';
+import { diagramDetails } from '../../testing/genui/fixtures';
 
 const diagram = diagramKind();
 
