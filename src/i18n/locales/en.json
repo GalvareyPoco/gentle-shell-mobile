@@ -636,6 +636,7 @@
   "native.composer.file_unanswered": "The machine didn’t say in time whether it kept {name}. Nothing was sent; try again.",
   "native.composer.files_left": "You left the conversation before its files were saved. Nothing was sent.",
   "native.composer.files_not_kept": "These files were attached but not sent, and they were not kept: {names}. Attach them again.",
+  "native.composer.files_saved_already": "{why} Already on the machine: {names}.",
   "native.composer.images_to_send": "Images to send",
   "native.composer.images_unseen": "{model} doesn’t take images, so it won’t see the ones you attached.",
   "native.composer.no_camera": "This phone has no camera app.",

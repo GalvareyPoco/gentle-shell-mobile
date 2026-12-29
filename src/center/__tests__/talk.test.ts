@@ -11,6 +11,7 @@ import type { FakeHostOptions } from '../../relay/fakeTransport';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
 import { FakeClock } from '../../testing/fakeClock';
 import { connectedRelay, flush } from '../../testing/relayHarness';
+import { READY_MS } from '../deliver';
 import type { CenterSession, Place } from '../rules';
 import { Talk } from '../talk';
 
@@ -389,6 +390,145 @@ describe('a message whose answer is lost', () => {
     env.clock.advance(15000);
     await flush();
     expect(env.talk.snapshot().note?.kind).toBe('refused');
+  });
+});
+
+describe('a message that went out and whose end isn’t known', () => {
+  const photo = { type: 'image', mimeType: 'image/png', data: 'UE5H', uri: 'file:///p.png' } as PickedImage;
+  const PNG = { type: 'image', mimeType: 'image/png', data: 'UE5H' };
+  const UNSURE = /may already be queued or sent\. Check the conversation before sending it again\.$/;
+  type Env = Awaited<ReturnType<typeof setup>>;
+  const said = (env: Env, text: string, images: object[] = []) => env.relay.host.conversation('a').messages.push({ role: 'user', content: [{ type: 'text', text }, ...images] });
+  const goes = async (env: Env, text: string, images: PickedImage[] = []) => {
+    await put(env.drafts.chat(A), text, images, []);
+    env.talk.choose(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'), env.hosts);
+    await flush();
+    expect(env.prompts()).toEqual([text]);
+  };
+  const waits = async (env: Env, ms: number) => {
+    env.clock.advance(ms);
+    await flush();
+    await flush();
+  };
+  const reconnects = async (env: Env) => {
+    env.relay.host.dropAll();
+    await flush();
+    await waits(env, RETRY_MS);
+  };
+  const isUnsure = (env: Env, text: string, images: PickedImage[] = [], draft = A) => {
+    expect(env.talk.snapshot()).toMatchObject({ sending: [], note: { kind: 'refused' } });
+    expect(env.talk.snapshot().note?.text).toMatch(UNSURE);
+    expect(env.talk.snapshot().note?.text).not.toMatch(/Not sent/);
+    expect([env.talk.text(draft), env.talk.images(draft)]).toEqual([text, images]);
+    expect(env.prompts()).toEqual([text]);
+  };
+  const isSent = (env: Env, text: string) => {
+    expect(env.talk.snapshot()).toMatchObject({ sending: [], note: { kind: 'sent' } });
+    expect([env.talk.text(A), env.talk.images(A)]).toEqual(['', []]);
+    expect(env.prompts()).toEqual([text]);
+  };
+
+  it('the link drops and doesn’t come back: it may have arrived', async () => {
+    const env = await setup();
+    env.hold('request');
+    await goes(env, 'Run the tests');
+    env.relay.client.close();
+    await flush();
+    await waits(env, READY_MS);
+    isUnsure(env, 'Run the tests');
+  });
+
+  it('the link drops and comes back without it: it may have arrived, and it doesn’t go again', async () => {
+    const env = await setup();
+    env.hold('request');
+    await goes(env, 'Run the tests');
+    await reconnects(env);
+    isUnsure(env, 'Run the tests');
+    await waits(env, 60_000);
+    expect(env.prompts()).toEqual(['Run the tests']);
+  });
+
+  const ends = (env: Env) => void (env.relay.host.sessions = env.relay.host.sessions.filter(({ id }) => id !== 'a'));
+
+  it('the session ends: it may have arrived, and its text is kept with nobody chosen', async () => {
+    const env = await setup();
+    env.hold('request');
+    await goes(env, 'Run the tests');
+    ends(env);
+    env.relay.conn().deliver({ type: 'detached', session: 'a', reason: "the session's agent stopped", exitCode: 1 });
+    env.talk.follow(env.machines(['b']));
+    await waits(env, 15_000);
+    expect(env.talk.snapshot().chosen).toBeNull();
+    isUnsure(env, 'Run the tests', [], NEW_CHAT);
+  });
+
+  it('the session ended while the link was down: it may have arrived, and the text says so where it goes when the list comes', async () => {
+    const env = await setup();
+    env.hold('request');
+    await goes(env, 'Run the tests');
+    ends(env);
+    await reconnects(env);
+    isUnsure(env, 'Run the tests');
+    env.talk.follow(env.machines(['b']));
+    expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'This session closed.' } });
+    expect([env.talk.text(A), env.talk.text(NEW_CHAT)]).toEqual(['', 'Run the tests']);
+    expect(env.talk.why(NEW_CHAT)).toMatch(UNSURE);
+    expect(env.prompts()).toEqual(['Run the tests']);
+  });
+
+  it('only photos, and the session shows them: they arrived', async () => {
+    const env = await setup();
+    env.loseAnswers('response');
+    await goes(env, '', [photo]);
+    env.relay.host.conversation('a').playUntil('message_start');
+    await waits(env, 15_000);
+    isSent(env, '');
+  });
+
+  it('only photos, as others sent before: those aren’t taken for them', async () => {
+    const env = await setup();
+    said(env, '', [PNG]);
+    env.hold('request');
+    await goes(env, '', [photo]);
+    await waits(env, 15_000);
+    isUnsure(env, '', [photo]);
+  });
+
+  it('the same text as an earlier one, which did arrive before the link dropped', async () => {
+    const env = await setup();
+    said(env, 'continue');
+    env.hold('request');
+    await goes(env, 'continue');
+    said(env, 'continue');
+    await reconnects(env);
+    isSent(env, 'continue');
+  });
+
+  it('the same text as an earlier one, which isn’t there when the link comes back', async () => {
+    const env = await setup();
+    said(env, 'continue');
+    env.hold('request');
+    await goes(env, 'continue');
+    await reconnects(env);
+    isUnsure(env, 'continue');
+  });
+
+  it('the same text as one that waits in the queue: queued twice is arrived, once is not known', async () => {
+    for (const arrives of [true, false]) {
+      const env = await setup();
+      const conversation = env.relay.host.conversation('a');
+      conversation.command({ type: 'prompt', message: 'please confirm' });
+      env.hold('request');
+      await put(env.drafts.chat(A), 'continue', [], []);
+      env.talk.choose(env.session('a'), env.hosts);
+      void env.talk.send(env.session('a'), env.hosts);
+      await flush();
+      if (arrives) conversation.command({ type: 'steer', message: 'continue' });
+      await waits(env, 15_000);
+      if (arrives) isSent(env, 'continue');
+      else isUnsure(env, 'continue');
+    }
   });
 });
 

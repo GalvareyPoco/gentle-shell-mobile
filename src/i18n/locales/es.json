@@ -636,6 +636,7 @@
   "native.composer.file_unanswered": "La máquina no dijo a tiempo si guardó {name}. No se envió nada; inténtalo de nuevo.",
   "native.composer.files_left": "Saliste de la conversación antes de que se guardaran sus archivos. No se envió nada.",
   "native.composer.files_not_kept": "Estos archivos estaban adjuntos sin enviar y no se conservaron: {names}. Adjúntalos de nuevo.",
+  "native.composer.files_saved_already": "{why} Ya en la máquina: {names}.",
   "native.composer.images_to_send": "Imágenes para enviar",
   "native.composer.images_unseen": "{model} no admite imágenes: no verá las que adjuntaste.",
   "native.composer.no_camera": "Este teléfono no tiene una app de cámara.",

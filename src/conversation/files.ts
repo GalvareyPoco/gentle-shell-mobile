@@ -194,6 +194,14 @@ export interface FilesPort {
   more?: boolean;
 }
 
+function withSaved(error: unknown, files: readonly AttachedFile[]): unknown {
+  const names = files.filter((file) => file.path !== null).map((file) => file.name);
+  if (!names.length || !(error instanceof Error)) return error;
+  const why = /[.!?…]$/.test(error.message) ? error.message : `${error.message}.`;
+  const says = t('native.composer.files_saved_already', { why, names: names.join(', ') });
+  return error instanceof RelayRequestError ? new RelayRequestError(says, error.kind, error.reply) : new Error(says);
+}
+
 export async function sendWithFiles(text: string, files: readonly AttachedFile[], port: FilesPort): Promise<void> {
   const wanted = () => files.filter((file) => !file.removed);
   const big = overLimit(wanted());
@@ -203,7 +211,7 @@ export async function sendWithFiles(text: string, files: readonly AttachedFile[]
     try {
       await file.save(port.save, port.clock);
     } catch (error) {
-      throw port.left() ? leftBehind() : error;
+      throw port.left() ? leftBehind() : withSaved(error, wanted());
     }
   }
   if (port.left()) throw leftBehind();
