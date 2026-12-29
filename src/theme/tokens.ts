@@ -29,6 +29,12 @@ export function codeSize(px: number): number {
   return Math.round(px * type.codeScale * 100) / 100;
 }
 
+const TALLEST_LINE = 1.35;
+
+export function growthIn(room: number, fontSize: number): number {
+  return Math.max(1, room / (fontSize * TALLEST_LINE));
+}
+
 export const space = {
   gutter: 6,
   gap: 8,

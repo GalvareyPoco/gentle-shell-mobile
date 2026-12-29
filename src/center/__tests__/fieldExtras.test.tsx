@@ -65,9 +65,9 @@ afterEach(async () => {
 async function open() {
   const env = await bench([s('form', 'Fix the form'), s('docs', 'Write the docs', 'working')]);
   stop = env.stop;
-  await env.mount();
+  const { store } = await env.mount();
   const sent = () => env.transport.sent('request').map((m) => m.command as RelayMessage).filter((c) => c.type === 'prompt');
-  return { ...env, sent };
+  return { ...env, store, sent };
 }
 
 const dock = () => within(within(home()).getByTestId('center-dock', { includeHiddenElements: true }));
@@ -299,6 +299,28 @@ describe('dictating', () => {
     expect(screen.queryByTestId('center-panel')).toBeNull();
     expect(screen.getAllByText('Voice models').length).toBeGreaterThan(0);
   });
+});
+
+it('a dictation of a wide window’s field that fails under “What they said” is said there on return', async () => {
+  await setWindow(1300);
+  const env = await open();
+  const { store } = env;
+  const field = () => within(home());
+  await act(async () => env.host.tell('form', { from: { you: true }, to: {}, said: 'message', text: 'Go on' }));
+  await pump();
+  await press(card('Write the docs'));
+  await tap(field, 'Voice dictation');
+  await tap(field, 'Stop and transcribe');
+  await press(field().getByTestId('center-last'));
+  expect(screen.getByTestId('center-said-sheet')).toBeTruthy();
+  await act(async () => fake.speech.jobs.at(-1)!.end.reject(new Error('oom')));
+  await pump();
+  await act(async () => store.open({ machineId: env.boxId, sessionId: 'form', title: 'Fix the form' }));
+  await pump();
+  expect(screen.queryByText('Dictation stopped unexpectedly.')).toBeNull();
+  await act(async () => store.activate(null));
+  await pump();
+  expect(field().getByText('Dictation stopped unexpectedly.')).toBeTruthy();
 });
 
 it('a wide window’s field attaches and dictates too', async () => {

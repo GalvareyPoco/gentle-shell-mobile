@@ -10,7 +10,7 @@ import { keyOf } from '../state/tabs';
 import { useRememberedHere } from '../state/workspaces';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { useTabsSnapshot } from '../state/TabsContext';
-import { alpha, colors, lineText, space, touch, type } from '../theme';
+import { alpha, colors, growthIn, lineText, space, touch, type } from '../theme';
 import { useKeyboardLift } from '../ui/keyboard';
 import { PopIn } from '../theme/live';
 import { Ico, type IcoName } from '../ui/Lucide';
@@ -268,7 +268,7 @@ function Chips({ value, onChange }: { value: PaletteCategory; onChange(value: Pa
           const active = c.value === value;
           return (
             <Pressable key={c.value} accessibilityRole="tab" accessibilityLabel={c.label} accessibilityState={{ selected: active }} onPress={() => onChange(c.value)} style={[styles.chip, active && styles.chipActive]}>
-              <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1}>
+              <Text style={[styles.chipText, active && styles.chipTextActive]} numberOfLines={1} maxFontSizeMultiplier={growthIn(CHIP - 2, CHIP_TEXT)}>
                 {c.label}
               </Text>
             </Pressable>
@@ -335,6 +335,7 @@ function Row({ row, chosen, onPress, renaming, onRenameText, onRenameDone, onRen
             autoCorrect={false}
             returnKeyType="done"
             selectionColor={colors.accent}
+            maxFontSizeMultiplier={growthIn(RENAME - 2, type.body)}
             style={styles.renameInput}
           />
           <Pressable accessibilityRole="button" accessibilityLabel={t('palette.row.rename')} onPress={onRenameDone} hitSlop={8} style={styles.enter}>
@@ -343,7 +344,7 @@ function Row({ row, chosen, onPress, renaming, onRenameText, onRenameDone, onRen
         </View>
       ) : (
         <>
-          <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.title} numberOfLines={1} maxFontSizeMultiplier={growthIn(ROW, type.body)}>
             {row.title}
           </Text>
           {row.meta ? (
@@ -372,6 +373,11 @@ function Row({ row, chosen, onPress, renaming, onRenameText, onRenameDone, onRen
   );
 }
 
+const CHIP = 28;
+const CHIP_TEXT = 13;
+const RENAME = 30;
+const ROW = 44;
+
 const styles = themed(() => StyleSheet.create({
   sheet: { backgroundColor: colors.screen },
   fill: { flex: 1 },
@@ -384,13 +390,13 @@ const styles = themed(() => StyleSheet.create({
   chipsRow: { flexGrow: 0, borderBottomWidth: 1, borderBottomColor: colors.border },
   chips: { paddingHorizontal: space.section, paddingVertical: 8 },
   chipList: { flexDirection: 'row', gap: 4 },
-  chip: { height: 28, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: 'transparent' },
+  chip: { height: CHIP, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: 'transparent' },
   chipActive: { backgroundColor: alpha(colors.accent, 0.14), borderColor: alpha(colors.accent, 0.45) },
-  chipText: { color: colors.muted, fontSize: 13 },
+  chipText: { color: colors.muted, fontSize: CHIP_TEXT },
   chipTextActive: { color: colors.accent },
   actions: { flexDirection: 'row', gap: 2 },
   action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
-  renameField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, maxWidth: 280, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.well },
+  renameField: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: RENAME, maxWidth: 280, paddingHorizontal: 8, borderRadius: 6, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.well },
   renameInput: { ...lineText(type.body), flex: 1 },
   enter: { alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 44, paddingHorizontal: space.section, borderTopWidth: 1, borderTopColor: colors.border },
@@ -400,7 +406,7 @@ const styles = themed(() => StyleSheet.create({
   kbd: { minWidth: 18, paddingHorizontal: 4, paddingVertical: 1, textAlign: 'center', color: colors.muted, fontSize: 11, borderRadius: 4, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.well, overflow: 'hidden' },
   list: { paddingHorizontal: space.gap, paddingBottom: space.gap },
   header: { paddingHorizontal: space.inset, paddingTop: space.inset, paddingBottom: 6, color: colors.muted, fontSize: 12, fontWeight: '500' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, height: 44, paddingLeft: space.inset, paddingRight: space.gap, borderRadius: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, height: ROW, paddingLeft: space.inset, paddingRight: space.gap, borderRadius: 8 },
   chosen: { backgroundColor: colors.raised },
   pressed: { backgroundColor: colors.surfaceHover },
   off: { opacity: 0.5 },

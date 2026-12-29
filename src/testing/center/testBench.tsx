@@ -48,9 +48,20 @@ export async function bench(sessions: SessionEntry[], { extras = true, cards = f
   const store = await MachineStore.load(new MemoryStorage());
   const boxId = (await store.add({ name: 'Workstation', address: 'box' })).id;
   const fleet = new Fleet({ store, transport, clock });
+  let running = fleet;
   fleet.start();
   await pump();
   const mount = (options?: { hosted?: boolean }) => mountShell(fleet, undefined, undefined, undefined, options);
+  const madeAgain = async ({ unmount, store: tabs, center }: Awaited<ReturnType<typeof mountShell>>, meanwhile = () => undefined as void) => {
+    await unmount();
+    running.stop();
+    meanwhile();
+    running = new Fleet({ store, transport, clock });
+    running.start();
+    const again = await mountShell(running, tabs, undefined, undefined, { kept: center });
+    await pump();
+    return again;
+  };
   const change = async (id: string, over: Partial<SessionEntry> | null) => {
     await act(async () => host.setSessions(host.sessions.flatMap((e) => (e.id !== id ? [e] : over ? [{ ...e, ...over }] : []))));
     await pump();
@@ -60,7 +71,7 @@ export async function bench(sessions: SessionEntry[], { extras = true, cards = f
   const prompts = () => transport.sent('request').map((m) => m.command as RelayMessage).filter((c) => c.type === 'prompt').map((c) => c.message);
   const attached = () => transport.sent('attach').map((m) => m.session);
   const following = () => host.sessions.map(({ id }) => id).filter((id) => host.isAttached(id, conn()));
-  return { clock, transport, host, boxId, fleet, mount, change, conn, asked, prompts, attached, following, stop: () => fleet.stop() };
+  return { clock, transport, host, boxId, fleet, mount, madeAgain, change, conn, asked, prompts, attached, following, stop: () => running.stop() };
 }
 
 export const home = () => screen.getByTestId('home');

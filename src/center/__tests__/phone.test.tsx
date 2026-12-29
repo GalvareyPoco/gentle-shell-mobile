@@ -51,7 +51,7 @@ async function phone(sessions: SessionEntry[] = EVERY(), { asks = {}, cards = tr
   await pump();
   const mounted = await env.mount({ hosted });
   later(1000);
-  return { ...env, ...mounted, answers: (id: string) => env.host.conversation(id).answers.map(({ payload }) => payload) };
+  return { ...env, ...mounted, madeAgain: (meanwhile?: () => void) => env.madeAgain(mounted, meanwhile), answers: (id: string) => env.host.conversation(id).answers.map(({ payload }) => payload) };
 }
 
 const styleOf = (view: { props: { style?: unknown } }) => {
@@ -279,6 +279,50 @@ describe('a session’s sheet', () => {
     await pump();
     expect(env.answers('ask')).toEqual([]);
     expect(within(over).getByText('This question is no longer waiting: it asks something else now.')).toBeTruthy();
+  });
+});
+
+describe('a sheet that was open when the screen went', () => {
+  const field = () => within(home()).getByTestId('center-field');
+  async function writingInBoth() {
+    const env = await phone();
+    await press(target());
+    await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Write the notes/ }));
+    await fireEvent.changeText(field(), 'Skip the lint');
+    await press(card('Broke the build'));
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'Try again');
+    return env;
+  }
+  const backToWhoItWroteTo = () => {
+    expect(sheet()).toBeNull();
+    expect(target().props.accessibilityLabel).toBe('Write the notes · shop');
+    expect(field().props.value).toBe('Skip the lint');
+  };
+
+  it('is there with what was written when the system makes it again, and closing it gives the field back', async () => {
+    const env = await writingInBoth();
+    await env.madeAgain();
+    expect(inSheet().getByRole('header', { name: 'Broke the build' })).toBeTruthy();
+    expect(inSheet().getByTestId('center-field').props.value).toBe('Try again');
+    await close();
+    backToWhoItWroteTo();
+    await press(within(home()).getByRole('button', { name: 'Send' }));
+    expect(env.prompts()).toEqual(['Skip the lint']);
+    await press(card('Broke the build'));
+    expect(inSheet().getByTestId('center-field').props.value).toBe('Try again');
+  });
+
+  it('gives the field back when its session closed meanwhile', async () => {
+    const env = await writingInBoth();
+    await env.madeAgain(() => env.host.setSessions(env.host.sessions.filter(({ id }) => id !== 'bad')));
+    backToWhoItWroteTo();
+  });
+
+  it('once closed stays closed when the system makes the screen again', async () => {
+    const env = await writingInBoth();
+    await close();
+    await env.madeAgain();
+    backToWhoItWroteTo();
   });
 });
 

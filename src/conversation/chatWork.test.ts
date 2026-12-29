@@ -565,6 +565,26 @@ describe('what was picked and is still being read', () => {
     else expect(first.said).toEqual([['one is broken', true]]);
   });
 
+  it.each([
+    ['is told at once to who has the chat open, and not again', true],
+    ['waits for who opens the chat next, also after a restart, and is said once', false],
+  ])('nothing, because the pick failed: why %s', async (_how, isOpen) => {
+    const storage = new MemoryStorage();
+    const work = (await ready({ storage })).chat(A);
+    work.write('look');
+    const visit = isOpen ? opened(work) : null;
+    work.notAttached('No gallery');
+    await flush();
+    expect(work.draft).toMatchObject({ text: 'look', images: [] });
+    expect(visit?.said).toEqual(isOpen ? [['No gallery', true]] : undefined);
+    expect(work.why).toBe(isOpen ? '' : 'No gallery');
+    visit?.leave();
+    const again = (await ready({ storage })).chat(A);
+    expect(opened(again).said).toEqual(isOpen ? [] : [['No gallery', false]]);
+    expect(opened(again).said).toEqual([]);
+    expect(textOf(again)).toBe('look');
+  });
+
   it('cancelled, is thrown away when it comes', async () => {
     const work = (await ready()).chat(A);
     const late = file();

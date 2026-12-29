@@ -593,8 +593,10 @@ panel is a sheet and the field is at the bottom.
   opens it over the map, which stays where it was. It has its own field, Open
   session and Later at its bottom. The next question comes in the same sheet,
   and it closes when none is left. Closing it gives the field at the bottom
-  back to who it wrote to. While it is open the screen reader goes to it and
-  not to what is under it, and it comes back to the card after. Back closes it.
+  back to who it wrote to. It is still open, with what was written, when Android
+  makes the screen again (a change of the system's text size): `Talk.sheetLeft`,
+  in memory only. While it is open the screen reader goes to it and not to what
+  is under it, and it comes back to the card after. Back closes it.
 - **What a question is about** (`About.tsx`) comes before it: what you asked,
   then what the agent says of it; when it says nothing, the last it said and
   did before asking. Only what is known: with nothing, there is no such part.
@@ -641,6 +643,9 @@ bottom tab bar.
     work, a chevron) opens the left drawer; then the Files sidebar button,
     the notices bell with its petal count, the palette and a menu
     (Sessions, Profiles, Providers, Settings, Usage & stats, About).
+    Its height and the tab strip's are fixed, so the system's text size grows
+    their text only as far as it fits (`growthIn` in `src/theme/tokens.ts`),
+    as in the other rows of a fixed height of the shell.
   - `TabStrip.tsx`, the session tabs (view.rs 206-510): one per open
     session, scrolling sideways with the selected one kept in sight until the
     person scrolls, each with its state mark (`StateMark.tsx`:

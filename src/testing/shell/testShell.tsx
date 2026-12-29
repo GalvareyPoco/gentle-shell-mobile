@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react-native';
 
-import { createCenter } from '../../center/context';
+import { createCenter, type Center } from '../../center/context';
 import { NEW_CHAT } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
@@ -40,18 +40,18 @@ export async function marksFleet() {
   return { transport, host, fleet, machineId: ws.id, deskId: desk.id, sent, stop: () => fleet.stop() };
 }
 
-export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutStore, browser?: BrowserStore, { hosted = false }: { hosted?: boolean } = {}) {
+export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutStore, browser?: BrowserStore, { hosted = false, kept }: { hosted?: boolean; kept?: Center } = {}) {
   const store = tabs ?? (await TabStore.load(new MemoryStorage()));
   const sidebars = layout ?? (await LayoutStore.load(new MemoryStorage()));
   const screens: ScreenRoute[] = [];
-  appChats().chat(NEW_CHAT).clear();
-  const center = createCenter(new MemoryStorage());
+  if (!kept) appChats().chat(NEW_CHAT).clear();
+  const center = kept ?? createCenter(new MemoryStorage());
   const shell = <Shell onScreen={(route) => screens.push(route)} layout={sidebars} browser={browser} center={center} />;
-  await render(
+  const { unmount } = await render(
     <FleetProvider fleet={fleet}>
       <TabsProvider store={store}>{hosted ? <SheetHost>{shell}</SheetHost> : shell}</TabsProvider>
     </FleetProvider>,
   );
   await pump();
-  return { store, screens, center };
+  return { store, screens, center, unmount };
 }

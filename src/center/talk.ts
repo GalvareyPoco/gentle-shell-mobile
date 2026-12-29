@@ -86,6 +86,7 @@ export class Talk {
   private readonly onSent: NonNullable<TalkOptions['onSent']>;
   private machines: readonly MachineView[] | null = null;
   private said: { draft: string; text: string } | null = null;
+  private sheet: { recipient: Recipient | null } | null = null;
 
   constructor(options: TalkOptions) {
     this.chats = options.chats;
@@ -131,6 +132,12 @@ export class Talk {
     const reading = chosen && !subagent ? this.toRead(chosen.key, asksNow(client, chosen.sessionId)) : null;
     this.set({ chosen, reading, answered: null, note: null });
   }
+
+  keepSheet(over: { recipient: Recipient | null } | null): void {
+    this.sheet = over;
+  }
+
+  sheetLeft = (): { recipient: Recipient | null } | null => this.sheet;
 
   setPlace(place: Place): void {
     this.set({ place, chosen: null, reading: null, answered: null, note: null });

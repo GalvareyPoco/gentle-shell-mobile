@@ -3,7 +3,7 @@ import Svg, { Rect } from 'react-native-svg';
 
 import { useT, type Translate } from '../i18n';
 import { MusicButton, type MusicHost } from '../music';
-import { alpha, colors, touch, type } from '../theme';
+import { alpha, colors, growthIn, touch, type } from '../theme';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { themed, useTheme } from '../theme/store';
 
@@ -36,6 +36,10 @@ export interface TopBarProps {
 
 const THIN = 36;
 const THIN_SLOP = (touch - THIN) / 2;
+const CHIP = 28;
+const HOST = 20;
+const BADGE = 13;
+const BADGE_TEXT = 9;
 
 function chipLabel(t: Translate, name: string | null, elsewhere: TopBarProps['elsewhere']): string {
   if (!name) return t('workspace.chip.empty');
@@ -81,7 +85,7 @@ export function TopBar({
         <Ico name="globe" color={colors.fg} size={16} />
         {pages > 0 ? (
           <View style={[styles.badge, docked && styles.thinBadge]}>
-            <Text style={styles.badgeText}>{pages > 99 ? '99+' : String(pages)}</Text>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={growthIn(BADGE, BADGE_TEXT)}>{pages > 99 ? '99+' : String(pages)}</Text>
           </View>
         ) : null}
       </Pressable>
@@ -90,7 +94,7 @@ export function TopBar({
   const hostBadge =
     docked && host && onHost ? (
       <Pressable accessibilityRole="button" accessibilityLabel={t('workspace.remote.host_chip')} accessibilityHint={host.tip} onPress={onHost} hitSlop={THIN_SLOP} style={({ pressed }) => [styles.hostChip, pressed && styles.chipPressed]}>
-        <Text style={styles.hostText}>{t('workspace.remote.host_chip')}</Text>
+        <Text style={styles.hostText} maxFontSizeMultiplier={growthIn(HOST - 2, type.meta)}>{t('workspace.remote.host_chip')}</Text>
       </Pressable>
     ) : null;
   const layoutButton =
@@ -127,7 +131,7 @@ export function TopBar({
         style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
       >
         <Ico name="folder" color={colors.muted} size={12} />
-        <Text style={styles.chipText} numberOfLines={1}>
+        <Text style={styles.chipText} numberOfLines={1} maxFontSizeMultiplier={growthIn(CHIP - 2, type.tab)}>
           {name ?? t('workspace.chip.empty')}
         </Text>
         {elsewhere ? <View style={[styles.dot, { backgroundColor: elsewhere === 'needs' ? colors.warning : colors.accent }]} /> : null}
@@ -151,7 +155,7 @@ export function TopBar({
         <Ico name="bell" color={unread > 0 ? colors.fg : colors.muted} size={16} />
         {unread > 0 ? (
           <View style={[styles.badge, docked && styles.thinBadge]}>
-            <Text style={styles.badgeText}>{unread > 99 ? '99+' : String(unread)}</Text>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={growthIn(BADGE, BADGE_TEXT)}>{unread > 99 ? '99+' : String(unread)}</Text>
           </View>
         ) : null}
       </Pressable>
@@ -195,7 +199,7 @@ const styles = themed(() => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    height: 28,
+    height: CHIP,
     maxWidth: 220,
     paddingLeft: 7,
     paddingRight: 6,
@@ -217,16 +221,16 @@ const styles = themed(() => StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 6,
-    height: 13,
-    minWidth: 13,
+    height: BADGE,
+    minWidth: BADGE,
     paddingHorizontal: 3,
     borderRadius: 7,
     backgroundColor: colors.petal,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: colors.well, fontSize: 9, fontWeight: '700', lineHeight: 11 },
-  hostChip: { height: 20, paddingHorizontal: 8, marginRight: 4, borderRadius: 999, justifyContent: 'center', backgroundColor: alpha(colors.info, 0.14), borderWidth: 1, borderColor: alpha(colors.info, 0.35) },
+  badgeText: { color: colors.well, fontSize: BADGE_TEXT, fontWeight: '700', lineHeight: 11 },
+  hostChip: { height: HOST, paddingHorizontal: 8, marginRight: 4, borderRadius: 999, justifyContent: 'center', backgroundColor: alpha(colors.info, 0.14), borderWidth: 1, borderColor: alpha(colors.info, 0.35) },
   hostText: { color: colors.info, fontSize: type.meta, fontWeight: '600' },
   rule: { width: 1, height: 14, marginHorizontal: 4, backgroundColor: colors.border },
 }));

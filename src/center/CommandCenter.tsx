@@ -109,8 +109,10 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const [measured, setMeasured] = useState<number | null>(null);
   const width = measured ?? guess;
   const phone = !mapBeside(width);
-  const [sheet, setSheet] = useState(false);
-  const [dockTo, setDockTo] = useState<Recipient | null>(null);
+  const [left] = useState(() => (phone ? talk.sheetLeft() : null));
+  const [sheet, setSheet] = useState(left !== null);
+  const [dockTo, setDockTo] = useState<Recipient | null>(left?.recipient ?? null);
+  useEffect(() => talk.keepSheet(sheet ? { recipient: dockTo } : null), [talk, sheet, dockTo]);
   const [wasPhone, setWasPhone] = useState(phone);
   if (wasPhone !== phone) {
     setWasPhone(phone);
@@ -242,7 +244,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     setDockTo(null);
   };
   if (phone && sheet && !recipient && !state.chosen) setSheet(false);
-  const wasOpen = useRef(false);
+  const wasOpen = useRef(left !== null);
   useEffect(() => {
     const closes = wasOpen.current && !sheet;
     wasOpen.current = sheet;
@@ -399,7 +401,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           {t('command_center.question')}
         </Text>
       ) : null}
-      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} unseenBy={unseenBy} onTarget={askWho} onSend={send} shown={shownHere} inSight={shownHere && !asksWho} dictates onNoModel={onNoModel} />
+      <Field talk={talk} draft={draft} title={title} target={target} answers={answers} aboutSubagent={!!subagent} sending={going} unseenBy={unseenBy} onTarget={askWho} onSend={send} shown={shownHere} inSight={shownHere && !asksWho && !saying} dictates onNoModel={onNoModel} />
       <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );

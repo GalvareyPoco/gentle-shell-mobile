@@ -8,7 +8,7 @@ import type { Bot } from '../relay/tools';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { useFolds, type LayoutStore } from '../state/layout';
 import { useTabsSnapshot } from '../state/TabsContext';
-import { colors, field, lineText, space, touch, type } from '../theme';
+import { colors, field, growthIn, lineText, space, touch, type } from '../theme';
 import { SectionLabel, styles as common } from '../ui/common';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { Appear, Spinner } from '../ui/motion';
@@ -191,6 +191,7 @@ export function Sidebar(props: SidebarProps) {
           autoCorrect={false}
           placeholderTextColor={colors.faint}
           selectionColor={colors.accent}
+          maxFontSizeMultiplier={growthIn(SEARCH - 2, type.tab)}
           style={styles.searchInput}
         />
       </View>
@@ -303,7 +304,7 @@ export function Tile({ icon, label, hint, onPress }: { icon: IcoName; label: str
       style={({ pressed }) => [styles.tile, pressed && styles.tilePressed, !onPress && styles.tileOff]}
     >
       <Ico name={icon} color={colors.muted} size={14} />
-      <Text style={styles.tileText} numberOfLines={1}>
+      <Text style={styles.tileText} numberOfLines={1} maxFontSizeMultiplier={growthIn(TILE, type.tab)}>
         {label}
       </Text>
     </Pressable>
@@ -649,9 +650,12 @@ function BotLines({ group: g, onBot, onNew }: BotsProps) {
   );
 }
 
+const SEARCH = 38;
+const TILE = 34;
+
 const styles = themed(() => StyleSheet.create({
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: space.gap, paddingTop: space.gap, paddingBottom: 6 },
-  search: { ...field(), flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, height: 38 },
+  search: { ...field(), flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, height: SEARCH },
   compact: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 6 },
   searchInput: { ...lineText(type.tab), flex: 1 },
   list: { paddingHorizontal: space.gap, paddingBottom: space.section, gap: 1 },
@@ -691,7 +695,7 @@ const styles = themed(() => StyleSheet.create({
   linkText: { color: colors.muted, fontSize: type.tab },
   cardBody: { backgroundColor: 'transparent' },
   foot: { flexDirection: 'row', gap: 6, paddingHorizontal: space.gap, paddingTop: space.gap },
-  tile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 34, paddingHorizontal: space.gap, borderRadius: 8, backgroundColor: colors.surface },
+  tile: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: TILE, paddingHorizontal: space.gap, borderRadius: 8, backgroundColor: colors.surface },
   tilePressed: { backgroundColor: colors.surfaceHover },
   tileOff: { opacity: 0.45 },
   tileText: { flexShrink: 1, color: colors.muted, fontSize: type.tab },

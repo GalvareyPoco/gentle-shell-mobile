@@ -420,7 +420,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   };
   useNativeKeys(onKeyDown);
 
-  const centerEntry = { shown: !shown && !sessions.form, onShow: sessions.center };
+  const centerShown = !shown && !sessions.form;
+  useEffect(() => {
+    if (!centerShown) center.talk.keepSheet(null);
+  }, [center, centerShown]);
+  const centerEntry = { shown: centerShown, onShow: sessions.center };
   const sidebarPanel = (inset: number, card = false) => (
     <Sidebar
       top={inset}

@@ -12,7 +12,7 @@ import { readRefs, type RefEntry } from '../git/ui/refs';
 import type { RelayClient } from '../relay/client';
 import type { Capabilities } from '../relay/capabilities';
 import type { FsEntry } from '../relay/tools';
-import { colors, field, lineText, space, touch, type } from '../theme';
+import { colors, field, growthIn, lineText, space, touch, type } from '../theme';
 import { BottomSheet } from '../ui/BottomSheet';
 import { styles as common } from '../ui/common';
 import { Ico, type IcoName } from '../ui/Lucide';
@@ -133,8 +133,8 @@ function SectionTab({ icon, label, count, active, onPress }: { icon: IcoName; la
       style={({ pressed }) => [styles.sectionTab, active && styles.sectionTabOn, pressed && !active && styles.pressed]}
     >
       <Ico name={icon} color={active ? colors.fg : colors.faint} size={14} />
-      {active ? <Text style={styles.sectionTabText}>{label}</Text> : null}
-      {count > 0 ? <Text style={styles.sectionCount}>{count}</Text> : null}
+      {active ? <Text style={styles.sectionTabText} maxFontSizeMultiplier={growthIn(SECTION_TAB, type.tab)}>{label}</Text> : null}
+      {count > 0 ? <Text style={styles.sectionCount} maxFontSizeMultiplier={growthIn(SECTION_TAB, type.meta)}>{count}</Text> : null}
     </Pressable>
   );
 }
@@ -226,6 +226,7 @@ function Tree({
             autoCorrect={false}
             placeholderTextColor={colors.faint}
             selectionColor={colors.accent}
+            maxFontSizeMultiplier={growthIn(SEARCH - 2, type.tab)}
             style={styles.searchInput}
           />
         </View>
@@ -537,6 +538,9 @@ function Loading({ text }: { text?: string }) {
   );
 }
 
+const SECTION_TAB = 32;
+const SEARCH = 36;
+
 const styles = themed(() => StyleSheet.create({
   flex: { flex: 1 },
   cardBody: { backgroundColor: 'transparent' },
@@ -546,11 +550,11 @@ const styles = themed(() => StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceHover },
   raised: { backgroundColor: colors.raised },
   tabs: { flexDirection: 'row', gap: 4, paddingHorizontal: space.gap, paddingBottom: 6 },
-  sectionTab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 32, minWidth: 40, paddingHorizontal: space.gap, borderRadius: 6 },
+  sectionTab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: SECTION_TAB, minWidth: 40, paddingHorizontal: space.gap, borderRadius: 6 },
   sectionTabOn: { backgroundColor: colors.surfaceHover },
   sectionTabText: { color: colors.fg, fontSize: type.tab, fontWeight: '500' },
   sectionCount: { color: colors.warning, fontSize: type.meta, fontFamily: type.monoFamily },
-  search: { ...field(), flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, marginLeft: space.gap },
+  search: { ...field(), flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, height: SEARCH, marginLeft: space.gap },
   searchRow: { flexDirection: 'row', alignItems: 'center', paddingRight: space.gap, marginBottom: 6 },
   menuPath: { color: colors.fg, fontFamily: type.monoFamily, fontSize: 12 },
   readOnly: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: space.gap },
