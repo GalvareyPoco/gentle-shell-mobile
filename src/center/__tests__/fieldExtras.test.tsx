@@ -106,6 +106,17 @@ describe('attaching from the field at the bottom', () => {
     expect(dock().queryByRole('button', { name: 'Remove image 1' })).toBeNull();
   });
 
+  it('Back closes its open menu, and only then does what it did before', async () => {
+    await open();
+    const before = back.count();
+    await tap(dock, 'Attach');
+    expect(dock().getByRole('button', { name: 'Attach images' })).toBeTruthy();
+    expect(back.count()).toBe(before + 1);
+    await act(async () => void back.press());
+    expect(dock().queryByRole('button', { name: 'Attach images' })).toBeNull();
+    expect(back.count()).toBe(before);
+  });
+
   it('goes with the first message of a new session', async () => {
     const env = await open();
     await attach(dock, 'Attach files');

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { useBackClose } from '../../../ui/useBackClose';
 import type { ChatWork } from '../../chatWork';
 import { FILES_LIMIT } from '../../files';
 import type { ReadPicked } from '../../picks';
@@ -44,6 +45,7 @@ export function useAttaching(work: ChatWork<PickedImage>, { filePicker, camera, 
   };
   const room = () => FILES_LIMIT - (work.draft?.files ?? []).reduce((sum, file) => sum + file.size, 0);
   const choices = !!(camera || filePicker);
+  useBackClose(close, open && choices);
   const onImages = () => void attach(pickImages);
   return {
     choices,
