@@ -207,6 +207,7 @@ export class ProfilesWork {
       await operation();
     } finally {
       this.underWay = false;
+      this.saved = null;
       this.update({ busy: false, ...(this.refusedMeanwhile ? { status: this.lastSaid } : {}) });
     }
   }
@@ -386,7 +387,7 @@ export class ProfilesWork {
     const sent = await this.send(store, data, options);
     if (sent.ok) return sent;
     if (this.saved !== null) this.fail(this.refusalAfterSave(store, sent, unreachable));
-    else if (!this.lost?.found) this.say(this.refusal(store, sent, unreachable, editing && this.now.selected === null), 'bad');
+    else if (!options.change || !this.lost?.found) this.say(this.refusal(store, sent, unreachable, editing && this.now.selected === null), 'bad');
     return sent;
   }
 

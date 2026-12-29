@@ -66,6 +66,23 @@ describe('opening', () => {
   });
 });
 
+describe('opened again with a lost answer pending', () => {
+  it('nothing is written until it is read again; then the rename that landed is followed, once', async () => {
+    const env = await openWork({ selected: 'fast' });
+    env.fake.configAnswer = { surprise: true };
+    env.fake.readFailures.profiles = { code: 'config_unavailable', message: 'disk asleep' };
+    await env.run({ kind: 'rename', name: 'faster' });
+    await env.open().ready;
+    expect(env.work.state).toMatchObject({ stale: true, busy: false });
+    env.effort('high');
+    await env.run({ kind: 'save' });
+    expect(env.writtenStores()).toEqual(['profiles']);
+    await env.run({ kind: 'reread' });
+    expect(env.writtenStores()).toEqual(['profiles', 'profile_fallbacks']);
+    expect(env.said()).toMatch(/shows that the change was made\. Profile "fast" renamed to "faster"/);
+  });
+});
+
 describe('two operations asked at once', () => {
   it('the second is not made and says so; the first one ends as it would', async () => {
     const env = await openWork({ selected: 'fast' });
@@ -214,6 +231,18 @@ describe('the Save went and what comes after it fails', () => {
     env.fake.applyFailure = { code: 'failed', message: 'no model' };
     await env.run({ kind: 'use', mode: 'session' });
     expect(env.said()).toBe('"fast" was not applied: no model');
+  });
+
+  it('an Export that fails later does not speak of that Save', async () => {
+    const env = await openWork({ selected: 'fast' });
+    env.effort('high');
+    await env.run({ kind: 'save' });
+    env.fake.setRaw('profiles', JSON.stringify({ ...env.fake.profiles, teamNotes: { id: 0 } }).replace('"id":0', '"id":12345678901234567890'));
+    await env.open().ready;
+    env.work.leave({ kind: 'switch', name: 'fast' });
+    await env.run({ kind: 'export' });
+    expect(env.said()).toMatch(/not exported/i);
+    expect(env.said()).not.toMatch(/Saved/);
   });
 
   it('one that fails later, by itself, does not speak of that Save', async () => {
