@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { modelWithoutImages } from '../controls/controls';
 import { followConversation } from '../conversation/follow';
 import type { ConversationView } from '../conversation/session';
 import { liveRun, liveTitle, stepNow } from '../conversation/steps';
@@ -16,6 +17,7 @@ export interface Heard {
   said: string | null;
   now: string | null;
   nothing: boolean;
+  unseenBy: string | null;
   asks: readonly Record<string, unknown>[];
 }
 
@@ -45,7 +47,7 @@ function doingNow(items: readonly Item[], thinking: boolean): string | null {
 
 const bounded = (text: string): string => cut(clean(text.slice(0, 2 * SAID_MOST)).trim(), SAID_MOST);
 
-const ENDED: Heard = { said: null, now: null, nothing: false, asks: [] };
+const ENDED: Heard = { said: null, now: null, nothing: false, unseenBy: null, asks: [] };
 
 function reader(thinking: boolean): (view: ConversationView) => Heard | null {
   let last: { raw: string | null; said: string | null } = { raw: null, said: null };
@@ -57,11 +59,18 @@ function reader(thinking: boolean): (view: ConversationView) => Heard | null {
     const working = transcript.agent.working && status !== 'ended';
     const doing = working ? doingNow(transcript.items, thinking) : null;
     const now = doing && oneLine(doing, NOW_LETTERS);
-    return { said, now: now && !said?.startsWith(now) ? now : null, nothing: raw === null && !working && !history.older && history.status === null, asks: working ? askCalls(transcript.items) : [] };
+    const { model } = transcript.agent;
+    return {
+      said,
+      now: now && !said?.startsWith(now) ? now : null,
+      nothing: raw === null && !working && !history.older && history.status === null,
+      unseenBy: modelWithoutImages(model && [model], model),
+      asks: working ? askCalls(transcript.items) : [],
+    };
   };
 }
 
-const same = (a: Heard, b: Heard) => a.said === b.said && a.now === b.now && a.nothing === b.nothing && a.asks.length === b.asks.length && a.asks.every((args, i) => args === b.asks[i]);
+const same = (a: Heard, b: Heard) => a.said === b.said && a.now === b.now && a.nothing === b.nothing && a.unseenBy === b.unseenBy && a.asks.length === b.asks.length && a.asks.every((args, i) => args === b.asks[i]);
 
 export function useHeard(client: RelayClient | undefined, sessionId: string | undefined, sessionKey: string | null, on: boolean): Heard | null {
   const { hideThinking } = useStyle();

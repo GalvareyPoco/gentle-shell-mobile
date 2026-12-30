@@ -4,7 +4,7 @@ import { Share } from 'react-native';
 
 import { DesktopLink } from '../../controls/desktopLink';
 import type { FakeDesktop } from '../../relay/fakeControls';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { ProfilesEditor } from '../ProfilesEditor';
 
@@ -150,15 +150,15 @@ describe('Rename (actions.rs submit_name, follow_rename_rpc)', () => {
     expect(env.fake.pins.local).toBe('deep');
   });
 
-  it('an unknown outcome says so, follows nothing, and reads the store again before any other write', async () => {
+  it('an answer lost after the rename landed: says so, reads the store again before any other write, and then follows it', async () => {
     const env = await open({ prepare: (fake) => (fake.pins = { local: 'deep', repo: null }) });
     await press(/^deep(, repo)?$/);
     env.fake.configAnswer = { surprise: true };
     const reads = env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'profiles').length;
     await rename('deeper', 'deep');
-    expect(screen.getByText(/^The outcome is unknown: .+\. Gentle Shell may or may not have written the profiles store\./)).toBeTruthy();
+    expect(screen.getByText(/^Gentle Shell’s answer was lost \(.+\), but its profiles store shows that the change was made\. Profile "deep" renamed to "deeper"\. Updated the clone pin\.$/)).toBeTruthy();
     expect(screen.queryByText(/^Not saved/)).toBeNull();
-    expect(env.configWrites()).toHaveLength(1);
+    expect(env.configWrites().map((w) => w.params.store)).toEqual(['profiles', 'profile_fallbacks', 'pins']);
     expect(env.desktop().filter((d) => d.method === 'get_config' && d.params.store === 'profiles').length).toBe(reads + 1);
   });
 

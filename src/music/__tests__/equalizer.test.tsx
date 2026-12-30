@@ -10,9 +10,9 @@ import { forgetPower } from '../../theme/power';
 import { FakeClock } from '../../testing/fakeClock';
 import { pump } from '../../testing/relayHarness';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
-import { fakeAppState, type FakeAppState } from '../../ui/testKeyboard';
+import { fakeAppState, type FakeAppState } from '../../testing/ui/testKeyboard';
 import { BUTTON_BARS, EQ_BARS, EQ_H, barLevel } from '../equalizer';
-import { PLAYER, fakeMusicHost, type FakeMusicHost } from '../fakeMusicHost';
+import { PLAYER, fakeMusicHost, type FakeMusicHost } from '../../testing/music/fakeMusicHost';
 import { MusicButton } from '../MusicButton';
 
 jest.mock('react-native-reanimated', () => ({ __esModule: true, ...jest.requireActual('react-native-reanimated'), useReducedMotion: jest.fn(() => false) }));

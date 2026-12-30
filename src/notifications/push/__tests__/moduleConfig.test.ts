@@ -68,3 +68,14 @@ describe('app.json', () => {
     expect(app.expo.plugins).toContain('./plugins/withoutRemotePush');
   });
 });
+
+describe('the link that opened the app', () => {
+  it('is watched from a package Expo finds, before the app can listen, and told apart from one Android brings back', () => {
+    const code = read('android/src/main/java/com/gentlemobile/unifiedpush/GentleUnifiedPushPackage.kt');
+    expect(code).toMatch(/^package com\.gentlemobile\.unifiedpush$/m);
+    expect(code).toMatch(/\bimport\s+expo\.modules\.core\.interfaces\.Package\b/);
+    expect(code).toContain('override fun onActivityPreCreated(');
+    expect(code).toContain('override fun onNewIntent(');
+    expect(read('android/src/main/java/com/gentlemobile/unifiedpush/GentleUnifiedPushModule.kt')).toContain('Function("takeLaunchLink")');
+  });
+});

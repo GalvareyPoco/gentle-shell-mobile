@@ -5,7 +5,7 @@ import { BottomSheet } from '../BottomSheet';
 import { FormScrollView, revealOffset } from '../FormScrollView';
 import { useKeyboardLift } from '../keyboard';
 import { OverlayScreen } from '../OverlayScreen';
-import { boxesInWindow, fakeKeyboard, type FakeKeyboard } from '../testKeyboard';
+import { boxesInWindow, fakeKeyboard, type FakeKeyboard } from '../../testing/ui/testKeyboard';
 
 const H = Dimensions.get('window').height;
 const OSES = ['ios', 'android'] as const;

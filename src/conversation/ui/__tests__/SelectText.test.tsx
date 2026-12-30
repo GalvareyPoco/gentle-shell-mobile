@@ -6,7 +6,7 @@ import { JobsSheet } from '../../../controls/sheets/JobsSheet';
 import type { Job, SessionControls } from '../../../controls/controls';
 import { Said } from '../../../center/Said';
 import { Markdown } from '../../../markdown/Markdown';
-import { fakeBack } from '../../../shell/testBack';
+import { fakeBack } from '../../../testing/shell/testBack';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { SheetHost } from '../../../ui/SheetHost';
 import type { AssistantItem, Block, CustomItem, Item, ToolItem, UserItem } from '../../types';

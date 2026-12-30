@@ -37,8 +37,8 @@ export class FakeAgentControls {
   autoCompaction = true;
 
   get state(): Rec {
-    const { id, name, provider, contextWindow } = this.model;
-    return { model: { id, name, provider, contextWindow }, thinkingLevel: this.thinkingLevel };
+    const { id, name, provider, contextWindow, input } = this.model;
+    return { model: { id, name, provider, contextWindow, ...(input ? { input } : {}) }, thinkingLevel: this.thinkingLevel };
   }
 
   answer(command: Rec): { data?: Rec; error?: string } | undefined {

@@ -2,7 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
 import { BrowserStore } from '../../browser/store';
 import { MemoryStorage } from '../../machines/store';
-import { PLAYER, SNAPSHOT } from '../../music/fakeMusicHost';
+import { PLAYER, SNAPSHOT } from '../../testing/music/fakeMusicHost';
 import type { FakeConnection } from '../../relay/fakeTransport';
 import type { RelayMessage } from '../../relay/protocol';
 import { LayoutStore } from '../../state/layout';
@@ -10,9 +10,9 @@ import { keyOf, tabKey, TabStore } from '../../state/tabs';
 import { colors } from '../../theme';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
-import { fakeBack } from '../testBack';
-import { mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -75,8 +75,9 @@ describe('the right cluster', () => {
     await shellAt(1200);
     const labels = barLabels();
     const at = (label: string | RegExp) => labels.findIndex((l) => (typeof label === 'string' ? l === label : label.test(l)));
-    expect(at('Host')).toBe(1);
-    expect(at('Layout')).toBe(2);
+    expect(labels[0]).toMatch(/^Command center/);
+    expect(at('Host')).toBe(2);
+    expect(at('Layout')).toBe(3);
     expect(labels.slice(-4)).toEqual([expect.stringMatching(/^Notifications/), 'Floating terminal', 'Search', 'Menu']);
   });
 

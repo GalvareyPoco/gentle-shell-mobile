@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native';
 import { FleetProvider } from '../../../state/FleetContext';
 import { pump } from '../../../testing/relayHarness';
 import { toolsFleet } from '../../../testing/toolsHost';
-import { fakeKeyboard } from '../../../ui/testKeyboard';
+import { fakeKeyboard } from '../../../testing/ui/testKeyboard';
 import { TerminalScreen } from '../TerminalScreen';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 

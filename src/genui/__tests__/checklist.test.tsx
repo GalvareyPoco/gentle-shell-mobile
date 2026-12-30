@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { Surface } from '../Surface';
-import { checklistDetails, runPlanDetails } from '../testing/fixtures';
-import { finger } from '../testing/gesture';
-import { clone, lastEvent, onlyPrompt, sentPrompt } from '../testing/surface';
+import { checklistDetails, runPlanDetails } from '../../testing/genui/fixtures';
+import { finger } from '../../testing/genui/gesture';
+import { clone, lastEvent, onlyPrompt, sentPrompt } from '../../testing/genui/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const sendAll = () => fireEvent.press(screen.getByTestId('genui-send'));

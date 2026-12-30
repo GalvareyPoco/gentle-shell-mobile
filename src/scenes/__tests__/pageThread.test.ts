@@ -1,5 +1,5 @@
 import { readSceneMessage } from '../messages';
-import { runPage } from '../testing/sceneHarness';
+import { runPage } from '../../testing/scenes/sceneHarness';
 
 const ALTERNATING = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(0, 0, 10, 10, '#ffffff'); if (k % 2) g.rect(0, 0, 1, 1, '#ffffff'); } };";
 const STABLE = "SCENES.x = { draw(g, t) { g.rect(0, 0, 10, 10, '#ffffff'); } };";

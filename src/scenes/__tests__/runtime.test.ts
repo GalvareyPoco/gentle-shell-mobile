@@ -1,6 +1,6 @@
 import { readSceneMessage } from '../messages';
 import { SCENE_NAMES, sceneSource } from '..';
-import { runPage } from '../testing/sceneHarness';
+import { runPage } from '../../testing/scenes/sceneHarness';
 
 const DRAWS = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(0, 0, 10, 10, '#ffffff'); if (k % 2) g.rect(0, 0, 1, 1, '#ffffff'); } };";
 

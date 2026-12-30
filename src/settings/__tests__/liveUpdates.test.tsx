@@ -5,7 +5,7 @@ import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { setLiveUpdates } from '../../notifications/live';
 import { LiveUpdates } from '../../notifications/live/controller';
-import { FakeLive } from '../../notifications/live/testing/fakes';
+import { FakeLive } from '../../testing/notifications/live/fakes';
 import { FakeTransport } from '../../relay/fakeTransport';
 import { FleetProvider } from '../../state/FleetContext';
 import { FakeClock } from '../../testing/fakeClock';

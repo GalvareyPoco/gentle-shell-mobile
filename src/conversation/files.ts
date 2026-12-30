@@ -175,12 +175,31 @@ export function fitting(held: readonly AttachedFile[], came: readonly AttachedFi
   return { files, errors };
 }
 
+export function saveIn(session: { saveFile: SaveFile }, machine: string): SaveFile {
+  return async (name, data) => {
+    try {
+      return await session.saveFile(name, data);
+    } catch (error) {
+      if (error instanceof Error && /^unknown command\b/i.test(error.message)) throw new Error(t('phone.ui.files_unsupported', { machine }));
+      throw error;
+    }
+  };
+}
+
 export interface FilesPort {
   save: SaveFile;
   send(message: string): Promise<unknown>;
   left(): boolean;
   clock: Clock;
   more?: boolean;
+}
+
+function withSaved(error: unknown, files: readonly AttachedFile[]): unknown {
+  const names = files.filter((file) => file.path !== null).map((file) => file.name);
+  if (!names.length || !(error instanceof Error)) return error;
+  const why = /[.!?…]$/.test(error.message) ? error.message : `${error.message}.`;
+  const says = t('native.composer.files_saved_already', { why, names: names.join(', ') });
+  return error instanceof RelayRequestError ? new RelayRequestError(says, error.kind, error.reply) : new Error(says);
 }
 
 export async function sendWithFiles(text: string, files: readonly AttachedFile[], port: FilesPort): Promise<void> {
@@ -192,7 +211,7 @@ export async function sendWithFiles(text: string, files: readonly AttachedFile[]
     try {
       await file.save(port.save, port.clock);
     } catch (error) {
-      throw port.left() ? leftBehind() : error;
+      throw port.left() ? leftBehind() : withSaved(error, wanted());
     }
   }
   if (port.left()) throw leftBehind();

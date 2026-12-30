@@ -5,7 +5,7 @@ import { MemoryStorage } from '../../machines/store';
 import { RootNavigator } from '../../navigation/RootNavigator';
 import { MachinesScreen } from '../../screens/MachinesScreen';
 import { SettingsPageScreen, SettingsScreen } from '../../screens/SettingsScreen';
-import { marksFleet } from '../../shell/testShell';
+import { marksFleet } from '../../testing/shell/testShell';
 import { FleetProvider } from '../../state/FleetContext';
 import { TabStore } from '../../state/tabs';
 import { TabsProvider } from '../../state/TabsContext';

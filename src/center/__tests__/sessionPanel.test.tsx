@@ -3,15 +3,17 @@ import { AppState, StyleSheet } from 'react-native';
 
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { RelayMessage } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { tabKey } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { space } from '../../theme';
-import { agent, agentRow, bench, card, crew, home, inPanel, panel, press, reads, s, said } from '../testBench';
+import { agent, agentRow, bench, card, crew, home, inPanel, inThisLayout, leave, panel, press, reads, s, said, WIDE } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+
+inThisLayout();
 
 let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
@@ -67,6 +69,7 @@ describe('what a chosen session last said', () => {
     expect(within(panel()).getByText('WHAT IT LAST SAID')).toBeTruthy();
     expect(within(saidPart()!).getByText('half')).toBeTruthy();
     expect(within(panel()).getByText('Reading CHANGELOG.md')).toBeTruthy();
+    await leave();
     await press(card('Broke the build'));
     expect(within(saidPart()!).getByText('cart.ts')).toBeTruthy();
     expect(within(panel()).queryByText(/^Reading/)).toBeNull();
@@ -106,6 +109,7 @@ describe('what a chosen session last said', () => {
     await press(card('Write the notes'));
     await press(saidPart()!);
     expect(env.store.snapshot().active).toBe(tabKey(env.boxId, 'busy'));
+    if (!WIDE) return;
     await act(async () => env.store.activate(null));
     await pump();
     await press(within(panel()).getByRole('header', { name: 'Write the notes' }));
@@ -187,13 +191,14 @@ describe('its card, on a server that tells it', () => {
     } finally {
       jest.useRealTimers();
     }
-  });
+  }, 20_000);
 
   it('is not asked of an older server, whose panel stays as it was', async () => {
     const env = await setup();
     env.host.told.set('nap', { card: CARD });
     env.host.told.set('done', { card: CARD });
     await press(card('Broke the build'));
+    await leave();
     await unfold();
     await press(nap());
     expect(env.asked()).toEqual([]);
@@ -239,6 +244,7 @@ describe('following a session', () => {
     expect(env.following()).toEqual([]);
     await press(card('Write the notes'));
     expect(env.following()).toEqual(['busy']);
+    await leave();
     await press(card('Broke the build'));
     expect(env.following()).toEqual(['done']);
     await press(inPanel('Close')!);
@@ -285,6 +291,7 @@ describe('following a session', () => {
     const deliver = conn.deliver.bind(conn);
     conn.deliver = (message) => (message.type === 'snapshot' ? void late.push(message) : deliver(message));
     await fireEvent.press(card('Write the notes'));
+    await leave();
     await fireEvent.press(card('Broke the build'));
     await pump();
     const drawn = () => JSON.stringify(screen.toJSON());

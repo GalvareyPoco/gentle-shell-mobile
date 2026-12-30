@@ -65,12 +65,14 @@ function startsBlock(lines: string[], i: number): boolean {
 
 const toLines = (text: string): string[] => String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
 
+const DEEPEST = 12;
+
 export function parseMarkdown(text: string): MdBlock[] {
-  return blocks(toLines(text));
+  return blocks(toLines(text), 0);
 }
 
-function blocks(lines: string[]): MdBlock[] {
-  return spans(lines, 0).map((s) => s.block);
+function blocks(lines: string[], depth: number): MdBlock[] {
+  return spans(lines, 0, depth).map((s) => s.block);
 }
 
 interface Span {
@@ -79,7 +81,8 @@ interface Span {
   end: number;
 }
 
-function spans(lines: string[], from: number): Span[] {
+function spans(lines: string[], from: number, depth: number): Span[] {
+  const nests = depth < DEEPEST;
   const out: Span[] = [];
   let i = from;
   while (i < lines.length) {
@@ -114,15 +117,15 @@ function spans(lines: string[], from: number): Span[] {
       const width = Math.max(head.length, ...rows.map((r) => r.length));
       const cells = (row: string[]) => Array.from({ length: width }, (_, k) => parseInline(row[k] ?? ''));
       block = { type: 'table', head: cells(head), rows: rows.map(cells), align: Array.from({ length: width }, (_, k) => align[k] ?? null) };
-    } else if (QUOTE.test(line)) {
+    } else if (nests && QUOTE.test(line)) {
       const inner: string[] = [];
       while (i < lines.length && !blank(lines[i]) && (QUOTE.test(lines[i]) || inner.length)) {
         if (!QUOTE.test(lines[i]) && startsBlock(lines, i)) break;
         inner.push(lines[i++].replace(QUOTE, ''));
       }
-      block = { type: 'quote', blocks: blocks(inner) };
-    } else if (ITEM.test(line)) {
-      const [node, next] = list(lines, i);
+      block = { type: 'quote', blocks: blocks(inner, depth + 1) };
+    } else if (nests && ITEM.test(line)) {
+      const [node, next] = list(lines, i, depth + 1);
       block = node;
       i = next;
     } else {
@@ -135,7 +138,7 @@ function spans(lines: string[], from: number): Span[] {
   return out;
 }
 
-function list(lines: string[], start: number): [MdBlock, number] {
+function list(lines: string[], start: number, depth: number): [MdBlock, number] {
   const first = ITEM.exec(lines[start])!;
   const base = indentOf(first[1]);
   const ordered = /\d/.test(first[2]);
@@ -170,13 +173,13 @@ function list(lines: string[], start: number): [MdBlock, number] {
     items.push({ number: parseInt(m[2], 10), lines: body });
   }
   const startAt = ordered && Number.isFinite(items[0]?.number) ? items[0].number : 1;
-  return [{ type: 'list', ordered, start: startAt, items: items.map(listItem) }, i];
+  return [{ type: 'list', ordered, start: startAt, items: items.map((item) => listItem(item, depth)) }, i];
 }
 
-function listItem({ lines }: { lines: string[] }): ListItem {
+function listItem({ lines }: { lines: string[] }, depth: number): ListItem {
   const task = /^\[([ xX])\]\s+/.exec(lines[0]);
   const text = task ? [lines[0].slice(task[0].length), ...lines.slice(1)] : lines;
-  return { task: task ? { done: task[1] !== ' ' } : null, blocks: blocks(text) };
+  return { task: task ? { done: task[1] !== ' ' } : null, blocks: blocks(text, depth) };
 }
 
 const SAFE_URL = /^(https?:\/\/|mailto:)/i;
@@ -257,7 +260,7 @@ export function parseIncremental(text: string, previous?: ParsedMarkdown): Parse
   const blocksOut = continues ? previous.blocks.slice(0, kept) : [];
   const sources = continues ? previous.sources.slice(0, kept) : [];
   const starts = continues ? previous.starts.slice(0, kept) : [];
-  for (const span of spans(lines, from)) {
+  for (const span of spans(lines, from, 0)) {
     const source = lines.slice(span.start, span.end).join('\n');
     const at = blocksOut.length;
     const same = previous && continues && previous.starts[at] === span.start && previous.sources[at] === source;

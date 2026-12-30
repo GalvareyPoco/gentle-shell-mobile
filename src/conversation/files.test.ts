@@ -1,9 +1,10 @@
+import { resetLanguageForTest, setLanguageForTest } from '../i18n/store';
 import { RelayRequestError } from '../relay/client';
 import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { AttachedFile, cleanName, FILES_LIMIT, joinTexts, messageLine, SAVE_TIMEOUT_MS, sendWithFiles, serverPath, splitFiles, withFiles, type FileSource } from './files';
 import { ConversationSession } from './session';
-import { SESSION, snapshot } from './testFixtures';
+import { SESSION, snapshot } from '../testing/conversation/testFixtures';
 
 const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
@@ -146,6 +147,7 @@ describe('keeping a file on the session’s machine', () => {
 });
 
 describe('a message with files', () => {
+  afterEach(() => resetLanguageForTest());
   const files = (...names: string[]) => names.map((name) => new AttachedFile(source(name).file));
   const saver = (answer: (name: string) => Promise<string> = async (name) => `/up/${name}`) => jest.fn((name: string, _data: string) => answer(name));
   const port = (save = saver(), left = () => false) => ({ save, send: jest.fn(async (_text: string) => undefined), left, clock: new FakeClock() });
@@ -173,6 +175,31 @@ describe('a message with files', () => {
     await sendWithFiles('x', both, again);
     expect(again.save.mock.calls.map(([name]) => name)).toEqual(['b.txt']);
     expect(again.send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['en', 'no space left. Already on the machine: a.pdf, b.txt.'],
+    ['es', 'no space left. Ya en la máquina: a.pdf, b.txt.'],
+  ] as const)('when a later one can’t be saved, says which ones are already there, in %s; trying again saves only the rest', async (language, says) => {
+    setLanguageForTest(language);
+    const all = files('a.pdf', 'gone.txt', 'b.txt', 'c.txt', 'd.txt');
+    const full = port(
+      saver(async (name) => {
+        if (name === 'c.txt') throw new RelayRequestError('no space left', 'host');
+        return `/up/${name}`;
+      }),
+    );
+    all[1].remove();
+    await expect(sendWithFiles('x', all, full)).rejects.toMatchObject({ message: says, kind: 'host' });
+    expect(full.send).not.toHaveBeenCalled();
+    const again = port();
+    await sendWithFiles('x', all, again);
+    expect(again.save.mock.calls.map(([name]) => name)).toEqual(['c.txt', 'd.txt']);
+  });
+
+  it('when the first one can’t be saved, says only why', async () => {
+    const full = port(saver(() => Promise.reject(new Error('no space left'))));
+    await expect(sendWithFiles('x', files('a.pdf', 'b.txt'), full)).rejects.toMatchObject({ message: 'no space left' });
   });
 
   it('isn’t sent once the screen was left', async () => {

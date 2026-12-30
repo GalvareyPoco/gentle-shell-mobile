@@ -62,7 +62,7 @@ export function TabMark({ mark, shown, testID }: { mark: SessionMark; shown: boo
       inner = <PulseDot color={colors.accent} size={7} />;
       break;
     case 'idle':
-      inner = <Text style={[styles.flower, { color: shown ? colors.petal : colors.faint }]}>❀</Text>;
+      inner = <Text maxFontSizeMultiplier={1} style={[styles.flower, { color: shown ? colors.petal : colors.faint }]}>❀</Text>;
       break;
     default:
       inner = <Still mark={mark} />;

@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { BrowserCard, type BrowserCardProps } from '../BrowserCard';
 import type { BrowserPage } from '../store';
-import { lastView, viewCount } from '../testWebView';
+import { lastView, viewCount } from '../../testing/browser/testWebView';
 
-jest.mock('react-native-webview', () => jest.requireActual('../testWebView'));
+jest.mock('react-native-webview', () => jest.requireActual('../../testing/browser/testWebView'));
 
 const page = (over: Partial<BrowserPage> = {}): BrowserPage => ({ id: 1, url: 'https://example.com/docs', design: false, agent: false, machineId: null, source: '', shown: true, reloads: 0, ...over });
 

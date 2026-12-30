@@ -1,20 +1,20 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { BrowserStore } from '../../browser/store';
-import { lastView } from '../../browser/testWebView';
+import { lastView } from '../../testing/browser/testWebView';
 import type { Fleet } from '../../machines/fleet';
 import { MemoryStorage } from '../../machines/store';
 import { FleetProvider } from '../../state/FleetContext';
 import { LayoutStore } from '../../state/layout';
 import { TabStore } from '../../state/tabs';
 import { TabsProvider } from '../../state/TabsContext';
-import { fakeBack } from '../testBack';
-import { marksFleet } from '../testShell';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
-import { restoreWindow, setWindow } from '../testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { Shell } from '../Shell';
 
-jest.mock('react-native-webview', () => jest.requireActual('../../browser/testWebView'));
+jest.mock('react-native-webview', () => jest.requireActual('../../testing/browser/testWebView'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
 let back: ReturnType<typeof fakeBack>;

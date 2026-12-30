@@ -8,12 +8,11 @@ export interface Picked<I> {
 
 export type ReadPicked<I> = () => Promise<Picked<I>>;
 
-export const discardPicked = ({ files }: Picked<unknown>): void => files.forEach((file) => file.remove());
+const discardPicked = ({ files }: Picked<unknown>): void => files.forEach((file) => file.remove());
 
 export class Picks<I> {
   private reading = 0;
   private round = 0;
-  private take: ((picked: Picked<I>) => void) | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(private readonly keep: (picked: Picked<I>) => void) {}
@@ -24,13 +23,6 @@ export class Picks<I> {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
   };
-
-  attach(take: (picked: Picked<I>) => void): () => void {
-    this.take = take;
-    return () => {
-      if (this.take === take) this.take = null;
-    };
-  }
 
   cancel = (): void => {
     this.round++;
@@ -47,7 +39,7 @@ export class Picks<I> {
       picked = { images: [], files: [], errors: [error instanceof Error ? error.message : String(error)] };
     }
     if (round !== this.round) return discardPicked(picked);
-    (this.take ?? this.keep)(picked);
+    this.keep(picked);
     this.count(-1);
   }
 

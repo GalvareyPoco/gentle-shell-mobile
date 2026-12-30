@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { FakeClock } from '../../../testing/fakeClock';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { fakeAppState } from '../../../ui/testKeyboard';
+import { fakeAppState } from '../../../testing/ui/testKeyboard';
 import { ConversationView } from '../ConversationView';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -41,6 +42,21 @@ describe('ConversationView', () => {
     expect(screen.getByText("The session's agent stopped: the agent exited with code 1.")).toBeTruthy();
     expect(screen.getByTestId('ended-log').props.children).toBe('Error: no API key\n    at main.js:3');
     expect(screen.queryByLabelText('Message to the agent')).toBeNull();
+  });
+
+  it('opening it tries its machine at once, however long the next retry is away', async () => {
+    const clock = new FakeClock();
+    const relay = fakeRelay({ sessions: [SESSION] }, { clock });
+    relay.host.reachable = false;
+    await pump();
+    clock.advance(5000);
+    await pump();
+    clock.advance(4000);
+    relay.host.reachable = true;
+    expect(relay.client.state).toBe('unreachable');
+    await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" onBack={() => undefined} />);
+    await pump();
+    expect(relay.client.state).toBe('connected');
   });
 
   it('coming back to the app connects again at once, without waiting for the next retry', async () => {

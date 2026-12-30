@@ -1,6 +1,6 @@
 import { summarize } from '../model/diagram';
 import { machineKind, parseMachine } from '../model/state';
-import { stateDetails } from '../testing/fixtures';
+import { stateDetails } from '../../testing/genui/fixtures';
 
 describe('the state machine model', () => {
   const base = parseMachine(stateDetails.spec);

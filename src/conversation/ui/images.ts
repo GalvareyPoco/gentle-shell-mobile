@@ -7,7 +7,8 @@ import { Alert, Platform } from 'react-native';
 import { t } from '../../i18n';
 import type { ReadPicked } from '../picks';
 import type { OutgoingImage } from '../types';
-import { appDrafts, appStorage } from './appDrafts';
+import { conversationOf, NEW_CHAT, placeOf } from '../chatWork';
+import { appChats, appStorage } from './appChats';
 
 export const IMAGE_SIDE = 1600;
 export const IMAGE_BYTES = 1.5e6;
@@ -138,7 +139,7 @@ async function remember(chat: string | undefined): Promise<() => void> {
 function readTakenFor(raw: string | null): TakenFor | null {
   try {
     const { chat, before, tried } = JSON.parse(raw ?? '') as { chat: string; before: string[]; tried?: boolean };
-    const [machine] = JSON.parse(chat) as string[];
+    const machine = placeOf(chat);
     return Array.isArray(before) ? { chat, machine, before, tried: tried === true } : null;
   } catch {
     return null;
@@ -152,18 +153,20 @@ async function measured(file: File): Promise<ImagePicker.ImagePickerAsset> {
   return { uri: file.uri, width, height, mimeType: 'image/jpeg', fileSize: file.size };
 }
 
+const takenSince = ({ before }: TakenFor): File[] => pickerFiles().filter((file) => !before.includes(file.uri));
+
 async function recover(isKnown: (machine: string) => boolean): Promise<void> {
   const taken = readTakenFor(await appStorage().getItem(CAMERA_KEY));
   if (!taken) return;
-  const files = pickerFiles().filter((file) => !taken.before.includes(file.uri));
+  const files = takenSince(taken);
   const [photo] = files.filter((file) => file.size > 0).sort((a, b) => b.size - a.size);
   try {
     if (!photo && !taken.tried) return;
-    if (!isKnown(taken.machine)) return Alert.alert(t('native.composer.photo_lost'));
-    const drafts = appDrafts();
-    await drafts.load();
+    if (taken.chat !== NEW_CHAT && !isKnown(taken.machine)) return Alert.alert(t('native.composer.photo_lost'));
+    const chats = appChats();
+    await chats.load();
     const safe = !taken.tried && (await store(JSON.stringify({ ...taken, tried: true })));
-    await drafts.picks(taken.chat).add(async () => {
+    await chats.chat(taken.chat).attach(async () => {
       const image = photo && safe ? await measured(photo).then(readPhoto).catch(() => null) : null;
       return image ? { images: [image], files: [], errors: [] } : { images: [], files: [], errors: [t('native.composer.photo_lost')] };
     });
@@ -171,6 +174,20 @@ async function recover(isKnown: (machine: string) => boolean): Promise<void> {
     files.forEach((file) => drop(() => file));
     await store('');
   }
+}
+
+export interface PhotoChat {
+  machine: string;
+  sessionId: string;
+}
+
+export async function photoChat(isKnown: (machine: string) => boolean): Promise<PhotoChat | null> {
+  if (Platform.OS !== 'android') return null;
+  const taken = readTakenFor(await appStorage().getItem(CAMERA_KEY));
+  const chat = taken && conversationOf(taken.chat);
+  if (!chat || !isKnown(chat.machine)) return null;
+  if (!taken.tried && !takenSince(taken).some((file) => file.size > 0)) return null;
+  return chat;
 }
 
 export function recoverPhoto(isKnown: (machine: string) => boolean): Promise<void> {

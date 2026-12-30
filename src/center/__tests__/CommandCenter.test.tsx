@@ -2,18 +2,19 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
-import { draftKey } from '../../conversation/drafts';
-import { appDrafts } from '../../conversation/ui/appDrafts';
+import { chatKey } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { mountShell } from '../../shell/testShell';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { tabKey, TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
+import { inThisLayout, leave, phoneIt, WIDE, wideIt } from '../../testing/center/testBench';
 import { stateColor } from '../words';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
@@ -28,6 +29,8 @@ jest.mock('../words', () => {
 const drawnCards = jest.mocked(stateColor);
 const reducedMotion = Reanimated.useReducedMotion as jest.Mock;
 const MINUTE = 60_000;
+
+inThisLayout();
 
 let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
@@ -116,7 +119,7 @@ const sheet = () => screen.getByLabelText('Who you are talking to sheet');
 const choices = () => within(sheet()).getAllByTestId('center-recipient').map((r) => r.props.accessibilityLabel as string);
 
 describe('the Command center with sessions in every state', () => {
-  it('counts them in one line, in words', async () => {
+  wideIt('counts them in one line, in words', async () => {
     await center();
     expect(within(home()).getByTestId('center-totals')).toHaveTextContent('2 need you · 1 failed · 1 working · 1 idle · 1 asleep');
     expect(home().props.accessibilityLabel).toBe('Command center');
@@ -124,11 +127,11 @@ describe('the Command center with sessions in every state', () => {
 
   it('lists who needs you from the oldest, numbered, with how long each waits', async () => {
     await center();
-    expect(within(home()).getByText('2 sessions need you')).toBeTruthy();
+    if (WIDE) expect(within(home()).getByText('2 sessions need you')).toBeTruthy();
     expect(names('center-asks')).toEqual(['1. Approve the plan, Workstation · docs, 1h', '2. Pick a color, Workstation · shop, 2m']);
   });
 
-  it('says that nobody does, and shows no empty group', async () => {
+  wideIt('says that nobody does, and shows no empty group', async () => {
     await center({ box: [s('calm', 'Quiet one', 'idle', 30)] });
     expect(within(home()).getByText('No session needs you')).toBeTruthy();
     expect(names('center-asks')).toEqual([]);
@@ -141,14 +144,14 @@ describe('the Command center with sessions in every state', () => {
     env.laptop.reachable = false;
     await act(async () => env.laptop.dropAll());
     await pump();
-    expect(within(home()).getByText('No open session needs you')).toBeTruthy();
+    if (WIDE) expect(within(home()).getByText('No open session needs you')).toBeTruthy();
     expect(names('center-asks')).toEqual([]);
     expect(within(box('Laptop')).getByText('Connecting')).toBeTruthy();
     expect(cards('Laptop')).toEqual([]);
     expect(within(box('Laptop')).getByText('1 not reachable')).toBeTruthy();
   });
 
-  it('says why one failed, and shows three of them and the rest behind a row', async () => {
+  wideIt('says why one failed, and shows three of them and the rest behind a row', async () => {
     await center({ box: ['One', 'Two', 'Three', 'Four', 'Five'].map((title, i) => s(`f${i}`, title, 'error', i + 1, { error: 'rate limited' })) });
     expect(names('center-failed')).toEqual(['One', 'Two', 'Three'].map((title) => `${title}, Workstation · shop, failed, rate limited`));
     await press(within(home()).getByRole('button', { name: '2 more' }));
@@ -158,7 +161,20 @@ describe('the Command center with sessions in every state', () => {
 });
 
 describe('a session that finished', () => {
-  it('shows while it hasn’t been opened, and opening it takes it off', async () => {
+  phoneIt('is to review on its card while it hasn’t been opened, and opening it takes it off', async () => {
+    const env = await center({ box: [s('busy', 'Write the notes', 'working', 1)] });
+    await env.change('busy', { state: 'idle' });
+    expect(within(home()).getByRole('button', { name: 'Review: 1' })).toBeTruthy();
+    expect(cards('Workstation')).toEqual([expect.stringMatching(/^Write the notes, shop, finished/)]);
+    await press(card('Write the notes'));
+    await press(within(panel()).getByRole('button', { name: 'Open session' }));
+    await act(async () => env.store.activate(null));
+    await pump();
+    expect(cards('Workstation')).toEqual([]);
+    expect(within(home()).getByRole('button', { name: 'Review: 0' })).toBeTruthy();
+  });
+
+  wideIt('shows while it hasn’t been opened, and opening it takes it off', async () => {
     const env = await center({ box: [s('busy', 'Write the notes', 'working', 1)] });
     await env.change('busy', { state: 'idle' });
     expect(within(home()).getByText('1 FINISHED')).toBeTruthy();
@@ -180,7 +196,8 @@ describe('a session that finished', () => {
     await env.change('mine', { state: 'idle' });
     await act(async () => tabs.activate(null));
     await pump();
-    expect(names('center-finished')).toEqual(['Write the notes, Workstation · shop, finished']);
+    if (WIDE) expect(names('center-finished')).toEqual(['Write the notes, Workstation · shop, finished']);
+    else expect(cards('Workstation').map((c) => c.split(',').slice(0, 3).join())).toEqual(['Write the notes, shop, finished']);
   });
 });
 
@@ -212,7 +229,7 @@ describe('the box of each machine', () => {
     expect(cards('Workstation')).toEqual([
       'Pick a color, shop, needs you, 2m, 2 of 2 for you',
       'Approve the plan, docs, needs you, 1h, 1 of 2 for you',
-      'Broke the build, shop, failed, 5m',
+      `Broke the build, shop, failed, 5m${WIDE ? '' : ', npm test failed'}`,
       'Write the notes, shop, working, 1m',
     ]);
     expect(within(box('Workstation')).queryByText('Quiet one')).toBeNull();
@@ -223,7 +240,16 @@ describe('the box of each machine', () => {
     expect(within(box('Workstation')).getByRole('button', { name: '1 idle · 1 asleep' }).props.accessibilityState).toMatchObject({ expanded: true });
   });
 
-  it('gives a chosen idle one a card, and folds it again', async () => {
+  phoneIt('keeps a chosen idle one in its line, so nothing moves under its sheet', async () => {
+    await center();
+    await press(within(box('Workstation')).getByRole('button', { name: '1 idle · 1 asleep' }));
+    await press(within(home()).getAllByTestId('center-folded')[0]);
+    expect(within(panel()).getByRole('header', { name: 'Quiet one' })).toBeTruthy();
+    await leave();
+    expect(names('center-folded')).toHaveLength(2);
+  });
+
+  wideIt('gives a chosen idle one a card, and folds it again', async () => {
     await center();
     await press(within(box('Workstation')).getByRole('button', { name: '1 idle · 1 asleep' }));
     await press(within(home()).getAllByTestId('center-folded')[0]);
@@ -231,6 +257,23 @@ describe('the box of each machine', () => {
     expect(names('center-folded')).toEqual(['Sleepy one, shop, asleep, 5h']);
     await press(card('Quiet one'));
     expect(names('center-folded')).toHaveLength(2);
+  });
+
+  it('tries the connection of one out of reach again at once, and only there', async () => {
+    const env = await center({ lap: null });
+    const again = () => within(home()).queryByRole('button', { name: 'Try to connect to Laptop again' });
+    const dials = () => env.transport.connections.filter((conn) => conn.host === 'lap').length;
+    expect(within(home()).queryByRole('button', { name: /Workstation again/ })).toBeNull();
+    const before = dials();
+    await press(again()!);
+    expect(dials()).toBe(before + 1);
+    expect(again()!.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+    env.laptop.reachable = true;
+    await act(async () => void (await new Promise((done) => setTimeout(done, 1600))));
+    expect(again()!.props.accessibilityState).toMatchObject({ busy: false, disabled: false });
+    await press(again()!);
+    expect(again()).toBeNull();
+    expect(within(box('Laptop')).getByText('Connected')).toBeTruthy();
   });
 
   it('draws a long list a part at a time', async () => {
@@ -281,7 +324,7 @@ describe('the search', () => {
 });
 
 describe('a chosen session', () => {
-  it('says what is going on there and opens as a tab', async () => {
+  wideIt('says what is going on there and opens as a tab', async () => {
     const env = await center();
     await press(card('Broke the build'));
     expect(target().props.accessibilityLabel).toBe('Broke the build · Workstation · shop');
@@ -296,7 +339,19 @@ describe('a chosen session', () => {
     expect(screen.queryByTestId('home')).toBeNull();
   });
 
-  it('that waits says only that, with its place in the list, Open session and Later', async () => {
+  phoneIt('that waits says only that, with its place in the line, Open session and Later', async () => {
+    await center();
+    await press(asks('Pick a color'));
+    expect(within(panel()).getByText('2 of 2 for you')).toBeTruthy();
+    expect(within(panel()).getByText('Workstation · shop · needs you · 2m')).toBeTruthy();
+    expect(within(panel()).getByText('Open it to read it and answer, or write to it below.')).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Open session' })).toBeTruthy();
+    expect(within(panel()).getByRole('button', { name: 'Later' })).toBeTruthy();
+    await leave();
+    expect(names('center-asks')).toHaveLength(2);
+  });
+
+  wideIt('that waits says only that, with its place in the list, Open session and Later', async () => {
     await center();
     await press(asks('Pick a color'));
     expect(within(panel()).getByText('2 of 2 for you · 2m')).toBeTruthy();
@@ -308,7 +363,7 @@ describe('a chosen session', () => {
     expect(names('center-asks')).toHaveLength(2);
   });
 
-  it('chosen again leaves nobody chosen', async () => {
+  wideIt('chosen again leaves nobody chosen', async () => {
     await center();
     await press(card('Write the notes'));
     expect(field().props.placeholder).toBe('Write to “Write the notes”');
@@ -461,8 +516,10 @@ describe('the field', () => {
     await press(card('Write the notes'));
     expect(field().props.value).toBe('');
     await fireEvent.changeText(field(), 'For the notes');
+    await leave();
     await press(card('Broke the build'));
     expect(field().props.value).toBe('');
+    await leave();
     await press(card('Write the notes'));
     expect(field().props.value).toBe('For the notes');
     await act(async () => env.store.open({ machineId: env.boxId, sessionId: 'calm', title: 'Quiet one' }));
@@ -470,8 +527,18 @@ describe('the field', () => {
     expect(screen.queryByTestId('home')).toBeNull();
     await act(async () => env.store.activate(null));
     await pump();
+    const chooseTheNotes = async () => {
+      if (WIDE) return press(card('Write the notes'));
+      await press(target());
+      await press(within(sheet()).getByRole('button', { name: /^Write the notes/ }));
+    };
+    if (!WIDE) {
+      expect(field().props.value).toBe('A new thing');
+      await chooseTheNotes();
+    }
     expect(field().props.value).toBe('For the notes');
-    await press(card('Write the notes'));
+    expect(target().props.accessibilityLabel).toBe('Write the notes · Workstation · shop');
+    await chooseTheNotes();
     expect(field().props.value).toBe('A new thing');
   });
 
@@ -487,7 +554,7 @@ describe('the field', () => {
     await release();
     expect(screen.getByLabelText('Message to the agent').props.value).toBe('Try again');
     expect(env.prompts()).toHaveLength(1);
-    appDrafts().clear(draftKey('box:47471', 'bad'));
+    appChats().chat(chatKey('box:47471', 'bad')).clear();
   });
 });
 
@@ -496,11 +563,11 @@ describe('the text of the chosen session', () => {
     const env = await center();
     await press(card('Write the notes'));
     await fireEvent.changeText(field(), 'Mine');
-    await act(async () => appDrafts().giveBack(draftKey('box:47471', 'busy'), { text: 'Queued', images: [], notes: ['It came back'] }));
+    await act(async () => appChats().chat(chatKey('box:47471', 'busy')).giveBack({ text: 'Queued', images: [], notes: ['It came back'] }));
     expect(field().props.value).toBe('Queued\n\nMine');
     expect(note()).toHaveTextContent('It came back');
     expect(env.prompts()).toEqual([]);
-    appDrafts().clear(draftKey('box:47471', 'busy'));
+    appChats().chat(chatKey('box:47471', 'busy')).clear();
   });
 });
 
@@ -623,6 +690,7 @@ describe('motion', () => {
     await center();
     await press(card('Broke the build'));
     expect(moving()).toEqual([]);
+    await leave();
     const fold = () => within(box('Workstation')).getByRole('button', { name: '1 idle · 1 asleep' });
     await press(fold());
     expect(names('center-folded')).toHaveLength(2);
@@ -636,11 +704,11 @@ describe('in Spanish', () => {
     setLanguageForTest('es');
     await center();
     expect(home().props.accessibilityLabel).toBe('Command center');
-    expect(within(home()).getByTestId('center-totals')).toHaveTextContent('2 para ti · 1 con error · 1 trabajando · 1 sin actividad · 1 en reposo');
-    expect(within(home()).getByText('2 sesiones te necesitan')).toBeTruthy();
+    if (WIDE) expect(within(home()).getByTestId('center-totals')).toHaveTextContent('2 para ti · 1 con error · 1 trabajando · 1 sin actividad · 1 en reposo');
+    if (WIDE) expect(within(home()).getByText('2 sesiones te necesitan')).toBeTruthy();
     expect(field().props.placeholder).toBe('Dale un objetivo o pregunta qué está pasando');
     await press(within(home()).getAllByTestId('center-asks')[0]);
-    expect(within(panel()).getByText('1 de 2 para ti · 1 h')).toBeTruthy();
+    expect(within(panel()).getByText(WIDE ? '1 de 2 para ti · 1 h' : '1 de 2 para ti')).toBeTruthy();
     expect(within(panel()).getByRole('button', { name: 'Más tarde' })).toBeTruthy();
     expect(within(panel()).getByRole('button', { name: 'Abrir la sesión' })).toBeTruthy();
   });

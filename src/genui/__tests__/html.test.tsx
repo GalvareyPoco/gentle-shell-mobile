@@ -4,7 +4,7 @@ import { Text } from 'react-native';
 import { HtmlRendererProvider } from '../HtmlRenderer';
 import { HTML_CSP, htmlDocument } from '../kinds/HtmlView';
 import { Surface } from '../Surface';
-import { htmlDetails } from '../testing/fixtures';
+import { htmlDetails } from '../../testing/genui/fixtures';
 
 describe('the html surface', () => {
   it('shows an html page only through renderHtml, sandboxed with its data', async () => {

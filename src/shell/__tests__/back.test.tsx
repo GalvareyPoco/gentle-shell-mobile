@@ -11,9 +11,9 @@ import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { barSwipe } from '../Drawer';
-import { fakeBack } from '../testBack';
-import { marksFleet, mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

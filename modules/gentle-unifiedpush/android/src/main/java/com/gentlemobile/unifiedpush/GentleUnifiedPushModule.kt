@@ -29,6 +29,10 @@ class GentleUnifiedPushModule : Module() {
       if (current === this@GentleUnifiedPushModule) current = null
     }
 
+    Function("takeLaunchLink") {
+      LaunchLink.current.take()
+    }
+
     AsyncFunction("distributors") { ->
       val pm = context.packageManager
       UnifiedPush.getDistributors(context)

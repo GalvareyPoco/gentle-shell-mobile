@@ -2,7 +2,7 @@ import { LICENSE_TEXTS } from '../../screens/licenses.generated';
 import { SCENE_NAMES, sceneSource } from '..';
 import { SCENE_FONT_BOLD_WOFF2, SCENE_FONT_CODEPOINTS, SCENE_FONT_FAMILY, SCENE_FONT_REGULAR_WOFF2 } from '../font.generated';
 import { SCENE_CELL_SCALES, SCENE_CSP, scenePage } from '../page';
-import { FAKE_ASCENT, FAKE_DESCENT, kitApi, PAGE_DEFAULTS, runPage } from '../testing/sceneHarness';
+import { FAKE_ASCENT, FAKE_DESCENT, kitApi, PAGE_DEFAULTS, runPage } from '../../testing/scenes/sceneHarness';
 import { flush } from '../../testing/relayHarness';
 
 /* eslint-disable @typescript-eslint/no-require-imports -- Node built-ins, loaded only by this test */

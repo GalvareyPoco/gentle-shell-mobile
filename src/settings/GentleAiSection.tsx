@@ -155,7 +155,8 @@ export function GentleAiSection({ link, machine }: { link: DesktopLink; machine:
   }, [link, readPersona, readBackground]);
 
   const choosePersona = async (mode: Persona) => {
-    if (!persona || personaWriter.locked || storeProblem(persona)) return;
+    if (!persona || storeProblem(persona)) return;
+    if (personaWriter.locked) return setPersonaNote({ text: t('native.profiles.under_way'), failed: true });
     setPersonaPending(mode);
     setPersonaNote(null);
     try {
@@ -187,7 +188,7 @@ export function GentleAiSection({ link, machine }: { link: DesktopLink; machine:
   };
 
   const sendBackground = async (policy: Policy, token?: string) => {
-    if (backgroundLock.current) return;
+    if (backgroundLock.current) return setNote({ text: t('native.profiles.under_way'), failed: true });
     backgroundLock.current = true;
     setPending(true);
     setNote(null);
@@ -197,6 +198,7 @@ export function GentleAiSection({ link, machine }: { link: DesktopLink; machine:
       if (!mounted.current) return;
       setBackground(answer.state);
       if (answer.kind === 'confirm') {
+        setNote(null);
         setConfirm({ policy, title: answer.title, message: answer.message, token: answer.token });
       } else {
         setAsked(null);

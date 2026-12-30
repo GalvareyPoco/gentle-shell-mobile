@@ -3,8 +3,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { Linking, Platform } from 'react-native';
 
 import { MemoryStorage } from '../../../machines/store';
+import { chatWith } from '../../../testing/chatWork';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { DraftStore } from '../../drafts';
+import { ChatWorks } from '../../chatWork';
 import { Composer } from '../Composer';
 import { ConversationView } from '../ConversationView';
 import type { PickedImage } from '../images';
@@ -89,8 +90,8 @@ function shoots(over: object = {}) {
 async function open() {
   const relay = fakeRelay({ sessions: [{ id: 's-1', title: 'T', cwd: '/home/me/shop', state: 'idle', since: 1 }] });
   await pump();
-  const drafts = new DraftStore<PickedImage>({ storage: new MemoryStorage() });
-  const node = <ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" drafts={drafts} onBack={() => undefined} />;
+  const drafts = new ChatWorks<PickedImage>({ storage: new MemoryStorage() });
+  const node = <ConversationView relay={relay.client} machineId="m-1" sessionId="s-1" title="T" machineName="Workstation" chats={drafts} onBack={() => undefined} />;
   const view = await render(node);
   await pump();
   return { relay, view, node };
@@ -190,7 +191,7 @@ describe('taking a photo from the clip', () => {
   });
 
   it('without a file picker the clip offers the photo and the images; with neither, it opens the images', async () => {
-    const props = { disabled: false, working: false, filePicker: null, onSend: async () => undefined, onStop: async () => undefined };
+    const props = { work: chatWith(), disabled: false, working: false, filePicker: null, onSend: async () => undefined, onStop: async () => undefined };
     const view = await render(<Composer {...props} />);
     await press('Attach');
     expect(screen.getByLabelText('Take a photo')).toBeTruthy();

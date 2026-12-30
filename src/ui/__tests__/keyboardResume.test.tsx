@@ -6,7 +6,7 @@ import { BottomSheet } from '../BottomSheet';
 import { FormScrollView } from '../FormScrollView';
 import { useKeyboardLift } from '../keyboard';
 import { OverlayScreen } from '../OverlayScreen';
-import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../testKeyboard';
+import { fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../testing/ui/testKeyboard';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const H = Dimensions.get('window').height;
@@ -163,6 +163,7 @@ describe.each(OSES)('back from the background on %s', (os) => {
   });
 
   it('the animated lift does not follow Reanimated’s frame while away nor after a return without a keyboard, until the keyboard shows again', async () => {
+    keyboard.behind(300);
     await render(<AnimatedProbe />);
     expect(await animated()).toBe(FRAME);
     await keyboard.show(300);
@@ -185,10 +186,67 @@ describe.each(OSES)('back from the background on %s', (os) => {
     expect(await animated()).toBe(FRAME);
   });
 
+  it('the animated lift does not take the frame of a keyboard that went with the last screen, until one shows here', async () => {
+    await render(<AnimatedProbe />);
+    expect(await animated()).toBe(0);
+    await keyboard.show(300);
+    expect(await animated()).toBe(FRAME);
+  });
+
+  it('nor when the last screen says late, once this one is here, that its keyboard went', async () => {
+    keyboard.behind(300);
+    await render(<AnimatedProbe />);
+    await keyboard.hide();
+    expect(await animated()).toBe(0);
+    await keyboard.show(300);
+    expect(await animated()).toBe(FRAME);
+    await keyboard.hide();
+    expect(await animated()).toBe(FRAME);
+  });
+
   it('an ordinary hide (no trip to the background) keeps Reanimated in charge of the way down', async () => {
     await render(<AnimatedProbe />);
     await keyboard.show(300);
     await keyboard.hide();
     expect(await animated()).toBe(FRAME);
+  });
+
+  it('a keyboard up on return counts as shown here, even when none had shown before', async () => {
+    await render(<AnimatedProbe />);
+    expect(await animated()).toBe(0);
+    await app.set('background');
+    keyboard.behind(300);
+    await app.set('active');
+    expect(await animated()).toBe(FRAME);
+    await keyboard.hide();
+    expect(await animated()).toBe(0);
+  });
+
+  it('one that shows again after the return is an ordinary one: Reanimated draws its way down', async () => {
+    await render(<AnimatedProbe />);
+    await awayAndBack(300);
+    await keyboard.show(280);
+    await keyboard.hide();
+    expect(await animated()).toBe(FRAME);
+  });
+
+  it('one that went with the last screen is still not taken after a floating one, nor after a trip to the background', async () => {
+    await render(<AnimatedProbe />);
+    await keyboard.show(0);
+    expect(await animated()).toBe(0);
+    await app.set('background');
+    keyboard.behind(null);
+    await app.set('active');
+    expect(await animated()).toBe(0);
+  });
+
+  it('the lift takes a keyboard already up when the screen comes, and lets it go when it hides', async () => {
+    keyboard.behind(300);
+    await render(<Probe />);
+    expect(read('overlap')).toBe(300);
+    expect(read('up')).toBe('true');
+    await keyboard.hide();
+    expect(read('overlap')).toBe(0);
+    expect(read('up')).toBe('false');
   });
 });

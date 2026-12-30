@@ -222,6 +222,13 @@ describe('the machine boxes', () => {
     expect(keys(box.folded)).toEqual(['box/i']);
   });
 
+  it('give a quiet one that is tied to another by an arrow a card too, in its place', () => {
+    const [box, lap] = machineBoxes(all, sessions, '', null, new Set(['box/i', 'lap/x']));
+    expect(keys(box.cards)).toEqual(keys(sessions.filter(({ machineId, key }) => machineId === 'box' && key !== 'box/s')));
+    expect(keys(box.folded)).toEqual(['box/s']);
+    expect([keys(lap.cards), keys(lap.folded)]).toEqual([['lap/x'], []]);
+  });
+
   it('show only what a search finds, as cards, folded or not', () => {
     const found = machineBoxes(all, sessions, ' migracion ', null);
     expect(found.map((b) => [b.machineId, b.count, keys(b.cards), b.folded.length])).toEqual([['lap', 1, ['lap/x'], 0]]);
@@ -284,7 +291,7 @@ describe('the layout', () => {
   });
 
   it('shows as many cards side by side as fit, three at most', () => {
-    expect([0, 356, 375, 376, 567, 568, 2000].map(columns)).toEqual([1, 1, 1, 2, 2, 3, 3]);
+    expect([0, 356, 405, 406, 635, 636, 2000].map(columns)).toEqual([1, 1, 1, 2, 2, 3, 3]);
   });
 });
 

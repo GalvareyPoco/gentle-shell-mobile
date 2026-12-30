@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useContext, useEffect, useRef, type ComponentRef, type ReactNode, type Ref } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, useWindowDimensions, View, type ScrollView, type ViewProps } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { useT } from '../i18n';
 import { colors, island, space, touch, type } from '../theme';
@@ -16,46 +17,58 @@ export interface BottomSheetProps {
   title: string;
   label?: string;
   closeLabel?: string;
+  testID?: string;
+  mark?: ReactNode;
+  detail?: ReactNode;
+  footer?: ReactNode;
+  scrollViewRef?: Ref<ComponentRef<typeof ScrollView>>;
+  touches?: Pick<ViewProps, 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel'>;
   onClose(): void;
   children: ReactNode;
 }
 
 const TOP_ROOM = 56;
 
-export function BottomSheet({ title, label, closeLabel, onClose, children }: BottomSheetProps) {
+export function BottomSheet(props: BottomSheetProps) {
   useTheme();
-  useBackClose(onClose);
-  return useHostedSheet(
-    <SheetFrame title={title} label={label} closeLabel={closeLabel} onClose={onClose}>
-      {children}
-    </SheetFrame>,
-  );
+  useBackClose(props.onClose);
+  return useHostedSheet(<SheetFrame {...props} />);
 }
 
-function SheetFrame({ title, label, closeLabel, onClose, children }: BottomSheetProps) {
+function SheetFrame({ title, label, closeLabel, testID, mark, detail, footer, scrollViewRef, touches, onClose, children }: BottomSheetProps) {
   useTheme();
   const t = useT();
   const { lift: overlap, ref, onLayout } = useKeyboardLift();
   const { height } = useWindowDimensions();
+  const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const heading = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => {
+    if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
+  }, []);
   const lift = overlap > 0 ? { bottom: overlap, maxHeight: Math.max(160, Math.min(height * 0.85, height - overlap - TOP_ROOM)) } : null;
   return (
     <View ref={ref} onLayout={onLayout} style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Scrim onPress={onClose} />
       <View testID="sheet-place" pointerEvents="box-none" style={[styles.sheet, lift]}>
       <PopIn style={styles.fill}>
-        <View accessibilityLabel={label ?? t('native.ui.sheet_named', { title })} style={styles.inner}>
+        <View testID={testID} accessibilityViewIsModal accessibilityLabel={label ?? t('native.ui.sheet_named', { title })} style={styles.inner} {...touches}>
           <View style={styles.grab} />
           <View style={styles.header}>
-            <Text style={styles.heading} numberOfLines={1}>
-              {title}
-            </Text>
+            {mark}
+            <View style={styles.names}>
+              <Text ref={heading} accessibilityRole="header" style={styles.heading} numberOfLines={detail ? 2 : 1}>
+                {title}
+              </Text>
+              {detail}
+            </View>
             <Pressable accessibilityRole="button" accessibilityLabel={closeLabel ?? t('session.agents.close')} onPress={onClose} hitSlop={6} style={styles.close}>
               <Icon name="x" color={colors.muted} size={18} />
             </Pressable>
           </View>
-          <FormScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <FormScrollView scrollViewRef={scrollViewRef} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {children}
           </FormScrollView>
+          {footer ? <View style={[styles.footer, { paddingBottom: space.gap + (overlap > 0 ? 0 : bottom) }]}>{footer}</View> : null}
         </View>
       </PopIn>
       </View>
@@ -75,7 +88,9 @@ const styles = themed(() => StyleSheet.create({
   },
   grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, marginTop: space.gap },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.gap, paddingLeft: space.section, paddingRight: space.gap, paddingTop: space.gutter },
-  heading: { flex: 1, color: colors.fg, fontSize: type.body, fontWeight: '600' },
+  names: { flex: 1, minWidth: 0, gap: 2 },
+  heading: { color: colors.fg, fontSize: type.body, fontWeight: '600' },
   close: { width: touch, height: touch, alignItems: 'center', justifyContent: 'center' },
+  footer: { flexShrink: 0, gap: space.gap, paddingHorizontal: space.inset, paddingTop: space.gap, borderTopWidth: 1, borderTopColor: colors.border },
   body: { padding: space.section, paddingTop: space.gap, gap: space.gap },
 }));

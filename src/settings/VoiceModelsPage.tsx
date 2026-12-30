@@ -7,6 +7,7 @@ import { colors, radius, space, touch, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
 import { themed, useTheme } from '../theme/store';
 import { Button, styles as common } from '../ui/common';
+import { formatSize } from '../ui/size';
 import { dictationLanguage } from '../voice/language';
 import { appLocalVoice, type LocalVoice } from '../voice/local/app';
 import { useModels } from '../voice/local/useModels';
@@ -42,10 +43,6 @@ const FAILURE: Record<FailureReason, TextKey> = {
   checksum: 'native.settings.voice_models.failed.checksum',
   storage: 'native.settings.voice_models.failed.storage',
 };
-
-function formatSize(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.round(bytes / 1e6)} MB`;
-}
 
 function formatMemory(bytes: number): string {
   return `${Number((bytes / 1024 ** 3).toFixed(1))} GB`;

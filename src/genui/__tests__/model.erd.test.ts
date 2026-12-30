@@ -1,6 +1,6 @@
 import { summarize } from '../model/diagram';
 import { erdKind, parseErd } from '../model/erd';
-import { erdDetails } from '../testing/fixtures';
+import { erdDetails } from '../../testing/genui/fixtures';
 
 describe('the data model', () => {
   const base = parseErd(erdDetails.spec);

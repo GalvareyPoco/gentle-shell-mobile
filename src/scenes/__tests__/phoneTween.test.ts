@@ -1,4 +1,4 @@
-import { fakeContext, kitFrame, runPage } from '../testing/sceneHarness';
+import { fakeContext, kitFrame, runPage } from '../../testing/scenes/sceneHarness';
 
 const NOW_AND_THEN = "let k = 0; SCENES.x = { draw(g, t) { k++; g.rect(t * 100, 10, 10, 10, '#ffffff'); if (k % 3 === 0) g.rect(0, 0, 1, 1, '#ffffff'); } };";
 const SLIDES = "SCENES.x = { draw(g, t) { g.rect(t * 100, 10, 10, 10, '#ffffff'); } };";

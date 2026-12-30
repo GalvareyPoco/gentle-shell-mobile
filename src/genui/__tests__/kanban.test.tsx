@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { Surface } from '../Surface';
-import { kanbanDetails } from '../testing/fixtures';
-import { finger, touchTap } from '../testing/gesture';
-import { clone, lastEvent, onlyPrompt } from '../testing/surface';
+import { kanbanDetails } from '../../testing/genui/fixtures';
+import { finger, touchTap } from '../../testing/genui/gesture';
+import { clone, lastEvent, onlyPrompt } from '../../testing/genui/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const card = (id: string) => screen.getByTestId(`kanban-card-${id}`);

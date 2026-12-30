@@ -3,7 +3,7 @@ import { Linking } from 'react-native';
 
 import { FleetProvider } from '../../state/FleetContext';
 import { SettingsPageScreen } from '../../screens/SettingsScreen';
-import { marksFleet, mountShell } from '../../shell/testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { FakeHost } from '../../relay/fakeTransport';
 import { pump } from '../../testing/relayHarness';
 import { AddMachineScanner } from '../AddMachineScanner';

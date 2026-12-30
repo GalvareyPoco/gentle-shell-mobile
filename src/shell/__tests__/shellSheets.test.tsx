@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { SheetHost } from '../../ui/SheetHost';
 import { AddMachineSheet, EndSessionSheet, ShellMenuSheet, TabMenuSheet } from '../ShellSheets';
-import { fakeBack } from '../testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 
 let back: ReturnType<typeof fakeBack>;
 beforeEach(() => {

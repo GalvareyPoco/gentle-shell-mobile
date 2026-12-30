@@ -1,20 +1,24 @@
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { appChats } from '../conversation/ui/appChats';
 import { MemoryStorage, type KeyValueStorage } from '../machines/store';
 import { AttentionStore } from './attention';
+import { Letters } from './live/letters';
+import type { Scene } from './live/traffic';
 import type { Attention } from './rules';
-import { Talk, type TalkState } from './talk';
+import { laidOut, Talk, type Screen, type TalkState } from './talk';
 
 export interface Center {
   attention: AttentionStore;
   talk: Talk;
+  letters: Letters;
 }
 
 export function createCenter(storage: KeyValueStorage): Center {
   const attention = new AttentionStore(storage);
   void attention.load();
-  return { attention, talk: new Talk({ drafts: appDrafts() }) };
+  const letters = new Letters();
+  return { attention, letters, talk: new Talk({ chats: appChats(), onSent: (to, text, sent) => letters.wrote(to, text, sent) }) };
 }
 
 let app: Center | null = null;
@@ -52,7 +56,16 @@ export function useFinishedIn(attention: AttentionStore): readonly string[] {
   return useSyncExternalStore(attention.subscribe, finished, finished);
 }
 
-export function useTalk(): { talk: Talk; state: TalkState } {
+export function useLetters(): { letters: Letters; scene: Scene } {
+  const { letters } = useCenter();
+  return { letters, scene: useSyncExternalStore(letters.subscribe, letters.snapshot, letters.snapshot) };
+}
+
+export function useTalk(wide: boolean): { talk: Talk; screen: Screen; state: TalkState } {
   const { talk } = useCenter();
-  return { talk, state: useSyncExternalStore(talk.subscribe, talk.snapshot, talk.snapshot) };
+  const [id] = useState(() => ({}));
+  const screen = useMemo(() => ({ id, wide }), [id, wide]);
+  const kept = useSyncExternalStore(talk.subscribe, talk.snapshot, talk.snapshot);
+  useLayoutEffect(() => talk.drawnOn(screen), [talk, screen]);
+  return { talk, screen, state: useMemo(() => laidOut(kept, screen), [kept, screen]) };
 }

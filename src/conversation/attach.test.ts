@@ -7,7 +7,7 @@ import { fakeRelay, flush } from '../testing/relayHarness';
 import { followConversation } from './follow';
 import { LinkDownError } from './liveWait';
 import { ConversationSession, SHELL_ATTACHMENTS } from './session';
-import { event, PNG, SESSION, snapshot } from './testFixtures';
+import { event, PNG, SESSION, snapshot } from '../testing/conversation/testFixtures';
 
 const SESSIONS = [{ id: 's-1', title: 'Tidy', cwd: '/home/me/shop', state: 'working', since: 1 }];
 
@@ -176,7 +176,7 @@ describe('! commands', () => {
         await flush();
         await pass(0);
       };
-      return { conn, conv, said, requests, respond, pass };
+      return { client, conn, conv, said, requests, respond, pass };
     }
 
     it('has it once it answers what was asked right behind it', async () => {
@@ -210,8 +210,8 @@ describe('! commands', () => {
     });
 
     it('a command that fails as it goes out, with what goes behind it, was not taken', async () => {
-      const { conv, pass } = await ready();
-      jest.spyOn(conv, 'command').mockImplementation(() => Promise.reject(new LinkDownError('the link is down')));
+      const { client, conv, pass } = await ready();
+      jest.spyOn(client, 'request').mockImplementation(() => Promise.reject(new LinkDownError('the link is down')));
       const { taken } = conv.shell('!ls');
       const said = taken.then(() => 'taken', (error: Error) => error.message);
       await flush();

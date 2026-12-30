@@ -1,6 +1,6 @@
 import { readSceneMessage, SCENE_MESSAGE_LIMIT } from '../messages';
 import { scenePage, veilAlpha } from '../page';
-import { PAGE_DEFAULTS, runPage } from '../testing/sceneHarness';
+import { PAGE_DEFAULTS, runPage } from '../../testing/scenes/sceneHarness';
 
 const SLIDES = "SCENES.x = { draw(g, t) { g.rect(t * 100, 10, 10, 10, '#ffffff'); } };";
 const GROWS = "let k = 0; SCENES.x = { draw(g, t) { k++; for (let i = 0; i < k % 5 + 1; i++) g.rect(i, 0, 1, 1, '#ffffff'); } };";

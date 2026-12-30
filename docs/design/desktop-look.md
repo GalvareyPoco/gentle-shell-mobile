@@ -145,9 +145,13 @@ On the phone:
 - **Command center** = the screen with no tab: the field, the panel and a
   `panel` box per machine with `surface` cards (warning border when a session
   needs you, `raised` with a petal border when chosen); its subagents hang under
-  it as smaller cards on a line. One column; from
-  880 dp the 400 dp panel goes beside the boxes. Not drawn: the line that
-  joins the field and the boxes, the dotted grid, and lights and arrows.
+  it as smaller cards on a line. From
+  880 dp the 400 dp panel goes beside the boxes. Narrower, the phone's own
+  screen: five counts, who needs you, the boxes with one column of cards, the
+  field at the bottom and the panel as a sheet, with the desktop's lights and
+  arrows; the desktop draws no arrows in one column, the phone does, at the
+  right of the cards. Not drawn: the line that joins the field and the boxes,
+  the dotted grid, and lights and arrows in the wide layout.
 - **Palette** = a full-screen search sheet reached from the top bar: sessions,
   machines, folders, slash commands, screens.
 - **Settings** = the desktop's categories as a list, then a page: General,
@@ -400,6 +404,20 @@ screens, dialogs and menus; `popover_in` 300 ms spring; scrim 220 ms; `pulse`
 over it, words from 14 px under, 10 px over or 22 px aside and buttons only
 from 40 % opacity; a machine's folded line 340 ms open and 220 ms closed;
 notes 220 ms. All stand still under reduced motion.
+
+The phone's map (`command_center/traffic.rs`, `core/command_center.rs`,
+`src/center/live/`): what changes place goes there in 340 ms (220 folding),
+ease-out-quint, and what is new comes by opacity where it stays, or out of the
+line that was pressed. A light takes 420 ms, ease-in-out, head 7 and trail
+70/2/0.25, 40/3/0.5, 16/4/0.85 over a line of 1.5 at 0.35; four at once, in
+turns on one line, waiting 2000 ms at most. The flash of who gets it goes in
+220 ms; its note (236 × 40) grows from 16 in 220 ms and begins to go 2700 ms
+after the light left. An arrow (dashes 6/5, head 8, lanes 6 apart, six pairs)
+comes and goes by opacity in 220 ms and its dashes stand still. The last
+message rises 6 in 220 ms. The dot of a card at work breathes. Between sessions,
+and from the person, all is `petal`; a subagent's reply is `info`, its question
+`warning`, its result `success` and its failure `danger`. With reduced motion
+the line, the ring and the note are there at once and leave when read.
 
 ### Water reminder
 

@@ -1,8 +1,8 @@
 import { intersects, labelSize } from '../layout/graph';
 import { stateCanvas, stateLayout } from '../layout/state';
 import { parseMachine, transitionText } from '../model/state';
-import { stateDetails } from '../testing/fixtures';
-import { onEdge, orthogonal } from '../testing/geometry';
+import { stateDetails } from '../../testing/genui/fixtures';
+import { onEdge, orthogonal } from '../../testing/genui/geometry';
 import type { StateSpec } from '../types';
 
 describe('stateLayout', () => {

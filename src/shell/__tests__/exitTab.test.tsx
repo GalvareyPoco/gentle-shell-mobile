@@ -4,7 +4,7 @@ import { MemoryStorage } from '../../machines/store';
 import { TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
-import { mountShell } from '../testShell';
+import { mountShell } from '../../testing/shell/testShell';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 

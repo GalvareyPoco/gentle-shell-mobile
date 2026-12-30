@@ -1,8 +1,8 @@
 import { colors } from '../../theme';
 import { COLUMN_ROW, columnY, erdCanvas, erdLayout, TABLE_HEADER, TABLE_W, tableHeight } from '../layout/erd';
 import { parseErd } from '../model/erd';
-import { erdDetails } from '../testing/fixtures';
-import { orthogonal } from '../testing/geometry';
+import { erdDetails } from '../../testing/genui/fixtures';
+import { orthogonal } from '../../testing/genui/geometry';
 import type { ErdSpec } from '../types';
 
 describe('erdLayout', () => {

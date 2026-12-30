@@ -3,7 +3,7 @@ import { FakeClock } from '../../testing/fakeClock';
 import { flush } from '../../testing/relayHarness';
 import { MusicController, nextPoll } from '../controller';
 import { MusicCtl, SLOW_TIMEOUT_MS } from '../ctl';
-import { PLAYER, SNAPSHOT, STOPPED, fakeMusicHost } from '../fakeMusicHost';
+import { PLAYER, SNAPSHOT, STOPPED, fakeMusicHost } from '../../testing/music/fakeMusicHost';
 
 describe('nextPoll (mod.rs next_poll, INACTIVE_POLL)', () => {
   const base = { available: true, foreground: true, open: false, running: false };

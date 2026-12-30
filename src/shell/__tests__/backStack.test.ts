@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { keyOf, type TabRef, type TabsState } from '../../state/tabs';
 import { backStep, rememberShown, tabToGoBackTo } from '../back';
 import { useShellBack, type BackActions, type BackInput } from '../backStack';
-import { fakeBack } from '../testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 
 const tab = (id: string): TabRef => ({ machineId: 'box', sessionId: id, title: id });
 const A = tab('a');
@@ -160,6 +160,30 @@ describe('the shown tabs’ history', () => {
     expect(h).toHaveLength(20);
   });
 
+  it('past 20 still knows whether the app started on the Command center, and never takes a visit to it for that', () => {
+    const after = (start: (string | null)[]) => Array.from({ length: 30 }, (_, i) => `m/${i % 2 ? 'a' : 'b'}`).reduce<(string | null)[]>(rememberShown, start);
+    const started = after([null]);
+    expect(started).toHaveLength(20);
+    expect(started[0]).toBeNull();
+    expect(tabToGoBackTo([null, 'm/a'], shown(['a', 'b'], 'a'))).toEqual({ key: null, history: [null] });
+    expect(tabToGoBackTo(started, shown(['a'], 'a'))).toEqual({ key: null, history: [null] });
+    for (let visits = ['m/a', null, 'm/b'] as (string | null)[], i = 0; i < 40; i++) {
+      visits = rememberShown(visits, `m/${i}`);
+      expect(visits[0]).not.toBeNull();
+    }
+  });
+
+  it('past 20 keeps no two visits to the Command center in a row', () => {
+    const walk = [null, 'm/a', null, ...Array.from({ length: 40 }, (_, i) => (i % 3 === 2 ? null : `m/${i % 3 ? 'a' : 'b'}`))];
+    let history: (string | null)[] = [];
+    for (const key of walk) {
+      history = rememberShown(history, key);
+      expect(history.length).toBeLessThanOrEqual(20);
+      expect(history[0]).toBeNull();
+      expect(history.some((shownThen, i) => i > 0 && shownThen === history[i - 1])).toBe(false);
+    }
+  });
+
   it('goes back to the tab shown before, skipping closed ones, and to the first tab when none is left', () => {
     const state = shown(['a', 'b', 'c'], 'c');
     expect(tabToGoBackTo(['m/a', 'm/b', 'm/c'], state)).toEqual({ key: 'm/b', history: ['m/a', 'm/b'] });
@@ -172,5 +196,12 @@ describe('the shown tabs’ history', () => {
     expect(tabToGoBackTo(['m/c', 'm/a'], shown(['a', 'b', 'c'], 'a'))).toBeUndefined();
     expect(tabToGoBackTo([null], shown([], null))).toBeUndefined();
     expect(tabToGoBackTo(['m/b', null], shown(['a', 'b'], null))).toEqual({ key: 'm/b', history: ['m/b'] });
+  });
+
+  it('leaves from the Command center the app started on, and comes back to it from any tab, the first too', () => {
+    expect(tabToGoBackTo([null], shown(['a', 'b'], null))).toBeUndefined();
+    expect(tabToGoBackTo([null, 'm/b'], shown(['a', 'b'], 'b'))).toEqual({ key: null, history: [null] });
+    expect(tabToGoBackTo([null, 'm/a'], shown(['a', 'b'], 'a'))).toEqual({ key: null, history: [null] });
+    expect(tabToGoBackTo([null, 'm/b', 'm/a'], shown(['a', 'b'], 'a'))).toEqual({ key: 'm/b', history: [null, 'm/b'] });
   });
 });

@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../i18n';
-import { colors, type } from '../theme';
+import { colors, growthIn, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import type { TerminalScreenProps } from '../terminal/ui/TerminalScreen';
 import { Ico } from '../ui/Lucide';
@@ -17,6 +17,7 @@ export interface FloatingShell {
 }
 
 export const FLOATING_MAX_WIDTH = 704;
+const THUMB = 32;
 
 export interface FloatingTerminalCardProps {
   shell: FloatingShell;
@@ -68,7 +69,7 @@ export function TerminalThumbnails({ shells, onShow }: { shells: readonly Floati
             <View style={styles.screenlet}>
               <Ico name="square-terminal" color={colors.accent} size={14} />
             </View>
-            <Text style={styles.thumbTitle} numberOfLines={1}>
+            <Text style={styles.thumbTitle} numberOfLines={1} maxFontSizeMultiplier={growthIn(THUMB - 2, type.meta)}>
               {s.title}
             </Text>
           </Pressable>
@@ -92,7 +93,7 @@ const styles = themed(() => StyleSheet.create({
   },
   strip: { borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.panel },
   thumbs: { flexDirection: 'row', gap: 6, paddingHorizontal: 8, paddingVertical: 6 },
-  thumb: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 32, maxWidth: 220, paddingLeft: 4, paddingRight: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.well },
+  thumb: { flexDirection: 'row', alignItems: 'center', gap: 6, height: THUMB, maxWidth: 220, paddingLeft: 4, paddingRight: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.well },
   pressed: { backgroundColor: colors.surfaceHover },
   screenlet: { width: 32, height: 24, alignItems: 'center', justifyContent: 'center', borderRadius: 5, backgroundColor: colors.popover },
   thumbTitle: { flexShrink: 1, color: colors.fg, fontSize: type.meta },

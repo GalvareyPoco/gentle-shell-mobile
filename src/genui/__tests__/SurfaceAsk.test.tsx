@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { KindProps } from '../kinds/props';
 import { Surface } from '../Surface';
-import { diagramDetails, tableDetails } from '../testing/fixtures';
+import { diagramDetails, tableDetails } from '../../testing/genui/fixtures';
 
 jest.mock('../kinds/DiagramView', () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports

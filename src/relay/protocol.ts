@@ -53,6 +53,26 @@ export interface SessionEntry {
   todo?: SessionTodo;
   failed?: string;
   subagents?: SessionSubagents;
+  piId?: string;
+}
+
+const LETTER_KINDS = ['task', 'message', 'reply', 'question', 'result', 'failure'] as const;
+
+export type LetterKind = (typeof LETTER_KINDS)[number];
+
+export type LetterEnd = { at: 'itself' | 'you' } | { at: 'linked'; name?: string } | { at: 'subagent' | 'session'; id: string; name?: string };
+
+export interface Letter {
+  id?: string;
+  from: LetterEnd;
+  to: LetterEnd;
+  kind: LetterKind;
+  text: string;
+}
+
+export interface SessionLetters {
+  sessionId: string;
+  letters: Letter[];
 }
 
 export interface FolderEntry {
@@ -186,9 +206,60 @@ export function parseSessions(message: RelayMessage): SessionEntry[] {
     if (failed !== undefined) session.failed = failed;
     const subagents = parseSubagents(entry.subagents);
     if (subagents) session.subagents = subagents;
+    const piId = piIdOf(entry.sessionFile);
+    if (piId) session.piId = piId;
     out.push(session);
   }
   return out;
+}
+
+const LETTERS_MOST = 8;
+const LETTERS_IN_ALL = 64;
+const LETTER_LETTERS = 160;
+
+function piIdOf(value: unknown): string | null {
+  const name = str(value)?.split(/[/\\]/).pop();
+  return idOf(name?.replace(/\.jsonl$/, '').split('_').pop());
+}
+
+function parseEnd(value: unknown): LetterEnd | null {
+  const raw = rec(value);
+  if (!raw) return null;
+  if (raw.you === true) return { at: 'you' };
+  const name = said(raw.name, AGENT_LETTERS);
+  const named = name === undefined ? {} : { name };
+  if (raw.linked === true) return { at: 'linked', ...named };
+  for (const at of ['subagent', 'session'] as const) {
+    if (raw[at] === undefined || raw[at] === null) continue;
+    const id = idOf(raw[at]);
+    return id ? { at, id, ...named } : null;
+  }
+  return { at: 'itself' };
+}
+
+function parseLetter(value: unknown): Letter[] {
+  const raw = rec(value);
+  const from = parseEnd(raw?.from);
+  const to = parseEnd(raw?.to);
+  const kind = LETTER_KINDS.find((known) => known === raw?.said);
+  const text = said(raw?.text, LETTER_LETTERS);
+  if (!raw || !from || !to || !kind || text === undefined) return [];
+  if ((from.at === 'itself') === (to.at === 'itself')) return [];
+  const id = idOf(raw.id);
+  return [{ ...(id ? { id } : {}), from, to, kind, text }];
+}
+
+export function parseLetters(message: RelayMessage): SessionLetters[] {
+  const list = Array.isArray(message.sessions) ? message.sessions : [];
+  let left = LETTERS_IN_ALL;
+  return list.flatMap((value) => {
+    const raw = rec(value);
+    const sessionId = str(raw?.id);
+    if (!raw || !sessionId || raw.closed === true || !Array.isArray(raw.messages)) return [];
+    const letters = raw.messages.slice(-LETTERS_MOST).flatMap(parseLetter).slice(0, left);
+    left -= letters.length;
+    return letters.length ? [{ sessionId, letters }] : [];
+  });
 }
 
 const CONTEXT = ['happening', 'done', 'risk', 'recommendation', 'ifUnanswered'] as const;

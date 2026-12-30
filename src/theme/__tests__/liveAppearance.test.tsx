@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { MemoryStorage } from '../../machines/store';
-import { marksFleet, mountShell } from '../../shell/testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
 import { TabStrip } from '../../shell/TabStrip';
 import { foreignColors } from '../../testing/themeColors';
@@ -25,7 +25,7 @@ jest.mock('expo-status-bar', () => ({
   },
 }));
 jest.mock('../../state/boot', () => ({ boot: () => new Promise(() => undefined) }));
-jest.mock('../../relay/index', () => ({ getTransport: () => ({}) }));
+jest.mock('../../relay/index', () => ({ isDemoTransport: () => false, getTransport: () => ({}) }));
 jest.mock('react-native-safe-area-context', () => ({
   ...jest.requireActual('react-native-safe-area-context'),
   SafeAreaProvider: ({ children }: { children: unknown }) => children,

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { startLiveActivities, stopLiveActivities } from '../liveActivity';
 import { setLiveUpdates, startLiveUpdates } from './live';
 import { setPhonePush, startPhonePush } from './push';
-import type { NotificationsState, PhoneNotifications } from './service';
+import { ALL_KINDS, type NotificationsState, type PhoneNotifications } from './service';
 
 let current: PhoneNotifications | null = null;
 const listeners = new Set<() => void>();
@@ -29,7 +29,7 @@ const subscribeCurrent = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-const OFF: NotificationsState = { enabled: false, denied: false, busy: false, error: null };
+const OFF: NotificationsState = { enabled: false, denied: false, busy: false, error: null, kinds: ALL_KINDS };
 const noState = () => OFF;
 const noSubscribe = () => () => undefined;
 

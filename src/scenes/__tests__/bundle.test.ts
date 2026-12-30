@@ -2,7 +2,7 @@ import { LICENSE_TEXTS } from '../../screens/licenses.generated';
 import { SCENE_NAMES, SCENES_LICENSE, sceneSource } from '..';
 import { KIT_JS, KIT_SOURCE_COMMIT } from '../kit.generated';
 import { embeddable } from '../page';
-import { kitApi } from '../testing/sceneHarness';
+import { kitApi } from '../../testing/scenes/sceneHarness';
 
 /* eslint-disable @typescript-eslint/no-require-imports -- Node built-ins, loaded only by this test */
 const { readFileSync, readdirSync } = require('fs') as { readFileSync(path: string, encoding: 'utf8'): string; readdirSync(path: string): string[] };

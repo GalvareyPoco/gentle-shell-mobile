@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { DesktopLink } from '../../controls/desktopLink';
 import * as desktopAnswers from '../../relay/desktop';
 import type { FakeDesktop } from '../../relay/fakeControls';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { ProfilesEditor } from '../ProfilesEditor';
 

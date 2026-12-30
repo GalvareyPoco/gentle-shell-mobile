@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { useCenterLabel } from '../center/beacon';
 import { useFinished } from '../center/context';
 import { useT, type TextKey } from '../i18n';
 import type { MachineView } from '../machines/fleet';
@@ -10,7 +11,6 @@ import { themed, useTheme } from '../theme/store';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { Scrim } from '../ui/Scrim';
 import { useBackClose } from '../ui/useBackClose';
-import { useCenterLabel } from './CenterEntry';
 import type { TabLayout } from './layout';
 import { markWord } from './StateMark';
 import { sessionMark, type WorkspaceData } from './sidebar';

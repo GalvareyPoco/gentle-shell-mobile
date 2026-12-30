@@ -82,8 +82,6 @@ export interface PutBack {
   notes: readonly string[];
 }
 
-export { joinTexts };
-
 export interface QueueState {
   rows: readonly string[];
   editing: boolean;
@@ -191,7 +189,7 @@ export class PromptQueue {
     return back;
   };
 
-  giveBack = (back: PutBack): void => {
+  private giveBack(back: PutBack): void {
     if (!back.text.trim() && !back.images.length && !back.notes.length) return;
     if (this.keep) return this.keep(back);
     const now = this.putBackNow;
@@ -200,7 +198,7 @@ export class PromptQueue {
       text: joinTexts(now?.text ?? '', back.text),
       images: [...(now?.images ?? []), ...back.images],
       notes: [...new Set([...(now?.notes ?? []), ...back.notes])],
-    };
+    }
     this.changed();
   };
 

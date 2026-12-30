@@ -9,7 +9,7 @@ import { appVoiceSettings } from './settings';
 
 export interface DictationHome {
   key: string;
-  keep(words: string): void;
+  dictate(words: string): void;
 }
 
 export interface DictationField {
@@ -58,7 +58,7 @@ export class SessionDictation {
             this.set({ state });
           },
           notice: (notice) => this.set({ notice }),
-          done: (words) => (this.field ? this.field.write(words) : this.home?.keep(words)),
+          done: (words) => (this.field ? this.field.write(words) : this.home?.dictate(words)),
         },
         onLevel: (level) => this.levels.push(level),
         onNoModel: () => this.field?.onNoModel(),
@@ -122,8 +122,17 @@ export class SessionDictation {
 export class Dictations {
   private readonly bySession = new Map<string, SessionDictation>();
   private readonly microphone: Microphone = { free: Promise.resolve() };
+  private readonly active = new Set<SessionDictation>();
+  private readonly listeners = new Set<() => void>();
 
   constructor(private readonly parts: Parts) {}
+
+  inUse = (): boolean => this.active.size > 0;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
 
   of(key: string | undefined): SessionDictation {
     const known = key === undefined ? undefined : this.bySession.get(key);
@@ -133,6 +142,14 @@ export class Dictations {
       if (used) this.bySession.set(key, made);
       else if (this.bySession.get(key) === made) this.bySession.delete(key);
     });
+    made.subscribe(() => this.follow(made));
     return made;
+  }
+
+  private follow(dictation: SessionDictation): void {
+    const was = this.inUse();
+    if (dictation.snapshot().state === 'idle') this.active.delete(dictation);
+    else this.active.add(dictation);
+    if (this.inUse() !== was) for (const listener of [...this.listeners]) listener();
   }
 }

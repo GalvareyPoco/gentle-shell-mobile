@@ -1,9 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { Surface } from '../Surface';
-import { sequenceDetails } from '../testing/fixtures';
-import { drag, finger, tap } from '../testing/gesture';
-import { canvasScroll, drawnScale, lastEvent, onlyPrompt } from '../testing/surface';
+import { sequenceDetails } from '../../testing/genui/fixtures';
+import { drag, finger, tap } from '../../testing/genui/gesture';
+import { canvasScroll, drawnScale, lastEvent, onlyPrompt } from '../../testing/genui/surface';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 
 const participants = [

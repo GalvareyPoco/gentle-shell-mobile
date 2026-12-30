@@ -3,9 +3,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 import { columnY, erdCanvas } from '../layout/erd';
 import { parseErd } from '../model/erd';
 import { Surface } from '../Surface';
-import { erdDetails } from '../testing/fixtures';
-import { drag, finger, tap } from '../testing/gesture';
-import { lastEvent, onlyPrompt } from '../testing/surface';
+import { erdDetails } from '../../testing/genui/fixtures';
+import { drag, finger, tap } from '../../testing/genui/gesture';
+import { lastEvent, onlyPrompt } from '../../testing/genui/surface';
 import { snap } from '../ui/drag';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
 

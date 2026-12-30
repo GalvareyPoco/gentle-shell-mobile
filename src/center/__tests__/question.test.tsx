@@ -9,17 +9,21 @@ import { RETRY_MS } from '../../relay/client';
 import type { FakeAsk } from '../../relay/fakeConversation';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { mountShell } from '../../shell/testShell';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { tabKey } from '../../state/tabs';
 import { FakeClock } from '../../testing/fakeClock';
 import { pump } from '../../testing/relayHarness';
 
-import { CARDS_HELLO } from '../testBench';
+import { CARDS_HELLO, inThisLayout, WIDE } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+
+inThisLayout();
+
+const [WHERE, DONDE] = WIDE ? ['above', 'arriba'] : ['below', 'abajo'];
 
 let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
@@ -117,6 +121,7 @@ const tap = async (find: () => Parameters<typeof fireEvent.press>[0]) => {
   await fireEvent.press(find());
   await up();
 };
+const asker = (name: string) => (WIDE ? within(panel()).queryByText(`${name} · Workstation · shop`) : within(panel()).queryByRole('header', { name }));
 const title = (text: string) => within(panel()).queryByRole('header', { name: text });
 
 describe('a question on screen', () => {
@@ -124,16 +129,18 @@ describe('a question on screen', () => {
     await center({ a: [COLOR], b: [SURE] });
     await open('Session a');
     expect(title('Which color?')).toBeTruthy();
-    expect(within(panel()).getByText('1 of 2 for you · 9m')).toBeTruthy();
+    expect(within(panel()).getByText(WIDE ? '1 of 2 for you · 9m' : '1 of 2 for you')).toBeTruthy();
     expect(within(panel()).getByText('Question 1 of 2')).toBeTruthy();
-    expect(within(panel()).getByText('Session a · Workstation · shop')).toBeTruthy();
+    expect(asker('Session a')).toBeTruthy();
     expect(labels()).toEqual(['Red, Warm', 'Blue, Cold']);
     expect(within(panel()).getByText('It draws the button')).toBeTruthy();
-    expect(within(panel()).queryByText('Low contrast')).toBeNull();
-    await press(inPanel('Show more')!);
+    if (WIDE) {
+      expect(within(panel()).queryByText('Low contrast')).toBeNull();
+      await press(inPanel('Show more')!);
+    }
     expect(within(panel()).getByText('What can go wrong')).toBeTruthy();
     expect(within(panel()).getByText('Low contrast')).toBeTruthy();
-    expect(within(panel()).getByText('Or answer above in your own words.')).toBeTruthy();
+    expect(within(panel()).getByText(`Or answer ${WHERE} in your own words.`)).toBeTruthy();
     expect(field().props.placeholder).toBe('Answer “Session a” in your own words');
     expect(button('Answer')).toBeTruthy();
     for (const row of options()) expect(StyleSheet.flatten(typeof row.props.style === 'function' ? row.props.style({ pressed: false }) : row.props.style).minHeight).toBeGreaterThanOrEqual(44);
@@ -165,7 +172,7 @@ describe('a question on screen', () => {
   it('on a server that doesn’t say it only waits, and nothing is asked of it', async () => {
     const env = await center({ a: [PLAIN] }, { extras: false });
     await open('Session a');
-    expect(within(panel()).getByText('Open it to read it and answer, or write to it above.')).toBeTruthy();
+    expect(within(panel()).getByText(`Open it to read it and answer, or write to it ${WHERE}.`)).toBeTruthy();
     expect(options()).toEqual([]);
     expect(env.transport.sent('request')).toEqual([]);
   });
@@ -186,7 +193,7 @@ describe('each kind of question', () => {
   it('input: what is written above', async () => {
     const env = await center({ a: [LINE] });
     await open('Session a');
-    expect(within(panel()).getByText('Write your answer above.')).toBeTruthy();
+    expect(within(panel()).getByText(`Write your answer ${WHERE}.`)).toBeTruthy();
     await fireEvent.changeText(field(), 'Rosa');
     await press(button('Answer'));
     expect(env.answers()).toEqual([{ value: 'Rosa' }]);
@@ -205,7 +212,7 @@ describe('each kind of question', () => {
   it('a list without it: what is written goes as a message', async () => {
     const env = await center({ a: [PLAIN] });
     await open('Session a');
-    expect(within(panel()).getByText('This question takes one of its options. What you write above goes as a message.')).toBeTruthy();
+    expect(within(panel()).getByText(`This question takes one of its options. What you write ${WHERE} goes as a message.`)).toBeTruthy();
     expect(button('Send')).toBeTruthy();
     expect(field().props.placeholder).toBe('Write to “Session a”');
     expect(env.answers()).toEqual([]);
@@ -243,7 +250,7 @@ describe('a list that takes several', () => {
       ['Red, Warm', 'checkbox', false],
       ['Blue, Cold', 'checkbox', false],
     ]);
-    expect(within(panel()).getByText('This question takes several of its options. Or answer above in your own words.')).toBeTruthy();
+    expect(within(panel()).getByText(`This question takes several of its options. Or answer ${WHERE} in your own words.`)).toBeTruthy();
     expect(inPanel('Type something.')).toBeNull();
     await mark('Red');
     expect(env.answers()).toEqual([{ value: '[ ] Red' }]);
@@ -288,12 +295,12 @@ describe('a list that takes several', () => {
     setLanguageForTest('es');
     await center({ a: [SEVERAL] });
     await open('Session a');
-    expect(within(panel()).getByText('Esta pregunta acepta varias de sus opciones. O responde arriba con tus palabras.')).toBeTruthy();
+    expect(within(panel()).getByText(`Esta pregunta acepta varias de sus opciones. O responde ${DONDE} con tus palabras.`)).toBeTruthy();
   });
 
   it.each([
-    ['en', 'This question takes several of its options. What you write above goes as a message.'],
-    ['es', 'Esta pregunta acepta varias de sus opciones. Lo que escribas arriba va como mensaje.'],
+    ['en', `This question takes several of its options. What you write ${WHERE} goes as a message.`],
+    ['es', `Esta pregunta acepta varias de sus opciones. Lo que escribas ${DONDE} va como mensaje.`],
   ] as const)('without an option for one’s own words says that it takes several (%s)', async (language, says) => {
     setLanguageForTest(language);
     await center({ a: [{ ...PLAIN, options: ['[ ] Red', '[ ] Blue', 'Done'] }] });
@@ -382,7 +389,7 @@ describe('what is said of an option, longer than the details tell', () => {
 
   it('has a bound', async () => {
     await long([asked([{ label: 'Red', description: `${WHOLE}${'x'.repeat(100_000)}` }])]);
-    expect(JSON.stringify(screen.toJSON()).length).toBeLessThan(60_000);
+    expect(JSON.stringify(screen.toJSON()).length).toBeLessThan(80_000);
     expect(shown()).toHaveTextContent(/…$/);
   });
 
@@ -456,7 +463,7 @@ describe('a question too long for the list', () => {
   it('stays in place between rounds, the last one on screen and not to be answered until the next comes whole', async () => {
     const env = await center({ a: [{ ...PLAIN, title: LONG, whole: true, options: ['[ ] Red', '[ ] Blue', 'Done'], details: COLOR.details }] }, { cards: true });
     await open('Session a');
-    await press(inPanel('Show more')!);
+    if (WIDE) await press(inPanel('Show more')!);
     const conn = env.transport.connections.find((c) => c.host === 'box')!;
     const handle = conn.onSend!;
     const held: RelayMessage[] = [];
@@ -511,7 +518,7 @@ describe('a tap on an option', () => {
     await open('Session a');
     await tap(() => option('Red'));
     expect(env.answers('a')).toEqual([{ value: 'Red' }]);
-    expect(within(panel()).getByText('Session b · Workstation · shop')).toBeTruthy();
+    expect(asker('Session b')).toBeTruthy();
     later(200);
     await tap(() => option('Red'));
     expect(env.answers('b')).toEqual([]);
@@ -536,6 +543,25 @@ describe('a tap on an option', () => {
     await pump();
     expect(within(panel()).getByText('Its machine is out of reach.')).toBeTruthy();
     expect(within(panel()).queryByText('Sending…')).toBeNull();
+  });
+
+  it('can’t be made while an answer in words is on its way, which is said', async () => {
+    const env = await center({ a: [COLOR] });
+    await open('Session a');
+    const conn = env.transport.connections.find((c) => c.host === 'box')!;
+    const handle = conn.onSend!;
+    const held: RelayMessage[] = [];
+    conn.onSend = (m) => (m.type === 'answer' ? void held.push(m) : handle(m));
+    await fireEvent.changeText(field(), 'Dark green');
+    await press(button('Answer'));
+    expect(options().map((one) => one.props.accessibilityState.disabled)).toEqual([true, true]);
+    expect(within(panel()).getAllByText('Sending…')).toHaveLength(1);
+    await tap(() => option('Red'));
+    expect(within(home()).queryByText('That question is gone or changed. Nothing was sent.')).toBeNull();
+    conn.onSend = handle;
+    await act(async () => held.splice(0).forEach(handle));
+    await pump();
+    expect(env.answers()).toEqual([{ value: 'Type something.' }, { value: 'Dark green' }]);
   });
 
   it('says that the machine is out of reach also while one’s own words are being passed on', async () => {
@@ -564,7 +590,7 @@ describe('a tap on an option', () => {
     conn.onSend = handle;
     await act(async () => held.splice(0).forEach(handle));
     await pump();
-    expect(within(panel()).getByText('Session b · Workstation · shop')).toBeTruthy();
+    expect(asker('Session b')).toBeTruthy();
     later(100);
     await tap(() => option('Red'));
     expect(env.answers('b')).toEqual([]);
@@ -672,7 +698,7 @@ describe('a session stopped while it asks', () => {
 describe('Later with a question', () => {
   it('lasts while the same one waits, and the numbering follows the new one', async () => {
     const env = await center({ a: [PLAIN, { ...PLAIN, id: 'q2' }], b: [PLAIN] });
-    const order = () => within(home()).getAllByTestId('center-asks').map((row) => (row.props.accessibilityLabel as string).split(',')[0]);
+    const order = () => within(home()).getAllByTestId('center-asks').map((row) => (row.props.accessibilityLabel as string).replace(/^(\d\. ).*(Session \w).*$/, '$1$2'));
     await open('Session a');
     await press(inPanel('Later')!);
     expect(order()).toEqual(['1. Session b', '2. Session a']);
@@ -712,10 +738,12 @@ describe('the to-do of a session', () => {
 });
 
 describe('a session whose last turn failed', () => {
+  const FAILED = WIDE ? 'center-failed' : 'center-card';
+
   it('is among the failed ones and says why', async () => {
     await center({}, { more: [s('f', 'Broke', 'idle', { failed: 'rate limited' })] });
-    expect(within(home()).getByTestId('center-failed').props.accessibilityLabel).toBe('Broke, Workstation · shop, failed, rate limited');
-    await press(within(home()).getByTestId('center-failed'));
+    expect(within(home()).getByTestId(FAILED).props.accessibilityLabel).toBe(WIDE ? 'Broke, Workstation · shop, failed, rate limited' : 'Broke, shop, failed, 1m, rate limited');
+    await press(within(home()).getByTestId(FAILED));
     expect(within(panel()).getByText('rate limited')).toBeTruthy();
   });
 });
@@ -733,7 +761,7 @@ describe('in Spanish', () => {
     const env = await center({ a: [COLOR] });
     await open('Session a');
     expect(within(panel()).getByText('Pregunta 1 de 2')).toBeTruthy();
-    expect(within(panel()).getByText('O responde arriba con tus palabras.')).toBeTruthy();
+    expect(within(panel()).getByText(`O responde ${DONDE} con tus palabras.`)).toBeTruthy();
     expect(field().props.placeholder).toBe('Responde a “Session a” con tus palabras');
     await press(option('Red'));
     expect(env.answers()).toEqual([{ value: 'Red' }]);

@@ -37,6 +37,11 @@ describe('tabs', () => {
     expect(state).toEqual({ tabs: [b], active: tabKey('m1', 's-b') });
   });
 
+  it('opens no tab when a machine goes away while none is shown', () => {
+    const { tabs } = three();
+    expect(pruneMachines({ tabs, active: null }, ['m1'])).toEqual({ tabs: [a, b], active: null });
+  });
+
   it('drops the tabs of a removed machine', () => {
     const state = pruneMachines(three(), ['m1']);
     expect(state.tabs.map((t) => t.sessionId)).toEqual(['s-a', 's-b']);
