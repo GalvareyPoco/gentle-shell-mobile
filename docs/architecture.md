@@ -191,10 +191,14 @@ draw it. `src/shell/__tests__/centerImports.test.ts` keeps it so.
 
 ### The keyboard's one state
 
-`src/ui/keyboard.ts` keeps one state of the soft keyboard for each view that
-asks (`useKeyboardLift`). Each view listens to React Native's keyboard events
-and to the app going away and coming back, and as it begins to listen it takes
-what changed since it was first drawn:
+`src/ui/keyboard.ts` (`useKeyboardLift`) keeps one state of the soft keyboard
+for the whole app and listens once to React Native's keyboard events and to the
+app going away and coming back, however many views ask. `keyboardModel.ts` is
+that state and its transitions, without React: whether what React Native
+remembers of a keyboard can be trusted in this screen, which screen this is,
+and how each view that asks stands, since two views can differ over the same
+keyboard (one saw it show, the other came later). As a view begins to listen it
+takes what changed since it was first drawn:
 
 | State | When | What it lifts by |
 | --- | --- | --- |
@@ -207,11 +211,15 @@ Both answers come from that state: a number (`lift`, `up`) and an animated
 style (`animate`). Where Reanimated reports no height, as on an iPad, the
 animated one uses the measured cover too.
 
-Two things are known once for the app, since Android may make the whole screen
-again without saying that the keyboard went. `App.tsx` calls `screenBegins()`
-as it is made, which listens by itself: until a keyboard shows after that, what
-React Native still says of one is not taken; and from the second time on,
-Reanimated's frame is not taken either until it moves.
+Android may make the whole screen again without saying that the keyboard went.
+Until a keyboard shows in the new screen, what React Native still says of one is
+not taken; and from the second screen on, Reanimated's frame is not taken either
+until it moves, which is noted and read on the UI thread.
+
+`App.tsx` calls `screenBegins()` as it is made, and that is all it knows of the
+keyboard. The views can't find it out by themselves: they may come long after
+the screen, and a keyboard that showed before the first of them would be taken
+for one of the screen before.
 
 ### Changing the profiles
 
