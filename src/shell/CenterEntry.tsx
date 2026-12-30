@@ -1,10 +1,7 @@
-import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { needsYou } from '../center/rules';
-import { tellsWords } from '../center/words';
+import { useCenterLabel } from '../center/beacon';
 import { useT } from '../i18n';
-import type { MachineView } from '../machines/fleet';
 import { useFleetSnapshot } from '../state/FleetContext';
 import { colors, space, touch, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
@@ -12,12 +9,6 @@ import { Ico } from '../ui/Lucide';
 
 const TILE = 34;
 const TILE_SLOP = (touch - TILE) / 2;
-
-export function useCenterLabel(machines: readonly MachineView[]): { count: number; label: string } {
-  const t = useT();
-  const count = useMemo(() => needsYou(machines), [machines]);
-  return { count, label: tellsWords(t, { group: count ? 'needs' : null, count }) };
-}
 
 export interface CenterEntryProps {
   shown: boolean;

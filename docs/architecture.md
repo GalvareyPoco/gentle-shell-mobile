@@ -162,7 +162,7 @@ session (`placeFor` in `rules.ts`) are pure functions it draws from.
 | On a phone (under 880 dp) | `src/center/phone/` | `PhoneCenter.tsx`: the five counts, who needs you, the map, and the field at the bottom; a session opens in a sheet (`CenterSheet.tsx`). |
 | In a wide window | `src/center/MachineMap.tsx`, `Panel.tsx` | The map in columns, with the chosen session and the field in a panel beside it. |
 | The map, for both | `src/center/map/` | Where everything goes (`mapLayout.ts`, no React; `useMapLayout.ts`), what draws it and its motion (`CenterMap.tsx`, `MapCard.tsx`, `Arrows.tsx`, `Lights.tsx`), its search, and the groups its cards are dimmed by. |
-| What moves on it | `src/center/live/` | The messages between sessions as they come (`letters.ts`), what is shown of them and for how long (`traffic.ts`), the way each arrow takes (`ways.ts`), and the map's own moves (`moves.ts`, `stage.ts`). |
+| What moves on it | `src/center/live/` | The messages between sessions as they come (`letters.ts`), what is shown of them on the map and for how long (`traffic.ts`), the title bar button's flash (`flashes.ts`), the way each arrow takes (`ways.ts`), and the map's own moves (`moves.ts`, `stage.ts`). |
 
 `phone/` and `MachineMap.tsx` import `map/`, and `map/` imports `live/`, never
 the other way round. What a laid out map is (its types, and the measures and
@@ -170,6 +170,24 @@ keys that both the layout and the arrows need) is in `src/center/mapShape.ts`,
 which any of them takes. `src/__tests__/centerFolders.test.ts` follows the
 imports to keep it so, and finds no file of `src/center` that comes back to
 itself.
+
+One `Letters` follows what the sessions write to each other: `follow(fleet)` and
+`wrote(…)` feed it, and it alone remembers what was already told. Two read-outs
+show it, and neither changes what the other shows:
+
+| Read-out | Runs while | Shows |
+| --- | --- | --- |
+| The map's: `snapshot`, `look`, `watch(seen, under)` | The Center is in sight | Lights, arrows, the last line and "What they said". What the person sent from a sheet is lit as it closes. |
+| The button's: `flashes.snapshot`, `flashes.watch(on)` | The title bar is in sight, over a chat too, and motion isn't reduced | One flash at a time, once for a message. |
+
+What was told out of a read-out's sight, or in the first list of a connection,
+lights nothing in it later. Out of sight a read-out has no timer.
+
+The shell takes three files of `src/center`: `context.ts` (its stores),
+`onScreen.ts` (whether it is in sight) and `beacon.ts`, which has all that the
+title bar's button and the sidebar's row tell: the border's group and motion,
+the number, the words and the flash. `CenterButton.tsx` and `CenterEntry.tsx`
+draw it. `src/shell/__tests__/centerImports.test.ts` keeps it so.
 
 ### The keyboard's one state
 

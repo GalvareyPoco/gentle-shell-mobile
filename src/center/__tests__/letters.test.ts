@@ -146,6 +146,127 @@ describe('what the sessions tell, as their machines push it', () => {
   });
 });
 
+describe('the map’s lights and the button’s flash', () => {
+  const both = async ({ map = false, bar = false, under = false } = {}) => {
+    const env = await world();
+    await env.start();
+    env.letters.look(() => true);
+    env.letters.watch(map, under);
+    env.letters.flashes.watch(bar);
+    const idle = env.clock.pending;
+    const lit = () => env.letters.snapshot().lights.map(({ message }) => message.text);
+    const flash = () => env.letters.flashes.snapshot()?.message.text ?? null;
+    const asks = () => env.clock.pending - idle;
+    return { ...env, lit, flash, asks, to: { key: env.key('box', 'b'), title: 'Notes' } };
+  };
+
+  it.each([
+    ['the Center and the bar in sight', { map: true, bar: true }, ['Hi'], 'Hi'],
+    ['the bar over a chat', { map: false, bar: true }, [], 'Hi'],
+    ['the bar covered', { map: true, bar: false }, ['Hi'], null],
+    ['neither in sight', { map: false, bar: false }, [], null],
+  ])('are each its own with %s, and the message is written once', async (_where, seen, lights, flashes) => {
+    const { push, letters, clock, lit, flash, asks } = await both(seen);
+    push('box', 'a', letter());
+    push('box', 'b', letter({ from: { session: 'pi-a' }, to: {} }));
+    expect([lit(), flash()]).toEqual([lights, flashes]);
+    expect(letters.snapshot().written).toHaveLength(1);
+    expect(asks()).toBe(Number(seen.map) + Number(seen.bar));
+    clock.advance(10_000);
+    expect([lit(), flash(), asks()]).toEqual([[], null, 0]);
+  });
+
+  it('start as the light arrives and end 600 ms later, once for each message', async () => {
+    const { push, letters, clock, flash } = await both({ bar: true });
+    const seen: (string | null)[] = [];
+    letters.flashes.subscribe(() => seen.push(flash()));
+    push('box', 'a', letter());
+    expect(letters.flashes.arrivesIn(letters.flashes.snapshot()!)).toBe(420);
+    clock.advance(1019);
+    expect(flash()).toBe('Hi');
+    clock.advance(1);
+    expect(flash()).toBeNull();
+    push('box', 'a', letter());
+    clock.advance(10_000);
+    expect(seen).toEqual(['Hi', null]);
+  });
+
+  it('are one at a time on the button: of those that come during one, the last goes next', async () => {
+    const { push, clock, flash, lit } = await both({ map: true, bar: true });
+    push('box', 'a', letter({ text: 'One' }));
+    push('box', 'b', letter({ id: 'm2', to: { session: 'pi-c' }, text: 'Two' }));
+    push('lap', 'c', letter({ id: 'm3', to: { session: 'pi-a' }, text: 'Three' }));
+    expect(lit()).toEqual(['One', 'Two', 'Three']);
+    expect(flash()).toBe('One');
+    clock.advance(1020);
+    expect(flash()).toBe('Three');
+    clock.advance(600);
+    expect(flash()).toBeNull();
+  });
+
+  it('go on for one when the other goes out of sight, and leave nothing to show after', async () => {
+    const { push, letters, lit, flash, asks } = await both({ map: true, bar: true });
+    push('box', 'a', letter());
+    letters.watch(false);
+    expect([lit(), flash(), asks()]).toEqual([[], 'Hi', 1]);
+    letters.watch(true);
+    push('box', 'a', letter({ id: 'm2', to: { session: 'pi-c' }, text: 'Two' }));
+    letters.flashes.watch(false);
+    expect([lit(), flash(), asks()]).toEqual([['Two'], null, 1]);
+    letters.flashes.watch(true);
+    expect([lit(), flash()]).toEqual([['Two'], null]);
+    letters.watch(false);
+    letters.flashes.watch(false);
+    expect(asks()).toBe(0);
+  });
+
+  it('have nothing of the first list, nor of the first after a reconnection', async () => {
+    const { box, clock, start, push, letters } = await world();
+    const has = (id: string) => void (box.sessions = box.sessions.map((one) => (one.id === 'a' ? ({ ...one, messages: [letter({ id })] } as SessionEntry) : one)));
+    const shown = () => [letters.snapshot().lights.length, letters.flashes.snapshot()?.id ?? null];
+    letters.look(() => true);
+    letters.watch(true);
+    letters.flashes.watch(true);
+    has('m1');
+    await start();
+    expect(shown()).toEqual([0, null]);
+    has('m2');
+    box.dropAll();
+    clock.advance(5000);
+    await pump();
+    expect(letters.snapshot().written).toHaveLength(2);
+    expect(shown()).toEqual([0, null]);
+    push('box', 'a', letter({ id: 'm3' }));
+    expect(shown()).toEqual([1, letters.snapshot().latest!.id]);
+  });
+
+  it('wait for the sheet to close on the map only: the button, covered by it, flashes nothing of then', async () => {
+    const { letters, lit, flash, asks, to } = await both({ under: true });
+    letters.wrote(to, 'Mine');
+    expect([lit(), flash(), asks()]).toEqual([[], null, 0]);
+    letters.watch(true);
+    letters.flashes.watch(true);
+    expect([lit(), flash()]).toEqual([['Mine'], null]);
+  });
+
+  it('have what the person writes in sight once, though the machine says it too', async () => {
+    const { letters, push, clock, lit, flash, to } = await both({ map: true, bar: true });
+    letters.wrote(to, 'Go on');
+    expect([lit(), flash()]).toEqual([['Go on'], 'Go on']);
+    clock.advance(1020);
+    push('box', 'b', { from: { you: true }, to: {}, said: 'message', text: 'Go on' });
+    expect([lit(), flash()]).toEqual([['Go on'], null]);
+  });
+
+  it('have one between linked machines when both ends told it', async () => {
+    const { push, lit, flash } = await both({ map: true, bar: true });
+    push('box', 'a', letter({ to: { linked: true, name: 'Plan · laptop' } }));
+    expect([lit(), flash()]).toEqual([[], null]);
+    push('lap', 'c', letter({ from: { linked: true, name: 'Pay · box' }, to: {} }));
+    expect([lit(), flash()]).toEqual([['Hi'], 'Hi']);
+  });
+});
+
 describe('what the person writes from here', () => {
   it('is told once, whichever comes first: the machine’s word of it or ours', async () => {
     const { start, push, letters, key } = await world();

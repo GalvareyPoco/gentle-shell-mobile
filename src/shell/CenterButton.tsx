@@ -1,17 +1,9 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
-import { beaconOf, type Tells } from '../center/beacon';
-import { useFinishedIn, type Center } from '../center/context';
-import type { Letters } from '../center/live/letters';
-import { messageColor } from '../center/live/names';
-import type { Light } from '../center/live/traffic';
-import { GROUPS } from '../center/map/groups';
-import { centerSessions } from '../center/rules';
-import { groupColor, tellsWords } from '../center/words';
+import { faceOf, FLASH, useFlash, type Face, type Flashing, type Tells } from '../center/beacon';
 import { useT } from '../i18n';
-import type { MachineView } from '../machines/fleet';
 import { alpha, colors, growthIn, touch } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico } from '../ui/Lucide';
@@ -24,18 +16,12 @@ const BADGE = 13;
 const BADGE_TEXT = 9;
 const FADE_MS = 220;
 const BEAT = { grows: 0.14, up: 450, down: 650, rests: 1300 };
-const FLASH = { grows: 0.35, up: 120, down: 480 };
+const FLASH_GROWS = 0.35;
 const SLOW = Easing.inOut(Easing.sin);
-
-export function useTells(center: Center, machines: readonly MachineView[]): Tells {
-  const finished = useFinishedIn(center.attention);
-  const { group, count, moves } = useMemo(() => beaconOf(centerSessions(machines, finished)), [machines, finished]);
-  return useMemo(() => ({ group, count, moves }), [group, count, moves]);
-}
 
 export interface CenterButtonProps {
   tells: Tells;
-  letters?: Letters;
+  letters?: Flashing;
   shown: boolean;
   onScreen: boolean;
   thin?: boolean;
@@ -46,12 +32,13 @@ export function CenterButton({ tells, letters, shown, onScreen, thin = false, on
   useTheme();
   const t = useT();
   const moving = !useReducedMotion() && onScreen;
+  const { label, number, edges } = faceOf(t, tells);
   const icon = shown ? colors.petal : colors.muted;
   return (
     <Pressable
       testID="center-button"
       accessibilityRole="button"
-      accessibilityLabel={tellsWords(t, tells)}
+      accessibilityLabel={label}
       accessibilityState={{ selected: shown }}
       onPress={onShow}
       hitSlop={thin ? THIN_SLOP : undefined}
@@ -63,11 +50,11 @@ export function CenterButton({ tells, letters, shown, onScreen, thin = false, on
             <Ico name="radar" color={icon} size={ICON} />
             {letters ? <Flashes letters={letters} on={moving} /> : null}
           </View>
-          <Edge tells={tells} moving={moving} />
-          {tells.group === 'needs' ? (
+          <Edge edges={edges} moves={moving ? tells.moves : null} moving={moving} />
+          {number ? (
             <View style={[styles.badge, thin && styles.thinBadge]}>
               <Text style={styles.badgeText} maxFontSizeMultiplier={growthIn(BADGE, BADGE_TEXT)}>
-                {tells.count > 99 ? '99+' : String(tells.count)}
+                {number}
               </Text>
             </View>
           ) : null}
@@ -77,15 +64,15 @@ export function CenterButton({ tells, letters, shown, onScreen, thin = false, on
   );
 }
 
-function Edge({ tells: { group, moves }, moving }: { tells: Tells; moving: boolean }) {
-  const breath = usePulse(moving && moves === 'breathes');
-  const beat = useBeat(moving && moves === 'beats');
+function Edge({ edges, moves, moving }: Pick<Face, 'edges'> & Pick<Tells, 'moves'> & { moving: boolean }) {
+  const breath = usePulse(moves === 'breathes');
+  const beat = useBeat(moves === 'beats');
   const lives = useAnimatedStyle(() => ({ opacity: breath.value, transform: [{ scale: 1 + BEAT.grows * beat.value }] }));
   return (
     <Animated.View testID="center-button-pulse" pointerEvents="none" style={[styles.edges, lives]}>
-      <Layer color={colors.border} width={1} on={group === null} moving={moving} />
-      {GROUPS.map((one) => (
-        <Layer key={one} testID={`center-button-edge-${one}`} color={groupColor(one)} width={EDGE} on={one === group} moving={moving} />
+      <Layer color={colors.border} width={1} on={!edges.some(({ on }) => on)} moving={moving} />
+      {edges.map(({ group, color, on }) => (
+        <Layer key={group} testID={`center-button-edge-${group}`} color={color} width={EDGE} on={on} moving={moving} />
       ))}
     </Animated.View>
   );
@@ -117,32 +104,19 @@ function useBeat(on: boolean) {
   return beat;
 }
 
-function Flashes({ letters, on }: { letters: Letters; on: boolean }) {
-  useEffect(() => {
-    letters.look(() => true);
-    letters.watch(on);
-    return () => letters.watch(false);
-  }, [letters, on]);
-  const newest = useSyncExternalStore(letters.subscribe, () => letters.snapshot().lights.at(-1));
-  const [{ light, last }, setFlash] = useState<{ light: Light | null; last: number }>(() => ({ light: null, last: letters.snapshot().latest?.id ?? 0 }));
-  if (light && !on) setFlash({ light: null, last });
-  if (on && !light && newest && newest.id > last) setFlash({ light: newest, last: newest.id });
-  if (!on || !light) return null;
-  return <Flash key={light.id} wait={letters.arrivesIn(light)} color={messageColor(light.message)} onOver={() => setFlash({ light: null, last })} />;
+function Flashes({ letters, on }: { letters: Flashing; on: boolean }) {
+  const flash = useFlash(letters, on);
+  return flash && <Flash key={flash.id} {...flash} />;
 }
 
-function Flash({ wait, color, onOver }: { wait: number; color: string; onOver(): void }) {
-  const [run] = useState({ wait, onOver });
+function Flash({ wait, color }: { wait: number; color: string }) {
+  const [delay] = useState(wait);
   const strong = useSharedValue(0);
   useEffect(() => {
-    strong.value = withDelay(run.wait, withSequence(withTiming(1, { duration: FLASH.up }), withTiming(0, { duration: FLASH.down })));
-    const timer = setTimeout(run.onOver, run.wait + FLASH.up + FLASH.down);
-    return () => {
-      clearTimeout(timer);
-      cancelAnimation(strong);
-    };
-  }, [run, strong]);
-  const shines = useAnimatedStyle(() => ({ opacity: strong.value, transform: [{ scale: 1 + FLASH.grows * strong.value }] }));
+    strong.value = withDelay(delay, withSequence(withTiming(1, { duration: FLASH.up }), withTiming(0, { duration: FLASH.down })));
+    return () => cancelAnimation(strong);
+  }, [delay, strong]);
+  const shines = useAnimatedStyle(() => ({ opacity: strong.value, transform: [{ scale: 1 + FLASH_GROWS * strong.value }] }));
   return (
     <Animated.View testID="center-button-flash" style={[styles.flash, shines]}>
       <Ico name="radar" color={color} size={ICON} />

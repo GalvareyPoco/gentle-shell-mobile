@@ -548,7 +548,8 @@ bottom.
 - **What the sessions tell each other** (`src/center/live/`): the `messages` a
   server adds once to a pushed list (`parseLetters` in `relay/protocol.ts`: 8 a
   session, 64 a list, 160 letters each). `Fleet.subscribeLetters` hands them
-  on and `Letters` (`letters.ts`) keeps the last 64, in memory only. What the
+  on and `Letters` (`letters.ts`) keeps the last 64, in memory only, for the map
+  and for the title bar button's flash (`flashes.ts`). What the
   first list after connecting has is only written. The server doesn't keep them,
   so what was said while the app was away is not known. A message both ends
   tell counts once, by its id; one between linked machines is whole when both
@@ -663,8 +664,9 @@ bottom tab bar.
   - `CenterButton.tsx`, the phone app's own: the Command center's icon at the
     left of the title bar, on a phone and in the thin bar of the docked layout.
     It does what the sidebar's "Command center" row does and is selected while
-    the Center shows. `beaconOf` (`center/beacon.ts`) decides what it tells
-    from the Center's own sessions and count groups:
+    the Center shows. It only draws: `center/beacon.ts` decides what it tells,
+    from the Center's own sessions and count groups (`beaconOf`), its colours,
+    number and words (`faceOf`) and its flash (`useFlash`):
     - Its border has the colour of the most urgent group there is: needs you
       (warning), failed (danger), working (accent), to review (success),
       paused (faint); with no sessions in reach it is the chip's plain border.
@@ -674,9 +676,10 @@ bottom tab bar.
       breathes as the working dot does (`usePulse` in `src/ui/motion.tsx`),
       also when the colour is the one of a failure.
     - When a message's light would arrive, the icon flashes once in the
-      message's colour, also with a chat shown. It follows the sessions'
-      letters with an engine of its own (`flashes` in `center/context.ts`), so
-      the Center's lights run only while the Center is seen. One flash at a
+      message's colour, also with a chat shown. `Letters` tells it to the map
+      and to the button (`letters.flashes`), each with its own "in sight": the
+      Center's lights run only while the Center is seen, the flash while the
+      bar is. One flash at a
       time: of those that come during one, only the last flashes after it. One
       that was there when the button is first shown, or made again, isn't
       flashed.

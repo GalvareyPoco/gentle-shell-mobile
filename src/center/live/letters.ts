@@ -4,12 +4,12 @@ import type { Letter, LetterEnd } from '../../relay/protocol';
 import { sessionTitle } from '../../shell/sidebar';
 import { tabKey } from '../../state/tabs';
 import { oneLine } from '../text';
-import { settled, Traffic, TRAVEL, type Light, type Message, type Party, type Scene } from './traffic';
+import { Flashes } from './flashes';
+import { LEAST_MS, settled, Traffic, type Message, type Party, type Scene, type Written } from './traffic';
 
 const LETTERS_MOST = 160;
 const NAME_LETTERS = 80;
 const ECHO_MS = 10_000;
-const LEAST_MS = 16;
 
 interface Here {
   machineId: string;
@@ -26,6 +26,7 @@ const line = (text: string): string => oneLine(text, LETTERS_MOST);
 const called = (name: string | undefined): string => (name ? oneLine(name, NAME_LETTERS) : '');
 
 export class Letters {
+  readonly flashes: Flashes;
   private readonly traffic = new Traffic();
   private readonly listeners = new Set<() => void>();
   private found: (message: Message) => boolean = () => false;
@@ -36,7 +37,9 @@ export class Letters {
   private ours: Word[] = [];
   private theirs: Word[] = [];
 
-  constructor(private readonly clock: Clock = systemClock) {}
+  constructor(private readonly clock: Clock = systemClock) {
+    this.flashes = new Flashes(clock);
+  }
 
   snapshot = (): Scene => this.traffic.scene;
 
@@ -46,19 +49,17 @@ export class Letters {
   };
 
   follow(fleet: Pick<Fleet, 'subscribeLetters' | 'snapshot'>): () => void {
-    return fleet.subscribeLetters((told) => this.change(() => this.take(told, fleet.snapshot().machines)));
+    return fleet.subscribeLetters((told) => this.take(told, fleet.snapshot().machines));
   }
 
   wrote(to: { key: string; title: string }, text: string, sent = text): void {
     const told = this.toldAlready('theirs', 'ours', to.key, sent);
     const message = this.yours(to.key, to.title, text);
     if (this.under) this.owed.push(message);
-    if (!told) this.change(() => this.traffic.tell(message, { seen: this.seen }, message.when));
+    if (!told) this.hear(() => [this.traffic.tell(message, { seen: this.seen }, message.when)]);
   }
 
   fresh = (since: number): boolean => !settled(since, this.clock.now());
-
-  arrivesIn = ({ since }: Light): number => Math.max(0, since + TRAVEL - this.clock.now());
 
   watch(seen: boolean, under = false): void {
     this.under = !seen && under;
@@ -79,23 +80,30 @@ export class Letters {
 
   private take({ machineId, first, sessions }: FleetLetters, machines: readonly MachineView[]): void {
     const seen = this.seen && !first;
-    for (const { sessionId, letters } of sessions) for (const letter of letters) this.tell(letter, { machineId, sessionId }, machines, seen);
+    const tell = () => sessions.flatMap(({ sessionId, letters }) => letters.map((letter) => this.tell(letter, { machineId, sessionId }, machines, seen)));
+    if (first) this.change(() => void tell());
+    else this.hear(tell);
   }
 
-  private tell(letter: Letter, here: Here, machines: readonly MachineView[], seen: boolean): void {
+  private hear(tell: () => (Written | null)[]): void {
+    let news: (Written | null)[] = [];
+    this.change(() => void (news = tell()));
+    this.flashes.hear(news.filter((written) => written !== null));
+  }
+
+  private tell(letter: Letter, here: Here, machines: readonly MachineView[], seen: boolean): Written | null {
     const now = this.clock.now();
     const [from, writes] = this.end(letter.from, here, machines);
     const [to, gets] = this.end(letter.to, here, machines);
     if (from.at === 'you' && to.at === 'session') {
-      if (!this.toldAlready('ours', 'theirs', to.key, letter.text)) this.traffic.tell(this.yours(to.key, gets, letter.text), { seen }, now);
-      return;
+      return this.toldAlready('ours', 'theirs', to.key, letter.text) ? null : this.traffic.tell(this.yours(to.key, gets, letter.text), { seen }, now);
     }
     const message: Message = { from, to, names: [writes, gets], kind: letter.kind, text: line(letter.text), when: now };
     const ends = [letter.from.at, letter.to.at];
     const ofTwo = ends.includes('session') || ends.includes('linked');
     const id = letter.id === undefined || ofTwo ? letter.id : JSON.stringify([here.machineId, here.sessionId, letter.id]);
-    if (ends.includes('linked')) this.traffic.tellEnd(message, { id, by: here.machineId, seen }, now);
-    else this.traffic.tell(message, { id, by: here.machineId, seen }, now);
+    const telling = { id, by: here.machineId, seen };
+    return ends.includes('linked') ? this.traffic.tellEnd(message, telling, now) : this.traffic.tell(message, telling, now);
   }
 
   private end(end: LetterEnd, { machineId, sessionId }: Here, machines: readonly MachineView[]): [Party, string] {

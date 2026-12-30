@@ -1,4 +1,6 @@
-import { beaconOf } from '../beacon';
+import { t } from '../../i18n';
+import { colors } from '../../theme';
+import { beaconOf, faceOf } from '../beacon';
 import type { CenterSession, CenterSessionState } from '../rules';
 
 const sessions = (...states: CenterSessionState[]) => states.map((state, i) => ({ key: `m/${i}`, state }) as CenterSession);
@@ -15,5 +17,23 @@ describe('what the Command center’s button tells', () => {
     ['nothing with no sessions', [], { group: null, count: 0, moves: null }],
   ] as [string, CenterSessionState[], object][])('is %s', (_what, states, tells) => {
     expect(beaconOf(sessions(...states))).toEqual(tells);
+  });
+});
+
+describe('how it is drawn and said', () => {
+  const face = (...states: CenterSessionState[]) => faceOf(t, beaconOf(sessions(...states)));
+  const lit = ({ edges }: ReturnType<typeof faceOf>) => edges.filter(({ on }) => on).map(({ group, color }) => [group, color]);
+
+  it('has a number only while someone needs the person, 99+ at most, and all of it in words', () => {
+    expect(face('needs', 'failed')).toMatchObject({ number: '1', label: 'Command center · 1 session needs you' });
+    expect(face(...Array.from({ length: 99 }, () => 'needs' as const)).number).toBe('99');
+    expect(face(...Array.from({ length: 120 }, () => 'needs' as const))).toMatchObject({ number: '99+', label: 'Command center · 120 sessions need you' });
+    expect(face('failed', 'failed')).toMatchObject({ number: null, label: 'Command center · 2 failed' });
+  });
+
+  it('lights the border of one group, or of none', () => {
+    expect(lit(face('working', 'idle'))).toEqual([['working', colors.accent]]);
+    expect(face('away')).toMatchObject({ label: 'Command center', number: null });
+    expect(lit(face('away'))).toEqual([]);
   });
 });

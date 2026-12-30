@@ -7,6 +7,7 @@ import { BrowserCard } from '../browser/BrowserCard';
 import { BrowserTray } from '../browser/BrowserTray';
 import { fetchProbe, type Probe } from '../browser/reach';
 import type { BrowserStore } from '../browser/store';
+import { useTells } from '../center/beacon';
 import { appCenter, CenterContext, useFinishedIn, type Center } from '../center/context';
 import { useAppInFront, useOnScreen } from '../center/onScreen';
 import { chatKey } from '../conversation/chatWork';
@@ -34,7 +35,6 @@ import { useCovered } from '../ui/covers';
 import { RemoveMachineSheet, RenameMachineSheet } from '../ui/MachineSheets';
 import { useShellBack } from './backStack';
 import { barSwipe, Drawer } from './Drawer';
-import { useTells } from './CenterButton';
 import { CompactSidebar } from './CompactSidebar';
 import { Docked, ResizeHandle, ROW_GAP } from './Docked';
 import { rightRoom, shellLayout } from './layout';
@@ -153,7 +153,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     center.attention.follow(machines, inFront ? tabs.active : null);
   }, [center, machines, tabs.active, inFront]);
   useEffect(() => center.letters.follow(fleet), [center, fleet]);
-  useEffect(() => center.flashes.follow(fleet), [center, fleet]);
 
   const lastActive = useRef(tabs.active);
   useEffect(
@@ -601,7 +600,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         docked={docked}
         swipeHandlers={barPan.panHandlers}
         top={top}
-        center={{ tells, letters: center.flashes, onScreen: barInSight, ...centerEntry }}
+        center={{ tells, letters: center.letters, onScreen: barInSight, ...centerEntry }}
         name={shown ? (shownWorkspace?.name ?? (shownCwd ? folderName(shownCwd) : shownView?.machine.name ?? null)) : null}
         elsewhere={elsewhere}
         unread={notices.length}

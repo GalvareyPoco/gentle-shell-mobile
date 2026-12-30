@@ -1,6 +1,5 @@
 import type { TextKey, Translate } from '../i18n';
 import { colors } from '../theme';
-import type { Tells } from './beacon';
 import type { Group } from './map/groups';
 import type { CenterSession, CenterSessionState, Place } from './rules';
 
@@ -48,15 +47,6 @@ export function groupColor(group: Group): string {
     default:
       return colors.faint;
   }
-}
-
-const GROUP_STATES = { failed: 'failed', working: 'working', review: 'finished', paused: 'idle' } as const satisfies Record<Exclude<Group, 'needs'>, CenterSessionState>;
-
-export function tellsWords(t: Translate, { group, count }: Pick<Tells, 'group' | 'count'>): string {
-  const name = t('command_center.name');
-  if (!group) return name;
-  if (group !== 'needs') return joined(name, countWords(t, GROUP_STATES[group], count));
-  return joined(name, count === 1 ? t('command_center.needs_you.one') : t('command_center.needs_you.many', count));
 }
 
 export function fillEach(text: string, ...values: (string | number)[]): string {

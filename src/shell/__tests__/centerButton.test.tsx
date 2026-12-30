@@ -288,6 +288,28 @@ describe('a message', () => {
     expect(strokes(flash() as never)).toEqual(expect.arrayContaining([colors.petal]));
   });
 
+  it('sent from a sheet lights its card as the sheet closes, and the button, covered then, flashes nothing', async () => {
+    const env = await shell([of('a', 'idle'), of('b', 'working')], { shown: null });
+    const sheet = () => within(screen.getByTestId('center-panel'));
+    await press(within(screen.getByTestId('home')).getAllByTestId('center-card')[0]);
+    await fireEvent.changeText(sheet().getByTestId('center-field'), 'Go on');
+    await press(sheet().getByRole('button', { name: 'Send' }));
+    expect(env.prompts()).toEqual(['Go on']);
+    expect(flash()).toBeNull();
+    await press(sheet().getByRole('button', { name: 'Close' }));
+    expect(env.center.letters.snapshot().lights.map(({ message }) => message.text)).toEqual(['Go on']);
+    expect(flash()).toBeNull();
+  });
+
+  it('goes on lighting the map with reduced motion, and leaves the button’s flash with nothing to time', async () => {
+    reducedMotion.mockReturnValue(true);
+    const env = await shell([of('a', 'idle'), of('b', 'working')], { shown: null });
+    await env.says('b', { from: { you: true }, to: {}, said: 'message', text: 'Go on' });
+    expect(env.center.letters.snapshot().lights).toHaveLength(1);
+    expect(env.center.letters.flashes.snapshot()).toBeNull();
+    expect(flash()).toBeNull();
+  });
+
   it('doesn’t pile up: what comes during a flash waits, and only the last one flashes next', async () => {
     const env = await shell([of('a', 'idle'), of('b', 'working'), of('c', 'working'), of('d', 'working')]);
     await env.says('b', said('result'));
@@ -324,6 +346,7 @@ describe('a message that was there before', () => {
     expect(flashed()).toBeNull();
     await tells(letters, 'After', 'other');
     expect(flashed()).toBeTruthy();
+    await act(async () => letters.watch(false));
   });
 
   it('isn’t flashed again by a button made again while it flashes', async () => {
@@ -359,7 +382,7 @@ describe('a message that was there before', () => {
     await act(async () => env.clock.advance(60_000));
     await pump();
     expect(env.fleet.client(env.boxId)!.state).toBe('connected');
-    expect(env.center.flashes.snapshot().latest?.message.text).toBe('meanwhile');
+    expect(env.center.letters.snapshot().latest?.message.text).toBe('meanwhile');
     expect(flash()).toBeNull();
     await env.says('b', said('failure', 'new'));
     expect(flash()).toBeTruthy();
