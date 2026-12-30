@@ -352,6 +352,16 @@ describe('a sheet that was open when the screen went', () => {
     expect(inSheet().getByTestId('center-field').props.value).toBe('Try again');
   });
 
+  it('is there over who the field wrote to after the window was wide for a while', async () => {
+    await writingInBoth();
+    const measure = (width: number) => fireEvent(home(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width, height: 800 } } });
+    await measure(900);
+    await measure(PHONE.width);
+    expect(inSheet().getByTestId('center-field').props.value).toBe('Try again');
+    await close();
+    backToWhoItWroteTo();
+  });
+
   it('gives the field back when its session closed meanwhile', async () => {
     const env = await writingInBoth();
     await env.madeAgain(() => env.host.setSessions(env.host.sessions.filter(({ id }) => id !== 'bad')));
@@ -373,16 +383,12 @@ describe('a sheet that was open when the screen went', () => {
       await pump();
     };
 
-    const closedOnItsSession = () => {
-      expect(sheet()).toBeNull();
-      expect(target().props.accessibilityLabel).toBe('Broke the build · shop');
-      expect(field().props.value).toBe('Try again');
-    };
-
-    it.each([false, true])('is closed on coming back, and the field at the bottom has its session and what was written to it (hosted: %s)', async (hosted) => {
+    it.each([false, true])('is closed on coming back, and the field at the bottom has who it wrote to; what was written in the sheet is there when it opens again (hosted: %s)', async (hosted) => {
       const env = await gone(hosted);
       await comesBack(env);
-      closedOnItsSession();
+      backToWhoItWroteTo();
+      await press(card('Broke the build'));
+      expect(inSheet().getByTestId('center-field').props.value).toBe('Try again');
     });
 
     it('opened again on coming back, it is there when the system makes the screen again', async () => {
@@ -398,7 +404,7 @@ describe('a sheet that was open when the screen went', () => {
       const env = await gone(false);
       await env.madeAgain();
       await comesBack(env);
-      closedOnItsSession();
+      backToWhoItWroteTo();
     });
   });
 

@@ -300,16 +300,86 @@ describe('a machine with no list yet', () => {
 });
 
 describe('the window', () => {
-  it('made wide shows the sheet’s in the panel, made narrow the panel’s in a sheet over a new session', async () => {
+  it('made wide shows the sheet’s in the panel, made narrow puts it back in its sheet, over who the field had', async () => {
     const env = await sheetOnB();
     env.draws('wide');
     expect(env.shows()).toEqual({ ...ON_B, sheet: false });
     env.draws('phone');
     expect(env.shows()).toEqual(ON_B);
-    expect(env.named(env.fields().dock)).toBe('new');
+    expect(env.named(env.fields().dock)).toBe('a');
     expect(await env.send()).toEqual(['b: for b']);
     env.talk.choose(null, env.hosts);
-    expect(env.shows()).toMatchObject({ sheet: false, names: 'new' });
+    expect(env.shows()).toEqual(ON_A);
+    expect(await env.send()).toEqual(['a: for a']);
+  });
+
+  it('made narrow puts the one chosen while it was wide in a sheet over a new session', async () => {
+    const env = await setup({ wide: true });
+    env.write('A new thing');
+    env.talk.choose(env.session('b'), env.hosts);
+    env.draws('phone');
+    expect(env.shows()).toEqual({ sheet: true, names: 'b', draft: '' });
+    env.talk.choose(null, env.hosts);
+    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'A new thing' });
+  });
+
+  describe('made wide over a sheet keeps who the field had', () => {
+    const widened = async (options?: Parameters<typeof setup>[0]) => {
+      const env = await sheetOnB(options);
+      env.draws('wide');
+      return env;
+    };
+
+    it('while others are chosen in the panel, and once made narrow', async () => {
+      const env = await widened();
+      env.talk.choose(env.session('c'), env.hosts);
+      env.draws('phone');
+      expect(env.shows()).toEqual({ sheet: true, names: 'c', draft: 'for c' });
+      env.talk.choose(null, env.hosts);
+      expect(env.shows()).toEqual(ON_A);
+    });
+
+    it('for when the panel is left: the field has it again, and then nobody', async () => {
+      const env = await widened();
+      env.talk.choose(null, env.hosts);
+      expect(env.shows()).toEqual(ON_A);
+      expect(await env.send()).toEqual(['a: for a']);
+      env.talk.choose(null, env.hosts);
+      expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: '' });
+    });
+
+    it('for when the session of the panel closes', async () => {
+      const env = await widened();
+      await env.closes('b');
+      expect(env.shows()).toEqual(ON_A);
+    });
+
+    it('for when its question was the last one', async () => {
+      const env = await widened({ asks: ['b'] });
+      expect(await env.send()).toEqual(['b = for b']);
+      await env.settle();
+      expect(env.shows()).toEqual(ON_A);
+    });
+
+    it('in a screen made again too, and through a visit to another tab', async () => {
+      const env = await widened();
+      env.talk.follow(env.machines(), false);
+      env.drawnAgain('wide');
+      env.talk.follow(env.machines(), true);
+      expect(env.shows()).toEqual({ ...ON_B, sheet: false });
+      env.drawnAgain('phone');
+      expect(env.shows()).toEqual(ON_B);
+      env.talk.choose(null, env.hosts);
+      expect(env.shows()).toEqual(ON_A);
+    });
+
+    it('until a place is chosen for the field', async () => {
+      const env = await widened();
+      env.talk.setPlace(PLACE);
+      env.talk.choose(env.session('c'), env.hosts);
+      env.talk.choose(null, env.hosts);
+      expect(env.shows()).toMatchObject({ sheet: false, names: 'new' });
+    });
   });
 
   it('made narrow with nobody chosen has no sheet', async () => {
@@ -368,19 +438,44 @@ describe('a screen made again', () => {
 });
 
 describe('leaving the Center', () => {
-  it('closes the sheet and stays with its session, also if the screen is made again meanwhile', async () => {
+  it('closes the sheet and gives the field back to who it had, also if the screen is made again meanwhile', async () => {
     const env = await sheetOnB();
     env.talk.follow(env.machines(), false);
     env.drawnAgain('phone');
-    expect(env.shows()).toEqual({ ...ON_B, sheet: false });
-    expect(env.named(env.fields().dock)).toBe('b');
-    expect(await env.send()).toEqual(['b: for b']);
+    expect(env.shows()).toEqual(ON_A);
+    expect(await env.send()).toEqual(['a: for a']);
+    env.talk.open(env.session('b'), env.hosts);
+    expect(env.shows()).toEqual(ON_B);
   });
 
-  it('leaves nobody to go back to when that session closes later', async () => {
+  it('gives back what was written for a new session', async () => {
+    const env = await setup();
+    env.write('A new thing');
+    env.talk.open(env.session('b'), env.hosts);
+    env.talk.follow(env.machines(), false);
+    env.talk.follow(env.machines(), true);
+    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'A new thing' });
+  });
+
+  it('stays with who the field has when that session closes later', async () => {
     const env = await sheetOnB();
     env.talk.follow(env.machines(), false);
     await env.closes('b');
-    expect(env.shows()).toMatchObject({ sheet: false, names: 'new', draft: 'for b' });
+    expect(env.shows()).toEqual(ON_A);
+  });
+
+  it('says so when the one it gives the field back to had closed under the sheet', async () => {
+    const env = await sheetOnB();
+    await env.closes('a');
+    env.talk.follow(env.machines(), false);
+    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for a' });
+    expect(env.talk.snapshot().note?.text).toMatch(/^This session closed/);
+  });
+
+  it('with no sheet changes nothing', async () => {
+    const env = await dockOnA();
+    env.talk.follow(env.machines(), false);
+    env.talk.follow(env.machines(), true);
+    expect(env.shows()).toEqual(ON_A);
   });
 });

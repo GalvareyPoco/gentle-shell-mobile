@@ -57,9 +57,14 @@ export interface Screen {
   wide: boolean;
 }
 
+interface Over {
+  under: Recipient | null;
+}
+
 export interface TalkState {
   chosen: Recipient | null;
-  sheet: { under: Recipient | null } | null;
+  sheet: Over | null;
+  panelOver: Over | null;
   screen: Screen | null;
   reading: SessionQuestion | null;
   answered: Answered | null;
@@ -79,11 +84,11 @@ export interface TalkOptions {
 export const askKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
 
 export function laidOut(state: TalkState, screen: Screen): TalkState {
-  const { chosen, screen: was } = state;
+  const { chosen, screen: was, sheet, panelOver } = state;
   if (was?.id === screen.id && was.wide === screen.wide) return state;
-  const narrowed = was?.id === screen.id && was.wide;
-  const kept = narrowed ? chosen && { under: null } : state.sheet;
-  return { ...state, screen, sheet: screen.wide ? null : kept };
+  if (screen.wide) return { ...state, screen, sheet: null, panelOver: sheet ?? panelOver };
+  const narrowed = was?.id === screen.id && was.wide && chosen ? { under: null } : null;
+  return { ...state, screen, sheet: sheet ?? panelOver ?? narrowed, panelOver: null };
 }
 
 export function fieldsOf({ chosen, sheet }: TalkState, sessions: readonly CenterSession[]): { dock: Recipient | null; over: Recipient | null } {
@@ -96,7 +101,7 @@ function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
 }
 
 export class Talk {
-  private state: TalkState = { chosen: null, sheet: null, screen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
+  private state: TalkState = { chosen: null, sheet: null, panelOver: null, screen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
   private readonly out = new Map<string, Held<PickedImage>>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
   private readonly done = new Set<string>();
@@ -146,7 +151,8 @@ export class Talk {
   }
 
   drawnOn(screen: Screen): void {
-    this.set({ screen, sheet: laidOut(this.state, screen).sheet });
+    const { sheet, panelOver } = laidOut(this.state, screen);
+    this.set({ screen, sheet, panelOver });
   }
 
   open(session: SessionRef, hosts: TalkHosts, subagent?: SessionSubagent): void {
@@ -169,10 +175,11 @@ export class Talk {
     return chosen && { chosen, reading: this.asksOf(chosen, client?.sessions), answered: null };
   }
 
-  private under(): Pick<TalkState, 'chosen' | 'sheet' | 'reading' | 'answered'> {
-    const chosen = this.state.sheet?.under ?? null;
+  private under(): Pick<TalkState, 'chosen' | 'sheet' | 'panelOver' | 'reading' | 'answered'> {
+    const { sheet, panelOver } = this.state;
+    const chosen = (sheet ?? panelOver)?.under ?? null;
     const listed = this.machines?.find((view) => view.machine.id === chosen?.machineId)?.sessions;
-    return { chosen, sheet: null, reading: chosen && this.asksOf(chosen, listed), answered: null };
+    return { chosen, sheet: null, panelOver: null, reading: chosen && this.asksOf(chosen, listed), answered: null };
   }
 
   private asksOf(to: Recipient, listed: readonly SessionEntry[] | null | undefined): SessionQuestion | null {
@@ -180,7 +187,7 @@ export class Talk {
   }
 
   setPlace(place: Place): void {
-    this.set({ place, chosen: null, sheet: null, reading: null, answered: null, note: null });
+    this.set({ place, chosen: null, sheet: null, panelOver: null, reading: null, answered: null, note: null });
   }
 
   readOn(sessions: readonly CenterSession[]): void {
@@ -219,7 +226,7 @@ export class Talk {
 
   follow(machines: readonly MachineView[], shown = true): void {
     this.machines = machines;
-    if (!shown && this.state.sheet) this.set({ sheet: null });
+    if (!shown && this.state.sheet) this.set(this.under());
     for (const { ref, stop } of [...this.passing.values()]) if (isGone(machines, ref.machineId, ref.sessionId)) stop('lost');
     this.leaveGone();
   }

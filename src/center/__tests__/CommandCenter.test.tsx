@@ -527,13 +527,18 @@ describe('the field', () => {
     expect(screen.queryByTestId('home')).toBeNull();
     await act(async () => env.store.activate(null));
     await pump();
-    expect(field().props.value).toBe('For the notes');
-    expect(target().props.accessibilityLabel).toBe('Write the notes · Workstation · shop');
-    if (WIDE) await press(card('Write the notes'));
-    else {
+    const chooseTheNotes = async () => {
+      if (WIDE) return press(card('Write the notes'));
       await press(target());
       await press(within(sheet()).getByRole('button', { name: /^Write the notes/ }));
+    };
+    if (!WIDE) {
+      expect(field().props.value).toBe('A new thing');
+      await chooseTheNotes();
     }
+    expect(field().props.value).toBe('For the notes');
+    expect(target().props.accessibilityLabel).toBe('Write the notes · Workstation · shop');
+    await chooseTheNotes();
     expect(field().props.value).toBe('A new thing');
   });
 
