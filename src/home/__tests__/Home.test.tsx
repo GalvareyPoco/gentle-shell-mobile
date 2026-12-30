@@ -7,9 +7,9 @@ import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import { tabKey, TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { TOOLS_HELLO, toolsFleet } from '../../testing/toolsHost';
-import { fakeBack } from '../../shell/testBack';
-import { mountShell } from '../../shell/testShell';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

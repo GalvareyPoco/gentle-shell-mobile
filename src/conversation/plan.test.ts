@@ -1,6 +1,6 @@
 import { planProgress, selectPlan } from './plan';
 import { loadSnapshot } from './transcript';
-import { assistantMessage, SESSION, toolCall } from './testFixtures';
+import { assistantMessage, SESSION, toolCall } from '../testing/conversation/testFixtures';
 import type { Item, ToolItem } from './types';
 
 const tool = (callId: string, name: string, details: unknown, status: ToolItem['status'] = 'done'): ToolItem => ({

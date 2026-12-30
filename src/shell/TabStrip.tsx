@@ -6,7 +6,7 @@ import { ProgressRing, tone } from '../conversation/ui/TodoViews';
 import { useBriefs } from '../conversation/ui/todoBriefs';
 import { planProgress } from '../conversation/plan';
 import { useStyle } from '../theme/appearance';
-import { colors, touch, type } from '../theme';
+import { colors, growthIn, touch, type } from '../theme';
 import { alpha } from '../theme/colors';
 import { Ico } from '../ui/Lucide';
 import { Appear } from '../ui/motion';
@@ -102,7 +102,7 @@ export function TabStrip({ tabs, active, onShow, onClose, onMenu, onNew }: TabSt
                     style={({ pressed }) => [styles.open, pressed && !shown ? styles.openPressed : null]}
                   >
                     <TabMark testID={`tab-mark-${tab.key}`} mark={tab.mark} shown={shown} />
-                    <Text style={[styles.title, shown ? styles.titleShown : null]} numberOfLines={1} ellipsizeMode="tail">
+                    <Text style={[styles.title, shown ? styles.titleShown : null]} numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={growthIn(CLOSE_INNER, type.tab)}>
                       {tab.title}
                     </Text>
                     {tab.mark === 'working' ? <TabOrbit /> : null}

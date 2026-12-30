@@ -6,7 +6,7 @@ import { TabStore } from '../../state/tabs';
 import { applyAppearance, DEFAULT_APPEARANCE, type Appearance } from '../../theme/appearance';
 import { colors } from '../../theme/colors';
 import { forgetSceneFailures } from '../sceneFailures';
-import { marksFleet, mountShell } from '../testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
 
 jest.mock('react-native-webview', () => {

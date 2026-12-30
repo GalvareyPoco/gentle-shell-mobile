@@ -173,3 +173,50 @@ describe('parseIncremental', () => {
     expect(other.blocks).toEqual([{ type: 'heading', level: 1, children: [t('C')] }]);
   });
 });
+
+describe('text made to nest without end', () => {
+  const depth = (value: unknown): number => (value && typeof value === 'object' ? 1 + Math.max(0, ...Object.values(value).map(depth)) : 0);
+
+  it.each([
+    ['quotes', '>'.repeat(8000)],
+    ['lists', '- + '.repeat(2000)],
+    ['emphasis', `${'*_'.repeat(2000)}x${'_*'.repeat(2000)}`],
+    ['links', `${'**['.repeat(2000)}x${'](https://x.dev)**'.repeat(2000)}`],
+  ])('keeps the rest of the %s as words', (_what, text) => {
+    expect(depth(parseMarkdown(text))).toBeLessThan(100);
+  });
+
+  it('still nests what a person writes', () => {
+    expect(parseMarkdown('> > - a\n> >   - **b _c_**')).toEqual([
+      {
+        type: 'quote',
+        blocks: [
+          {
+            type: 'quote',
+            blocks: [
+              {
+                type: 'list',
+                ordered: false,
+                start: 1,
+                items: [
+                  {
+                    task: null,
+                    blocks: [
+                      { type: 'paragraph', children: [t('a')] },
+                      {
+                        type: 'list',
+                        ordered: false,
+                        start: 1,
+                        items: [{ task: null, blocks: [{ type: 'paragraph', children: [{ type: 'strong', children: [t('b '), { type: 'em', children: [t('c')] }] }] }] }],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+});

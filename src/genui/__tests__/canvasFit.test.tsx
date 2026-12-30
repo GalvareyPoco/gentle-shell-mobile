@@ -5,8 +5,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { createGestureController } from 'react-native-gesture-handler/jest-utils';
 
 import { Surface } from '../Surface';
-import { diagramDetails, erdDetails, sequenceDetails, stateDetails, timelineDetails } from '../testing/fixtures';
-import { canvasScroll, drawnScale, flatStyle, zoomDrawing } from '../testing/surface';
+import { diagramDetails, erdDetails, sequenceDetails, stateDetails, timelineDetails } from '../../testing/genui/fixtures';
+import { canvasScroll, drawnScale, flatStyle, zoomDrawing } from '../../testing/genui/surface';
 import { Canvas, CANVAS_BORDER, fitView, INLINE_MAX, inlineScale } from '../ui/Canvas';
 
 const Root = ({ children }: { children: ReactNode }) => <GestureHandlerRootView>{children}</GestureHandlerRootView>;

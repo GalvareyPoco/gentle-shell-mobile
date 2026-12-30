@@ -6,14 +6,28 @@ the screen in `ui/` renders `ConversationSession.view`.
 - `types.ts`: the model (items, blocks, questions, agent state, queue, usage).
 - `transcript.ts`: pure functions from a `snapshot` and each `event` record
   to a new `TranscriptState`.
-- `session.ts`: `ConversationSession`, one session followed over the relay.
-- `history.ts`: history pages and chunks (`get_history_page`,
-  `get_history_chunk`).
+- `session.ts`: `ConversationSession`, one session followed over the relay:
+  attaching, the snapshot and the events, and what is sent. Its two internals,
+  used by nothing else, each tested at its own interface:
+  - `paging.ts` (`HistoryPaging`): the history read back, page by page and past
+    a compaction. The session asks it how to attach (`attaches`), gives it each
+    snapshot (`load`) and says when something ended (`settled`); the screen
+    asks for `older` or `retry`. What was on its way when a snapshot comes is
+    for nothing. `history.ts` reads the pages and chunks (`get_history_page`,
+    `get_history_chunk`, `get_earlier_history`).
+  - `requests.ts` (`SessionRequests`): what is asked of the machine and still
+    has no answer: commands, desktop requests, answers to questions, the writes
+    that wait until the session is live, and the run a message has just
+    started. `receive` takes the records that answer them, `close` ends them
+    all, `busy` says whether any is left.
 - `files.ts`: files attached to a message: safe names and paths, the
   `Attached files:` block, keeping each on the session's machine once
   (`AttachedFile`) and sending the message after (`sendWithFiles`).
-- `picks.ts`: what was picked for a message and is still being read
-  (`Picks`, one per draft): Send waits for it, and it outlives the composer.
+- `chatWork.ts`: a chat's work under way (`ChatWorks`, one `ChatWork` per
+  chat); see "A chat's work under way". Its internals, used by nothing else:
+  `drafts.ts` (what is kept and stored, and what an answer takes out of a
+  text) and `picks.ts` (what was picked and is still being read).
+- `caret.ts`: where dictated or inserted words go in a text.
 - `queue.ts`: the queued prompts' whole life: the queue from
   `queue_update` (emptied by a settled turn or a reattach not working),
   editing one (`split_for_edit`, held until `clear_queue` answers), Send
@@ -23,13 +37,12 @@ the screen in `ui/` renders `ConversationSession.view`.
   answer it looks for the message in the queue and the transcript first.
   Once the screen is left, what comes back goes to the draft.
 - `queuedPhotos.ts`: the photos of the messages this app queued, per
-  session, kept while the screen is closed (`follow.ts`).
+  session, kept while the screen is closed (`queuedPhotosOf`), and when each is
+  forgotten.
 - `tools.ts`: how a tool step reads in one line (`summarize`, the info chip).
 - `relayPort.ts`: the relay interface the session needs.
 - `plan.ts`: the agent's plan, the latest `todo` call's tasks, counted as
   the desktop counts them.
-- `drafts.ts`: the composer's unsent drafts (`DraftStore`), one per
-  session; see "Drafts".
 - `surfaces.ts`: the generative UI surfaces among the items
   (`selectSurfaces`, `genuiRow`), the extension's answers to edits
   (`surfaceOutcome`) and each surface's send state (`SurfaceSends`). See
@@ -244,17 +257,40 @@ connection rejects it. `attach(session, {historyPaging})` adds
 `"historyPaging":true`. With it `RelayClient` satisfies
 `ConversationRelay` as is.
 
-## Drafts
+## A chat's work under way
 
-The composer's unsent text is a draft per session, keyed by machine id and
-session id (`draftKey`; without a `machineId` prop the relay's
-`host:port` stands in). `DraftStore` keeps drafts in memory and saves them
-under `gentle-shell-mobile/drafts/v1` 600 ms after the last edit (debounced), at
-once when the screen unmounts, and when the app leaves the foreground
-(`ui/appDrafts.ts`, AsyncStorage loaded lazily; Jest falls back to
-memory). Sending clears the draft, also when the screen was left while it
+`ChatWork` (`chatWork.ts`) owns what was written, attached or said in a chat
+until its machine has it. `chatKey` makes its key: the machine's `host:port`
+and the session id, and a subagent's id for what is written about it.
+
+- `draft`, `subscribe`, `write`, `attach`, `removeImage`, `removeFile`,
+  `clear`: the one draft. The composer and the Command center's field show it
+  as it is; neither has a copy.
+- `enter` and `hear`: the screen is open, and who says why something came
+  back. With nobody to say it, the reason waits in the draft until somebody
+  does, and then it is not said again. Leaving saves at once.
+- `why`, `filesLost`, `told`: the same for the Command center, which shows it
+  under its field.
+- `send(deliver)`: the composer's way out. The text stays in the draft until
+  the machine takes it. `onItsWay` is true meanwhile for that same text, so
+  it can't be sent again from a composer opened since, nor from the Command
+  center.
+- `hold`: the Command center's way out. The text leaves the draft and is kept
+  aside, stored too: it `arrived`, or `comesBack` with why.
+- `giveBack`: what the queue returns, ahead of what was written since and
+  after what came back before it; texts of the Command center go by when they
+  were sent.
+- `dictate`: at the cursor, or at the end with no composer to say it or after
+  a text still on its way.
+- `close`: a session that closed hands its text to another chat. What is on
+  its way goes there only if it is refused, with why.
+
+The unsent text is saved under `gentle-shell-mobile/drafts/v1` 600 ms after
+the last edit (debounced), at once when the screen unmounts, and when the app
+leaves the foreground (`appChats` in `ui/appChats.ts`, AsyncStorage loaded
+lazily; Jest falls back to memory). Sending clears the draft, also when the screen was left while it
 went out: the session is followed until its answer comes, and words
-dictated meanwhile stay (`sending`, `sent`). When a later message includes
+dictated meanwhile stay. When a later message includes
 one that arrived, that one's text waits for the later one's end, and goes
 also if it is refused. A `!` command leaves the draft once the machine has
 it, not when it ends (`ConversationSession.shell`: the answer to a
@@ -264,11 +300,14 @@ taken, since running it twice is worse. A failed send keeps the draft, with
 the reason as a note when its chat was left (a `!` command refused with its
 chat open clears it: its card says why). `/reload` follows the same rule. A
 reason with no text to go with it waits in an empty draft until its composer
-shows it (`told`). An empty input removes it. Only the text
+shows it (`hear`). An empty input removes it. Only the text
 and the names of attached files are saved (after a restart the draft says
-which files were not kept): picked images stay in memory for the app run (they hold their
+which files were not kept, and `maybeSent` that the app closed before the
+answer to it came, through any number of restarts until it was said; both also
+in the chat that a closed session's message comes back to): picked images stay in memory for the app run (they hold their
 bytes) and a restart restores the text alone, since a picker's temporary
-file may be gone. At most 50 drafts are kept, the most recently edited.
+file may be gone. At most 50 drafts are
+kept, the most recently edited; the one on screen always stays.
 
 ## Dictation
 
@@ -294,17 +333,17 @@ machine's microphone, not the phone's.
   dialog shows, so that does not cancel the start.
 - The phone records first and transcribes after the second tap
   (`voice/local/`): the text appears once, at the end, at the cursor
-  (`conversation/ui/composer/draft.ts`), and the temporary recording is
+  (`conversation/caret.ts`), and the temporary recording is
   deleted. Nothing is ever sent by itself, and Send waits until the
   dictation ends or is cancelled, so no words are lost.
 - The recorder feeds the microphone level to `voice/levels.ts`, which
   `composer/VoiceWaveform.tsx` draws on the UI thread without rendering the
   composer; silence shows a row of quiet dots.
 - A dictation belongs to its session, not to the composer on screen
-  (`voice/dictations.ts`, keyed as the drafts are). Leaving the
+  (`voice/dictations.ts`, keyed as its `ChatWork` is). Leaving the
   conversation (another tab, the Command center, a screen over it, closing
   the tab) stops the microphone at once and transcribes what was heard; the
-  text goes after what that session's draft holds (`DraftStore.amend`).
+  text goes after what that session's draft holds (`ChatWork.dictate`).
   Back there, the composer shows it still transcribing, with its cancel
   control, or why it failed. What hides the whole chat from inside it
   (`HidesChatContext`: an image large, a surface's full view) stops the
@@ -456,7 +495,8 @@ The screen, top to bottom:
   `parseIncremental` parses again only from the block before the last.
 
 The demo relay and the tests run a scripted agent per session
-(`src/relay/fakeConversation.ts`).
+(`src/relay/fakeConversation.ts`). What only the tests use is in
+`src/testing/conversation`, `chatWork.ts` and `portRelay.ts` in `src/testing`.
 
 ## Differences from the desktop, and why
 

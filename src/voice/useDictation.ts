@@ -33,13 +33,16 @@ export function useDictation({ home, shown, inSight, shortcut, write, onNoModel 
   useLayoutEffect(() => {
     latest.current = { home, write, onNoModel };
   });
-  const [dictation] = useState(() => appLocalVoice()?.dictations.of(home?.key) ?? null);
+  const dictationOf = (key: string | undefined) => ({ key, dictation: appLocalVoice()?.dictations.of(key) ?? null });
+  const [held, setHeld] = useState(() => dictationOf(home?.key));
+  if (held.key !== home?.key) setHeld(dictationOf(home?.key));
+  const { dictation } = held;
   const { state, notice } = useSyncExternalStore(dictation?.subscribe ?? never, dictation?.snapshot ?? none);
   useLayoutEffect(() => {
     const { home: kept } = latest.current;
     return dictation?.attach(
       { write: (words) => latest.current.write(words), onNoModel: () => latest.current.onNoModel() },
-      kept ? { key: kept.key, keep: (words) => latest.current.home?.keep(words) } : null,
+      kept ?? null,
     );
   }, [dictation]);
   useLayoutEffect(() => {

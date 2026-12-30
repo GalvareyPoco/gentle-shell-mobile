@@ -204,9 +204,14 @@ export async function writeConfig(port: DesktopConfigWritePort, token: WritableS
   return parseSetConfigResult(await port.configWrite(CONFIG_WRITE, params, { confirm, cancel: options.cancel }), store);
 }
 
-export type WriteResult =
-  | { ok: true; result: SetConfigResult }
-  | { ok: false; kind: 'locked' | 'blocked' | 'refused' | 'conflict' | 'busy' | 'unknown' | 'unreachable'; why: string };
+export type Written = { ok: true; result: SetConfigResult };
+export type Unwritten = { ok: false; kind: 'blocked' | 'refused' | 'conflict' | 'busy' | 'unknown' | 'unreachable'; why: string };
+type WriteResult = Written | Unwritten | { ok: false; kind: 'locked'; why: string };
+
+export interface StoreOperation<S extends ConfigStoreName> {
+  write(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<Written | Unwritten>;
+  end(): void;
+}
 
 export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
   private lock = false;
@@ -267,11 +272,32 @@ export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
     return writeProblem(now, store, target, kind);
   }
 
+  begin(): StoreOperation<S> | null {
+    if (this.lock) return null;
+    this.lock = true;
+    let ended = false;
+    return {
+      write: async (store, data, opts) => (ended ? { ok: false, kind: 'blocked', why: t('native.guard.not_minted') } : this.send(store, data, opts)),
+      end: () => {
+        if (!ended) this.lock = false;
+        ended = true;
+      },
+    };
+  }
+
   async write(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<WriteResult> {
-    if (this.lock) return { ok: false, kind: 'locked', why: '' };
+    const operation = this.begin();
+    if (!operation) return { ok: false, kind: 'locked', why: '' };
+    try {
+      return await operation.write(store, data, opts);
+    } finally {
+      operation.end();
+    }
+  }
+
+  private async send(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<Written | Unwritten> {
     const guarded = this.guard(store, opts.target ?? 'global', opts.kind);
     if ('why' in guarded) return { ok: false, kind: 'blocked', why: guarded.why };
-    this.lock = true;
     try {
       return { ok: true, result: await writeConfig(this.port, guarded.token, data, { cancel: this.cancel?.() }) };
     } catch (error) {
@@ -287,17 +313,6 @@ export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
       return { ok: false, kind: code === 'profile_apply_busy' ? 'busy' : 'refused', why };
     } finally {
       minted.delete(guarded.token);
-      this.lock = false;
-    }
-  }
-
-  async exclusive<T>(fn: () => Promise<T>): Promise<T | 'locked'> {
-    if (this.lock) return 'locked';
-    this.lock = true;
-    try {
-      return await fn();
-    } finally {
-      this.lock = false;
     }
   }
 }
@@ -308,7 +323,7 @@ export function writeOutcome(error: unknown): 'refused' | 'unknown' {
   return 'unknown';
 }
 
-export function configErrorCode(error: unknown): string | null {
+function configErrorCode(error: unknown): string | null {
   return error instanceof DesktopRequestError ? error.code : null;
 }
 

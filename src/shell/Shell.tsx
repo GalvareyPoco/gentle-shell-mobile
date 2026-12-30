@@ -1,4 +1,4 @@
-import { Component, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Component, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Keyboard, PanResponder, Platform, StyleSheet, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -7,10 +7,12 @@ import { BrowserCard } from '../browser/BrowserCard';
 import { BrowserTray } from '../browser/BrowserTray';
 import { fetchProbe, type Probe } from '../browser/reach';
 import type { BrowserStore } from '../browser/store';
+import { useTells } from '../center/beacon';
 import { appCenter, CenterContext, useFinishedIn, type Center } from '../center/context';
-import { sessionDraftKey } from '../conversation/drafts';
+import { useAppInFront, useOnScreen } from '../center/onScreen';
+import { chatKey } from '../conversation/chatWork';
 import { sharedConversation } from '../conversation/follow';
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { appChats } from '../conversation/ui/appChats';
 import { useT, type TextKey } from '../i18n';
 import { Home } from '../home/Home';
 import { NewSessionScreen } from '../screens/NewSessionScreen';
@@ -29,6 +31,7 @@ import { useIdleRest } from '../theme/idle';
 import type { SceneBackdropProps } from '../theme/SceneBackdrop';
 import { Notice } from '../ui/common';
 import { ConfirmSheet } from '../ui/ConfirmSheet';
+import { useCovered } from '../ui/covers';
 import { RemoveMachineSheet, RenameMachineSheet } from '../ui/MachineSheets';
 import { useShellBack } from './backStack';
 import { barSwipe, Drawer } from './Drawer';
@@ -66,13 +69,16 @@ import { StatsOverlay } from '../screens/StatsScreen';
 import { SurgeLayer, useSurge, useSurgeShake } from './Surge';
 import { appHydration, type HydrationClock } from '../hydration';
 import { WaterReminderLayer } from '../hydration/WaterReminder';
+import { appUpdates } from '../updates/app';
+import { AppUpdateNotice } from '../updates/AppUpdateNotice';
 import { ACTIVITY_BAR_WIDTH, ActivityBar, ActivityRail } from './ActivityRail';
 import { EditProfilesContext } from './EditProfilesContext';
 import { OpenVoiceModelsContext } from './VoiceModelsContext';
 import { railSelected, railTools, type RailTool } from './rail';
 import { themed, useTheme } from '../theme/store';
 
-const CHROME = 44 + 44;
+const BAR = 44;
+const STRIP = 44;
 const THIN_CHROME = 36;
 const FULL_SCREENS: ReadonlySet<Overlay['kind']> = new Set<Overlay['kind']>(['palette', 'config', 'usage', 'providers', 'sessions']);
 
@@ -116,6 +122,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     void water.start();
     return () => water.stop();
   }, [hydration, water]);
+  const [updates] = useState(appUpdates);
+  useEffect(() => {
+    void updates.start();
+    return () => updates.stop();
+  }, [updates]);
 
   const ids = machines.map((m) => m.machine.id).join(',');
   useEffect(() => store.prune(ids ? ids.split(',') : []), [store, ids]);
@@ -137,10 +148,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     }
   }, [machines, tabs, store]);
 
+  const inFront = useAppInFront();
   useEffect(() => {
-    center.attention.follow(machines, tabs.active);
-    center.talk.follow(machines);
-  }, [center, machines, tabs.active]);
+    center.attention.follow(machines, inFront ? tabs.active : null);
+  }, [center, machines, tabs.active, inFront]);
+  useEffect(() => center.letters.follow(fleet), [center, fleet]);
 
   const lastActive = useRef(tabs.active);
   useEffect(
@@ -286,7 +298,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     if (!client) return;
     sharedConversation(client, sessionId)
       .restart()
-      .catch((error: unknown) => appDrafts().giveBack(sessionDraftKey(client, sessionId), { text: '', images: [], notes: [error instanceof Error ? error.message : String(error)] }));
+      .catch((error: unknown) => appChats().chat(chatKey(client, sessionId)).giveBack({ text: '', images: [], notes: [error instanceof Error ? error.message : String(error)] }));
   };
 
   const paletteHost: PaletteHost = {
@@ -363,6 +375,12 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const contentCovered = !!overlay && FULL_SCREENS.has(overlay.kind);
   const covered = overlay !== null || drawer !== null || (docked && floating.showing);
   const pageCovers = !!shownPage && placement.kind === 'sheet';
+  const onScreenNow = useOnScreen(false);
+  const inSight = onScreenNow && !covered && !pageCovers;
+  const sheetOpen = useCovered();
+  const barInSight = onScreenNow && overlay === null && drawer === null && !sheetOpen;
+  const tells = useTells(center, machines);
+  const talkAsks = useSyncExternalStore(center.talk.subscribe, () => !shown && center.talk.snapshot().reading !== null);
   const openTerminal = terminalMachine
     ? () => {
         closeDrawer();
@@ -407,7 +425,10 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   };
   useNativeKeys(onKeyDown);
 
-  const centerEntry = { shown: !shown && !sessions.form, onShow: sessions.center };
+  const centerShown = !shown && !sessions.form;
+  useLayoutEffect(() => center.talk.reach(fleet), [center, fleet]);
+  useEffect(() => center.talk.follow(machines, centerShown), [center, machines, centerShown]);
+  const centerEntry = { shown: centerShown, onShow: sessions.center };
   const sidebarPanel = (inset: number, card = false) => (
     <Sidebar
       top={inset}
@@ -524,15 +545,19 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       onOpened={sessions.started}
     />
   ) : (
-    <Home
-      onOpen={(s) => openSession(s.machineId, s.sessionId, s.title, s.cwd)}
-      onForm={() => newSession()}
-      onTerminal={(machineId) => onScreen({ name: 'Terminal', machineId, cwd: '~' })}
-      onAddMachine={() => setOverlay({ kind: 'addMachine' })}
-      sidebar={!docked ? 'drawer' : layout.compact ? 'rail' : 'open'}
-      covered={contentCovered}
-    />
+    <OpenVoiceModelsContext.Provider value={openVoiceModels}>
+      <Home
+        onOpen={(s) => openSession(s.machineId, s.sessionId, s.title, s.cwd)}
+        onForm={() => newSession()}
+        onTerminal={(machineId) => onScreen({ name: 'Terminal', machineId, cwd: '~' })}
+        onAddMachine={() => setOverlay({ kind: 'addMachine' })}
+        sidebar={!docked ? 'drawer' : layout.compact ? 'rail' : 'open'}
+        covered={contentCovered || pageCovers}
+      />
+    </OpenVoiceModelsContext.Provider>
   );
+  const stripShown = docked || strip.length > 0;
+  const chrome = BAR + (stripShown ? STRIP : 0);
   const tabStrip = (
     <TabStrip
       tabs={strip}
@@ -543,10 +568,11 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       onNew={newHere}
     />
   );
-  const errorNotice = (
+  const shellNotices = (
     <>
       {sessions.error ? <Notice bad>{sessions.error}</Notice> : null}
       {sessions.info ? <Notice>{sessions.info}</Notice> : null}
+      <AppUpdateNotice updates={updates} busy={!inSight || talkAsks} />
     </>
   );
 
@@ -574,6 +600,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         docked={docked}
         swipeHandlers={barPan.panHandlers}
         top={top}
+        center={{ tells, letters: center.letters, onScreen: barInSight, ...centerEntry }}
         name={shown ? (shownWorkspace?.name ?? (shownCwd ? folderName(shownCwd) : shownView?.machine.name ?? null)) : null}
         elsewhere={elsewhere}
         unread={notices.length}
@@ -589,6 +616,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         onNotices={() => setOverlay({ kind: 'notices' })}
         onPalette={() => setOverlay({ kind: 'palette' })}
         onMenu={() => setOverlay({ kind: 'menu' })}
+        onNew={stripShown ? null : newHere}
         host={docked && shownLive && shownView?.capabilities.host ? { tip: t('workspace.remote.host_tip', formatAddress(shownView.machine)) } : null}
         onHost={() => openConfig({ kind: 'page', page: 'remote-access' })}
         onLayout={docked && shown ? () => setOverlay({ kind: 'layout' }) : null}
@@ -625,7 +653,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           ) : null}
           <View testID="conversation-card" style={styles.card}>
             {prefs.tabs === 'horizontal' ? tabStrip : null}
-            {errorNotice}
+            {shellNotices}
             <View testID="shell-content" style={styles.content}>
               {shownScreen}
             </View>
@@ -677,8 +705,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         </View>
       ) : (
         <>
-          {tabStrip}
-          {errorNotice}
+          {stripShown ? tabStrip : null}
+          {shellNotices}
           <View style={styles.body}>
             <View testID="shell-content" style={styles.content}>
               {shownScreen}
@@ -687,7 +715,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
         </>
       )}
       {card && placement.kind === 'sheet' ? (
-        <View testID="browser-sheet" style={[styles.sheet, { top: top + CHROME + 6, bottom: bottom + 6 }]}>
+        <View testID="browser-sheet" style={[styles.sheet, { top: top + chrome + 6, bottom: bottom + 6 }]}>
           {card}
         </View>
       ) : null}
@@ -704,7 +732,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           onOpen={() => panels.openDrawer('left')}
           onClose={closeAll}
           label={t('native.shell.sidebar')}
-          top={top + CHROME}
+          top={top + chrome}
         >
           {sidebarPanel(top)}
         </Drawer>
@@ -716,7 +744,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
           onOpen={() => panels.openDrawer('right')}
           onClose={closeDrawer}
           label={t('native.shell.files_sidebar')}
-          top={top + (docked ? THIN_CHROME : CHROME)}
+          top={top + (docked ? THIN_CHROME : chrome)}
           enabled={shownLive}
         >
           {rightContent(top)}

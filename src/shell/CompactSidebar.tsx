@@ -6,7 +6,7 @@ import { useT } from '../i18n';
 import { useFleetSnapshot } from '../state/FleetContext';
 import { useTabsSnapshot } from '../state/TabsContext';
 import { useRememberedHere } from '../state/workspaces';
-import { alpha, colors, type } from '../theme';
+import { alpha, colors, growthIn, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico } from '../ui/Lucide';
 import { CenterEntry } from './CenterEntry';
@@ -23,6 +23,7 @@ const TILE = 28;
 const SESSION_HEIGHT = 24;
 const GROUP_GAP = 6;
 const RAIL_INSET = 2;
+const GROWS = 1.2;
 
 export interface CompactSidebarProps {
   center: { shown: boolean; onShow(): void };
@@ -101,7 +102,7 @@ export function CompactSidebar({ center, onExpand, onSwitch, onOpen, onTabMenu, 
                   { backgroundColor: pressed ? colors.surfaceHover : alpha(hue, 0.12), borderColor: w.active ? hue : 'transparent' },
                 ]}
               >
-                <Text style={[styles.glyph, { color: hue }]}>{initials(w.name, 2)}</Text>
+                <Text maxFontSizeMultiplier={GROWS} style={[styles.glyph, { color: hue }]}>{initials(w.name, 2)}</Text>
               </Pressable>
               {open.map((row, i) => (
                 <CompactTab key={row.key} row={row} number={i + 1} onOpen={openRow} onMenu={tabMenu} />
@@ -182,7 +183,7 @@ const CompactTab = memo(
         style={({ pressed }) => [styles.session, row.active && styles.raised, pressed && !row.active && styles.pressed]}
       >
         {row.mark === 'idle' ? <Ico name="bot" color={color} size={12} /> : <RowMark mark={row.mark} />}
-        <Text style={[styles.number, { color }]}>{String(number)}</Text>
+        <Text maxFontSizeMultiplier={Math.min(GROWS, growthIn(SESSION_HEIGHT, type.meta))} style={[styles.number, { color }]}>{String(number)}</Text>
       </Pressable>
     );
   },

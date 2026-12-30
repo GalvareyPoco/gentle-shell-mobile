@@ -1,14 +1,17 @@
-import { Pressable, StyleSheet, Text, View, type GestureResponderHandlers } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View, type GestureResponderHandlers } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
 import { useT, type Translate } from '../i18n';
 import { MusicButton, type MusicHost } from '../music';
-import { alpha, colors, touch, type } from '../theme';
+import { alpha, colors, growthIn, touch, type } from '../theme';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { themed, useTheme } from '../theme/store';
+import { CENTER_BUTTON_WIDTH, CenterButton, type CenterButtonProps } from './CenterButton';
 
 export interface TopBarProps {
   top: number;
+  center: Omit<CenterButtonProps, 'thin'>;
   musicMachine?: string | null;
   swipeHandlers?: GestureResponderHandlers;
   name: string | null;
@@ -25,6 +28,7 @@ export interface TopBarProps {
   onNotices(): void;
   onPalette(): void;
   onMenu(): void;
+  onNew?: (() => void) | null;
   docked?: boolean;
   host?: { tip: string } | null;
   onHost?(): void;
@@ -35,6 +39,26 @@ export interface TopBarProps {
 
 const THIN = 36;
 const THIN_SLOP = (touch - THIN) / 2;
+const CHIP = 28;
+const HOST = 20;
+const BADGE = 13;
+const BADGE_TEXT = 9;
+const BUTTON = touch - 4;
+const BAR_END = 4;
+const CHIP_SLOP = { top: 8, bottom: 8, left: 0, right: 8 };
+const CHIP_ICON = 12;
+const CHIP_DOT = 6;
+const CHIP_PAD = { left: 7, right: 6, gap: 7 };
+const NAME_LEAST = 3.9;
+
+const nameGrows = () => growthIn(CHIP - 2, type.tab);
+
+function chipShows(room: number, fontScale: number, dot: boolean) {
+  const least = NAME_LEAST * type.tab * Math.min(nameGrows(), Math.max(1, fontScale));
+  const icon = CHIP_ICON + CHIP_PAD.gap;
+  const beside = room - CHIP_PAD.left - CHIP_PAD.right - 2 - (dot ? CHIP_DOT + CHIP_PAD.gap : 0);
+  return { dot: dot && beside >= least, chevron: beside - icon >= least, folder: beside - 2 * icon >= least };
+}
 
 function chipLabel(t: Translate, name: string | null, elsewhere: TopBarProps['elsewhere']): string {
   if (!name) return t('workspace.chip.empty');
@@ -45,6 +69,7 @@ function chipLabel(t: Translate, name: string | null, elsewhere: TopBarProps['el
 
 export function TopBar({
   top,
+  center,
   swipeHandlers,
   musicMachine,
   name,
@@ -61,6 +86,7 @@ export function TopBar({
   onNotices,
   onPalette,
   onMenu,
+  onNew,
   docked = false,
   host,
   onHost,
@@ -70,6 +96,11 @@ export function TopBar({
 }: TopBarProps) {
   useTheme();
   const t = useT();
+  const { width, fontScale } = useWindowDimensions();
+  const [musicWidth, setMusicWidth] = useState(0);
+  const buttons = [files, onPages && pages > 0, onNew, true, true, true].filter(Boolean).length;
+  const chipRoom = docked ? Infinity : width - CENTER_BUTTON_WIDTH - BAR_END - (music ? musicWidth : 0) - buttons * BUTTON;
+  const chip = chipShows(chipRoom, fontScale, elsewhere !== null);
   const slop = docked ? THIN_SLOP : undefined;
   const button = ({ pressed }: { pressed: boolean }) => [styles.button, docked && styles.thinButton, pressed && styles.buttonPressed];
   const filesButton = files ? <TitleButton icon="panel-right" label={filesShown ? t('workspace.sidebar.files_hide') : t('workspace.sidebar.files_show')} onPress={onFiles} thin={docked} /> : null;
@@ -79,16 +110,20 @@ export function TopBar({
         <Ico name="globe" color={colors.fg} size={16} />
         {pages > 0 ? (
           <View style={[styles.badge, docked && styles.thinBadge]}>
-            <Text style={styles.badgeText}>{pages > 99 ? '99+' : String(pages)}</Text>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={growthIn(BADGE, BADGE_TEXT)}>{pages > 99 ? '99+' : String(pages)}</Text>
           </View>
         ) : null}
       </Pressable>
     ) : null;
-  const musicButton = music ? <MusicButton client={music} top={top} machine={musicMachine ?? undefined} /> : null;
+  const musicButton = music ? (
+    <View testID="music-slot" onLayout={(event) => setMusicWidth(event.nativeEvent.layout.width)}>
+      <MusicButton client={music} top={top} machine={musicMachine ?? undefined} />
+    </View>
+  ) : null;
   const hostBadge =
     docked && host && onHost ? (
       <Pressable accessibilityRole="button" accessibilityLabel={t('workspace.remote.host_chip')} accessibilityHint={host.tip} onPress={onHost} hitSlop={THIN_SLOP} style={({ pressed }) => [styles.hostChip, pressed && styles.chipPressed]}>
-        <Text style={styles.hostText}>{t('workspace.remote.host_chip')}</Text>
+        <Text style={styles.hostText} maxFontSizeMultiplier={growthIn(HOST - 2, type.meta)}>{t('workspace.remote.host_chip')}</Text>
       </Pressable>
     ) : null;
   const layoutButton =
@@ -115,21 +150,22 @@ export function TopBar({
     ) : null;
   return (
     <View testID="title-bar" {...swipeHandlers} style={[styles.bar, docked && styles.thin, { paddingTop: top }]}>
+      <CenterButton {...center} thin={docked} />
       <Pressable
         testID="workspace-chip"
         accessibilityRole="button"
         accessibilityLabel={chipLabel(t, name, elsewhere)}
         accessibilityState={menuOpen === undefined ? undefined : { expanded: menuOpen }}
         onPress={onChip}
-        hitSlop={8}
+        hitSlop={CHIP_SLOP}
         style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
       >
-        <Ico name="folder" color={colors.muted} size={12} />
-        <Text style={styles.chipText} numberOfLines={1}>
+        {chip.folder ? <Ico name="folder" color={colors.muted} size={CHIP_ICON} /> : null}
+        <Text style={styles.chipText} numberOfLines={1} maxFontSizeMultiplier={nameGrows()}>
           {name ?? t('workspace.chip.empty')}
         </Text>
-        {elsewhere ? <View style={[styles.dot, { backgroundColor: elsewhere === 'needs' ? colors.warning : colors.accent }]} /> : null}
-        <Ico name="chevron-down" color={colors.faint} size={12} />
+        {elsewhere && chip.dot ? <View testID="chip-elsewhere" style={[styles.dot, { backgroundColor: elsewhere === 'needs' ? colors.warning : colors.accent }]} /> : null}
+        {chip.chevron ? <Ico name="chevron-down" color={colors.faint} size={CHIP_ICON} /> : null}
       </Pressable>
       <View style={styles.spacer} />
       {hostBadge}
@@ -137,6 +173,7 @@ export function TopBar({
       {docked ? null : filesButton}
       {docked ? musicButton : pagesButton}
       {docked ? pagesButton : musicButton}
+      {onNew ? <TitleButton icon="plus" label={t('workspace.tabs.new')} onPress={onNew} thin={docked} /> : null}
       <Pressable
         testID="notices-bell"
         accessibilityRole="button"
@@ -148,7 +185,7 @@ export function TopBar({
         <Ico name="bell" color={unread > 0 ? colors.fg : colors.muted} size={16} />
         {unread > 0 ? (
           <View style={[styles.badge, docked && styles.thinBadge]}>
-            <Text style={styles.badgeText}>{unread > 99 ? '99+' : String(unread)}</Text>
+            <Text style={styles.badgeText} maxFontSizeMultiplier={growthIn(BADGE, BADGE_TEXT)}>{unread > 99 ? '99+' : String(unread)}</Text>
           </View>
         ) : null}
       </Pressable>
@@ -187,15 +224,16 @@ function TitleButton({ icon, label, onPress, thin = false }: { icon: IcoName; la
 }
 
 const styles = themed(() => StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: 4, backgroundColor: colors.window, minHeight: touch },
+  bar: { flexDirection: 'row', alignItems: 'center', paddingRight: BAR_END, backgroundColor: colors.window, minHeight: touch },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    height: 28,
+    gap: CHIP_PAD.gap,
+    height: CHIP,
     maxWidth: 220,
-    paddingLeft: 7,
-    paddingRight: 6,
+    flexShrink: 1,
+    paddingLeft: CHIP_PAD.left,
+    paddingRight: CHIP_PAD.right,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.border,
@@ -203,9 +241,9 @@ const styles = themed(() => StyleSheet.create({
   },
   chipPressed: { backgroundColor: colors.surfaceHover },
   chipText: { flexShrink: 1, color: colors.fg, fontSize: type.tab, fontWeight: '500' },
-  dot: { width: 6, height: 6, borderRadius: 3 },
+  dot: { width: CHIP_DOT, height: CHIP_DOT, borderRadius: CHIP_DOT / 2 },
   spacer: { flex: 1 },
-  button: { width: touch - 4, height: touch, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  button: { width: BUTTON, height: touch, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   thin: { minHeight: THIN, paddingRight: 8 },
   thinButton: { width: THIN, height: THIN },
   thinBadge: { top: 4, right: 3 },
@@ -214,16 +252,16 @@ const styles = themed(() => StyleSheet.create({
     position: 'absolute',
     top: 8,
     right: 6,
-    height: 13,
-    minWidth: 13,
+    height: BADGE,
+    minWidth: BADGE,
     paddingHorizontal: 3,
     borderRadius: 7,
     backgroundColor: colors.petal,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: colors.well, fontSize: 9, fontWeight: '700', lineHeight: 11 },
-  hostChip: { height: 20, paddingHorizontal: 8, marginRight: 4, borderRadius: 999, justifyContent: 'center', backgroundColor: alpha(colors.info, 0.14), borderWidth: 1, borderColor: alpha(colors.info, 0.35) },
+  badgeText: { color: colors.well, fontSize: BADGE_TEXT, fontWeight: '700', lineHeight: 11 },
+  hostChip: { height: HOST, paddingHorizontal: 8, marginRight: 4, borderRadius: 999, justifyContent: 'center', backgroundColor: alpha(colors.info, 0.14), borderWidth: 1, borderColor: alpha(colors.info, 0.35) },
   hostText: { color: colors.info, fontSize: type.meta, fontWeight: '600' },
   rule: { width: 1, height: 14, marginHorizontal: 4, backgroundColor: colors.border },
 }));

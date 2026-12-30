@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { DesktopLink } from '../../controls/desktopLink';
-import { fakeBack } from '../../shell/testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { SessionsSheet } from '../SessionsSheet';
 

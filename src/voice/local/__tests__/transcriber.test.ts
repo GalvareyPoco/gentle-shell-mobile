@@ -1,5 +1,5 @@
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
-import { deferred, FakeSpeech, flush } from '../testing/fakes';
+import { deferred, FakeSpeech, flush } from '../../../testing/voice/local/fakes';
 import { ModelLoadError, Transcriber } from '../transcriber';
 
 fakeTimeHere();

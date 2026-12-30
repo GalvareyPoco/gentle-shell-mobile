@@ -12,7 +12,7 @@ import {
   update,
   userMessage,
   assistantMessage,
-} from './testFixtures';
+} from '../testing/conversation/testFixtures';
 import {
   addCommandOutput,
   addNotice,
@@ -40,6 +40,17 @@ const last = <K extends Item['kind']>(state: TranscriptState, kind: K) =>
   [...state.items].reverse().find((i) => i.kind === kind) as Extract<Item, { kind: K }>;
 
 describe('snapshot', () => {
+  it.each([
+    ['listed', ['text', 'image'], { images: true }],
+    ['not listed', ['text'], { images: false }],
+    ['unknown: nothing is listed', [], {}],
+    ['unknown: the machine doesn’t say', undefined, {}],
+    ['unknown: what it says is no list', 'image', {}],
+  ])('the model of the session takes images or not: %s', (_what, input, says) => {
+    const model = { id: 'gpt-5-mini', name: 'GPT-5 mini', provider: 'openai' };
+    expect(load({ state: { ...STATE, model: { ...model, input } } }).agent.model).toEqual({ ...model, ...says });
+  });
+
   it('builds one item per message, a tool item after its call, results folded in', () => {
     const t = load();
     expect(t.loaded).toBe(true);

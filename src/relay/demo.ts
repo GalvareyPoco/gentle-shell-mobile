@@ -1,7 +1,7 @@
 import type { FakeAsk } from './fakeConversation';
-import { FakeHost, FakeTransport } from './fakeTransport';
+import { FakeHost, FakeTransport, type FakeHostOptions } from './fakeTransport';
 import type { FakeToolsOptions } from './fakeTools';
-import type { SessionSubagent } from './protocol';
+import type { RelayMessage, SessionSubagent } from './protocol';
 import { TOOLS_HELLO, sampleTools } from './fakeToolsSample';
 
 const STEP_MS = 60;
@@ -774,6 +774,25 @@ const NOTES_CREW: (Rec & SessionSubagent)[] = [
   },
 ];
 
+const PI_FILE = (id: string): string => `/home/me/.gs/sessions/demo_pi-${id}.jsonl`;
+const demoSession = (id: string, name: string): RelayMessage => ({ session: `pi-${id}`, name });
+const PAYMENTS = demoSession('ws-3', 'Refactor the payment client');
+const SUITE = demoSession('lt-1', 'Run the integration suite');
+
+const DEMO_CHAT: NonNullable<FakeHostOptions['chat']> = {
+  everyMs: 7000,
+  said: [
+    ['ws-3', { from: {}, to: demoSession('ws-2', 'Write the release notes'), said: 'message', text: 'The client waits longer between tries now. Say it in the notes.' }],
+    ['ws-2', { from: {}, to: PAYMENTS, said: 'message', text: 'Noted, it goes under Payments.' }],
+    ['ws-2', { from: { subagent: 'demo-agent-2', name: 'Reader' }, to: {}, said: 'result', text: 'Three of the 38 commits touch payments.' }],
+    ['ws-2', { from: {}, to: { subagent: 'demo-agent-2', name: 'Reader' }, said: 'task', text: 'Read those three again and quote them.' }],
+    ['ws-3', { from: {}, to: SUITE, said: 'message', text: 'Can you run the payment tests again?' }],
+    ['ws-2', { from: { subagent: 'demo-agent-3', name: 'Reviewer' }, to: {}, said: 'question', text: 'Do the notes cover updating from 1.2?' }],
+    ['ws-3', { from: SUITE, to: {}, said: 'message', text: 'As soon as the provider lets me.' }],
+    ['ws-2', { from: { subagent: 'demo-agent-4', name: 'Translator' }, to: {}, said: 'failure', text: 'The provider is overloaded, try again later.' }],
+  ],
+};
+
 export function demoTransport(now = Date.now()): FakeTransport {
   const minutes = (n: number) => now - n * 60_000;
   const transport = new FakeTransport();
@@ -785,11 +804,13 @@ export function demoTransport(now = Date.now()): FakeTransport {
       extras: true,
       hello: { ...TOOLS_HELLO, restartIfIdle: true },
       tools: demoTools(now),
+      chat: DEMO_CHAT,
       sessions: [
         { id: DEMO_SHOWCASE.id, title: DEMO_SHOWCASE.title, cwd: DEMO_SHOWCASE.cwd, state: 'idle', since: minutes(1) },
         { id: 'ws-1', title: 'Fix the checkout form validation', cwd: '/home/me/shop', state: 'waiting', since: minutes(2) },
         {
           id: 'ws-2',
+          sessionFile: PI_FILE('ws-2'),
           title: 'Write the release notes',
           cwd: '/home/me/docs',
           state: 'working',
@@ -797,7 +818,7 @@ export function demoTransport(now = Date.now()): FakeTransport {
           todo: { done: 2, doing: 1, blocked: 1, total: 5, rev: 3, now: 'Group the changes by area' },
           subagents: { shown: NOTES_CREW.filter(({ state }) => state !== 'finished').map(({ id, name, agent, state, task }) => ({ id, name, agent, state, task })), more: 1, rev: 4 },
         },
-        { id: 'ws-3', title: 'Refactor the payment client', cwd: '/home/me/shop', state: 'idle', since: minutes(42), failed: 'The model stopped answering: overloaded, try again later' },
+        { id: 'ws-3', sessionFile: PI_FILE('ws-3'), title: 'Refactor the payment client', cwd: '/home/me/shop', state: 'idle', since: minutes(42), failed: 'The model stopped answering: overloaded, try again later' },
         { id: 'ws-4', title: '', cwd: '/home/me/blog', state: 'idle', since: minutes(300), restored: true },
       ],
       folders: {
@@ -822,7 +843,7 @@ export function demoTransport(now = Date.now()): FakeTransport {
       stepMs: STEP_MS,
       extras: true,
       sessions: [
-        { id: 'lt-1', title: 'Run the integration suite', cwd: '/Users/me/api', state: 'error', since: minutes(12), error: 'Provider error: rate limited\nRetry later' },
+        { id: 'lt-1', sessionFile: PI_FILE('lt-1'), title: 'Run the integration suite', cwd: '/Users/me/api', state: 'error', since: minutes(12), error: 'Provider error: rate limited\nRetry later' },
         { id: 'lt-2', title: 'Approve the migration plan', cwd: '/Users/me/api', state: 'waiting', since: minutes(1) },
         { id: 'lt-3', title: 'Index the design tokens', cwd: '/Users/me/ui', state: 'working', since: minutes(3), todo: { done: 9, doing: 1, blocked: 1, total: 18, rev: 11, now: 'Match the spacing tokens' } },
         { id: 'lt-4', title: 'Tidy the old branches', cwd: '/Users/me/api', state: 'idle', since: minutes(600), hibernated: true },

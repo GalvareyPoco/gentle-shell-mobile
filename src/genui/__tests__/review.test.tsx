@@ -4,11 +4,11 @@ import { TextInput, View } from 'react-native';
 
 import type { NativeKeyEvent } from '../../../modules/gentle-keys';
 import { forgetHardwareKeyboard, hardwareKeyboardSeen } from '../../shell/keys';
-import { phoneWindow, restoreWindow, setWindow } from '../../shell/testWindow';
-import { fakeAppState, type FakeAppState } from '../../ui/testKeyboard';
+import { phoneWindow, restoreWindow, setWindow } from '../../testing/shell/testWindow';
+import { fakeAppState, type FakeAppState } from '../../testing/ui/testKeyboard';
 import { Surface } from '../Surface';
-import { reviewDetails } from '../testing/fixtures';
-import { clone, lastEvent, onlyPrompt } from '../testing/surface';
+import { reviewDetails } from '../../testing/genui/fixtures';
+import { clone, lastEvent, onlyPrompt } from '../../testing/genui/surface';
 
 const mockNative = {
   listeners: new Set<(e: NativeKeyEvent) => void>(),

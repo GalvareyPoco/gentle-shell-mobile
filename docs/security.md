@@ -14,7 +14,7 @@ content it does not trust, and what is known to remain.
 | What does it never do? | Run anything that changes the machine on its own. `exec` never goes through a shell and takes only argv arrays from three closed lists: read-only git commands, the music player's status and actions, and Gentle Shell's own upgrade or update. The app reads git and the player's status by itself; the player's actions and the updates run only when the person asks. A composer line starting with `!` (sent as the session's `bash` command, as on the desktop) and the terminal run only what the person typed. No git writes, and one file write only: a file the person attached to a message, when they send it (`save_file`), which the server keeps in its own private folder (see Attached files). |
 | How is untrusted content contained? | Three WebViews show content the app does not trust: HTML drawn by an agent, the remote terminal and the in-app browser (see The WebViews). The first two load one inline document under a strict Content-Security-Policy and refuse every navigation after the first load. On Android a patched `react-native-webview` fails closed, ignores downloads, and denies camera, microphone and location. A terminal link opens only after a sheet shows its host and full URL. |
 | When is the microphone on? | Only while the person dictates in the composer: a tap on its mic (or Ctrl+Shift+Space / ⌃⇧Space with a hardware keyboard) starts it, and it stops on the next tap, after 5 minutes, on cancel, when the composer goes away, when something hides the whole chat, and when the app goes to the background. Permission is asked on the first dictation, never before. See Dictation below. |
-| What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session (their text and the names of attached files, never the files), on Android which chat a photo is being taken for while the camera is open, the appearance, the voice settings and which voice model is selected. Voice models the person downloaded, in private storage out of device backups (see Dictation). The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
+| What is stored on the phone? | In app storage (AsyncStorage): the machine list (paired machines with their pinned key fingerprint), the open tabs, unsent drafts per session (their text and the names of attached files, never the files), on Android which chat a photo is being taken for while the camera is open, the appearance, the voice settings and which voice model is selected, and what the update check keeps (see The app's own updates). Voice models the person downloaded, in private storage out of device backups (see Dictation). The pairing identity key in private storage, out of device backups (see below). No passwords or tokens. |
 | Encryption | WireGuard through Tailscale, or TLS 1.3 with raw Ed25519 keys for paired machines. Web Push messages are end-to-end encrypted to the app's own keys (RFC 8291) and decrypted on the phone. |
 
 ## Permissions
@@ -30,6 +30,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 | Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
+| Install packages (`REQUEST_INSTALL_PACKAGES`) | Android | When the person taps Install on an update the first time: the app explains it, then opens Android's setting for this app | Installing the app's own update (see The app's own updates). Android still asks before each installation. |
 | Photos (`NSPhotoLibraryUsageDescription`) | iOS | When the person picks images to attach | Attaching images to a message; Android's picker needs no permission. |
 
 The Live Activity on iOS needs no permission or entitlement (no push, no
@@ -103,6 +104,26 @@ transcribes on the phone). The app uses no speech service of the phone.
 the session, never launch settings, and only to a server that refuses it
 unless the session is idle.
 
+## The app's own updates
+
+`src/updates` (`appUpdates.ts`, `appRelease.ts`, `appBuild.ts`, `installer.ts`) and
+`modules/gentle-update`. Android only.
+
+| Topic | Rule |
+| --- | --- |
+| When it asks | At start and on coming back to the front, at most once every 24 hours, and on Check for updates. A failed check doesn't count, so the next return to the app tries again. A switch in Settings › Updates turns the automatic check off. |
+| Which builds | Only one signed with the release key: Android tells the app its own signing certificate, and it has to be the release's. A development build, the demo and iOS never ask. |
+| What the check sends | A GET to `https://api.github.com/repos/GalvareyPoco/gentle-shell-mobile/releases/latest`, without cookies. Nothing about the person, the phone, the installed version or the machines. GitHub sees the address it comes from, as with any request. |
+| What is accepted | An answer of at most 512 KB within 5 seconds: a published release, a tag `v` and three numbers, and one APK with the exact name for this phone, a SHA-256 and a size of at most 512 MB. Anything else counts as a failed check. |
+| Release notes | Untrusted text: at most 8,000 characters, without hidden or text-direction characters, drawn by the app's own Markdown. No image is loaded. A link goes through the same confirmation as a terminal's (see Link confirmation). |
+| Download | Only on a tap on Download or Retry. The address is built on the native side from the checked version and architecture, never taken from the answer: `https://github.com/GalvareyPoco/gentle-shell-mobile/releases/download/…`. Redirects are followed by hand, at most 5, only over HTTPS and only to `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. It sends no cookies and not the phone's model; the file's name says its architecture. |
+| The file | Exactly the size the release says: one byte more or less stops it. Its SHA-256, computed while it arrives, has to be the release's. It is written aside, renamed when whole, in a private folder out of device backups (`no_backup/app-update`), and never shared with another app. |
+| Before it can be installed | After the download, and again right before installing: the SHA-256, the same package, exactly the installed app's signing certificates, not debuggable, a greater `versionCode` and the version the release says. Anything else is deleted and said. The bytes handed to Android are hashed as they are copied into its installer. |
+| Installing | Only on a tap on Install, through Android's `PackageInstaller`, which always asks the person (`USER_ACTION_REQUIRED`; the permission to update without asking isn't declared). Its answer comes to a receiver that isn't exported. A dialog that was closed without an answer is shown once more on coming back, and then counts as cancelled. The system log gets Android's own reason and the kind of each error, never an address or a path. No file provider is needed. |
+| What is under way | Before Android's dialog opens, the drafts are saved; if they can't be, it doesn't open and says so. Nor does it while someone dictates or a message is on its way. |
+| Open in GitHub | Always there. It opens the release's page in the browser, after the link confirmation; its address is built from the checked version. |
+| Kept on the phone | When it last checked, the release it found, the skipped or put-off version, and the switch. The downloaded file stays until it is installed, skipped or the app starts again; a half one is deleted at once, or at the next start if the app was closed. The one exception: Android may close the app when the person gives the permission, so for 10 minutes after opening that setting a start keeps the whole file. It is never installed without a new tap, and is checked again. |
+
 ## Git reads
 
 The Git screens (`src/git/commands.ts`) build each command as an
@@ -143,9 +164,9 @@ The details, and how to carry the patch to a new version, are in
 
 ### Link confirmation
 
-A tap on a terminal link (an OSC 8 hyperlink or a plain http(s) address)
-never opens a browser directly. A sheet asks "Open this link?" and shows the host above the
-full URL; it appears above the soft keyboard. Links are refused, with the
+A tap on a terminal link (an OSC 8 hyperlink or a plain http(s) address), or on
+one in the app's release notes, never opens a browser directly. A sheet asks "Open this link?" and
+shows the host above the full URL; it appears above the soft keyboard. Links are refused, with the
 reason, when they contain characters other than plain ASCII, when the host is
 a punycode (`xn--`) name that could imitate another, when the host is a number
 the system would read as a different address than the one shown (only a plain
@@ -192,6 +213,7 @@ Known and recorded; not fixed yet.
 | Restoring focus makes the terminal send a focus report to a shell that asked for one. | xterm.js behavior. |
 | On iOS, the WebView protections (geolocation, media capture) are not checked. | The `react-native-webview` patch is Android only. |
 | The pairing key is not sealed by the Keystore or Keychain. | `pi-rpc` loads an identity only from a file. |
+| Who controls the GitHub repository can offer a release, with its SHA-256. | It installs only if it is signed with the release key, which isn't in the repository. |
 
 ## Third-party content
 

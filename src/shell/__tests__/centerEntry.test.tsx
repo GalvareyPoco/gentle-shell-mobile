@@ -5,9 +5,9 @@ import { MemoryStorage } from '../../machines/store';
 import { LayoutStore } from '../../state/layout';
 import { tabKey, TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
-import { fakeBack } from '../testBack';
-import { marksFleet, mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -100,12 +100,12 @@ describe('the Command center in the sidebar', () => {
   it('says no number when nobody needs the person, the same count as the Center', async () => {
     const env = await shell({ width: 1000 });
     await press(entry());
-    expect(within(screen.getByTestId('home')).getByText('1 session needs you')).toBeTruthy();
+    expect(within(screen.getByTestId('home')).getByRole('button', { name: 'For you: 1' })).toBeTruthy();
     await act(async () => env.host.setSessions(env.host.sessions.map((s) => ({ ...s, state: 'idle' }))));
     await pump();
     expect(entry().props.accessibilityLabel).toBe('Command center');
     expect(within(entry()).queryByText('1')).toBeNull();
-    expect(within(screen.getByTestId('home')).getByText('No session needs you')).toBeTruthy();
+    expect(within(screen.getByTestId('home')).getByRole('button', { name: 'For you: 0' })).toBeTruthy();
   });
 
   it('stays while the sidebar searches', async () => {

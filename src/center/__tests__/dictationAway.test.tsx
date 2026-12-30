@@ -2,20 +2,20 @@ import { act, fireEvent, screen, within, waitFor } from '@testing-library/react-
 import { AppState } from 'react-native';
 
 import { appBrowser } from '../../browser/store';
-import { draftKey } from '../../conversation/drafts';
-import { appDrafts } from '../../conversation/ui/appDrafts';
+import { chatKey } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import type { RelayMessage } from '../../relay/protocol';
-import { fakeBack } from '../../shell/testBack';
-import { mountShell } from '../../shell/testShell';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { tabKey, TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { setAppLocalVoice } from '../../voice/local/app';
-import { deferred } from '../../voice/local/testing/fakes';
-import { fakeVoice, type FakeVoice } from '../../voice/local/testing/voice';
+import { deferred } from '../../testing/voice/local/fakes';
+import { fakeVoice, type FakeVoice } from '../../testing/voice/local/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../voice/settings';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
@@ -23,9 +23,9 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 
 const BASE = 'whisper-base';
 const NOT_TRANSCRIBED = 'Dictation stopped unexpectedly.';
-const FORM = draftKey('box:47471', 'form');
-const DOCS = draftKey('box:47471', 'docs');
-const OTHER_FORM = draftKey('lap:47471', 'form');
+const FORM = chatKey('box:47471', 'form');
+const DOCS = chatKey('box:47471', 'docs');
+const OTHER_FORM = chatKey('lap:47471', 'form');
 
 let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
@@ -43,7 +43,7 @@ beforeEach(async () => {
   await fake.voice.store.select(BASE);
   setAppLocalVoice(fake.voice);
   setAppVoiceSettings(new VoiceSettings(new MemoryStorage()));
-  for (const key of [FORM, DOCS, OTHER_FORM]) appDrafts().clear(key);
+  for (const key of [FORM, DOCS, OTHER_FORM]) appChats().chat(key).clear();
 });
 afterEach(async () => {
   await act(async () => [...appBrowser().snapshot().pages].forEach((page) => appBrowser().close(page.id)));
@@ -146,7 +146,7 @@ const openPage = async () => {
     await pump();
   };
 };
-const draft = (key: string) => appDrafts().get(key)?.text ?? '';
+const draft = (key: string) => appChats().chat(key).draft?.text ?? '';
 const nothingLeft = () => {
   expect([...fake.recorder.files]).toEqual([]);
   expect(fake.recorder.capturing).toBe(false);
@@ -178,7 +178,7 @@ describe('going away while it transcribes', () => {
     const env = await shell();
     await transcribe();
     await env.show(null);
-    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }, env.fleet));
+    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }));
     await fireEvent.changeText(screen.getByTestId('center-field'), 'Edited meanwhile');
     await heard('and dictated');
     expect(screen.getByTestId('center-field').props.value).toBe('Edited meanwhile and dictated');
@@ -465,7 +465,7 @@ describe('a message still on its way when words are dictated after it', () => {
     const { env, answer } = await sendAndDictate();
     await env.show(null);
     await heard('more');
-    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }, env.fleet));
+    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }));
     await answer(true);
     const field = () => screen.getByTestId('center-field').props.value;
     expect(field()).toBe('more');

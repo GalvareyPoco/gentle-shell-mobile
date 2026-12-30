@@ -1,5 +1,5 @@
 import { terminalPage } from '../page';
-import { runPage } from '../testPage';
+import { runPage } from '../../testing/terminal/testPage';
 
 const ROW = 16;
 type Page = ReturnType<typeof runPage>;

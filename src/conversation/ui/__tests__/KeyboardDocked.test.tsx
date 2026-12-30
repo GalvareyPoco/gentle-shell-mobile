@@ -3,8 +3,8 @@ import { StyleSheet, type KeyboardEventName } from 'react-native';
 
 import { pump } from '../../../testing/relayHarness';
 import { PortRelay } from '../../../testing/portRelay';
-import { boxesInWindow, fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../../ui/testKeyboard';
-import { editorRequest, inputRequest, SESSION, snapshot } from '../../testFixtures';
+import { boxesInWindow, fakeAppState, fakeKeyboard, type FakeAppState, type FakeKeyboard } from '../../../testing/ui/testKeyboard';
+import { editorRequest, inputRequest, SESSION, snapshot } from '../../../testing/conversation/testFixtures';
 import { ConversationView } from '../ConversationView';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 

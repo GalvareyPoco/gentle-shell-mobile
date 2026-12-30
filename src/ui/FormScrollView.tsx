@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, TextInput, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewProps } from 'react-native';
 
 import { useKeyboardLift } from './keyboard';
@@ -17,8 +17,9 @@ export function revealOffset({ offset, viewport, top, height, margin }: { offset
 
 type Measured = { measureLayout?(relativeTo: unknown, onSuccess: (x: number, y: number, width: number, height: number) => void, onFail?: () => void): void };
 
-export function FormScrollView({ children, onLayout, onScroll, scrollEventThrottle, ...rest }: ScrollViewProps) {
+export function FormScrollView({ children, onLayout, onScroll, scrollEventThrottle, scrollViewRef, ...rest }: ScrollViewProps) {
   const { lift: overlap, up, ref, onLayout: measure } = useKeyboardLift<ComponentRef<typeof ScrollView>>();
+  useImperativeHandle(scrollViewRef, () => ref.current!, [ref]);
   const offset = useRef(0);
   const [height, setHeight] = useState(0);
   const layout = useCallback(

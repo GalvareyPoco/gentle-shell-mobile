@@ -7,7 +7,7 @@ import { themeChanged, themeNow } from '../../../theme/store';
 import { notificationColor, pillColor } from '../../look';
 import type { TapTarget } from '../../notifier';
 import { PUSH_KEY, PhonePush, type PushOptions } from '../controller';
-import { ENDPOINT, FakeUnifiedPush, KEYS, NTFY, fakeFleet, fakeHttp, fakeLinking, machineView, type Seen } from '../testing/fakes';
+import { ENDPOINT, FakeUnifiedPush, KEYS, NTFY, fakeFleet, fakeHttp, fakeLinking, machineView, type Seen } from '../../../testing/notifications/push/fakes';
 
 const ADDRESS = 'https://box.tail1.ts.net/';
 const API = 'https://box.tail1.ts.net/api/push';

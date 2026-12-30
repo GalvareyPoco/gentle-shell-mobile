@@ -124,3 +124,12 @@ export function loadLiveModule(): GentleLiveModule | null {
   const native = loadOptionalNative<GentleLiveModule>('GentleUnifiedPush');
   return native && typeof native.liveUpdate === 'function' ? native : null;
 }
+
+export interface GentleLaunchModule {
+  takeLaunchLink(): string | null;
+}
+
+export function loadLaunchModule(): GentleLaunchModule | null {
+  const native = loadOptionalNative<GentleLaunchModule>('GentleUnifiedPush');
+  return native && typeof native.takeLaunchLink === 'function' ? native : null;
+}

@@ -2,13 +2,17 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { resetLanguageForTest } from '../../i18n/store';
-import { fakeBack } from '../../shell/testBack';
-import { restoreWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { restoreWindow } from '../../testing/shell/testWindow';
 import { pump } from '../../testing/relayHarness';
-import { agent, agentRow, agents, bench, card, crew, field, home, inPanel, map, note, panel, press, s, write } from '../testBench';
+import { agent, agentRow, agents, bench, card, crew, field, home, inPanel, inThisLayout, leave, map, note, panel, press, s, WIDE, wideIt, write } from '../../testing/center/testBench';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
+
+inThisLayout();
+
+const WHERE = WIDE ? 'above' : 'below';
 
 let back: ReturnType<typeof fakeBack>;
 let stop: (() => void) | null = null;
@@ -47,6 +51,7 @@ describe('the subagents under a card', () => {
     const more = within(map()).getByRole('button', { name: '2 more subagents' });
     await press(more);
     expect(field().props.placeholder).toBe('Write to “Write the notes”');
+    await leave();
     await press(within(map()).getByRole('button', { name: '2 more subagents' }));
     expect(field().props.placeholder).toBe('Write to “Write the notes”');
   });
@@ -55,7 +60,8 @@ describe('the subagents under a card', () => {
     const env = await setup();
     const row = agentRow('Worker 3', map());
     const style = row.props.style;
-    expect(StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style).minHeight).toBeGreaterThanOrEqual(44);
+    const { minHeight, height } = StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style);
+    expect(minHeight ?? height).toBeGreaterThanOrEqual(44);
     await env.change('busy', { hibernated: true });
     expect(agents(map())).toEqual(['Worker 9, Task 9, working']);
   });
@@ -95,8 +101,9 @@ describe('a chosen subagent', () => {
     const has = (text: string) => within(panel()).getByText(text);
     expect(within(panel()).getByRole('header', { name: 'Worker 2, Task 2' })).toBeTruthy();
     for (const text of ['Subagent of “Write the notes”', 'working', 'WHAT IT NEEDS', 'Nothing. It is working.', 'WHAT “WRITE THE NOTES” ASKED IT TO DO', 'Read every commit', 'WHAT IT DID', 'Only its latest steps are here.', 'read CHANGELOG.md', 'bash git log']) expect(has(text)).toBeTruthy();
-    expect(has('It only listens to “Write the notes”. What you write above goes there and names this subagent.')).toBeTruthy();
-    expect(agentRow('Worker 2', map()).props.accessibilityState).toMatchObject({ selected: true });
+    expect(has(`It only listens to “Write the notes”. What you write ${WHERE} goes there and names this subagent.`)).toBeTruthy();
+    await leave();
+    expect(agentRow('Worker 2', map()).props.accessibilityState).toMatchObject({ selected: WIDE });
     expect(card('Write the notes').props.accessibilityState).toMatchObject({ selected: false });
   });
 
@@ -105,6 +112,7 @@ describe('a chosen subagent', () => {
     await press(agentRow('Worker 3', map()));
     expect(within(panel()).getByText('It asked “Write the notes” and waits for the answer:')).toBeTruthy();
     expect(within(panel()).getByText('Which version?')).toBeTruthy();
+    await leave();
     await press(agentRow('Worker 1', map()));
     expect(within(panel()).getByText('ITS RESULT')).toBeTruthy();
     expect(within(panel()).getByText('draft')).toBeTruthy();
@@ -114,7 +122,7 @@ describe('a chosen subagent', () => {
     expect(within(panel()).getByText('The provider is overloaded')).toBeTruthy();
   });
 
-  it('goes back to its session, and chosen again there leaves nobody', async () => {
+  wideIt('goes back to its session, and chosen again there leaves nobody', async () => {
     await setup();
     await press(agentRow('Worker 2', map()));
     await press(inPanel('See “Write the notes”')!);
@@ -174,6 +182,7 @@ describe('writing about a subagent', () => {
     await fireEvent.changeText(field(), 'For the worker');
     await press(inPanel('See “Write the notes”')!);
     expect(field().props.value).toBe('');
+    await leave();
     await press(agentRow('Worker 2', map()));
     expect(field().props.value).toBe('For the worker');
     const conn = env.conn();
@@ -226,7 +235,7 @@ describe('reading a subagent', () => {
     expect(of(env)).toHaveLength(3);
   });
 
-  it('asks nothing while the screen is covered', async () => {
+  wideIt('asks nothing while the screen is covered', async () => {
     const env = await setup();
     await press(agentRow('Worker 2', map()));
     await press(screen.getByLabelText('Search'));
@@ -246,6 +255,7 @@ describe('reading a subagent', () => {
     const held: Parameters<typeof deliver>[0][] = [];
     conn.deliver = (m) => (m.type === 'response' ? void held.push(m) : deliver(m));
     await press(agentRow('Worker 2', map()));
+    await leave();
     await press(agentRow('Worker 1', map()));
     expect(within(panel()).getByText('Reading what it did…')).toBeTruthy();
     await act(async () => deliver(held[0]));

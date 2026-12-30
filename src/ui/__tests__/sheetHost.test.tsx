@@ -1,14 +1,16 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { createRef, useState, type ComponentRef } from 'react';
+import { AccessibilityInfo, Dimensions, Pressable, StyleSheet, Text, TextInput, View, type ScrollView } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../theme/appearance';
-import { fakeBack } from '../../shell/testBack';
-import { BottomSheet } from '../BottomSheet';
+import { fakeBack } from '../../testing/shell/testBack';
+import { space } from '../../theme';
+import { BottomSheet, type BottomSheetProps } from '../BottomSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { useCovered } from '../covers';
 import { SheetHost } from '../SheetHost';
-import { fakeKeyboard } from '../testKeyboard';
+import { boxesInWindow, fakeKeyboard } from '../../testing/ui/testKeyboard';
 
 let back: ReturnType<typeof fakeBack>;
 beforeEach(() => {
@@ -224,5 +226,64 @@ describe('a hosted sheet', () => {
       await act(async () => applyAppearance(DEFAULT_APPEARANCE));
     }
     expect(fill()).toEqual(dark);
+  });
+});
+
+describe('a sheet with a foot', () => {
+  const INSETS = { top: 0, right: 0, bottom: 30, left: 0 };
+  const foot = (over: Partial<BottomSheetProps> = {}) => (
+    <SafeAreaInsetsContext.Provider value={INSETS}>
+      <BottomSheet title="Menu" onClose={() => undefined} footer={<TextInput testID="foot" />} {...over}>
+        <Text>Body</Text>
+      </BottomSheet>
+    </SafeAreaInsetsContext.Provider>
+  );
+  const under = () => {
+    let view = screen.getByTestId('foot').parent;
+    const room = () => (StyleSheet.flatten(view!.props.style as object) as { paddingBottom?: number } | undefined)?.paddingBottom;
+    while (view?.parent && room() === undefined) view = view.parent;
+    return room();
+  };
+
+  it('keeps it off the bottom edge, and right over the keyboard while it is up', async () => {
+    const keyboard = fakeKeyboard('ios');
+    const placed = boxesInWindow(0, Dimensions.get('window').height);
+    await render(foot());
+    expect(under()).toBe(space.gap + INSETS.bottom);
+    await keyboard.show(300);
+    expect(under()).toBe(space.gap);
+    expect(StyleSheet.flatten(screen.getByTestId('sheet-place').props.style)).toMatchObject({ bottom: 300 });
+    await keyboard.hide();
+    expect(under()).toBe(space.gap + INSETS.bottom);
+    placed();
+    keyboard.restore();
+  });
+
+  it('gives the scroll of its body to who opened it, and not the foot', async () => {
+    const scroll = createRef<ComponentRef<typeof ScrollView>>();
+    await render(foot({ scrollViewRef: scroll }));
+    expect(scroll.current).not.toBeNull();
+    expect(typeof scroll.current!.scrollTo).toBe('function');
+    expect(within(screen.getByTestId('sheet-place')).getByText('Body')).toBeTruthy();
+  });
+
+  it('tells who opened it of each touch on it, and of none on what it dims', async () => {
+    const touches = { onTouchStart: jest.fn(), onTouchEnd: jest.fn(), onTouchCancel: jest.fn() };
+    await render(foot({ touches, testID: 'whole' }));
+    for (const name of ['touchStart', 'touchEnd', 'touchCancel']) await fireEvent(screen.getByTestId('whole'), name);
+    expect(Object.values(touches).map((touch) => touch.mock.calls.length)).toEqual([1, 1, 1]);
+    await fireEvent(screen.getByTestId('sheet-place'), 'touchStart');
+    expect(touches.onTouchStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the screen reader to its title once, not at each redraw', async () => {
+    const focused = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => undefined);
+    focused.mockClear();
+    const { rerender } = await render(foot());
+    expect(focused.mock.calls.map(([, event]) => event)).toEqual(['focus']);
+    expect((focused.mock.calls[0][0] as unknown as { props: { children: string } }).props.children).toBe('Menu');
+    await rerender(foot({ detail: <Text>More</Text> }));
+    expect(focused).toHaveBeenCalledTimes(1);
+    focused.mockRestore();
   });
 });

@@ -10,6 +10,7 @@ import { SubagentWord } from './CrewCards';
 import type { SubagentReading } from './details';
 import { Enter, type Way } from './motion';
 import { Heading } from './parts';
+import { pointsTo, type FieldPlace } from './QuestionBody';
 import type { CenterSession } from './rules';
 import { Said } from './Said';
 import { Steps } from './Steps';
@@ -35,17 +36,22 @@ export interface SubagentPanelProps {
   subagent: SessionSubagent;
   reading: SubagentReading;
   way: Way | null;
+  field?: FieldPlace;
   onSession(): void;
   onOpen(session: CenterSession): void;
 }
 
-export function SubagentPanel({ session, subagent, reading, way, onSession, onOpen }: SubagentPanelProps) {
+export const subagentTitle = ({ name, task }: SessionSubagent): string => [name, task].filter(Boolean).join(', ');
+
+export const subagentState = ({ subagents }: CenterSession, subagent: SessionSubagent, { about }: SubagentReading): SubagentState =>
+  (subagents?.shown.find((one) => one.id === subagent.id) ?? about ?? subagent).state;
+
+export function SubagentPanel({ session, subagent, reading, way, field = 'above', onSession, onOpen }: SubagentPanelProps) {
   useTheme();
   const t = useT();
   const { about } = reading;
   const { title } = session;
-  const now = session.subagents?.shown.find((one) => one.id === subagent.id) ?? about ?? subagent;
-  const state = now.state;
+  const state = subagentState(session, subagent, reading);
   const away = session.state === 'away';
   const says = away ? 'command_center.away' : session.asleep ? 'native.center.asleep' : null;
   return (
@@ -56,12 +62,14 @@ export function SubagentPanel({ session, subagent, reading, way, onSession, onOp
         </Enter>
         <Button small kind="ghost" label={t('command_center.see', oneLine(title, SEE_LETTERS))} accessibilityLabel={t('command_center.see', title)} onPress={onSession} />
       </View>
-      <Enter way={way} order={1} style={styles.part}>
-        <Text accessibilityRole="header" style={styles.title}>
-          {[subagent.name, subagent.task].filter(Boolean).join(', ')}
-        </Text>
-        {away ? null : <SubagentWord state={state} />}
-      </Enter>
+      {field === 'above' ? (
+        <Enter way={way} order={1} style={styles.part}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {subagentTitle(subagent)}
+          </Text>
+          {away ? null : <SubagentWord state={state} />}
+        </Enter>
+      ) : null}
       {says ? <Text style={styles.warns}>{t(says)}</Text> : null}
       {reading.state === 'unlisted' ? (
         <Text accessibilityLiveRegion="polite" style={styles.warns}>
@@ -75,12 +83,14 @@ export function SubagentPanel({ session, subagent, reading, way, onSession, onOp
         </Part>
       ) : null}
       <Enter way={way} order={5} style={styles.part}>
-        <Text style={styles.quiet}>{t('command_center.subagent.goes', title)}</Text>
+        <Text style={styles.quiet}>{t(pointsTo(field, 'command_center.subagent.goes'), title)}</Text>
         {session.state === 'needs' ? <Text style={styles.warns}>{t('command_center.subagent.not_answer', title)}</Text> : null}
       </Enter>
-      <Enter way={way} order={5} fixed style={styles.actions}>
-        <Button label={t('command_center.open')} onPress={() => onOpen(session)} />
-      </Enter>
+      {field === 'above' ? (
+        <Enter way={way} order={5} fixed style={styles.actions}>
+          <Button label={t('command_center.open')} onPress={() => onOpen(session)} />
+        </Enter>
+      ) : null}
     </>
   );
 }

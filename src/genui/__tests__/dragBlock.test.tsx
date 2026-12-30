@@ -8,9 +8,9 @@ import { ExpandedContext, Expanded, ThoughtClock, ThoughtClockContext } from '..
 import { TranscriptList } from '../../conversation/ui/TranscriptList';
 import type { UserItem } from '../../conversation/types';
 import { Surface } from '../Surface';
-import { kanbanDetails } from '../testing/fixtures';
-import { drag, finger, tap } from '../testing/gesture';
-import { onlyPrompt, zoomDrawing } from '../testing/surface';
+import { kanbanDetails } from '../../testing/genui/fixtures';
+import { drag, finger, tap } from '../../testing/genui/gesture';
+import { onlyPrompt, zoomDrawing } from '../../testing/genui/surface';
 import { Canvas, useTapDrag } from '../ui/Canvas';
 import { LONG_PRESS_MS, useDrag, useDragging } from '../ui/drag';
 import { fakeTimeHere } from '../../testing/fakeTimeHere';

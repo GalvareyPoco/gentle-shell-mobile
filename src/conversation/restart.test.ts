@@ -2,7 +2,7 @@ import { RelayRequestError } from '../relay/client';
 import { FakeClock } from '../testing/fakeClock';
 import { PortRelay } from '../testing/portRelay';
 import { ConversationSession } from './session';
-import { confirmRequest, event, SESSION, snapshot, STATE, userMessage } from './testFixtures';
+import { confirmRequest, event, SESSION, snapshot, STATE, userMessage } from '../testing/conversation/testFixtures';
 
 const FILE = '/home/me/.pi/agent/sessions/one.jsonl';
 const flush = async () => {

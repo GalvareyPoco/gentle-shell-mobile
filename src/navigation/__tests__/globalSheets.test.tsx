@@ -4,7 +4,7 @@ import { MemoryStorage } from '../../machines/store';
 import { FleetProvider } from '../../state/FleetContext';
 import { TabStore } from '../../state/tabs';
 import { TabsProvider } from '../../state/TabsContext';
-import { fakeBack } from '../../shell/testBack';
+import { fakeBack } from '../../testing/shell/testBack';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { RootNavigator } from '../RootNavigator';

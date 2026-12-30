@@ -101,10 +101,14 @@ export function formatTokens(tokens: number): string {
   return `${(tokens / 1e6).toFixed(1)}M`.replace('.0M', 'M');
 }
 
+export const takesImages = (input: unknown): boolean | null => (Array.isArray(input) && input.length ? input.includes('image') : null);
+
 function modelOf(value: unknown): ModelInfo | null {
   const m = rec(value);
   if (!present(m.id)) return null;
-  return { id: m.id, name: str(m.name) || m.id, provider: str(m.provider) };
+  const model: ModelInfo = { id: m.id, name: str(m.name) || m.id, provider: str(m.provider) };
+  const images = takesImages(m.input);
+  return images === null ? model : { ...model, images };
 }
 
 function questionOf(request: Rec): Question | null {

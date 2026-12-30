@@ -3,9 +3,9 @@ import { createRef } from 'react';
 
 import { HARDENED_WEBVIEW } from '../../ui/SandboxedHtml';
 import { BrowserWebView, browserGuard, type BrowserViewHandle } from '../BrowserWebView';
-import { lastView } from '../testWebView';
+import { lastView } from '../../testing/browser/testWebView';
 
-jest.mock('react-native-webview', () => jest.requireActual('../testWebView'));
+jest.mock('react-native-webview', () => jest.requireActual('../../testing/browser/testWebView'));
 
 const REFUSED = [
   'file:///data/data/com.gentlemobile.app/files/secret',

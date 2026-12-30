@@ -5,7 +5,7 @@ import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { MemoryStorage } from '../../machines/store';
 import { SettingsPageScreen } from '../../screens/SettingsScreen';
 import { setAppLocalVoice } from '../../voice/local/app';
-import { fakeVoice, type FakeVoice } from '../../voice/local/testing/voice';
+import { fakeVoice, type FakeVoice } from '../../testing/voice/local/voice';
 import { SPEECH_MODELS } from '../../voice/models/catalog';
 import { setAppVoiceSettings, VoiceSettings } from '../../voice/settings';
 import { VoiceSection } from '../VoiceSection';

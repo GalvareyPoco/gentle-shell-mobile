@@ -3,7 +3,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { MemoryStorage } from '../../machines/store';
 import { TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
-import { marksFleet, mountShell } from '../testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 

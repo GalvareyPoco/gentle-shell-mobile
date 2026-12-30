@@ -25,10 +25,15 @@ function titleOf(title: string, cwd: string | undefined): string {
   return part ?? t('native.notify.session');
 }
 
-export function statesOf(machines: readonly MachineView[]): States {
+export const KINDS: readonly Change[] = ['needs-you', 'failed', 'finished'];
+
+export function statesOf(machines: readonly MachineView[], last: States = new Map()): States {
   const out: States = new Map();
   for (const m of machines) {
-    if (m.state !== 'connected') continue;
+    if (m.state !== 'connected' || m.listed === false) {
+      for (const [key, seen] of last) if (seen.machineId === m.machine.id) out.set(key, seen);
+      continue;
+    }
     for (const s of m.sessions) {
       out.set(tabKey(m.machine.id, s.id), { machineId: m.machine.id, sessionId: s.id, state: s.state ?? '', title: titleOf(s.title, s.cwd), machineName: m.machine.name, cwd: s.cwd });
     }

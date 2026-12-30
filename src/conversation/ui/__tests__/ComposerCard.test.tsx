@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { chatWith } from '../../../testing/chatWork';
 import { colors } from '../../../theme';
 import { Composer } from '../Composer';
 
@@ -21,7 +22,7 @@ function opacitiesUp(node: Element): number[] {
   return out;
 }
 
-const props = { working: false, onSend: async () => undefined, onStop: async () => undefined };
+const props = { work: chatWith(), working: false, onSend: async () => undefined, onStop: async () => undefined };
 
 describe('the composer card while disabled', () => {
   it('keeps the card opaque (nothing above its surface is translucent) and dims only its content', async () => {

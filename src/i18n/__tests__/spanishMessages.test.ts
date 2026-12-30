@@ -1,6 +1,6 @@
 import { parsePermission, parseReview, SessionControls, type ControlsPort } from '../../controls/controls';
 import { ConversationSession } from '../../conversation/session';
-import { confirmRequest, SESSION, snapshot } from '../../conversation/testFixtures';
+import { confirmRequest, SESSION, snapshot } from '../../testing/conversation/testFixtures';
 import { appendReply, assignmentRun, createBot, submitAssignment } from '../../relay/bots';
 import { RelayClient } from '../../relay/client';
 import { FakeTransport } from '../../relay/fakeTransport';

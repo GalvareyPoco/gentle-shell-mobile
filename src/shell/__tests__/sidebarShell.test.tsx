@@ -18,9 +18,9 @@ import { TOOLS_HELLO, sampleTools, toolsFleet } from '../../testing/toolsHost';
 import { swipeDecision } from '../Drawer';
 import { FilesSidebar } from '../FilesSidebar';
 import { Shell } from '../Shell';
-import { fakeBack } from '../testBack';
-import { marksFleet, mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

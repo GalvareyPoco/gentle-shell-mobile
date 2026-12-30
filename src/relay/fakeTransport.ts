@@ -148,8 +148,11 @@ export class FakePairing {
   }
 }
 
+export type FakeEntry = SessionEntry & { sessionFile?: string };
+
 export interface FakeHostOptions {
-  sessions?: SessionEntry[];
+  sessions?: FakeEntry[];
+  chat?: { everyMs: number; said: readonly (readonly [session: string, message: RelayMessage])[] };
   hello?: RelayMessage;
   folders?: Record<string, FolderEntry[]>;
   home?: string;
@@ -162,7 +165,7 @@ export interface FakeHostOptions {
 }
 
 export class FakeHost {
-  sessions: SessionEntry[];
+  sessions: FakeEntry[];
   hello: RelayMessage;
   folders: Record<string, FolderEntry[]>;
   home: string;
@@ -184,7 +187,10 @@ export class FakeHost {
   private readonly attached = new Map<string, Set<FakeConnection>>();
   private readonly stepMs: number | null;
   private readonly extras: boolean;
+  private readonly chat: FakeHostOptions['chat'];
   private opened = 0;
+  private talking = false;
+  private saidOfChat = 0;
   attachCount = 0;
 
   isAttached(id: string, conn: FakeConnection): boolean {
@@ -198,6 +204,7 @@ export class FakeHost {
     this.home = options.home ?? '/home/me';
     this.stepMs = options.stepMs ?? null;
     this.extras = options.extras ?? false;
+    this.chat = options.chat;
     this.desktop = new FakeDesktop(options.desktop);
     this.refuseCommands = new Set(options.refuseCommands ?? []);
     this.tools = new FakeTools({ home: this.home, ...options.tools });
@@ -238,6 +245,7 @@ export class FakeHost {
     this.clients.add(conn);
     conn.onSend = (message) => this.handle(conn, message);
     conn.accept(this.hello);
+    if (this.chat && !this.talking) void this.talk(this.chat);
   }
 
   enablePairing(fingerprint: string, code: string, shows?: string): FakePairing {
@@ -245,7 +253,17 @@ export class FakeHost {
     return this.pairing;
   }
 
-  setSessions(sessions: SessionEntry[]): void {
+  private async talk({ said, everyMs }: NonNullable<FakeHostOptions['chat']>): Promise<void> {
+    this.talking = true;
+    while (this.saidOfChat < said.length) {
+      await new Promise((done) => setTimeout(done, everyMs));
+      if (![...this.clients].some((conn) => !conn.isClosed)) break;
+      this.tell(...said[this.saidOfChat++]);
+    }
+    this.talking = false;
+  }
+
+  setSessions(sessions: FakeEntry[]): void {
     this.sessions = sessions;
     this.broadcast();
   }
@@ -256,6 +274,11 @@ export class FakeHost {
       if (conn.isClosed) this.clients.delete(conn);
       else this.tools.handle(conn, { type: 'machines' }, this.hello);
     }
+  }
+
+  tell(session: string, ...messages: RelayMessage[]): void {
+    const sessions = this.listed().map((entry) => (entry.id === session ? { ...entry, messages } : entry));
+    for (const conn of [...this.clients]) if (!conn.isClosed) conn.deliver({ type: 'sessions', sessions });
   }
 
   dropAll(reason = 'host stopped'): void {

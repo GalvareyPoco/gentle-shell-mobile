@@ -1,4 +1,4 @@
-import { machineView } from '../../push/testing/fakes';
+import { machineView } from '../../../testing/notifications/push/fakes';
 import { linksOf, replyOfLiveLink, sessionLink, sessionPushLink, tapOfLiveLink, tapOfPushLink, TITLE_LIMIT } from '../link';
 import { actionsOf } from '../model';
 

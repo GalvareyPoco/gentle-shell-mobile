@@ -38,6 +38,7 @@ export function SessionScreen({ machineId, sessionId, title, onBack, onCloseTab,
     <ConversationView
       key={`${machineId}/${sessionId}`}
       relay={client}
+      machineId={machineId}
       sessionId={sessionId}
       onCloseTab={onCloseTab}
       covered={covered}

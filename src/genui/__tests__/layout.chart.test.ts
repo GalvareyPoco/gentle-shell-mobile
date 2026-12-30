@@ -1,5 +1,5 @@
 import { chartLayout, niceMax } from '../layout/chart';
-import { chartDetails } from '../testing/fixtures';
+import { chartDetails } from '../../testing/genui/fixtures';
 import type { ChartSpec } from '../types';
 
 describe('chart scales', () => {

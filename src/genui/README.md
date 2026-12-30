@@ -96,6 +96,7 @@ code block.
 - `kinds/`: one view per kind. `ui/`: the canvas, SVG pieces, icons, chips
   and the send state (`useSend`, `ManagedSend`). `Surface.tsx`: the card.
   `HtmlRenderer.tsx`: the html seam.
+- Test helpers (sample specs, geometry, gestures): `src/testing/genui`.
 
 ## Kinds and what each interaction emits
 

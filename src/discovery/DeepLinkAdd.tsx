@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Linking } from 'react-native';
 
 import { useT } from '../i18n';
 import { formatAddress } from '../machines/address';
+import { launchLinks } from '../notifications/launchLinks';
 import { useFleet } from '../state/FleetContext';
 import { ConfirmSheet } from '../ui/ConfirmSheet';
 import { tailnetAddress } from './AddMachineScanner';
@@ -23,8 +23,8 @@ export function DeepLinkAdd() {
       if (link.kind !== 'tailnet') return;
       setAsking({ host: link.host, port: link.port });
     };
-    Linking.getInitialURL().then(take, () => undefined);
-    const sub = Linking.addEventListener('url', (event: { url: string }) => take(event.url));
+    launchLinks.getInitialURL().then(take, () => undefined);
+    const sub = launchLinks.addEventListener('url', (event: { url: string }) => take(event.url));
     return () => {
       live = false;
       sub?.remove();

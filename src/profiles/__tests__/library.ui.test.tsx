@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 
 import { DesktopLink } from '../../controls/desktopLink';
 import type { FakeDesktop } from '../../relay/fakeControls';
-import { fakeBack } from '../../shell/testBack';
-import { restoreWindow, setWindow } from '../../shell/testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { appCompactList } from '../compact';
 import { ProfilesEditor } from '../ProfilesEditor';

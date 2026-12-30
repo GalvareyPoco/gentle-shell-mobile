@@ -1,0 +1,311 @@
+import { t } from '../i18n';
+import { dictated, type Selection } from './caret';
+import { DraftStore, photosLost, type Aside, type Draft, type DraftStoreOptions, type Returned } from './drafts';
+import { fitting, type AttachedFile } from './files';
+import { Picks, type Picked, type ReadPicked } from './picks';
+
+interface Place {
+  host: string;
+  port: number;
+}
+
+export function chatKey(place: string | Place, sessionId: string, subagentId?: string): string {
+  const key = JSON.stringify([typeof place === 'string' ? place : `${place.host}:${place.port}`, sessionId]);
+  return subagentId === undefined ? key : JSON.stringify([key, subagentId]);
+}
+
+export function placeOf(key: string): string {
+  const place = (JSON.parse(key) as string[])[0]!;
+  return place.startsWith('["') ? placeOf(place) : place;
+}
+
+export const NEW_CHAT = chatKey('center', 'new');
+
+export function conversationOf(key: string): { machine: string; sessionId: string } | null {
+  const [machine, sessionId] = JSON.parse(key) as [string, unknown];
+  return key === NEW_CHAT || machine.startsWith('["') || typeof sessionId !== 'string' ? null : { machine, sessionId };
+}
+
+interface Message<I> {
+  readonly text: string;
+  readonly images: readonly I[];
+  readonly files: readonly AttachedFile[];
+}
+
+export interface Visit {
+  readonly left: boolean;
+  leave(): void;
+}
+
+type Say = (why: string, after: boolean) => void;
+
+export interface Held<I> extends Message<I> {
+  goesTo(chat: string): void;
+  arrived(): void;
+  comesBack(why: string, to?: string): string;
+}
+
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export class ChatWork<I = unknown> {
+  private visit: { left: boolean } | null = null;
+  private say: Say | null = null;
+  private heir: string | null = null;
+  private readonly picks = new Picks<I>((picked) => this.keep(picked));
+
+  constructor(
+    readonly key: string,
+    private readonly store: DraftStore<I>,
+    private readonly chat: (key: string) => ChatWork<I>,
+  ) {}
+
+  get draft(): Draft<I> | null {
+    return this.store.get(this.key);
+  }
+
+  get attaching(): boolean {
+    return this.picks.pending();
+  }
+
+  get attached(): boolean {
+    const { images = [], files = [] } = this.draft ?? {};
+    return images.length + files.length > 0 || this.attaching;
+  }
+
+  get why(): string {
+    return this.store.why(this.key).join(' ');
+  }
+
+  get filesLost(): boolean {
+    return !!this.draft?.lost?.length;
+  }
+
+  get onItsWay(): boolean {
+    return this.store.isOnItsWay(this.key);
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    const offs = [this.store.subscribe(this.key, listener), this.picks.subscribe(listener)];
+    return () => offs.forEach((off) => off());
+  };
+
+  write(text: string): void {
+    this.store.set(this.key, text, this.draft?.images);
+  }
+
+  clear(): void {
+    this.store.clear(this.key);
+  }
+
+  attach(read: ReadPicked<I>): Promise<void> {
+    return this.picks.add(read);
+  }
+
+  notAttached(why: string): void {
+    this.tell([why]);
+    void this.store.flush();
+  }
+
+  stopAttaching = (): void => this.picks.cancel();
+
+  removeImage(image: I): void {
+    this.store.set(this.key, this.draft?.text ?? '', this.draft?.images.filter((other) => other !== image));
+  }
+
+  removeFile(file: AttachedFile): void {
+    file.remove();
+    this.store.set(this.key, this.draft?.text ?? '', this.draft?.images, this.draft?.files?.filter((other) => other !== file));
+  }
+
+  dictate(words: string, at?: Selection): number {
+    const text = this.draft?.text ?? '';
+    const end = { start: text.length, end: text.length };
+    const { state, caret } = dictated({ text, selection: at && !this.store.isGoing(this.key, text) ? at : end }, words);
+    this.store.dictated(this.key);
+    this.store.change(this.key, { text: state.text });
+    void this.store.flush();
+    return caret;
+  }
+
+  enter(): Visit {
+    const visit = { left: false };
+    this.visit = visit;
+    return {
+      get left() {
+        return visit.left;
+      },
+      leave: () => {
+        visit.left = true;
+        if (this.visit === visit) this.visit = null;
+        void this.store.flush();
+      },
+    };
+  }
+
+  hear(say: Say): () => void {
+    this.say = say;
+    this.sayWhy();
+    return () => {
+      if (this.say === say) this.say = null;
+    };
+  }
+
+  sayWhy(): void {
+    const { why, say } = this;
+    if (!why || !say) return;
+    this.store.told(this.key);
+    say(why, false);
+  }
+
+  told(): void {
+    this.store.told(this.key);
+  }
+
+  async send<T>(deliver: (message: Message<I>) => Promise<T>): Promise<T> {
+    const { visit } = this;
+    const { text: written = '', images = [], files = [] } = this.draft ?? {};
+    const text = written.trim();
+    const going = this.store.sending(this.key, text);
+    let done: T;
+    try {
+      done = await deliver({ text, images, files });
+    } catch (error) {
+      this.store.notSent(this.key, going);
+      const itsCardSays = text.startsWith('!') && this.visit !== null;
+      if (this.heir !== null) this.handOver(reasonOf(error));
+      else if (visit?.left && !itsCardSays) this.giveBack({ text: '', images: [], notes: [reasonOf(error)] });
+      throw error;
+    }
+    this.store.sent(this.key, text, images, files, going);
+    for (const file of files) file.release();
+    if (this.heir !== null) this.handOver();
+    return done;
+  }
+
+  passAttached(to: string): void {
+    const { text = '', images = [], files = [] } = this.draft ?? {};
+    if (!images.length && !files.length) return;
+    this.chat(to).giveBack({ text: '', images, files, notes: [] });
+    this.store.set(this.key, text, [], []);
+  }
+
+  hold(): Held<I> | null {
+    const { text: written = '', images = [], files = [] } = this.draft ?? {};
+    const text = written.trim();
+    if ((!text && !images.length && !files.length) || this.onItsWay) return null;
+    const aside: Aside = { text, draft: this.key, ...(files.length ? { files: files.map((file) => file.name) } : {}), ...(images.length ? { notes: photosLost(images) } : {}) };
+    const order = this.store.nextReturn();
+    this.store.hold(this.key);
+    void this.store.keepAside(aside);
+    return {
+      text,
+      images,
+      files,
+      goesTo: (chat) => {
+        aside.draft = chat;
+        void this.store.keepAside(aside);
+      },
+      arrived: () => {
+        for (const file of files) file.release();
+        void this.store.dropAside(aside);
+      },
+      comesBack: (why, to = aside.draft) => {
+        if (to === aside.draft) this.chat(to).giveBack({ text, images, files, notes: [why], order });
+        else {
+          for (const file of files) file.remove();
+          const lost = images.length + files.length > 0;
+          this.chat(to).giveBack({ text, images: [], notes: [lost ? `${why} ${t('native.center.attached_lost')}` : why], order });
+        }
+        void this.store.dropAside(aside);
+        return to;
+      },
+    };
+  }
+
+  giveBack(back: Returned<I>): void {
+    this.store.giveBack(this.key, this.say ? { ...back, notes: [] } : back);
+    if (back.notes.length) this.say?.(back.notes.join(' '), false);
+  }
+
+  close(to: string): { lost: boolean } {
+    if (!this.store.inFlight(this.key)) return this.leaveTo(to);
+    const lost = this.attaching;
+    this.stopAttaching();
+    this.heir = to;
+    this.store.leaveTo(this.key, to);
+    return { lost };
+  }
+
+  private handOver(why?: string): void {
+    const to = this.heir;
+    if (why) this.store.note(this.key, [why]);
+    if (to === null || this.store.inFlight(this.key)) return;
+    this.heir = null;
+    this.leaveTo(to, true);
+    this.store.leaveTo(this.key, null);
+  }
+
+  private leaveTo(to: string, saysLost = false): { lost: boolean } {
+    const { text = '', files = [], notes = [], maybeSent } = this.draft ?? {};
+    const lost = this.attached || this.filesLost;
+    this.stopAttaching();
+    this.clear();
+    for (const file of files) file.remove();
+    if (!text && !(saysLost && lost)) return { lost };
+    const heir = this.chat(to);
+    heir.giveBack({ text, images: [], notes: saysLost && lost ? [...notes, t('native.center.attached_lost')] : notes });
+    if (maybeSent) this.store.change(to, { maybeSent });
+    heir.sayWhy();
+    return { lost };
+  }
+
+  private keep({ images, files, errors }: Picked<I>): void {
+    const { images: before = [], files: held = [] } = this.draft ?? {};
+    const fits = fitting(held, files);
+    this.store.change(this.key, { images: [...before, ...images], files: [...held, ...fits.files] });
+    this.tell([...errors, ...fits.errors]);
+    void this.store.flush();
+  }
+
+  private tell(why: string[]): void {
+    if (!this.say) this.store.note(this.key, why);
+    else if (why.length) this.say(why.join(' '), true);
+  }
+}
+
+export class ChatWorks<I = unknown> {
+  private readonly works = new Map<string, ChatWork<I>>();
+  private readonly store: DraftStore<I>;
+  private loading: Promise<void> | null = null;
+
+  constructor(options: DraftStoreOptions) {
+    this.store = new DraftStore<I>(options);
+  }
+
+  get loaded(): boolean {
+    return this.store.loaded;
+  }
+
+  load(): Promise<void> {
+    this.loading ??= this.store.load().then(() => this.works.forEach((work) => work.sayWhy()));
+    return this.loading;
+  }
+
+  get sending(): boolean {
+    return this.store.anyOnItsWay();
+  }
+
+  flush(): Promise<void> {
+    return this.store.flush();
+  }
+
+  save(): Promise<void> {
+    return this.store.save();
+  }
+
+  chat = (key: string): ChatWork<I> => {
+    let work = this.works.get(key);
+    if (!work) this.works.set(key, (work = new ChatWork(key, this.store, this.chat)));
+    return work;
+  };
+}
