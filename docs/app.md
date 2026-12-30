@@ -415,7 +415,11 @@ counts as finished unseen until it is shown.
   for. A photo taken when
   Android had closed the app waits in the field it was for. If that session closes, the text
   comes back to the field and it says that the rest wasn't kept, what was
-  still being read included. A text whose files a restart of the app left
+  still being read included, and a photo or a file that comes from the gallery
+  after the session closed. A text left for a session comes back in the same way after a
+  restart of the app, once its machine says that the session closed; it stays
+  while that machine is out of reach or has no list yet, and while the
+  session's conversation is on screen. A text whose files a restart of the app left
   behind says so, as in its chat, before it can go.
 - On a narrow card the folder shortens first; the state and its time stay.
 - The line under the field counts the sessions in each state, or says what
@@ -683,7 +687,9 @@ bottom tab bar.
       and to the button (`letters.flashes`), each with its own "in sight": the
       Center's lights run only while the Center is seen, the flash while the
       bar is. One flash at a
-      time: of those that come during one, only the last flashes after it. One
+      time: of several at once the first flashes, and of those that come during
+      a flash only the last one flashes after it, however many lights the map
+      still has waiting. One
       that was there when the button is first shown, or made again, isn't
       flashed.
     - With reduced motion there is the colour and the number, no motion. In
