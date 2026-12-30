@@ -97,7 +97,8 @@ store in `gentle-unifiedpush`. The notification and the widget are drawn
 from it, so both work with the app closed.
 
 - Two or more ongoing sessions share one notification. Its card on Android
-  16 is about the one that needs you first.
+  16 is about the one that needs you first, and its bar has a segment per
+  session in its state's colour. The app sends those colours with the labels.
 - After a start, the app compares the stored entries with each machine's
   session list. It ends an entry only once that list has arrived and the
   session is not active in it.

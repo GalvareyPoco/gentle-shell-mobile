@@ -199,9 +199,10 @@ object LiveNotifier {
       .setShowWhen(true)
       .setWhen(e.at)
       .setCategory(if (e.hasProgress) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-    PushNotifier.color(context, push)?.let { builder.setColor(it) }
+    val color = PushNotifier.color(context, push)
+    color?.let { builder.setColor(it) }
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
-    builder.setPublicVersion(publicVersion(context, push, e.chip, e.ongoing, e.at))
+    builder.setPublicVersion(publicVersion(context, color, e.chip, e.ongoing, e.at))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter(LiveModel.remainingMs(e, now).coerceAtLeast(1))
     if (Build.VERSION.SDK_INT >= BAKLAVA) {
       builder.setShortCriticalText(e.chip)
@@ -227,7 +228,7 @@ object LiveNotifier {
     val labels = store.labels
     val push = PushStore(context)
     val card = if (Build.VERSION.SDK_INT >= BAKLAVA && s.promoted) s.card else null
-    val bar = if (card != null) card.progress else s.progress
+    val color = card?.accent ?: PushNotifier.color(context, push)
     val builder = newBuilder(context)
     builder
       .setSmallIcon(PushNotifier.smallIcon(context))
@@ -238,10 +239,10 @@ object LiveNotifier {
       .setOnlyAlertOnce(true)
       .setShowWhen(true)
       .setWhen(s.at)
-      .setCategory(if (bar != null) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-    PushNotifier.color(context, push)?.let { builder.setColor(it) }
+      .setCategory(if (card != null || s.progress != null) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
+    color?.let { builder.setColor(it) }
     builder.setVisibility(Notification.VISIBILITY_PRIVATE)
-    builder.setPublicVersion(publicVersion(context, push, s.chip, true, s.at))
+    builder.setPublicVersion(publicVersion(context, color, s.chip, true, s.at))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) builder.setTimeoutAfter((s.endsAt - System.currentTimeMillis()).coerceAtLeast(1))
     if (Build.VERSION.SDK_INT >= BAKLAVA) {
       builder.setShortCriticalText(card?.chip ?: s.chip)
@@ -249,11 +250,11 @@ object LiveNotifier {
     } else {
       builder.setSubText(s.chip)
     }
-    if (Build.VERSION.SDK_INT >= BAKLAVA && card != null && bar != null) {
-      builder.setStyle(progressStyle(bar, PushNotifier.accent(context, push)))
+    if (Build.VERSION.SDK_INT >= BAKLAVA && card != null) {
+      builder.setStyle(sessionsStyle(card.segments, PushNotifier.accent(context, push)))
     } else {
-      builder.setStyle(Notification.BigTextStyle().bigText(card?.expanded ?: linesText(s)))
-      bar?.let { builder.setProgress(it.total, it.done, false) }
+      builder.setStyle(Notification.BigTextStyle().bigText(linesText(s)))
+      s.progress?.let { builder.setProgress(it.total, it.done, false) }
     }
     val target = card?.lead ?: s.target
     if (target != null) {
@@ -285,6 +286,16 @@ object LiveNotifier {
     return Notification.ProgressStyle().setProgressSegments(listOf(segment)).setProgress(e.done)
   }
 
+  @TargetApi(BAKLAVA)
+  private fun sessionsStyle(segments: List<LiveSegment>, accent: Int?): Notification.ProgressStyle {
+    val drawn = segments.map { s ->
+      val segment = Notification.ProgressStyle.Segment(s.length)
+      (s.color ?: accent)?.let { segment.setColor(it) }
+      segment
+    }
+    return Notification.ProgressStyle().setProgressSegments(drawn).setStyledByProgress(false).setProgress(segments.sumOf { it.length })
+  }
+
   private fun promotion(promoted: Boolean): Bundle {
     val extras = Bundle()
     for ((name, value) in LiveModel.promotionExtras(promoted)) extras.putBoolean(name, value)
@@ -299,7 +310,7 @@ object LiveNotifier {
       Notification.Builder(context).setPriority(Notification.PRIORITY_LOW)
     }
 
-  private fun publicVersion(context: Context, push: PushStore, chip: String, ongoing: Boolean, at: Long): Notification {
+  private fun publicVersion(context: Context, color: Int?, chip: String, ongoing: Boolean, at: Long): Notification {
     val public = newBuilder(context)
     public
       .setSmallIcon(PushNotifier.smallIcon(context))
@@ -307,7 +318,7 @@ object LiveNotifier {
       .setOngoing(ongoing)
       .setShowWhen(true)
       .setWhen(at)
-    PushNotifier.color(context, push)?.let { public.setColor(it) }
+    color?.let { public.setColor(it) }
     return public.build()
   }
 

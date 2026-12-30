@@ -13,6 +13,8 @@ import type { LiveStored } from '../../../../modules/gentle-unifiedpush';
 import { KEEP_MS, REPOST_MS } from '../model';
 import { FakeLive } from '../../../testing/notifications/live/fakes';
 import { flush } from '../../../testing/relayHarness';
+import { themeChanged, themeNow } from '../../../theme/store';
+import { liveColors } from '../../look';
 
 function m1(sessions: SessionEntry[], extra: Partial<MachineView> = {}) {
   return machineView('m1', 'box.tail1.ts.net', { sessions, ...extra });
@@ -81,6 +83,22 @@ it('posts one ongoing notice for a working session at start, with the labels in 
   expect(native.posted[0]).toMatchObject({ title: 'Fix login', text: 'Working · m1', chip: 'Working', ongoing: true, actions: ['open'], aliases: ['tailscale://box.tail1.ts.net:47471'] });
   expect(native.labels).toMatchObject({ working: 'Working', needs: 'Review', done: 'Done', failed: 'Failed', open: 'Open', approve: 'Approve', deny: 'Deny', channel: 'Agent activity' });
   expect(live.state()).toEqual({ supported: true, enabled: true, canPromote: true, promoted: true, busy: false, denied: false });
+});
+
+it('gives the native side the theme`s colours with the labels, again as soon as the theme changes, until stopped', async () => {
+  const { version: _version, ...before } = themeNow();
+  themeChanged({ ...before, theme: 'Gentle' });
+  const { native, live } = await setup();
+  const posted = native.posted.length;
+  expect(native.labels).toMatchObject({ working: 'Working', ...liveColors('Gentle') });
+  themeChanged({ ...before, theme: 'Koi Pond' });
+  expect(liveColors('Koi Pond')).not.toEqual(liveColors('Gentle'));
+  expect(native.labels).toMatchObject({ working: 'Working', ...liveColors('Koi Pond') });
+  expect(native.posted).toHaveLength(posted);
+  live.stop();
+  themeChanged({ ...before, theme: 'Clay' });
+  expect(native.labels).toMatchObject(liveColors('Koi Pond'));
+  themeChanged(before);
 });
 
 it('updates the same notice in place as the session changes, never stacking another', async () => {

@@ -80,7 +80,15 @@ export interface LiveNativeState {
   promoted: boolean;
 }
 
-export interface LiveLabels {
+export interface LiveColors {
+  colorNeeds: string;
+  colorFailed: string;
+  colorWorking: string;
+  colorDone: string;
+  colorNeedsPill: string;
+}
+
+export interface LiveLabels extends LiveColors {
   working: string;
   needs: string;
   done: string;

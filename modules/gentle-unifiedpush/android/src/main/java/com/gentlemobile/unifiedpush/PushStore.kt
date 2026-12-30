@@ -88,7 +88,7 @@ class PushStore(context: Context) {
     private const val LEDGER_LIMIT = 200
     private const val KEY_LIMIT = 1100
     private const val TEXT_LIMIT = 200
-    private val COLOR = Regex("^#[0-9a-fA-F]{6}$")
+    internal val COLOR = Regex("^#[0-9a-fA-F]{6}$")
     private val SCHEME = Regex("^[a-z][a-z0-9+.-]{0,31}$")
   }
 }
