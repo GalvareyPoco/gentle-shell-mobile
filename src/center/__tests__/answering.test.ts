@@ -36,6 +36,7 @@ async function setup(asks: Partial<Record<At, FakeAsk[]>> = { 'm1/a': [COLOR] })
   const drafts = new ChatWorks<PickedImage>({ storage: new MemoryStorage(), clock });
   const talk = new Talk({ chats: drafts, clock });
   const hosts = { client: (id: string) => relays[id as MachineId]?.client };
+  talk.reach(hosts);
   const machines = (): MachineView[] =>
     (['m1', 'm2'] as const).map((id) => ({
       machine: { id, name: id, host: id, port: 47471 } as unknown as MachineView['machine'],
@@ -53,7 +54,7 @@ async function setup(asks: Partial<Record<At, FakeAsk[]>> = { 'm1/a': [COLOR] })
     await flush();
     await flush();
     talk.follow(machines());
-    talk.advance(sessions(), asking(), hosts);
+    talk.advance(sessions(), asking());
   };
   const conversation = (at: string) => {
     const [machine, id] = split(at);
@@ -64,9 +65,10 @@ async function setup(asks: Partial<Record<At, FakeAsk[]>> = { 'm1/a': [COLOR] })
   await settle();
   const choose = (at: At) => {
     const [machineId, sessionId] = split(at);
-    talk.choose(sessions().find((session) => session.machineId === machineId && session.sessionId === sessionId)!, hosts);
+    talk.choose(sessions().find((session) => session.machineId === machineId && session.sessionId === sessionId)!);
   };
   const reading = () => talk.snapshot().reading!;
+  const onScreen = (more = false) => ({ to: talk.snapshot().chosen!, question: reading(), asking: asking(), more });
   const answers = (at: At) => conversation(at).answers;
   const sent = (machine: MachineId = 'm1') => relays[machine].sent('answer');
   const hold = (type: string) => {
@@ -137,14 +139,14 @@ async function setup(asks: Partial<Record<At, FakeAsk[]>> = { 'm1/a': [COLOR] })
   const chosen = () => talk.snapshot().chosen?.key ?? null;
   const text = () => talk.text(talk.snapshot().chosen?.draft ?? NEW_CHAT);
   const write = (typed: string) => talk.write(talk.snapshot().chosen!.draft, typed);
-  const pick = (value: string, more = false) => talk.answer(reading(), { value }, value, hosts, asking(), more);
-  const answerWritten = () => talk.answerWith(reading(), hosts, asking());
+  const pick = (value: string, more = false) => talk.answer(onScreen(more), { value });
+  const answerWritten = () => talk.answerWith(onScreen());
   const words = (typed: string) => {
     write(typed);
     return answerWritten();
   };
   const note = () => talk.snapshot().note;
-  return { clock, relays, drafts, talk, hosts, settle, choose, reading, conversation, answers, sent, hold, refuse, drop, lose, comeBack, slowLists, holdSecond, loseReplies, chosen, text, write, pick, answerWritten, words, asking, sessions, note };
+  return { clock, relays, drafts, talk, settle, choose, reading, onScreen, conversation, answers, sent, hold, refuse, drop, lose, comeBack, slowLists, holdSecond, loseReplies, chosen, text, write, pick, answerWritten, words, asking, sessions, note };
 }
 
 describe('answering by an option', () => {
@@ -163,15 +165,15 @@ describe('answering by an option', () => {
   it('confirms or denies', async () => {
     const env = await setup({ 'm1/a': [SURE] });
     env.choose('m1/a');
-    await env.talk.answer(env.reading(), { confirmed: false }, 'No', env.hosts, env.asking(), false);
+    await env.talk.answer(env.onScreen(), { confirmed: false });
     expect(env.answers('m1/a')).toEqual([{ id: 'q1', payload: { confirmed: false } }]);
   });
 
   it('goes once however many times it is tapped', async () => {
     const env = await setup({ 'm1/a': [PLAIN, { ...PLAIN, id: 'q2' }] });
     env.choose('m1/a');
-    const question = env.reading();
-    const tap = (value: string) => env.talk.answer(question, { value }, value, env.hosts, env.asking(), false);
+    const onScreen = env.onScreen();
+    const tap = (value: string) => env.talk.answer(onScreen, { value });
     await Promise.all([tap('Red'), tap('Blue')]);
     await tap('Blue');
     await env.settle();
@@ -462,7 +464,7 @@ describe('the line one’s own words answered, which the list says for a moment 
     env.choose('m1/a');
     const next = env.slowLists('q1-own');
     env.write('Dark green');
-    await env.talk.answerWith(env.reading(), env.hosts, env.asking(), true);
+    await env.talk.answerWith(env.onScreen(true));
     await env.settle();
     await next();
     expect(env.reading().id).toBe('q1');

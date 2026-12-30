@@ -249,6 +249,17 @@ export function defaultPlace(known: readonly Place[], machines: readonly Machine
   return best ?? known[0] ?? null;
 }
 
+export const samePlace = (a: Place, b: Place): boolean => a.machineId === b.machineId && a.root === b.root;
+
+export function placeFor(picked: Place | null, offered: Place | null, known: readonly Place[], machines: readonly MachineView[]): Place | null {
+  const stillThere = (place: Place | null) => {
+    const view = place && machines.find(({ machine }) => machine.id === place.machineId);
+    if (!view) return null;
+    return known.find((other) => samePlace(other, place)) ?? (view.state === 'connected' ? null : place);
+  };
+  return stillThere(picked) ?? stillThere(offered) ?? defaultPlace(known, machines);
+}
+
 export const PANEL_WIDTH = 400;
 const MAP_MIN_WIDTH = 480;
 const CARD_MIN_WIDTH = 176;

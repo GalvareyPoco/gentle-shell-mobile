@@ -31,6 +31,7 @@ async function setup(options: FakeHostOptions = {}, storage = new MemoryStorage(
   const talk = new Talk({ chats: drafts, clock });
   await flush();
   const hosts = { client: (id: string) => (id === 'm1' ? relay.client : undefined) };
+  talk.reach(hosts);
   const session = (id: string): CenterSession => {
     const entry = SESSIONS.find((s) => s.id === id)!;
     return { key: `m1/${id}`, machineId: 'm1', machineName: 'Workstation', sessionId: id, title: entry.title, folder: 'shop', cwd: entry.cwd, state: 'idle' };
@@ -70,10 +71,10 @@ async function setup(options: FakeHostOptions = {}, storage = new MemoryStorage(
     conn.deliver = (message) => (message.type === type ? undefined : deliver(message));
   };
   const write = (id: string | null, text: string) => {
-    talk.choose(id === null ? null : session(id), hosts);
+    talk.choose(id === null ? null : session(id));
     talk.write(id === null ? NEW_CHAT : chatKey('box:47471', id), text);
   };
-  return { clock, relay, drafts, talk, hosts, session, machines, prompts, hold, loseAnswers, write, storage };
+  return { clock, relay, drafts, talk, session, machines, prompts, hold, loseAnswers, write, storage };
 }
 
 describe('a message to a session that isn’t open', () => {
@@ -81,7 +82,7 @@ describe('a message to a session that isn’t open', () => {
     const env = await setup();
     env.write('a', '  Run the tests ');
     const wire = env.hold('request');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     expect(env.relay.sent('attach').map((m) => m.session)).toEqual(['a']);
     expect(wire.held.map((m) => m.command)).toEqual([{ type: 'prompt', message: 'Run the tests' }]);
@@ -98,25 +99,25 @@ describe('a message to a session that isn’t open', () => {
     const env = await setup();
     env.relay.host.conversation('a').command({ type: 'prompt', message: 'please confirm' });
     env.write('a', 'Skip the lint');
-    await env.talk.send(env.session('a'), env.hosts);
+    await env.talk.send(env.session('a'));
     expect(env.relay.commands()).toEqual([{ type: 'prompt', message: 'Skip the lint', streamingBehavior: 'steer' }]);
   });
 
   it('goes once with a double tap', async () => {
     const env = await setup();
     env.write('a', 'Go on');
-    await Promise.all([env.talk.send(env.session('a'), env.hosts), env.talk.send(env.session('a'), env.hosts)]);
-    await env.talk.send(env.session('a'), env.hosts);
+    await Promise.all([env.talk.send(env.session('a')), env.talk.send(env.session('a'))]);
+    await env.talk.send(env.session('a'));
     expect(env.prompts()).toEqual(['Go on']);
   });
 
   it('stays with the reason when the machine refuses it, and can be sent again', async () => {
     const env = await setup({ refuseCommands: ['prompt'] });
     env.write('a', 'Go on');
-    await env.talk.send(env.session('a'), env.hosts);
+    await env.talk.send(env.session('a'));
     expect(env.talk.text(A)).toBe('Go on');
     expect(env.talk.snapshot()).toMatchObject({ sending: [], note: { kind: 'refused', text: 'Not sent: Unknown command: prompt' } });
-    await env.talk.send(env.session('a'), env.hosts);
+    await env.talk.send(env.session('a'));
     expect(env.prompts()).toEqual(['Go on', 'Go on']);
   });
 
@@ -124,7 +125,7 @@ describe('a message to a session that isn’t open', () => {
     const env = await setup();
     env.write('a', 'Go on');
     env.relay.client.close();
-    await env.talk.send(env.session('a'), env.hosts);
+    await env.talk.send(env.session('a'));
     expect(env.talk.text(A)).toBe('Go on');
     expect(env.talk.snapshot().note).toEqual({ kind: 'refused', text: 'Its machine is out of reach. Your message is still here.' });
     expect(env.prompts()).toEqual([]);
@@ -133,7 +134,7 @@ describe('a message to a session that isn’t open', () => {
   it('leaves a ! command to the session’s own screen', async () => {
     const env = await setup();
     env.write('a', ' !npm test');
-    await env.talk.send(env.session('a'), env.hosts);
+    await env.talk.send(env.session('a'));
     expect(env.relay.sent('attach')).toEqual([]);
     expect(env.talk.text(A)).toBe(' !npm test');
     expect(env.talk.snapshot().note?.kind).toBe('refused');
@@ -154,8 +155,8 @@ describe('a message to a session that isn’t open', () => {
     ])('%s: it goes with them, once, and nothing stays', async (_what, text, images, files, prompt) => {
       const env = await setup();
       await put(env.drafts.chat(A), text, images, files());
-      env.talk.choose(env.session('a'), env.hosts);
-      await Promise.all([env.talk.send(env.session('a'), env.hosts), env.talk.send(env.session('a'), env.hosts)]);
+      env.talk.choose(env.session('a'));
+      await Promise.all([env.talk.send(env.session('a')), env.talk.send(env.session('a'))]);
       expect(env.relay.commands().filter((c) => c.type === 'prompt')).toEqual([prompt]);
       expect(env.talk.snapshot()).toMatchObject({ sending: [], note: { kind: 'sent', text: 'Sent to “Fix the form”' } });
       expect([env.talk.text(A), ...kept(env)]).toEqual(['', [], []]);
@@ -165,9 +166,9 @@ describe('a message to a session that isn’t open', () => {
       const env = await setup();
       const report = file();
       await put(env.drafts.chat(A), 'Look', [photo], [report]);
-      env.talk.choose(env.session('a'), env.hosts);
+      env.talk.choose(env.session('a'));
       const wire = env.hold('request');
-      void env.talk.send(env.session('a'), env.hosts);
+      void env.talk.send(env.session('a'));
       await flush();
       expect([env.talk.text(A), env.talk.images(A), env.talk.files(A)]).toEqual(['Look', [photo], [report]]);
       await wire.release();
@@ -179,8 +180,8 @@ describe('a message to a session that isn’t open', () => {
       const env = await setup({ refuseCommands: ['prompt'] });
       const report = file();
       await put(env.drafts.chat(A), 'Look', [photo], [report]);
-      env.talk.choose(env.session('a'), env.hosts);
-      await env.talk.send(env.session('a'), env.hosts);
+      env.talk.choose(env.session('a'));
+      await env.talk.send(env.session('a'));
       expect([env.talk.text(A), ...kept(env)]).toEqual(['Look', [photo], [report]]);
       expect(env.talk.snapshot().note).toMatchObject({ kind: 'refused', text: 'Not sent: Unknown command: prompt' });
     });
@@ -189,8 +190,8 @@ describe('a message to a session that isn’t open', () => {
       const env = await setup({ refuseCommands: ['save_file'] });
       const report = file();
       await put(env.drafts.chat(A), 'Look', [photo], [report]);
-      env.talk.choose(env.session('a'), env.hosts);
-      await env.talk.send(env.session('a'), env.hosts);
+      env.talk.choose(env.session('a'));
+      await env.talk.send(env.session('a'));
       expect([env.prompts(), env.talk.text(A), ...kept(env)]).toEqual([[], 'Look', [photo], [report]]);
       expect(env.talk.snapshot().note?.text).toBe(`Not sent: ${t('phone.ui.files_unsupported', { machine: 'Workstation' })}`);
     });
@@ -200,7 +201,7 @@ describe('a message to a session that isn’t open', () => {
       env.write('a', 'Look at this');
       let finish!: () => void;
       const reading = env.drafts.chat(A).attach(() => new Promise((resolve) => (finish = () => resolve({ images: [photo], files: [], errors: [] }))));
-      await env.talk.send(env.session('a'), env.hosts);
+      await env.talk.send(env.session('a'));
       expect([env.prompts(), env.talk.snapshot().note]).toEqual([[], { kind: 'refused', text: 'Preparing what you attached…', open: { machineId: 'm1', sessionId: 'a', title: 'Fix the form', cwd: '/home/me/shop' } }]);
       finish();
       await reading;
@@ -210,7 +211,7 @@ describe('a message to a session that isn’t open', () => {
     it('starts a session with them', async () => {
       const env = await setup();
       await put(env.drafts.chat(NEW_CHAT), 'Look', [photo], [file()]);
-      await env.talk.send(SHOP, env.hosts);
+      await env.talk.send(SHOP);
       expect(env.relay.commands().filter((c) => c.type === 'prompt')).toEqual([{ type: 'prompt', message: 'Look\n\nAttached files:\n- /srv/uploads/fake-1/1/report.pdf', images: [PNG] }]);
       expect(kept(env, NEW_CHAT)).toEqual([[], []]);
     });
@@ -219,7 +220,7 @@ describe('a message to a session that isn’t open', () => {
       const env = await setup({ refuseCommands: ['save_file'] });
       const report = file();
       await put(env.drafts.chat(NEW_CHAT), 'Look', [photo], [report]);
-      await env.talk.send(SHOP, env.hosts);
+      await env.talk.send(SHOP);
       const started = chatKey('box:47471', 'fake-1');
       expect(env.prompts()).toEqual([]);
       expect(env.talk.snapshot()).toMatchObject({ chosen: { sessionId: 'fake-1' }, note: { kind: 'refused' } });
@@ -232,7 +233,8 @@ describe('a message to a session that isn’t open', () => {
       const env = await setup();
       const report = file();
       await put(env.drafts.chat(NEW_CHAT), 'Look', [photo], [report]);
-      await env.talk.send({ ...SHOP, root: '/nowhere' }, { client: () => ({ state: 'connected', open: async () => Promise.reject(new Error('no such folder')) }) as never });
+      env.talk.reach({ client: () => ({ state: 'connected', open: async () => Promise.reject(new Error('no such folder')) }) as never });
+      await env.talk.send({ ...SHOP, root: '/nowhere' });
       expect([env.talk.text(NEW_CHAT), ...kept(env, NEW_CHAT)]).toEqual(['Look', [photo], [report]]);
       expect(env.talk.snapshot().note?.kind).toBe('refused');
     });
@@ -279,16 +281,16 @@ describe('a message to a session that isn’t open', () => {
       await put(before.chat(A), 'See the report', [], [new AttachedFile({ name: 'report.pdf', size: 3, read: async () => 'QUJD', release: () => undefined })]);
       await before.flush();
       const env = await setup({}, storage);
-      env.talk.choose(env.session('a'), env.hosts);
+      env.talk.choose(env.session('a'));
       return env;
     };
 
     it('says so before anything goes, once, and then it can go', async () => {
       const env = await again();
-      await env.talk.send(env.session('a'), env.hosts);
+      await env.talk.send(env.session('a'));
       expect([env.prompts(), env.talk.text(A)]).toEqual([[], 'See the report']);
       expect(env.talk.snapshot().note).toMatchObject({ kind: 'refused', text: LOST, open: { sessionId: 'a' } });
-      await env.talk.send(env.session('a'), env.hosts);
+      await env.talk.send(env.session('a'));
       expect(env.prompts()).toEqual(['See the report']);
     });
 
@@ -298,7 +300,7 @@ describe('a message to a session that isn’t open', () => {
     ])('%s: it goes at once', async (_what, happens, text) => {
       const env = await again();
       happens(env);
-      await env.talk.send(env.session('a'), env.hosts);
+      await env.talk.send(env.session('a'));
       expect(env.prompts()).toEqual([text]);
     });
 
@@ -313,20 +315,20 @@ describe('a message to a session that isn’t open', () => {
 
 describe('a command that belongs to the session’s own screen', () => {
   it.each(['/reload', '/exit', '/quit'])('%s is not sent to its agent as text, and stays written', async (command) => {
-    const { talk, hosts, session, prompts } = await setup();
-    talk.choose(session('a'), hosts);
+    const { talk, session, prompts } = await setup();
+    talk.choose(session('a'));
     talk.write(A, command);
-    await talk.send(session('a'), hosts);
+    await talk.send(session('a'));
     expect(prompts()).toEqual([]);
     expect(talk.text(A)).toBe(command);
     expect(talk.snapshot().note).toMatchObject({ kind: 'refused', text: `${command} works in the session's own screen. Open it and write it there.`, open: { sessionId: 'a' } });
   });
 
   it('a text that only begins like one is a message', async () => {
-    const { talk, hosts, session, prompts } = await setup();
-    talk.choose(session('a'), hosts);
+    const { talk, session, prompts } = await setup();
+    talk.choose(session('a'));
     talk.write(A, '/reload the page twice');
-    await talk.send(session('a'), hosts);
+    await talk.send(session('a'));
     expect(prompts()).toEqual(['/reload the page twice']);
   });
 });
@@ -336,7 +338,7 @@ describe('a message whose answer is lost', () => {
     const env = await setup();
     env.loseAnswers('response');
     env.write('a', 'Run the tests');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     expect(env.talk.text(A)).toBe('Run the tests');
     env.relay.host.conversation('a').playUntil('message_start');
@@ -351,7 +353,7 @@ describe('a message whose answer is lost', () => {
     const env = await setup();
     env.loseAnswers('response');
     env.write('a', 'Run the tests');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     env.relay.host.conversation('a').playUntil('message_start');
     env.relay.host.dropAll();
@@ -368,7 +370,7 @@ describe('a message whose answer is lost', () => {
     const env = await setup();
     env.hold('request');
     env.write('a', 'Run the tests');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     env.clock.advance(15000);
     await flush();
@@ -385,7 +387,7 @@ describe('a message whose answer is lost', () => {
     env.relay.host.conversation('a').messages.push({ role: 'user', content: [{ type: 'text', text: 'continue' }] });
     env.hold('request');
     env.write('a', 'continue');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     env.clock.advance(15000);
     await flush();
@@ -401,8 +403,8 @@ describe('a message that went out and whose end isn’t known', () => {
   const said = (env: Env, text: string, images: object[] = []) => env.relay.host.conversation('a').messages.push({ role: 'user', content: [{ type: 'text', text }, ...images] });
   const goes = async (env: Env, text: string, images: PickedImage[] = []) => {
     await put(env.drafts.chat(A), text, images, []);
-    env.talk.choose(env.session('a'), env.hosts);
-    void env.talk.send(env.session('a'), env.hosts);
+    env.talk.choose(env.session('a'));
+    void env.talk.send(env.session('a'));
     await flush();
     expect(env.prompts()).toEqual([text]);
   };
@@ -521,8 +523,8 @@ describe('a message that went out and whose end isn’t known', () => {
       conversation.command({ type: 'prompt', message: 'please confirm' });
       env.hold('request');
       await put(env.drafts.chat(A), 'continue', [], []);
-      env.talk.choose(env.session('a'), env.hosts);
-      void env.talk.send(env.session('a'), env.hosts);
+      env.talk.choose(env.session('a'));
+      void env.talk.send(env.session('a'));
       await flush();
       if (arrives) conversation.command({ type: 'steer', message: 'continue' });
       await waits(env, 15_000);
@@ -545,7 +547,7 @@ describe('changing who gets it', () => {
     const env = await setup({ refuseCommands: ['prompt'] });
     env.write('a', 'For the form');
     const wire = env.hold('request');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     env.write('b', 'For the notes');
     await wire.release();
@@ -560,7 +562,7 @@ describe('changing who gets it', () => {
     env.talk.write(NEW_CHAT, 'y');
     expect(env.talk.snapshot().note).toBeNull();
     env.talk.say({ kind: 'info', text: 'x' });
-    env.talk.choose(env.session('a'), env.hosts);
+    env.talk.choose(env.session('a'));
     expect(env.talk.snapshot().note).toBeNull();
   });
 });
@@ -590,7 +592,7 @@ describe('a new session', () => {
     const env = await setup();
     env.write(null, 'Plan the redesign');
     const wire = env.hold('request');
-    void env.talk.send(SHOP, env.hosts);
+    void env.talk.send(SHOP);
     await flush();
     expect(env.relay.sent('open').map((m) => m.cwd)).toEqual(['/home/me/shop']);
     expect(env.talk.text(NEW_CHAT)).toBe('Plan the redesign');
@@ -603,7 +605,7 @@ describe('a new session', () => {
   it('starts once with a double tap', async () => {
     const env = await setup();
     env.write(null, 'Plan');
-    await Promise.all([env.talk.send(SHOP, env.hosts), env.talk.send(SHOP, env.hosts)]);
+    await Promise.all([env.talk.send(SHOP), env.talk.send(SHOP)]);
     expect(env.relay.sent('open')).toHaveLength(1);
     expect(env.prompts()).toEqual(['Plan']);
   });
@@ -612,7 +614,7 @@ describe('a new session', () => {
     const env = await setup();
     env.write(null, 'Plan');
     const wire = env.hold('open');
-    void env.talk.send(SHOP, env.hosts);
+    void env.talk.send(SHOP);
     await flush();
     env.relay.conn().deliver({ type: 'error', id: wire.held[0].id, message: 'no such folder' });
     await flush();
@@ -625,7 +627,7 @@ describe('a new session', () => {
     const env = await setup();
     env.write(null, 'Plan');
     env.loseAnswers('opened');
-    void env.talk.send(SHOP, env.hosts);
+    void env.talk.send(SHOP);
     await flush();
     env.clock.advance(15000);
     await flush();
@@ -638,7 +640,7 @@ describe('a new session', () => {
     const env = await setup();
     env.write(null, 'Plan');
     env.hold('open');
-    void env.talk.send(SHOP, env.hosts);
+    void env.talk.send(SHOP);
     await flush();
     env.relay.host.dropAll();
     await flush();
@@ -653,12 +655,12 @@ describe('a new session', () => {
   it('that started but didn’t take the text keeps it, and sending again starts no other', async () => {
     const env = await setup({ refuseCommands: ['prompt'] });
     env.write(null, 'Plan');
-    await env.talk.send(SHOP, env.hosts);
+    await env.talk.send(SHOP);
     const started = chatKey('box:47471', 'fake-1');
     expect(env.talk.text(NEW_CHAT)).toBe('');
     expect(env.talk.text(started)).toBe('Plan');
     expect(env.talk.snapshot()).toMatchObject({ chosen: { sessionId: 'fake-1', draft: started }, note: { kind: 'refused', text: "The session started on Workstation, but it didn't get your message. Unknown command: prompt", open: { sessionId: 'fake-1' } } });
-    await env.talk.send({ machineId: 'm1', sessionId: 'fake-1', title: 'shop' }, env.hosts);
+    await env.talk.send({ machineId: 'm1', sessionId: 'fake-1', title: 'shop' });
     expect(env.relay.sent('open')).toHaveLength(1);
   });
 });
@@ -686,7 +688,7 @@ describe('a session that closes', () => {
     const env = await setup({ refuseCommands: ['prompt'] });
     env.write('a', 'For the form');
     const wire = env.hold('request');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     await flush();
     env.talk.follow(env.machines(['b']));
     expect(env.talk.snapshot().chosen).toBeNull();
@@ -701,7 +703,7 @@ describe('leaving the screen while a message is on its way', () => {
     const env = await setup({ refuseCommands: ['prompt'] });
     env.write('a', 'For the form');
     const wire = env.hold('request');
-    void env.talk.send(env.session('a'), env.hosts);
+    void env.talk.send(env.session('a'));
     expect(env.drafts.chat(A).draft).toBeNull();
     await flush();
     const said = jest.fn();
@@ -716,7 +718,7 @@ describe('leaving the screen while a message is on its way', () => {
     const first = await setup({}, storage);
     first.hold('request');
     first.write('a', 'For the form');
-    void first.talk.send(first.session('a'), first.hosts);
+    void first.talk.send(first.session('a'));
     await flush();
     const again = await setup({}, storage);
     expect(again.talk.text(A)).toBe('For the form');
@@ -729,7 +731,7 @@ describe('leaving the screen while a message is on its way', () => {
     const storage = new MemoryStorage();
     const first = await setup({}, storage);
     first.write('a', 'For the form');
-    await first.talk.send(first.session('a'), first.hosts);
+    await first.talk.send(first.session('a'));
     await flush();
     const again = await setup({}, storage);
     expect(again.talk.text(A)).toBe('');
@@ -741,10 +743,10 @@ describe('leaving the screen while a message is on its way', () => {
     await before.load();
     before.chat(chatKey('center', 'out')).write('[{"text":"half');
     await before.flush();
-    const { talk, hosts, session, prompts } = await setup({}, storage);
-    talk.choose(session('a'), hosts);
+    const { talk, session, prompts } = await setup({}, storage);
+    talk.choose(session('a'));
     talk.write(A, 'Hello again');
-    await talk.send(session('a'), hosts);
+    await talk.send(session('a'));
     expect(prompts()).toEqual(['Hello again']);
     expect(talk.text(A)).toBe('');
   });

@@ -114,7 +114,7 @@ async function shell(ids: [string, string] = [`form-${++round}`, `docs-${round}`
       .map((m) => [m.session, ...['message', 'images'].map((part) => (m.command as RelayMessage)[part]).filter(Boolean)]);
   const choose = async (sessionId: string | null, subagent?: { id: string; agent: string; task: string; state: string }) => {
     await show(null);
-    await act(async () => center.talk.choose(sessionId === null ? null : { machineId: boxId, sessionId, title: `The ${sessionId}` }, fleet, subagent as never));
+    await act(async () => center.talk.choose(sessionId === null ? null : { machineId: boxId, sessionId, title: `The ${sessionId}` }, subagent as never));
     await pump();
   };
   return { host, lapHost, first, second, form: tabKey(boxId, first), docs: tabKey(boxId, second), otherForm: tabKey(lapId, first), tabs, show, choose, hold, sent, answers: () => transport.sent('answer') };

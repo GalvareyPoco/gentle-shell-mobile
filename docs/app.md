@@ -595,7 +595,9 @@ bottom.
   session and Later at its bottom. The next question comes in the same sheet,
   and it closes when none is left. Closing it gives the field at the bottom
   back to who it wrote to, with what was written there; what was written in the
-  sheet is there when it opens again. Going to a conversation with it open
+  sheet is there when it opens again, and when its session closes meanwhile it
+  goes to the field of a new session, which says that the session closed and
+  whether what was attached was lost. Going to a conversation with it open
   closes it in the same way. It is still open, with what was written, when
   Android makes the screen again (a change of the system's text size), and after
   the window was wide for a while: `Talk` keeps it, in memory only. While it is
@@ -623,7 +625,8 @@ and the sheet of a session are only the phone's: here the panel does that.
 - What the person writes comes down from the field, by the left of the boxes.
 - A sheet open when the window gets wide goes to the panel. Leaving the panel
   then gives the field back to who the phone's had, and leaving that one leaves
-  nobody chosen.
+  nobody chosen. Made narrow while another tab was shown, the Center comes back
+  with no sheet open.
 - The last message is under the map. The panel doesn't cover the map, so its
   lights go on with a session chosen; "What they said" does.
 

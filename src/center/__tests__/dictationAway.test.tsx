@@ -178,7 +178,7 @@ describe('going away while it transcribes', () => {
     const env = await shell();
     await transcribe();
     await env.show(null);
-    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }, env.fleet));
+    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }));
     await fireEvent.changeText(screen.getByTestId('center-field'), 'Edited meanwhile');
     await heard('and dictated');
     expect(screen.getByTestId('center-field').props.value).toBe('Edited meanwhile and dictated');
@@ -465,7 +465,7 @@ describe('a message still on its way when words are dictated after it', () => {
     const { env, answer } = await sendAndDictate();
     await env.show(null);
     await heard('more');
-    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }, env.fleet));
+    await act(async () => env.talk.choose({ machineId: env.box, sessionId: 'form', title: 'Fix the form' }));
     await answer(true);
     const field = () => screen.getByTestId('center-field').props.value;
     expect(field()).toBe('more');

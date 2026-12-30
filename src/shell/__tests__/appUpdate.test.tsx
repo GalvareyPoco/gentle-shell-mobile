@@ -107,12 +107,12 @@ it('waits while the Command center has a question open', async () => {
   stop = () => fleet.stop();
   await pump();
   const { center } = await mountShell(fleet);
-  await act(async () => center.talk.choose({ machineId, sessionId: 's1', title: 'Ship it' }, fleet));
+  await act(async () => center.talk.choose({ machineId, sessionId: 's1', title: 'Ship it' }));
   await pump();
   expect(center.talk.snapshot().reading?.id).toBe('q1');
   await settle();
   expect(notice()).toBeNull();
-  await act(async () => center.talk.choose(null, fleet));
+  await act(async () => center.talk.choose(null));
   await settle();
   expect(notice()).not.toBeNull();
 });

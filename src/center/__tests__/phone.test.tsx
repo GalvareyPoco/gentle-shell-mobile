@@ -555,6 +555,26 @@ describe('the field at the bottom', () => {
     expect(env.answers('ask')).toEqual([]);
   });
 
+  it('sends nothing when the text of a session that closed comes to it under the finger', async () => {
+    const env = await phone();
+    await press(card('Write the notes'));
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'For the notes');
+    await close();
+    await fireEvent.changeText(dock().getByTestId('center-field'), 'Mine');
+    later(1000);
+    await fireEvent(home(), 'touchStart');
+    await env.change('busy', null);
+    await press(dock().getByRole('button', { name: 'Send' }));
+    await fireEvent(home(), 'touchEnd');
+    await pump();
+    expect(env.transport.sent('open')).toEqual([]);
+    expect(dock().getByTestId('center-field').props.value).toBe('For the notes\n\nMine');
+    expect(note()).toHaveTextContent('That question is gone or changed. Nothing was sent.');
+    later(1000);
+    await press(dock().getByRole('button', { name: 'Send' }));
+    expect(env.prompts()).toEqual(['For the notes\n\nMine']);
+  });
+
   describe('with a finger down while the sheet over it closes', () => {
     const quiet = { stopPropagation: () => undefined };
     async function overWriteTheNotes() {

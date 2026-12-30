@@ -280,7 +280,7 @@ describe('a message', () => {
 
   it('flashes for what the person writes from the Center', async () => {
     const env = await shell([of('a', 'idle'), of('b', 'working')], { shown: null });
-    await act(async () => env.center.talk.choose({ machineId: env.boxId, sessionId: 'b', title: 'Session b' }, env.fleet));
+    await act(async () => env.center.talk.choose({ machineId: env.boxId, sessionId: 'b', title: 'Session b' }));
     await fireEvent.changeText(within(screen.getByTestId('home')).getByTestId('center-field'), 'Go on');
     expect(flash()).toBeNull();
     await press(within(screen.getByTestId('home')).getByRole('button', { name: 'Send' }));

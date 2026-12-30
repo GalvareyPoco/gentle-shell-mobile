@@ -132,20 +132,30 @@ compositions. Both show the same map and use the same `Talk`
 
 `Talk`, without React, is the one owner of who is being talked to: who is
 chosen, whether that is in a sheet and who the field goes back to when that
-one is left, the question being read, what is sent and what is said of it. `CommandCenter` draws that and reports touches; `Shell` only tells it the
+one is left, the question being read, what each touch does, what is sent and
+what is said of it. `CommandCenter` draws that and reports touches; `Shell`
+gives it once how to reach the machines (`reach(fleet)`), and tells it the
 machines and whether the Center is shown.
 
 | Call | For |
 | --- | --- |
-| `open(session)` | A row or a card on the phone: its sheet, over whoever the field had. |
-| `choose(session)` | Someone else in the same place: the field, the panel or the open sheet. `choose(null)` leaves them, which closes an open sheet and gives the field back to who it had. |
-| `setPlace(place)` | A new session, with no sheet. |
-| `drawnOn(screen)` | Which screen draws it and whether it is wide. Made wide, a sheet goes to the panel and who was under it is kept: the field goes back to them when the panel is left, and the sheet is over them again once narrow. The same screen made narrow puts any other panel in a sheet over a new session; another one (Android made it again) finds the sheet as it was. |
-| `follow(machines, shown)` | Sessions that closed, and leaving the Center, which closes the sheet and gives the field back, as closing it does. |
+| `open(session, subagent, inSheet)` | A row, a card or a subagent. On the phone, its sheet, over whoever the field had; pressed in a sheet, that sheet goes to it. In a wide window, the panel, and the one already there is left. |
+| `choose(session)` | Someone else in the same place: the field, the panel or the open sheet; the one already there stays as it is. `choose(null)` leaves them, which closes an open sheet and gives the field back to who it had. |
+| `close()` | Closing the sheet, if there is one. |
+| `pick(session or place)` | A recipient from “To …”. On the phone the field has it, one that needs the person opens, and the one it already had is left. A place is a new session, with no sheet. |
+| `later(session)` | Later: leaves it, with Undo. |
+| `answer(asked, payload)`, `answerWith(asked)`, `send(to)` | An option or yes and no, the written words as the answer, and a message. Each takes who it was drawn for, and goes only if that is who is chosen now: else nothing is sent and the text stays. |
+| `drawnOn(screen)` | Which screen draws it and whether it is wide. Made wide, a sheet goes to the panel and who was under it is kept: the field goes back to them when the panel is left, and the sheet is over them again once narrow. The same screen made narrow puts any other panel in a sheet over a new session; another one (Android made it again) finds the sheet as it was. While the Center is hidden no sheet opens: the field has who it had. |
+| `follow(machines, shown)` | Sessions that closed, and leaving the Center, which closes the sheet and gives the field back, as closing it does. What was written for a session that closes goes to the new session's field, whether that session is chosen or was left with its text: the note is said there, at once or when that field is next shown. |
 | `fieldsOf(state, sessions)` | Who each field writes to. That one value gives a field its name, its draft and where it sends; a sheet whose session isn't listed yet isn't drawn, and the field at the bottom names that session. |
+| `askedOf(state, sessions, whole)` | The question on screen: who it belongs to, its standing (current, going, answered, next, passing, away, changed, gone) and whether the field answers it. Or that there is one the person hasn't opened. |
 
 The list of recipients and "What they said" being open stay in
-`CommandCenter`: they change nobody's recipient.
+`CommandCenter`: they change nobody's recipient. So does whether a press was
+meant for what is drawn (`press.ts`, and what it holds still under a finger):
+only the screen knows what was under the finger, and it hands `Talk` who that
+was. The way the panel comes in (`turn.ts`) and the folder offered for a new
+session (`placeFor` in `rules.ts`) are pure functions it draws from.
 
 | Part | Path | Owns |
 | --- | --- | --- |

@@ -11,7 +11,7 @@ import type { SessionEntry, SessionQuestion, SessionSubagent } from '../relay/pr
 import { tabKey } from '../state/tabs';
 import { answerInWords, answerQuestion, type WordsReply } from './answer';
 import { deliver, reasonOf } from './deliver';
-import { marksOne, ownWords, saidWith } from './question';
+import { marksOne, ownWords, saidBy, saidWith, screenOf, takesWords } from './question';
 import { isGone, type CenterSession, type Place } from './rules';
 import { oneLine } from './text';
 import { fillEach } from './words';
@@ -57,6 +57,22 @@ export interface Screen {
   wide: boolean;
 }
 
+export type Standing = 'current' | 'going' | 'answered' | 'next' | 'passing' | 'away' | 'changed' | 'gone';
+
+export interface Asked {
+  to: Recipient;
+  question: SessionQuestion;
+  key: string;
+  screen: string;
+  standing: Standing;
+  inWords: boolean;
+}
+
+export interface Answering extends Pick<Asked, 'to' | 'question'> {
+  asking: readonly CenterSession[];
+  more?: boolean;
+}
+
 interface Over {
   under: Recipient | null;
 }
@@ -66,12 +82,15 @@ export interface TalkState {
   sheet: Over | null;
   panelOver: Over | null;
   screen: Screen | null;
+  hidden: boolean;
   reading: SessionQuestion | null;
   answered: Answered | null;
+  done: readonly string[];
   replying: readonly string[];
   passing: readonly string[];
   place: Place | null;
   sending: readonly string[];
+  broughtBack: number;
   note: Note | null;
 }
 
@@ -83,10 +102,13 @@ export interface TalkOptions {
 
 export const askKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
 
+export const at = (to: Pick<Recipient, 'key' | 'subagent'> | null): string => (to ? JSON.stringify([to.key, to.subagent?.id]) : '');
+
 export function laidOut(state: TalkState, screen: Screen): TalkState {
   const { chosen, screen: was, sheet, panelOver } = state;
   if (was?.id === screen.id && was.wide === screen.wide) return state;
   if (screen.wide) return { ...state, screen, sheet: null, panelOver: sheet ?? panelOver };
+  if (state.hidden) return panelOver ? { ...state, screen, chosen: panelOver.under, sheet: null, panelOver: null, reading: null, answered: null } : { ...state, screen };
   const narrowed = was?.id === screen.id && was.wide && chosen ? { under: null } : null;
   return { ...state, screen, sheet: sheet ?? panelOver ?? narrowed, panelOver: null };
 }
@@ -96,19 +118,44 @@ export function fieldsOf({ chosen, sheet }: TalkState, sessions: readonly Center
   return drawn ? { dock: sheet.under, over: chosen } : { dock: chosen, over: null };
 }
 
+const NOT_IN_WORDS: ReadonlySet<Standing> = new Set(['answered', 'next', 'passing']);
+
+function standingOf({ answered, replying, passing }: TalkState, to: Recipient, reading: SessionQuestion, session: CenterSession | undefined): Standing {
+  if (passing.includes(to.key)) return 'passing';
+  if (!session || session.state === 'away') return 'away';
+  if (answered) return answered.more ? 'next' : 'answered';
+  if (replying.includes(askKey(to.key, reading.id))) return 'going';
+  if (session.question?.id === reading.id) return 'current';
+  return session.question ? 'changed' : 'gone';
+}
+
+export function askedOf(state: TalkState, sessions: readonly CenterSession[], whole: SessionQuestion | null = null): Asked | 'unopened' | null {
+  const { chosen: to, reading, done } = state;
+  if (!to) return null;
+  const session = sessions.find((other) => other.key === to.key);
+  if (!reading) return session?.question && !done.includes(askKey(to.key, session.question.id)) ? 'unopened' : null;
+  const question = whole ?? reading;
+  const stands = standingOf(state, to, reading, session);
+  const standing = stands === 'current' && question.id !== reading.id ? 'next' : stands;
+  const screen = screenOf(reading);
+  const shown = !!state.screen?.wide || fieldsOf(state, sessions).over !== null;
+  return { to, question, key: askKey(to.key, screen), screen, standing, inWords: shown && takesWords(question) && !NOT_IN_WORDS.has(standing) };
+}
+
 function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
   return task ? t('command_center.about_task', { name: agent, task, text }) : t('command_center.about', { name: agent, text });
 }
 
 export class Talk {
-  private state: TalkState = { chosen: null, sheet: null, panelOver: null, screen: null, reading: null, answered: null, replying: [], passing: [], place: null, sending: [], note: null };
+  private state: TalkState = { chosen: null, sheet: null, panelOver: null, screen: null, hidden: false, reading: null, answered: null, done: [], replying: [], passing: [], place: null, sending: [], broughtBack: 0, note: null };
   private readonly out = new Map<string, Held<PickedImage>>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
-  private readonly done = new Set<string>();
+  private readonly left = new Map<string, SessionRef>();
   private readonly listeners = new Set<() => void>();
   private readonly chats: ChatWorks<PickedImage>;
   private readonly clock: Clock;
   private readonly onSent: NonNullable<TalkOptions['onSent']>;
+  private hosts: TalkHosts | null = null;
   private machines: readonly MachineView[] | null = null;
   private said: { draft: string; text: string } | null = null;
 
@@ -117,6 +164,10 @@ export class Talk {
     this.clock = options.clock ?? systemClock;
     this.onSent = options.onSent ?? (() => undefined);
     void this.chats.load().then(() => this.set({}));
+  }
+
+  reach(hosts: TalkHosts): void {
+    this.hosts = hosts;
   }
 
   snapshot = (): TalkState => this.state;
@@ -151,26 +202,64 @@ export class Talk {
   }
 
   drawnOn(screen: Screen): void {
-    const { sheet, panelOver } = laidOut(this.state, screen);
-    this.set({ screen, sheet, panelOver });
+    const { chosen, sheet, panelOver } = laidOut(this.state, screen);
+    if (at(chosen) === at(this.state.chosen)) return this.set({ screen, sheet, panelOver });
+    this.set({ ...this.under(), screen });
+    this.leaveGone();
   }
 
-  open(session: SessionRef, hosts: TalkHosts, subagent?: SessionSubagent): void {
-    const { chosen: under, screen } = this.state;
-    const to = this.talkTo(session, hosts, subagent);
-    this.set(to ? { ...to, sheet: screen?.wide ? null : { under }, note: null } : { note: null });
+  open(session: SessionRef, subagent?: SessionSubagent, inSheet = false): void {
+    const { chosen: under, screen, sheet } = this.state;
+    if (screen?.wide) return this.goTo(this.isChosen(session, subagent) ? null : session, subagent);
+    if (inSheet && sheet) return this.goTo(session, subagent);
+    const to = this.talkTo(session, subagent);
+    this.set(to ? { ...to, sheet: { under }, note: null } : { note: null });
   }
 
-  choose(session: SessionRef | null, hosts: TalkHosts, subagent?: SessionSubagent): void {
-    const to = session && this.talkTo(session, hosts, subagent);
+  choose(session: SessionRef | null, subagent?: SessionSubagent): void {
+    if (!session || !this.isChosen(session, subagent)) this.goTo(session, subagent);
+  }
+
+  close(): void {
+    if (this.state.sheet) this.goTo(null);
+  }
+
+  pick(to: CenterSession | Place): void {
+    const { chosen, screen } = this.state;
+    if ('root' in to) {
+      this.set({ place: to, chosen: null, sheet: null, panelOver: null, reading: null, answered: null, note: null });
+      return this.leaveGone();
+    }
+    if (screen?.wide || (to.state === 'needs' && chosen?.key !== to.key)) return this.open(to);
+    if (chosen?.key === to.key) return this.goTo(null);
+    this.close();
+    this.goTo(to);
+  }
+
+  later({ key, title }: CenterSession): void {
+    const { screen, sheet } = this.state;
+    if (screen?.wide || sheet) this.goTo(null);
+    this.say({ kind: 'info', text: t('command_center.put_off', title), undo: key });
+  }
+
+  private isChosen({ machineId, sessionId }: SessionRef, subagent?: SessionSubagent): boolean {
+    return at(this.state.chosen) === at({ key: tabKey(machineId, sessionId), subagent });
+  }
+
+  private goTo(session: SessionRef | null, subagent?: SessionSubagent): void {
+    const to = session && this.talkTo(session, subagent);
     if (to) return this.set({ ...to, note: null });
     const { sheet, note } = this.state;
     this.set({ ...this.under(), note: sheet && note?.kind === 'sent' ? note : null });
     this.leaveGone();
   }
 
-  private talkTo(session: SessionRef, hosts: TalkHosts, subagent?: SessionSubagent): Pick<TalkState, 'chosen' | 'reading' | 'answered'> | null {
-    const client = hosts.client(session.machineId);
+  private client(machineId: string): RelayClient | undefined {
+    return this.hosts?.client(machineId);
+  }
+
+  private talkTo(session: SessionRef, subagent?: SessionSubagent): Pick<TalkState, 'chosen' | 'reading' | 'answered'> | null {
+    const client = this.client(session.machineId);
     const chosen = this.recipient(session, client, subagent);
     return chosen && { chosen, reading: this.asksOf(chosen, client?.sessions), answered: null };
   }
@@ -186,10 +275,6 @@ export class Talk {
     return to.subagent ? null : this.toRead(to.key, asksNow(listed, to.sessionId));
   }
 
-  setPlace(place: Place): void {
-    this.set({ place, chosen: null, sheet: null, panelOver: null, reading: null, answered: null, note: null });
-  }
-
   readOn(sessions: readonly CenterSession[]): void {
     const { chosen } = this.state;
     if (!chosen) return;
@@ -197,7 +282,7 @@ export class Talk {
     this.set({ reading: this.toRead(chosen.key, session?.question), answered: null, note: null });
   }
 
-  advance(sessions: readonly CenterSession[], asking: readonly CenterSession[], hosts: TalkHosts): void {
+  advance(sessions: readonly CenterSession[], asking: readonly CenterSession[]): void {
     const { chosen, reading, answered } = this.state;
     if (!chosen || chosen.subagent || this.passing.has(chosen.key)) return;
     const session = sessions.find((other) => other.key === chosen.key);
@@ -214,7 +299,7 @@ export class Talk {
     if (answered.more && session.state === 'working') return;
     if (writing || session.state === 'needs') return this.set({ reading: null, answered: null });
     const next = answered.behind.map((key) => asking.find((other) => other.key === key)).find(Boolean) ?? asking[0];
-    const to = next ? this.recipient(next, hosts.client(next.machineId)) : null;
+    const to = next ? this.recipient(next, this.client(next.machineId)) : null;
     if (to && next) return this.set({ chosen: to, reading: this.toRead(to.key, next.question), answered: null });
     this.set(this.under());
     this.leaveGone();
@@ -226,18 +311,39 @@ export class Talk {
 
   follow(machines: readonly MachineView[], shown = true): void {
     this.machines = machines;
-    if (!shown && this.state.sheet) this.set(this.under());
+    this.set({ ...(!shown && this.state.sheet ? this.under() : {}), hidden: !shown });
     for (const { ref, stop } of [...this.passing.values()]) if (isGone(machines, ref.machineId, ref.sessionId)) stop('lost');
     this.leaveGone();
   }
 
   private leaveGone(lostBefore = false): void {
     const { chosen } = this.state;
-    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return;
+    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return this.giveBackLeft(lostBefore);
     const lost = this.chats.chat(chosen.draft).close(NEW_CHAT).lost || lostBefore;
-    const closed = t('command_center.closed');
-    this.set({ ...this.under(), note: { kind: 'info', text: lost ? `${closed} ${t('native.center.attached_lost')}` : closed } });
+    this.set({ ...this.under(), note: { kind: 'info', text: closedWords(lost) } });
     this.leaveGone(lost);
+  }
+
+  private giveBackLeft(lostBefore: boolean): void {
+    const { chosen, sheet, panelOver } = this.state;
+    const held = [chosen, sheet?.under, panelOver?.under].map((to) => to?.draft);
+    let gaveBack = false;
+    let lost = lostBefore;
+    for (const [draft, { machineId, sessionId }] of [...this.left]) {
+      const work = this.chats.chat(draft);
+      const empty = !this.out.has(draft) && !work.draft && !work.attaching;
+      if (empty) this.left.delete(draft);
+      if (empty || held.includes(draft) || !this.machines || !isGone(this.machines, machineId, sessionId)) continue;
+      this.left.delete(draft);
+      if (this.out.has(draft)) continue;
+      const hadText = this.text(draft) !== '' && !work.onItsWay;
+      const closed = work.close(NEW_CHAT);
+      gaveBack = gaveBack || hadText || closed.lost;
+      lost = lost || closed.lost;
+    }
+    if (!gaveBack) return;
+    if (chosen) this.chats.chat(NEW_CHAT).notAttached(closedWords(lost));
+    this.set({ broughtBack: this.state.broughtBack + 1, ...(chosen ? {} : { note: { kind: 'info', text: closedWords(lost) } }) });
   }
 
   private whyNotYet(draft: string): string | null {
@@ -260,10 +366,11 @@ export class Talk {
     return held;
   }
 
-  async send(to: (SessionRef & Partial<Pick<Recipient, 'subagent' | 'draft'>>) | Place, hosts: TalkHosts): Promise<void> {
-    const client = hosts.client(to.machineId);
-    if (!client || client.state !== 'connected') return this.set({ note: { kind: 'refused', text: t('command_center.refused.away') } });
+  async send(to: (SessionRef & Partial<Pick<Recipient, 'subagent' | 'draft'>>) | Place): Promise<void> {
     const isNew = 'root' in to;
+    if (isNew ? this.state.chosen : !this.isChosen(to, to.subagent)) return;
+    const client = this.client(to.machineId);
+    if (!client || client.state !== 'connected') return this.set({ note: { kind: 'refused', text: t('command_center.refused.away') } });
     const subagent = isNew ? undefined : to.subagent;
     const from = isNew ? NEW_CHAT : (to.draft ?? chatKey(client, to.sessionId, subagent?.id));
     const text = this.text(from).trim();
@@ -294,28 +401,30 @@ export class Talk {
     this.failed(from, without ? t('command_center.refused.started', { machine: to.machineName, why: done.reason }) : t(why, { reason: done.reason }), session, client);
   }
 
-  async answer(question: SessionQuestion, payload: AnswerPayload, said: string, hosts: TalkHosts, asking: readonly CenterSession[], more = false): Promise<void> {
-    const at = this.mayAnswer(question, hosts);
-    if (!at) return;
-    const { to, client, ask } = at;
+  async answer({ to, question, asking, more = false }: Answering, payload: AnswerPayload): Promise<void> {
+    if (at(this.state.chosen) !== at(to)) return this.set(this.state.chosen ? { note: { kind: 'refused', text: t('command_center.not_sent') } } : {});
+    const may = this.mayAnswer(to, question);
+    if (!may) return;
+    const { client, ask } = may;
     const behind = behindOf(asking, to.key);
     this.set({ replying: [...this.state.replying, ask], note: null });
     const reply = await answerQuestion(client, to.sessionId, question.id, payload, this.clock);
     this.set({ replying: this.state.replying.filter((other) => other !== ask) });
     if (reply.kind === 'sent') {
       const marked = 'value' in payload && marksOne(question, payload.value);
-      return this.answeredWith(to, question, said, { more: more || marked, marked, behind });
+      return this.answeredWith(to, question, saidIn(question, payload), { more: more || marked, marked, behind });
     }
     const here = this.state.chosen?.key === to.key;
     const why = whyNot(reply);
-    if (reply.kind === 'unsure') this.done.add(ask);
+    if (reply.kind === 'unsure') this.finish(ask);
     this.set({ note: { kind: 'refused', text: here ? why : `${to.title}: ${why}`, open: reply.kind === 'unsure' ? refOf(to) : undefined } });
   }
 
-  async answerWith(question: SessionQuestion, hosts: TalkHosts, asking: readonly CenterSession[], more = false): Promise<void> {
-    const at = this.mayAnswer(question, hosts);
-    if (!at) return;
-    const { to, client, ask } = at;
+  async answerWith({ to, question, asking, more = false }: Answering): Promise<void> {
+    if (at(this.state.chosen) !== at(to)) return;
+    const may = this.mayAnswer(to, question);
+    if (!may) return;
+    const { client, ask } = may;
     const from = to.draft;
     const text = this.text(from).trim();
     const { attached } = this.chats.chat(from);
@@ -330,11 +439,11 @@ export class Talk {
     const reply: WordsReply = own === null ? await answerQuestion(client, to.sessionId, question.id, { value: text }, this.clock) : await this.passWords(to, question, own, text, client);
     if (reply.kind === 'sent') {
       this.arrived(from);
-      if (reply.line !== undefined) this.done.add(askKey(to.key, reply.line));
+      if (reply.line !== undefined) this.finish(askKey(to.key, reply.line));
       return this.answeredWith(to, question, saidWith(question, text), { more, behind });
     }
-    if (reply.kind === 'unsure' || reply.kind === 'lost' || reply.line !== undefined) this.done.add(ask);
-    if (reply.kind === 'unsure' && reply.line !== undefined) this.done.add(askKey(to.key, reply.line));
+    if (reply.kind === 'unsure' || reply.kind === 'lost' || reply.line !== undefined) this.finish(ask);
+    if (reply.kind === 'unsure' && reply.line !== undefined) this.finish(askKey(to.key, reply.line));
     else if (reply.line !== undefined) this.readLine(to, question, reply.line);
     this.failed(from, whyNot(reply), refOf(to), client);
   }
@@ -356,17 +465,20 @@ export class Talk {
     }
   }
 
-  private mayAnswer(question: SessionQuestion, hosts: TalkHosts): { to: Recipient; client: RelayClient; ask: string } | null {
-    const { chosen: to, reading } = this.state;
-    if (!to) return null;
+  private finish(ask: string): void {
+    this.state = { ...this.state, done: [...this.state.done, ask] };
+  }
+
+  private mayAnswer(to: Recipient, question: SessionQuestion): { client: RelayClient; ask: string } | null {
+    const { reading, done } = this.state;
     const ask = askKey(to.key, question.id);
-    if (this.done.has(ask) || this.state.replying.includes(ask) || this.passing.has(to.key)) return null;
-    const client = hosts.client(to.machineId);
+    if (done.includes(ask) || this.state.replying.includes(ask) || this.passing.has(to.key)) return null;
+    const client = this.client(to.machineId);
     if (!client || client.state !== 'connected') {
       this.set({ note: { kind: 'refused', text: t('command_center.away') } });
       return null;
     }
-    if (reading?.id === question.id && asksNow(client.sessions, to.sessionId)?.id === question.id) return { to, client, ask };
+    if (reading?.id === question.id && asksNow(client.sessions, to.sessionId)?.id === question.id) return { client, ask };
     this.set({ note: { kind: 'refused', text: t('command_center.not_sent') } });
     return null;
   }
@@ -377,7 +489,7 @@ export class Talk {
   }
 
   private answeredWith(to: Recipient, question: SessionQuestion, said: string, answered: Answered): void {
-    this.done.add(askKey(to.key, question.id));
+    this.finish(askKey(to.key, question.id));
     const note: Note | null = answered.marked ? null : { kind: 'sent', text: fillEach(t('command_center.sent_answer'), to.title, oneLine(said, SAID_LETTERS)) };
     const { chosen, reading } = this.state;
     const here = chosen?.key === to.key && reading?.id === question.id;
@@ -391,7 +503,9 @@ export class Talk {
     return asks && !this.isAnswered(sessionKey, asks.id) ? asks : null;
   }
 
-  isAnswered = (sessionKey: string, id: string): boolean => this.done.has(askKey(sessionKey, id));
+  private isAnswered(sessionKey: string, id: string): boolean {
+    return this.state.done.includes(askKey(sessionKey, id));
+  }
 
   private async start(place: Place, client: RelayClient): Promise<SessionRef | null> {
     let why = t('native.center.start_unsure', { reason: t('native.shell.open_no_session') });
@@ -436,6 +550,8 @@ export class Talk {
   private set(next: Partial<TalkState>): void {
     const { state } = this;
     if ('note' in next) this.said = null;
+    const { chosen: was } = state;
+    if (was && 'chosen' in next && at(next.chosen ?? null) !== at(was) && (this.holds(was.draft) || this.chats.chat(was.draft).attaching)) this.left.set(was.draft, refOf(was));
     const { draft } = { ...state, ...next }.chosen ?? {};
     const elsewhere = draft !== undefined && !this.out.has(draft) && this.chats.chat(draft).onItsWay;
     const sending = [...this.out.keys(), ...(elsewhere ? [draft] : [])];
@@ -445,6 +561,16 @@ export class Talk {
     }
     for (const listener of [...this.listeners]) listener();
   }
+}
+
+function closedWords(lost: boolean): string {
+  const closed = t('command_center.closed');
+  return lost ? `${closed} ${t('native.center.attached_lost')}` : closed;
+}
+
+function saidIn(question: SessionQuestion, payload: AnswerPayload): string {
+  if ('confirmed' in payload) return t(payload.confirmed ? 'session.dialogs.yes' : 'session.dialogs.no');
+  return 'value' in payload ? saidBy(question, payload.value) : '';
 }
 
 function inWords({ text, images, files }: Held<PickedImage>): string {

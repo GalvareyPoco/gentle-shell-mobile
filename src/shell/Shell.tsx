@@ -1,4 +1,4 @@
-import { Component, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Component, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Keyboard, PanResponder, Platform, StyleSheet, useWindowDimensions, View, type KeyDownEvent } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
@@ -427,6 +427,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   useNativeKeys(onKeyDown);
 
   const centerShown = !shown && !sessions.form;
+  useLayoutEffect(() => center.talk.reach(fleet), [center, fleet]);
   useEffect(() => center.talk.follow(machines, centerShown), [center, machines, centerShown]);
   const centerEntry = { shown: centerShown, onShow: sessions.center };
   const sidebarPanel = (inset: number, card = false) => (

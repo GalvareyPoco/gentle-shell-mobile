@@ -11,11 +11,10 @@ import { Button } from '../ui/common';
 import { Enter, type Way } from './motion';
 import { answeredBy, endsOf, isOwnWords, takesWords } from './question';
 import { ASKED_LINES, isLong } from './Said';
+import type { Standing } from './talk';
 import { clean, oneLine } from './text';
 
 const HEARD_LETTERS = 300;
-
-export type Standing = 'current' | 'going' | 'answered' | 'next' | 'passing' | 'away' | 'changed' | 'gone';
 
 export interface QuestionActions {
   onOption(option: string): void;
