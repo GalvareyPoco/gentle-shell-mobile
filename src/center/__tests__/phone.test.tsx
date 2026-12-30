@@ -416,6 +416,115 @@ describe('a sheet that was open when the screen went', () => {
   });
 });
 
+describe('where Send goes', () => {
+  const sentTo = (env: Awaited<ReturnType<typeof phone>>) =>
+    env.transport.sent('request').flatMap(({ session, command }) => ((command as RelayMessage).type === 'prompt' ? [[session, (command as RelayMessage).message]] : []));
+  const send = (where: typeof dock) => press(where().getByRole('button', { name: 'Send' }));
+  const writeTo = async (name: RegExp) => {
+    await press(target());
+    await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name }));
+  };
+  const inBoth = async () => {
+    const env = await phone();
+    await writeTo(/^Quiet one/);
+    await fireEvent.changeText(dock().getByTestId('center-field'), 'For the quiet one');
+    await press(card('Write the notes'));
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'For the notes');
+    return env;
+  };
+  const QUIET = ['calm', 'For the quiet one'];
+  const NOTES = ['busy', 'For the notes'];
+
+  it('after moving inside the sheet: to who it shows, and then to who the field had', async () => {
+    const env = await inBoth();
+    await press(inSheet().getAllByTestId('center-agent')[0]);
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'Skip it');
+    await send(inSheet);
+    await press(inSheet().getByRole('button', { name: 'See “Write the notes”' }));
+    await send(inSheet);
+    await close();
+    await send(dock);
+    expect(sentTo(env)).toEqual([['busy', 'About your subagent gentle-ai-worker 1 (Task 1): Skip it'], NOTES, QUIET]);
+  });
+
+  it('with the sheet closed and the screen made again: to who the field had, and the sheet’s to its own', async () => {
+    const env = await inBoth();
+    await close();
+    await env.madeAgain();
+    await send(dock);
+    await press(card('Write the notes'));
+    await send(inSheet);
+    expect(sentTo(env)).toEqual([QUIET, NOTES]);
+  });
+
+  it('after leaving the Center with the sheet open and coming back: the same', async () => {
+    const env = await inBoth();
+    await act(async () => void env.store.open({ machineId: env.boxId, sessionId: 'bad', title: 'Broke the build' }));
+    await pump();
+    await act(async () => env.store.activate(null));
+    await pump();
+    await send(dock);
+    await press(card('Write the notes'));
+    await send(inSheet);
+    expect(sentTo(env)).toEqual([QUIET, NOTES]);
+  });
+
+  it('to a question once a wide window shows it: what the field at the bottom held is its answer', async () => {
+    const env = await phone(EVERY(), { asks: { ask: [{ id: 'q1', method: 'input', title: 'What name?' }] } });
+    await writeTo(/^Pick a color/);
+    await close();
+    await act(async () => env.center.talk.choose({ machineId: env.boxId, sessionId: 'ask', title: 'Pick a color' }));
+    await fireEvent.changeText(dock().getByTestId('center-field'), 'Rosa');
+    expect(dock().getByRole('button', { name: 'Send' })).toBeTruthy();
+    await fireEvent(home(), 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 900, height: 800 } } });
+    later(1000);
+    await press(within(home()).getByRole('button', { name: 'Answer' }));
+    expect(env.answers('ask')).toEqual([{ value: 'Rosa' }]);
+    expect(sentTo(env)).toEqual([]);
+  });
+});
+
+it('a sheet opened from “To” gives the screen reader back to no card opened before', async () => {
+  const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => undefined);
+  await phone(EVERY(), { asks: { ask: [COLOR] } });
+  await press(card('Write the notes'));
+  await close();
+  await press(target());
+  await press(within(screen.getByLabelText('Who you are talking to sheet')).getByRole('button', { name: /^Pick a color/ }));
+  expect(sheet()).toBeTruthy();
+  focus.mockClear();
+  await close();
+  expect(sheet()).toBeNull();
+  expect(focus).not.toHaveBeenCalled();
+});
+
+it('Cancel takes back the words of the question drawn, though another session is chosen under the finger', async () => {
+  const quiet = { stopPropagation: () => undefined };
+  const NEVER_ASKS = { ...COLOR, own: undefined };
+  const env = await phone([s('one', 'Session a', 'working'), s('two', 'Session b', 'working')], { asks: { one: [NEVER_ASKS], two: [NEVER_ASKS] } });
+  const { talk } = env.center;
+  const passes = async (row: number, words: string) => {
+    await press(rows()[row]);
+    later(1000);
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), words);
+    await press(inSheet().getByRole('button', { name: 'Answer' }));
+    expect(inSheet().getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  };
+  await passes(0, 'For a');
+  await close();
+  const before = talk.snapshot().passing;
+  await passes(rows().findIndex((row) => (row.props.accessibilityLabel as string).includes('Session b')), 'For b');
+  expect(talk.snapshot().passing).toHaveLength(2);
+  later(1000);
+  await fireEvent(sheet()!, 'touchStart', quiet);
+  await act(async () => talk.choose({ machineId: env.boxId, sessionId: 'one', title: 'Session a' }));
+  expect(inSheet().getByRole('header', { name: 'Session b' })).toBeTruthy();
+  await press(inSheet().getByRole('button', { name: 'Cancel' }));
+  await fireEvent(sheet()!, 'touchEnd', quiet);
+  await pump();
+  expect(talk.snapshot().passing).toEqual(before);
+});
+
 describe('what a question is about', () => {
   const drawn = () => JSON.stringify(screen.toJSON());
   const inOrder = (...texts: string[]) => {

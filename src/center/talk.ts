@@ -324,26 +324,27 @@ export class Talk {
     this.leaveGone(lost);
   }
 
-  private giveBackLeft(lostBefore: boolean): void {
+  private giveBackLeft(lostBefore: boolean, saysLater = false): void {
     const { chosen, sheet, panelOver } = this.state;
-    const held = [chosen, sheet?.under, panelOver?.under].map((to) => to?.draft);
+    const inUse = [chosen, sheet?.under, panelOver?.under].map((to) => to?.draft);
     let gaveBack = false;
     let lost = lostBefore;
     for (const [draft, { machineId, sessionId }] of [...this.left]) {
-      const work = this.chats.chat(draft);
-      const empty = !this.out.has(draft) && !work.draft && !work.attaching;
-      if (empty) this.left.delete(draft);
-      if (empty || held.includes(draft) || !this.machines || !isGone(this.machines, machineId, sessionId)) continue;
-      this.left.delete(draft);
       if (this.out.has(draft)) continue;
+      const work = this.chats.chat(draft);
+      const empty = !work.draft && !work.attaching;
+      if (empty) this.left.delete(draft);
+      if (empty || inUse.includes(draft) || !this.machines || !isGone(this.machines, machineId, sessionId)) continue;
+      this.left.delete(draft);
       const hadText = this.text(draft) !== '' && !work.onItsWay;
       const closed = work.close(NEW_CHAT);
       gaveBack = gaveBack || hadText || closed.lost;
       lost = lost || closed.lost;
     }
     if (!gaveBack) return;
-    if (chosen) this.chats.chat(NEW_CHAT).notAttached(closedWords(lost));
-    this.set({ broughtBack: this.state.broughtBack + 1, ...(chosen ? {} : { note: { kind: 'info', text: closedWords(lost) } }) });
+    const waits = chosen !== null || saysLater;
+    if (waits) this.chats.chat(NEW_CHAT).notAttached(closedWords(lost));
+    this.set({ broughtBack: this.state.broughtBack + 1, ...(waits ? {} : { note: { kind: 'info', text: closedWords(lost) } }) });
   }
 
   private whyNotYet(draft: string): string | null {
@@ -402,7 +403,7 @@ export class Talk {
   }
 
   async answer({ to, question, asking, more = false }: Answering, payload: AnswerPayload): Promise<void> {
-    if (at(this.state.chosen) !== at(to)) return this.set(this.state.chosen ? { note: { kind: 'refused', text: t('command_center.not_sent') } } : {});
+    if (at(this.state.chosen) !== at(to)) return this.notAnswered();
     const may = this.mayAnswer(to, question);
     if (!may) return;
     const { client, ask } = may;
@@ -421,7 +422,7 @@ export class Talk {
   }
 
   async answerWith({ to, question, asking, more = false }: Answering): Promise<void> {
-    if (at(this.state.chosen) !== at(to)) return;
+    if (at(this.state.chosen) !== at(to)) return this.notAnswered();
     const may = this.mayAnswer(to, question);
     if (!may) return;
     const { client, ask } = may;
@@ -433,10 +434,11 @@ export class Talk {
     if (notYet) return this.set({ note: { kind: 'refused', text: notYet, open: refOf(to) } });
     const behind = behindOf(asking, to.key);
     if (!this.hold(from)) return;
-    this.set({ note: null });
+    this.set({ replying: [...this.state.replying, ask], note: null });
     await this.chats.load();
     const own = ownWords(question);
     const reply: WordsReply = own === null ? await answerQuestion(client, to.sessionId, question.id, { value: text }, this.clock) : await this.passWords(to, question, own, text, client);
+    this.set({ replying: this.state.replying.filter((other) => other !== ask) });
     if (reply.kind === 'sent') {
       this.arrived(from);
       if (reply.line !== undefined) this.finish(askKey(to.key, reply.line));
@@ -446,6 +448,10 @@ export class Talk {
     if (reply.kind === 'unsure' && reply.line !== undefined) this.finish(askKey(to.key, reply.line));
     else if (reply.line !== undefined) this.readLine(to, question, reply.line);
     this.failed(from, whyNot(reply), refOf(to), client);
+  }
+
+  private notAnswered(): void {
+    this.set(this.state.chosen ? { note: { kind: 'refused', text: t('command_center.not_sent') } } : {});
   }
 
   keepWords(sessionKey: string): void {
@@ -524,6 +530,7 @@ export class Talk {
     const gone = !!session && !!this.machines && isGone(this.machines, session.machineId, session.sessionId);
     this.out.delete(from);
     const back = held.comesBack(why, gone ? NEW_CHAT : undefined);
+    this.giveBackLeft(false, true);
     const says = gone ? this.why(back) || why : why;
     const nobody = this.state.chosen === null;
     const chosen = nobody && session && !gone && from === NEW_CHAT && !this.holds(NEW_CHAT) ? this.recipient(session, client) : this.state.chosen;
@@ -534,6 +541,7 @@ export class Talk {
   private arrived(from: string): void {
     this.out.get(from)?.arrived();
     this.out.delete(from);
+    this.giveBackLeft(false, true);
   }
 
   private over(from: string, note: Note): void {

@@ -394,7 +394,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       {scene.latest ? <View style={[contentStyle === styles.column && styles.lastAlone, { paddingBottom: Math.max(space.gap, bottom) }]}>{lastPart}</View> : null}
     </>
   );
-  const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && standing !== 'passing'} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
+  const saidByQuestion = standing === 'passing' || (!!inSheet && standing === 'going');
+  const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && !saidByQuestion} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
   const spoken = !!note || !!why || going;
   const phonePart = (
     <>

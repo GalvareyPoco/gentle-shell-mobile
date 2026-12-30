@@ -65,13 +65,33 @@ async function setup({ asks = [], wide = false }: { asks?: string[]; wide?: bool
     ...relay.sent('request').flatMap((m) => ((m.command as { type: string }).type === 'prompt' ? [`${String(m.session)}: ${String((m.command as { message: string }).message)}`] : [])),
     ...relay.sent('answer').map((m) => `${String(m.session)} = ${String(m.value)}`),
   ];
-  const send = async () => {
+  const goes = async (act: () => Promise<void>) => {
     const before = wire();
-    const to = front();
-    const { reading } = talk.snapshot();
-    if (reading && (fields().over || talk.snapshot().screen?.wide)) await talk.answerWith({ to: talk.snapshot().chosen!, question: reading, asking: asking() });
-    else await talk.send(to ?? PLACE);
+    await act();
     return wire().filter((line) => !before.includes(line));
+  };
+  const send = () => goes(() => talk.send(front() ?? PLACE));
+  const answer = () =>
+    goes(async () => {
+      const drawn = askedOf(talk.snapshot(), sessions());
+      if (!drawn || drawn === 'unopened' || !drawn.inWords) throw new Error('the field answers nothing');
+      await talk.answerWith({ ...drawn, asking: asking() });
+    });
+  const holds = (type: string) => {
+    const conn = relay.conn();
+    const handle = conn.onSend!;
+    const held: Parameters<typeof handle>[0][] = [];
+    conn.onSend = (message) => (message.type === type ? void held.push(message) : handle(message));
+    const each = async (end: (message: (typeof held)[number]) => void) => {
+      conn.onSend = handle;
+      held.splice(0).forEach(end);
+      await settle();
+    };
+    return {
+      goOn: () => each(handle),
+      taken: () => each(({ id, session: of }) => conn.deliver({ type: 'response', session: of, id, record: { type: 'response', command: 'prompt', success: true } })),
+      refused: () => each(({ id, session: of }) => conn.deliver({ type: 'error', session: of, id, message: 'gone' })),
+    };
   };
   const shows = () => ({ sheet: fields().over !== null, names: named(front()), draft: talk.text(front()?.draft ?? NEW_CHAT) });
   const closes = async (gone: string) => {
@@ -91,7 +111,7 @@ async function setup({ asks = [], wide = false }: { asks?: string[]; wide?: bool
       write(`for ${of}`);
     }
   };
-  return { talk, relay, session, sessions, fields, named, write, send, shows, settle, closes, list, moves, draws, drawnAgain, draftsOf, machines, asking };
+  return { talk, relay, session, sessions, fields, named, write, send, answer, holds, shows, settle, closes, list, moves, draws, drawnAgain, draftsOf, machines, asking, wire };
 }
 
 type Env = Awaited<ReturnType<typeof setup>>;
@@ -221,11 +241,11 @@ describe('an answer', () => {
     const env = await answering(['b', 'c']);
     env.write('Rosa');
     expect(env.shows()).toEqual({ sheet: true, names: 'b', draft: 'Rosa' });
-    expect(await env.send()).toEqual(['b = Rosa']);
+    expect(await env.answer()).toEqual(['b = Rosa']);
     await env.settle();
     env.write('Lila');
     expect(env.shows()).toEqual({ sheet: true, names: 'c', draft: 'Lila' });
-    expect(await env.send()).toEqual(['c = Lila']);
+    expect(await env.answer()).toEqual(['c = Lila']);
     await env.settle();
     expect(env.talk.snapshot().note).toMatchObject({ kind: 'sent', text: 'Sent to “Session c”: Lila' });
     expect(env.shows()).toEqual(ON_A);
@@ -235,7 +255,7 @@ describe('an answer', () => {
   it('leaves the panel of a wide window with a new session once none is left', async () => {
     const env = await answering(['b'], { wide: true });
     env.write('Rosa');
-    expect(await env.send()).toEqual(['b = Rosa']);
+    expect(await env.answer()).toEqual(['b = Rosa']);
     await env.settle();
     expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: '' });
   });
@@ -248,7 +268,7 @@ describe('an answer', () => {
     env.write('Rosa');
     env.draws('wide');
     expect(env.shows()).toEqual({ sheet: false, names: 'a', draft: 'Rosa' });
-    expect(await env.send()).toEqual(['a = Rosa']);
+    expect(await env.answer()).toEqual(['a = Rosa']);
   });
 });
 
@@ -357,7 +377,7 @@ describe('the window', () => {
 
     it('for when its question was the last one', async () => {
       const env = await widened({ asks: ['b'] });
-      expect(await env.send()).toEqual(['b = for b']);
+      expect(await env.answer()).toEqual(['b = for b']);
       await env.settle();
       expect(env.shows()).toEqual(ON_A);
     });
@@ -642,6 +662,144 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     await env.settle();
     expect(env.talk.text(NEW_CHAT)).toBe('for b');
   });
+
+  const reading = () => {
+    let done: (picked: { images: PickedImage[]; files: []; errors: string[] }) => void = () => undefined;
+    const read = new Promise<Parameters<typeof done>[0]>((resolve) => (done = resolve));
+    return { read: () => read, done: () => done({ images: [PHOTO], files: [], errors: [] }) };
+  };
+
+  describe('and gets more while its message is on its way', () => {
+    const sending = async () => {
+      const env = await left();
+      const b = env.talk.snapshot().chosen!;
+      const wire = env.holds('request');
+      const going = env.talk.send(b);
+      await env.settle();
+      env.talk.close();
+      return { env, wire, going, work: env.talk.chat(b.draft) };
+    };
+
+    it.each(['before', 'after'])('gives back what was dictated %s it closed, once the message arrived', async (when) => {
+      const { env, wire, going, work } = await sending();
+      if (when === 'before') work.dictate('and this');
+      await env.closes('b');
+      if (when === 'after') work.dictate('and this');
+      await wire.taken();
+      await going;
+      expect([env.talk.text(NEW_CHAT), work.draft]).toEqual(['and this', null]);
+      expect(env.talk.snapshot().note).toMatchObject({ kind: 'sent' });
+      expect(env.talk.why(NEW_CHAT)).toBe(CLOSED);
+      await env.settle();
+      expect(env.talk.text(NEW_CHAT)).toBe('and this');
+    });
+
+    it('gives it back after the message when that one did not arrive, with both reasons', async () => {
+      const { env, wire, going, work } = await sending();
+      await env.closes('b');
+      work.dictate('and this');
+      await wire.refused();
+      await going;
+      expect([env.talk.text(NEW_CHAT), work.draft]).toEqual(['for b\n\nand this', null]);
+      expect(env.talk.snapshot().note).toMatchObject({ kind: 'refused', text: expect.stringContaining('gone') });
+      expect(env.talk.snapshot().note?.text).toContain(CLOSED);
+    });
+
+    it('says that a photo that came meanwhile was not kept', async () => {
+      const { env, wire, going, work } = await sending();
+      await env.closes('b');
+      await work.attach(async () => ({ images: [PHOTO], files: [], errors: [] }));
+      await wire.taken();
+      await going;
+      expect(work.draft).toBeNull();
+      expect(env.talk.why(NEW_CHAT)).toBe(`${CLOSED} Its images and files weren’t kept.`);
+    });
+
+    it('was the one shown when it closed: the same', async () => {
+      const env = await left();
+      const b = env.talk.snapshot().chosen!;
+      const wire = env.holds('request');
+      const going = env.talk.send(b);
+      await env.settle();
+      await env.closes('b');
+      env.talk.chat(b.draft).dictate('and this');
+      await wire.taken();
+      await going;
+      expect([env.talk.text(NEW_CHAT), env.talk.chat(b.draft).draft]).toEqual(['and this', null]);
+    });
+
+    it('stays its own while the session is there', async () => {
+      const { env, wire, going, work } = await sending();
+      work.dictate('and this');
+      await wire.taken();
+      await going;
+      expect([env.talk.text(NEW_CHAT), work.draft?.text]).toEqual(['', 'and this']);
+      await env.closes('b');
+      expect([env.talk.text(NEW_CHAT), work.draft]).toEqual(['and this', null]);
+    });
+  });
+
+  it.each([
+    ['starts', 'goOn', 'for b'],
+    ['does not start', 'refused', 'Plan\n\nfor b'],
+  ] as const)('goes to the new session’s field while another one is on its way, and is there when that one %s', async (_, ends, text) => {
+    const env = await left();
+    env.talk.close();
+    env.write('Plan');
+    const wire = env.holds('open');
+    const going = env.talk.send(PLACE);
+    await env.settle();
+    await env.closes('b');
+    expect(env.talk.text(NEW_CHAT)).toBe('Plan');
+    await wire[ends]();
+    await going;
+    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: text });
+    expect(env.wire().filter((line) => line.includes('for b'))).toEqual([]);
+  });
+
+  it('with a photo still being read says that it was not kept, and the photo comes nowhere', async () => {
+    const env = await left();
+    const work = env.talk.chat(env.talk.snapshot().chosen!.draft);
+    const photo = reading();
+    const attached = work.attach(photo.read);
+    env.talk.close();
+    await env.closes('b');
+    expect(env.talk.text(NEW_CHAT)).toBe('for b');
+    expect(env.talk.snapshot().note?.text).toBe(`${CLOSED} Its images and files weren’t kept.`);
+    photo.done();
+    await attached;
+    expect([work.draft, work.attaching, env.talk.images(NEW_CHAT)]).toEqual([null, false, []]);
+  });
+
+  it('with only a photo still being read says so too', async () => {
+    const env = await left();
+    env.write('');
+    const work = env.talk.chat(env.talk.snapshot().chosen!.draft);
+    const photo = reading();
+    const attached = work.attach(photo.read);
+    env.talk.close();
+    await env.closes('b');
+    expect(env.talk.snapshot().note?.text).toBe(`${CLOSED} Its images and files weren’t kept.`);
+    photo.done();
+    await attached;
+    expect(work.draft).toBeNull();
+  });
+
+  it('is not there when the session is listed again, and what is written then goes the same way', async () => {
+    const env = await left();
+    const entry = env.relay.host.sessions.find(({ id }) => id === 'b')!;
+    env.talk.close();
+    await env.closes('b');
+    env.relay.host.setSessions([...env.relay.host.sessions, entry]);
+    await env.settle();
+    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for b' });
+    env.talk.open(env.session('b'));
+    expect(env.shows()).toEqual({ sheet: true, names: 'b', draft: '' });
+    env.write('for b again');
+    env.talk.close();
+    await env.closes('b');
+    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for b\n\nfor b again' });
+  });
 });
 
 describe('what a touch does', () => {
@@ -691,7 +849,7 @@ describe('what a touch does', () => {
     expect(env.shows()).toEqual({ sheet: true, names: 'b', draft: '' });
     expect(env.named(env.fields().dock)).toBe('a');
     env.write('Rosa');
-    expect(await env.send()).toEqual(['b = Rosa']);
+    expect(await env.answer()).toEqual(['b = Rosa']);
     await env.settle();
     expect(env.shows()).toEqual(ON_A);
     env.talk.pick(env.session('a'));
@@ -753,6 +911,12 @@ describe('what was drawn is no longer who is chosen', () => {
     expect(env.talk.text(drawn.to.draft)).toBe('for b');
   });
 
+  it('an answer in words says so too', async () => {
+    const { env, drawn } = await answering();
+    await env.talk.answerWith(drawn);
+    expect(env.talk.snapshot().note).toEqual({ kind: 'refused', text: 'That question is gone or changed. Nothing was sent.' });
+  });
+
   it('the same question id in another session is not taken for it', async () => {
     const { env, drawn } = await answering();
     expect(drawn.question.id).toBe(env.talk.snapshot().reading?.id);
@@ -802,7 +966,7 @@ describe('the standing of the question on screen', () => {
     const env = await opened();
     env.write('Rosa');
     expect(stands(env, { replying: [Q1] })).toEqual(['b', 'going', true]);
-    await env.send();
+    await env.answer();
     expect(stands(env)).toEqual(['b', 'answered', false]);
   });
 

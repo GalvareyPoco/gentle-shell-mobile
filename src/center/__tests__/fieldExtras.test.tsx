@@ -65,9 +65,9 @@ afterEach(async () => {
 async function open() {
   const env = await bench([s('form', 'Fix the form'), s('docs', 'Write the docs', 'working')]);
   stop = env.stop;
-  const { store } = await env.mount();
+  const { store, center } = await env.mount();
   const sent = () => env.transport.sent('request').map((m) => m.command as RelayMessage).filter((c) => c.type === 'prompt');
-  return { ...env, store, sent };
+  return { ...env, store, center, sent };
 }
 
 const dock = () => within(within(home()).getByTestId('center-dock', { includeHiddenElements: true }));
@@ -147,6 +147,73 @@ describe('attaching from the field at the bottom', () => {
     jest.mocked(ImagePicker.launchImageLibraryAsync).mockRejectedValueOnce(new Error('No gallery'));
     await attach(dock, 'Attach images');
     expect(note()).toHaveTextContent('No gallery');
+  });
+});
+
+describe('a message on its way', () => {
+  const holdsPrompts = (env: Awaited<ReturnType<typeof open>>) => {
+    const conn = env.conn();
+    const handle = conn.onSend!;
+    const held: RelayMessage[] = [];
+    conn.onSend = (m) => ((m.command as RelayMessage | undefined)?.type === 'prompt' ? void held.push(m) : handle(m));
+    return async () => {
+      const [{ id, session }] = held.splice(0);
+      await act(async () => conn.deliver({ type: 'response', session, id, record: { type: 'response', command: 'prompt', success: true } }));
+      await pump();
+    };
+  };
+
+  it('takes no attachment nor dictation in its field', async () => {
+    const env = await open();
+    await writeTo(/^Fix the form/);
+    const arrives = holdsPrompts(env);
+    await fireEvent.changeText(dock().getByTestId('center-field'), 'Look');
+    await tap(dock, 'Send');
+    const off = (name: string) => dock().getByRole('button', { name }).props.accessibilityState.disabled;
+    expect(dock().getByTestId('center-field').props.editable).toBe(false);
+    expect([off('Attach'), off('Voice dictation')]).toEqual([true, true]);
+    await arrives();
+    expect([off('Attach'), off('Voice dictation')]).toEqual([false, false]);
+  });
+
+  it('gets a photo asked for just before it: when its session closed, it says that it was not kept', async () => {
+    const env = await open();
+    await press(card('Write the docs'));
+    const arrives = holdsPrompts(env);
+    const gallery = deferred<never>();
+    jest.mocked(ImagePicker.launchImageLibraryAsync).mockReturnValueOnce(gallery.promise);
+    await fireEvent.changeText(sheet().getByTestId('center-field'), 'Look');
+    await attach(sheet, 'Attach images');
+    await tap(sheet, 'Send');
+    await tap(sheet, 'Close');
+    await env.change('docs', null);
+    await act(async () => gallery.resolve({ canceled: false, assets: [{ uri: 'file:///p.png', width: 8, height: 6, mimeType: 'image/png', fileSize: 9 }] } as never));
+    await pump();
+    expect(draft(DOCS)).toMatchObject({ images: [{ data: 'QUJD' }] });
+    await arrives();
+    expect(draft(DOCS)).toBeNull();
+    await act(async () => env.center.talk.say(null));
+    expect(note()).toHaveTextContent('This session closed. Its images and files weren’t kept.');
+  });
+
+  it('gets words dictated in its own chat: when that closed, they come to the new session’s field', async () => {
+    const env = await open();
+    await writeTo(/^Fix the form/);
+    const arrives = holdsPrompts(env);
+    await fireEvent.changeText(dock().getByTestId('center-field'), 'Look');
+    await tap(dock, 'Send');
+    await act(async () => void env.store.open({ machineId: env.boxId, sessionId: 'form', title: 'Fix the form' }));
+    await pump();
+    await press(screen.getByLabelText('Voice dictation'));
+    await press(screen.getByLabelText('Stop and transcribe'));
+    await act(async () => env.store.activate(null));
+    await pump();
+    await env.change('form', null);
+    await heard('and the button');
+    expect(draft(FORM)?.text).toBe('and the button');
+    await arrives();
+    expect(draft(FORM)).toBeNull();
+    expect(text(dock)).toBe('and the button');
   });
 });
 

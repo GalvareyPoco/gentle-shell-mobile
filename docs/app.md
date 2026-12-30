@@ -481,7 +481,9 @@ counts as finished unseen until it is shown.
   if it is no longer the one on screen, nothing is sent and it says so. A
   question that changes stays on screen, marked, until the person goes on. A
   tap answers only the question that was there, for half a second, when the
-  finger came down, and never as the second of a series (`press.ts`). An
+  finger came down, and never as the second of a series (`press.ts`). A
+  question takes one answer at a time: while one is on its way, an option or
+  the person's own words, its options can't be tapped. An
   answer that fails can be tried again and its words stay. When the reply is
   lost and the question no longer waits, it says that it may have arrived. When
   the machine doesn't come back in time to know, it says so, and the question
@@ -598,7 +600,8 @@ bottom.
   back to who it wrote to, with what was written there; what was written in the
   sheet is there when it opens again, and when its session closes meanwhile it
   goes to the field of a new session, which says that the session closed and
-  whether what was attached was lost. Going to a conversation with it open
+  whether what was attached was lost. What was added while its message was on
+  its way (a photo, a dictation) goes there when that send ends. Going to a conversation with it open
   closes it in the same way. It is still open, with what was written, when
   Android makes the screen again (a change of the system's text size), and after
   the window was wide for a while: `Talk` keeps it, in memory only. While it is

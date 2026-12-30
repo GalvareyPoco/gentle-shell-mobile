@@ -545,6 +545,25 @@ describe('a tap on an option', () => {
     expect(within(panel()).queryByText('Sending…')).toBeNull();
   });
 
+  it('can’t be made while an answer in words is on its way, which is said', async () => {
+    const env = await center({ a: [COLOR] });
+    await open('Session a');
+    const conn = env.transport.connections.find((c) => c.host === 'box')!;
+    const handle = conn.onSend!;
+    const held: RelayMessage[] = [];
+    conn.onSend = (m) => (m.type === 'answer' ? void held.push(m) : handle(m));
+    await fireEvent.changeText(field(), 'Dark green');
+    await press(button('Answer'));
+    expect(options().map((one) => one.props.accessibilityState.disabled)).toEqual([true, true]);
+    expect(within(panel()).getAllByText('Sending…')).toHaveLength(1);
+    await tap(() => option('Red'));
+    expect(within(home()).queryByText('That question is gone or changed. Nothing was sent.')).toBeNull();
+    conn.onSend = handle;
+    await act(async () => held.splice(0).forEach(handle));
+    await pump();
+    expect(env.answers()).toEqual([{ value: 'Type something.' }, { value: 'Dark green' }]);
+  });
+
   it('says that the machine is out of reach also while one’s own words are being passed on', async () => {
     const env = await center({ a: [{ ...COLOR, own: undefined }] });
     await open('Session a');

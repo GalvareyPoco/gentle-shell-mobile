@@ -194,6 +194,61 @@ describe('answering by an option', () => {
   });
 });
 
+describe('an answer in words on its way', () => {
+  it.each([
+    ['a list with one’s own words', COLOR, ['Type something.', 'Dark green']],
+    ['a line', LINE, ['Dark green']],
+  ] as [string, FakeAsk, string[]][])('is the only one its question gets: %s', async (_, ask, values) => {
+    const env = await setup({ 'm1/a': [ask] });
+    env.choose('m1/a');
+    const drawn = env.onScreen();
+    const release = env.hold('answer');
+    const going = env.words('Dark green');
+    await env.settle();
+    const second = env.talk.answer(drawn, { value: 'Red' });
+    await env.settle();
+    expect(env.note()).toBeNull();
+    await release();
+    await Promise.all([going, second]);
+    expect(env.sent().map((m) => m.value)).toEqual(values);
+    expect(env.talk.snapshot().replying).toEqual([]);
+    expect(env.note()).toMatchObject({ kind: 'sent', text: 'Sent to “Session a”: Dark green' });
+  });
+
+  it('is still the only one while its machine comes back and it is not known whether it arrived', async () => {
+    const env = await setup();
+    env.choose('m1/a');
+    const drawn = env.onScreen();
+    env.hold('answer');
+    const going = env.words('Dark green');
+    await env.settle();
+    const { client, host } = env.relays.m1;
+    host.dropAll();
+    await pass(15_000);
+    env.clock.advance(RETRY_MS);
+    for (let turns = 0; turns < 200 && client.state !== 'connected'; turns++) await Promise.resolve();
+    expect(client.state).toBe('connected');
+    const second = env.talk.answer(drawn, { value: 'Red' });
+    await env.settle();
+    await Promise.all([going, second]);
+    expect(env.sent().map((m) => m.value)).toEqual(['Type something.']);
+    expect(env.text()).toBe('Dark green');
+    await env.pick('Red');
+    expect(env.sent().map((m) => m.value)).toEqual(['Type something.', 'Red']);
+  });
+
+  it('leaves the question to be answered again when it is refused', async () => {
+    const env = await setup();
+    env.choose('m1/a');
+    env.refuse('busy');
+    await env.words('Dark green');
+    expect(env.talk.snapshot().replying).toEqual([]);
+    expect(env.text()).toBe('Dark green');
+    await env.pick('Red');
+    expect(env.sent().map((m) => m.value)).toEqual(['Type something.', 'Red']);
+  });
+});
+
 describe('a question that is no longer the one on screen', () => {
   it.each([
     ['answered elsewhere', [PLAIN]],
