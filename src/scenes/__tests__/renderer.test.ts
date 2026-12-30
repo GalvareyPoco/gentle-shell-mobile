@@ -1,4 +1,4 @@
-import { FAKE_ASCENT, FAKE_DESCENT, fakeContext, kitFrame, runPage, type FakeGradient } from '../testing/sceneHarness';
+import { FAKE_ASCENT, FAKE_DESCENT, fakeContext, kitFrame, runPage, type FakeGradient } from '../../testing/scenes/sceneHarness';
 
 const parts = runPage("SCENES.x = { draw() {} };").parts;
 

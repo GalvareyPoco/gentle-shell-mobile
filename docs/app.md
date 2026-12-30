@@ -156,7 +156,8 @@ xcrun simctl launch booted com.gentlemobile.app
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
   widget), `gentle-recorder` (dictation's microphone and the voice models'
-  folder) and `gentle-live-activity` (iOS Live Activity; see its README).
+  folder), `gentle-update` (Android: the app's own update, from the
+  download to Android's installer) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
 - `src/shell/`: the frame (`Shell.tsx`): title bar, tab strip, drawers,
@@ -184,6 +185,8 @@ xcrun simctl launch booted com.gentlemobile.app
 - `src/liveActivity/`: the iOS Live Activity driver and its words.
 - `src/browser/`, `src/music/`, `src/hydration/`: the in-app browser, the
   machine's music player as a remote control, the water reminder.
+- `src/updates/`: the app's own updates (see "The app's own updates"), and
+  the versions of Gentle Shell, Pi and Engram on a machine.
 - `src/relay/transport.ts`: the TypeScript side of the native bridge,
   exactly as [the bridge contract](architecture.md#the-bridge-contract)
   defines it.
@@ -195,10 +198,12 @@ xcrun simctl launch booted com.gentlemobile.app
   `snapshot` and `detach` → `detached` by `session`, `error` by `id` or
   `session`), `subscribe` for what the host sends on its own, request
   timeouts, and reconnects as the desktop keeps a machine connected
-  (`features/remote/machines.rs` `RETRY`, `follow`, `serve`): every 5 s, for
-  as long as it runs; a failed dial shows `unreachable`, a connection that
+  (`features/remote/machines.rs` `RETRY`, `follow`, `serve`), for as long as
+  it runs, but waiting longer while it fails (5, 10, 20, then 30 s; the
+  desktop always 5 s); a failed dial shows `unreachable`, a connection that
   ended shows `connecting` while it is tried again. Coming back to the app
-  tries at once (`reconnectNow`), and an attempt already under way for 3 s
+  tries at once (`reconnectNow`), as opening one of its chats or another
+  machine connecting do, and an attempt already under way for 3 s
   or more, as one a locked phone leaves hanging, gives way to a new one.
   Time comes from an injectable `Clock`.
 - `src/relay/protocol.ts`: the relay message shapes the app reads (from
@@ -353,10 +358,24 @@ xcrun simctl launch booted com.gentlemobile.app
 ## Command center
 
 The desktop's first screen (`crates/app/src/features/command_center/`,
-`crates/core/src/command_center.rs`), shown with no tab open. One scrolling
-column: the field, a line, the panel, the search and a box per machine. From
-880 dp of its own width the field stays on top and the panel (400 dp) goes
-beside the boxes.
+`crates/core/src/command_center.rs`), shown with no tab open. From 880 dp of
+its own width it has the desktop's regions: the field on top, the boxes and
+the panel (400 dp) beside them ("In a wide window" below). Narrower than that
+it is one screen of the phone's own, over the same logic ("On a phone" below).
+
+It is also the first screen each time the app's process starts, whatever tab
+was shown before; the tabs stay open. The start forgets which one was shown
+(`src/state/boot.ts`). It goes elsewhere when something points there:
+
+- A notification, the live notification, the widget or a link opens its
+  session, also when the tap arrives a moment after the start. The Android
+  side tells the link that opened the app from an old one Android brings back
+  with the screen (`src/notifications/launchLinks.ts`, `LaunchLink.kt`).
+- A photo taken when Android had closed the app opens its chat.
+
+Coming back to the running app, a rotation or a remount change nothing. A
+chat that was on screen and ends with the app closed or in the background
+counts as finished unseen until it is shown.
 
 - The field writes to one recipient, named by its chip. With nobody chosen it
   starts a session in that folder and sends the text as its first message;
@@ -365,20 +384,36 @@ beside the boxes.
   (the New session form, with the same text). Choosing the same session again
   leaves nobody chosen.
 - What is written stays with each recipient, in the conversation's drafts
-  (`conversation/drafts.ts`), so a session's own composer has the same text.
+  (`conversation/chatWork.ts`), so a session's own composer has the same text.
   It leaves the field when the machine confirms. The host takes a message
   only from who is attached, so `deliver.ts` follows the session meanwhile.
   When the answer is lost it looks for the message in the conversation, and
   says so when it can't tell; it never sends it again by itself. While it is
   on its way the text is out of the drafts, so opening the session can't send
-  it twice; it goes on when the screen is left, and comes back with the
+  it twice, and one sent from the session's own composer shows here as on its
+  way until its answer comes; it goes on when the screen is left, and comes back with the
   reason if the app closes first. For a new session it says which of the three
   happened: it couldn't start, it started without the message (which is then
   that session's, so sending it again starts no other), or its machine was lost
   before it said. Lines that start with `!` are left to the
-  session's own screen, and so is a text with images or files attached there,
-  or still being read: the Center doesn't show them, so nothing is sent, all of
-  it stays, and it says so with Open session. If that session closes, the text
+  session's own screen.
+- The field dictates and attaches with the composer's own pieces
+  (`extras.tsx`, over `useAttaching`, `useComposerDraft` and `useDictation`).
+  What is attached or dictated is for who the field names when it is asked for
+  and stays in that chat's draft, whoever is chosen meanwhile. It goes with the
+  message (`sendWithFiles`, as in a chat), also with no text and as the first
+  one of a new session. While something is still being read, nothing goes and it
+  says so. When a machine refuses it, or its server takes no files, all of it
+  comes back with the reason: to the new session's draft if that one had
+  started. The form that "Choose a folder" opens takes it along too. An answer
+  to a question takes words only: with something attached nothing is sent, all
+  of it stays, and it says so with Open session. With images attached it
+  warns, in the chat's words, when the chosen session's model takes none. The model comes with the conversation
+  the panel or the sheet follows (`heard.ts`), so nothing more is asked for;
+  without one (a subagent, a session asleep, the phone's field at the bottom) it
+  isn't known and nothing is said. A pick that fails says why with who it was
+  for. A photo taken when
+  Android had closed the app waits in the field it was for. If that session closes, the text
   comes back to the field and it says that the rest wasn't kept, what was
   still being read included. A text whose files a restart of the app left
   behind says so, as in its chat, before it can go.
@@ -446,7 +481,9 @@ beside the boxes.
   if it is no longer the one on screen, nothing is sent and it says so. A
   question that changes stays on screen, marked, until the person goes on. A
   tap answers only the question that was there, for half a second, when the
-  finger came down, and never as the second of a series (`press.ts`). An
+  finger came down, and never as the second of a series (`press.ts`). A
+  question takes one answer at a time: while one is on its way, an option or
+  the person's own words, its options can't be tapped. An
   answer that fails can be tried again and its words stay. When the reply is
   lost and the question no longer waits, it says that it may have arrived. When
   the machine doesn't come back in time to know, it says so, and the question
@@ -474,7 +511,9 @@ beside the boxes.
   opened since. Finished and Later live on this phone
   (`gentle-shell-mobile/attention/v1`), in `attention.ts`, the one source for
   any other mark; the shell feeds it while any screen shows.
-- A box says its machine's name, sessions and connection. Idle and asleep
+- A box says its machine's name, sessions and connection. Out of reach, it has
+  "Try again" (`reconnect.ts`), which dials at once instead of waiting for the
+  next attempt. Idle and asleep
   sessions fold in one line; the others and the chosen one have a card. The
   search (title, folder or machine, whatever the case and accents) shows
   folded ones too. A closed session leaves every list at once and, if it was
@@ -484,6 +523,126 @@ beside the boxes.
 - The demo relay serves two questions in a row, a confirmation, to-dos, a
   failure, and a session at work with a last answer, five tasks (one blocked)
   and four subagents (working, waiting, finished and failed) with details.
+  What its sessions tell each other is said once, going on after a
+  reconnection.
+
+### On a phone
+
+`src/center/phone/` around the map of `src/center/map/`, under 880 dp of the
+Center's own width. What the rest of this section says of what is known, sent
+and answered holds here too; the panel is a sheet and the field is at the
+bottom.
+
+- **Counts** (`Counts.tsx`, `map/groups.ts`), fixed at the top: for you, failed,
+  working, review and paused (idle or asleep), always five. A tap dims the
+  other cards and goes to the first one; another tap undoes it. One at zero
+  does nothing. What is on a machine out of reach is in none: its box says it.
+- **Who needs you** (`Asks.tsx`): a row each with the question in two lines
+  (whole for a screen reader), its session, place and wait, in the order of the
+  line; more than three behind "N more". Nothing when nobody does.
+- **The map** (`map/CenterMap.tsx`, `map/MapCard.tsx`), always there, under the search.
+  `layoutMap` in `map/mapLayout.ts` says where every box, card, subagent, fold and
+  line goes for a width and a text size, in one space of coordinates; nothing
+  else places anything. A card is 52 dp, 32 more with tasks and 22 more with
+  why it failed; a subagent 44, up to three and "N more". They grow with the
+  text, and from 1.5 a title takes two lines. The room at the right of the
+  cards is for the arrows between sessions. The Terminal tile is under it.
+- **What the sessions tell each other** (`src/center/live/`): the `messages` a
+  server adds once to a pushed list (`parseLetters` in `relay/protocol.ts`: 8 a
+  session, 64 a list, 160 letters each). `Fleet.subscribeLetters` hands them
+  on and `Letters` (`letters.ts`) keeps the last 64, in memory only, for the map
+  and for the title bar button's flash (`flashes.ts`). What the
+  first list after connecting has is only written. The server doesn't keep them,
+  so what was said while the app was away is not known. A message both ends
+  tell counts once, by its id; one between linked machines is whole when both
+  told it. The last 64 ids of each machine are remembered, so one that lists a
+  lot doesn't make another's old messages new. What the person writes from here is told when the machine confirms
+  it, once, also when the server says it too. Sent or answered with a sheet
+  open, its light goes when the sheet closes (`Letters.watch`); what others said
+  meanwhile is only written.
+  - An arrow joins two sessions that wrote to each other, by lanes of their own
+    at the right of the cards, with its first words where no line goes through:
+    the last six pairs. Those two sessions have a card though they are quiet.
+    When the other one isn't on the map (another machine's that isn't listed,
+    under "N more", not found by the search) the card says "→ name: words". A
+    count that is pressed leaves an arrow lit when one of its ends is. Each is
+    drawn in pieces of 330 dp at most.
+  - A light goes with each message along its line, then who gets it flashes and
+    a note says who and what: from the field for what the person writes, down
+    the line of a subagent for its task and up for its result, to the line of
+    "N more" for one under it.
+  - The last message of any session is in the line over the field. That line or
+    an arrow opens "What they said" (`SaidSheet.tsx`): all of them, or what
+    those two said. Arrows, lights and notes are hidden from the screen reader,
+    which reads them in that sheet; none is announced.
+- **Its motion.** `Traffic` (`traffic.ts`: lights, turns, notes, arrows),
+  `ways.ts` (lanes, words, ways, dashes) and `planMoves` (`moves.ts`: from one
+  layout to the next) are pure and get the time; `stage.ts`, `Arrows.tsx` and
+  `Lights.tsx` draw them with Reanimated. React renders when a phase begins,
+  never per frame. Positions, lights and notes move by transform and opacity;
+  only a box, the run of an arrow and the end of the map change height. Nothing
+  moves out of sight, under a sheet, on another screen or in the background: it
+  is there at once, and nothing but what the person sent from a sheet waits to
+  be shown after. Which working dots breathe is looked at again when the scroll
+  rests, a count goes somewhere or the map changes height (`sight.ts`).
+- **The field** (`WriteCard.tsx`) at the bottom, over the keyboard, with "To …"
+  over it, the clip at its left and the microphone beside Send, also in a
+  sheet. With a sheet open only the sheet's field dictates. The sheet of
+  recipients changes who it writes to without opening
+  anything, unless that session needs you: then its question opens. It never
+  answers a question, as none is on screen. Over it, one line: what came of
+  the last action (with Undo or Open session) or else the last message any
+  session wrote or got.
+- **The sheet** (`CenterSheet.tsx`, the shared `BottomSheet`): a row or a card
+  opens it over the map, which stays where it was. It has its own field, Open
+  session and Later at its bottom. The next question comes in the same sheet,
+  and it closes when none is left. Closing it gives the field at the bottom
+  back to who it wrote to, with what was written there; what was written in the
+  sheet is there when it opens again, and when its session closes meanwhile it
+  goes to the field of a new session, which says that the session closed and
+  whether what was attached was lost. What was added while its message was on
+  its way (a photo, a dictation) goes there when that send ends. Going to a conversation with it open
+  closes it in the same way. It is still open, with what was written, when
+  Android makes the screen again (a change of the system's text size), and after
+  the window was wide for a while: `Talk` keeps it, in memory only. While it is
+  open the screen reader goes to it and not to what is under it, and it comes
+  back to the card after. Back closes it.
+- **What a question is about** (`About.tsx`) comes before it: what you asked,
+  then what the agent says of it; when it says nothing, the last it said and
+  did before asking. Only what is known: with nothing, there is no such part.
+
+### In a wide window
+
+`MachineMap.tsx` draws the same map (`src/center/map/`), with its motion,
+arrows, lights, last message and "What they said". The five counts at the top
+and the sheet of a session are only the phone's: here the panel does that.
+
+- `layoutMap` gets how many cards go side by side (`columns` in `rules.ts`: up
+  to three, 176 dp at least and 54 between them, where the arrows go). The
+  cards of a row are as tall as the tallest, and the next row starts under all
+  that hangs from it. A card that changes place goes to its column and its row
+  together. Why one failed is in the panel, not on its card.
+- An arrow goes straight to the card beside it, else by the room between the
+  columns and the rows; to another machine, by the left of the boxes
+  (`byTheColumns` in `ways.ts`). It is drawn in pieces, each hung from the card
+  it is by, and pressed in the room beside who got the message.
+- What the person writes comes down from the field, by the left of the boxes.
+- A sheet open when the window gets wide goes to the panel. Leaving the panel
+  then gives the field back to who the phone's had, and leaving that one leaves
+  nobody chosen. Made narrow while another tab was shown, the Center comes back
+  with no sheet open.
+- The last message is under the map. The panel doesn't cover the map, so its
+  lights go on with a session chosen; "What they said" does.
+
+Against the desktop: no line from the field to the boxes nor dots behind them,
+the folded sessions are rows of 44 dp instead of pills, a press on the last
+message opens what was said instead of choosing who got it, and what is under
+the finger isn't kept in place when something comes over it.
+
+The tests of the map's motion, the panel, the questions and the subagents run
+in both layouts:
+`src/center/__tests__/wide/` runs the same files in a wide window, on the bench
+in `src/testing/center/testBench.tsx`.
 
 ## Structure: the desktop's window on a phone
 
@@ -493,11 +652,45 @@ workspace` at desktop commit `d67fc27`, the design measurement point; the `pi-rp
 bottom tab bar.
 
 - `src/shell/Shell.tsx`, the root screen, top to bottom:
-  - `TopBar.tsx`, the title bar (view.rs 92-205): the workspace chip (the
+  - `TopBar.tsx`, the title bar (view.rs 92-205): the Command center's button
+    (below), then the workspace chip (the
     shown session's folder, a dot when agents in other folders need you or
     work, a chevron) opens the left drawer; then the Files sidebar button,
     the notices bell with its petal count, the palette and a menu
     (Sessions, Profiles, Providers, Settings, Usage & stats, About).
+    Its height and the tab strip's are fixed, so the system's text size grows
+    their text only as far as it fits (`growthIn` in `src/theme/tokens.ts`),
+    as in the other rows of a fixed height of the shell. On a phone the chip
+    shrinks before a button leaves the bar, and to keep room for its name it
+    drops its folder icon first, then its chevron, and its dot last
+    (`chipShows`); its label says the same words either way.
+  - `CenterButton.tsx`, the phone app's own: the Command center's icon at the
+    left of the title bar, on a phone and in the thin bar of the docked layout.
+    It does what the sidebar's "Command center" row does and is selected while
+    the Center shows. It only draws: `center/beacon.ts` decides what it tells,
+    from the Center's own sessions and count groups (`beaconOf`), its colours,
+    number and words (`faceOf`) and its flash (`useFlash`):
+    - Its border has the colour of the most urgent group there is: needs you
+      (warning), failed (danger), working (accent), to review (success),
+      paused (faint); with no sessions in reach it is the chip's plain border.
+      Colours cross-fade in 220 ms.
+    - While someone needs the person the border beats (it grows 14 % every
+      2.4 s) and a badge has their number. Otherwise, while a session works, it
+      breathes as the working dot does (`usePulse` in `src/ui/motion.tsx`),
+      also when the colour is the one of a failure.
+    - When a message's light would arrive, the icon flashes once in the
+      message's colour, also with a chat shown. `Letters` tells it to the map
+      and to the button (`letters.flashes`), each with its own "in sight": the
+      Center's lights run only while the Center is seen, the flash while the
+      bar is. One flash at a
+      time: of those that come during one, only the last flashes after it. One
+      that was there when the button is first shown, or made again, isn't
+      flashed.
+    - With reduced motion there is the colour and the number, no motion. In
+      the background, or with a sheet, a drawer or another screen over the bar,
+      nothing moves, and what came meanwhile isn't flashed after.
+    - A screen reader hears its name and the most urgent state with its number
+      ("Command center · 2 working"); the motion says nothing.
   - `TabStrip.tsx`, the session tabs (view.rs 206-510): one per open
     session, scrolling sideways with the selected one kept in sight until the
     person scrolls, each with its state mark (`StateMark.tsx`:
@@ -508,6 +701,8 @@ bottom tab bar.
     A long press offers "Leave running in background", "Close other tabs"
     and "End it on <machine>" (sends the relay's `close` after a
     confirmation). Closing a tab never ends its agent.
+    On a phone the strip goes when there are no tabs, and its "+" waits in
+    the title bar.
   - The shown tab: the session's conversation (`src/screens/
     SessionScreen.tsx`), or the new tab (`src/screens/NewSessionScreen.tsx`:
     the title on one line, the machine, a first message that waits in the
@@ -799,7 +994,8 @@ which borrows a session there.
   ("Nothing was written: …") a store that is not `ok` (except the explicit
   seed of a `missing` one), one that would not come back as read or whose
   answer text is missing, one whose last write's outcome is unknown, one
-  being read again, and any write while another is in flight. The token's
+  being read again, and, through one `StoreWriter`, any write while another
+  operation is under way. The token's
   type can't be named outside that module and `writeConfig` refuses one the
   guard did not mint, so no screen can write around it. The token is
   checked again when the session is live, right before sending: if the
@@ -843,7 +1039,13 @@ which borrows a session there.
   timeout, a detach, a stopped link, an answer that can't be read) says
   "The outcome is unknown", keeps the draft and reads the store again;
   nothing else is written until that read worked ("Read again"). One
-  write at a time: a lock taken before anything is sent. A write (a
+  change at a time, from its start to its end: the Save before it, its
+  rereads and the writes that follow it included. A change asked
+  while another one is under way is not made, and says so ("Wait: another
+  change is still under way, so this one was not made."); the persona and
+  the background helpers in Settings do the same. When the Save before an
+  action went and the action fails, it says both ("Saved "fast". The pins
+  store was not written: …"). A write (a
   store, an apply, a clear, the persona, the background helpers) waits
   at most 5 seconds for the session to be live (`DesktopLink.write`,
   `WRITE_LIVE_LIMIT_MS`); past that nothing is sent, the lock is let go
@@ -857,7 +1059,18 @@ which borrows a session there.
   the profile's chains are removed in a second `set_config`; a missing or
   invalid fallbacks store is left alone, as on the desktop; an unreadable
   one is named in the confirmation and the result; a failed second write
-  says the profile is gone and its chains are still listed. An
+  says the profile is gone and its chains are still listed. Rename writes
+  the store, then the chains under the new name, then the clone pin when it
+  named the profile; unsaved edits go with it to the new name, and each
+  write that fails is named in the result. When the answer to a Rename or a
+  Delete is lost, what the store says of that profile decides
+  (`whatBecame`, `document.ts`): the old name gone and the new one there
+  with what was sent means that it landed, and its follow-up writes go on;
+  the old one there as it was, that it didn't; anything else can't be
+  known, and nothing more is written. The rest of the store isn't compared,
+  since Gentle Shell may rewrite it and another device may change it. It
+  says which of the three. The unsaved edits stay, unless the profile was
+  deleted. An
   `apply_profile` answer that doesn't name the profile and mode asked is
   not taken as success (env.rs `land` 652-664). Make default and Use in this session
   save first, then `apply_profile` (`mode` `default` / `session`) with
@@ -878,10 +1091,15 @@ which borrows a session there.
   actions and in Publish's sheet; opened from Settings (a borrowed
   session) the editor has no folder of its own to name, and the pin
   actions are off with the reason.
-- Left out: Rename (several writes that follow the fallbacks and the clone
-  pin), Import and Export (the desktop's file dialogs; no phone meaning),
-  typing a custom model id, editing the profile fallbacks, and the Sign in
-  offer in the status line.
+- Export and Import carry one profile as the desktop's file does
+  (`transfer.ts`, `TransferSheets.tsx`): Export copies its JSON or opens the
+  share sheet, and Import reads the JSON pasted. Both save the unsaved edits
+  first.
+- Import never replaces a profile without its warning: if one of that name
+  was read while "Import profile?" was open, it writes nothing and asks
+  "Replace profile?" instead.
+- Left out: typing a custom model id, editing the profile fallbacks, and the
+  Sign in offer in the status line.
 
 ## Providers
 
@@ -1002,8 +1220,11 @@ palette or notices closes first (`BottomSheet` handles its own Back,
 screen is popped (react-navigation's own Back; the shell passes while it
 isn't on top); else, when the shown tab is not the first, the tab shown
 before it comes back (the shell remembers the last 20 shown, skipping
-closed ones; the first tab when none is left); only from the first tab, or
-the new tab with no tab open, with nothing open, does Back leave the app.
+closed ones, and whether it started on the Command center; the first tab when
+none is left). When the app started on the
+Command center, that is where Back ends, from the first tab too. Only from
+there, or from the first tab, or the new tab with no tab open, with nothing
+open, does Back leave the app.
 `app.json` keeps `android.predictiveBackGestureEnabled: false`, so the
 back swipe arrives as Back on every Android version the app runs on.
 
@@ -1016,7 +1237,9 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   states of every connected machine are compared as the server's
   `push.rs` `changes()` does: → `waiting` is "Needs you", → `error` is
   "Stopped with an error", `working` → `idle` is "Finished"; a session
-  first seen, or on a machine not connected, says nothing. The
+  first seen says nothing, and what changed while its machine was out of
+  reach is said once when it is back. Each kind can be turned off on its own
+  (`kinds`); that doesn't govern push, ntfy or the live notification. The
   notification carries the session's title and "<state> · <machine>",
   nothing of the conversation, one per session (a newer replaces it). In
   the foreground the session on screen (the shown tab) is left out.
@@ -1365,6 +1588,46 @@ the alternative, and the page says so.
 - It needs the native modules `gentle-recorder` and `whisper.rn`; a build
   without them shows no mic, and the page says so.
 
+## The app's own updates
+
+Android, on a build signed with the release key. After the desktop's app
+update (`crates/app/src/features/app_update`, `settings/app.rs`), with its
+words.
+
+- The app looks for a newer release on GitHub at start and on coming back to
+  the front, at most once a day. A failure says nothing and doesn't use up
+  the day.
+- The notice names the version, the installed one and the download's size.
+  What's new shows the release's notes in a sheet, Skip this version hides it
+  until a newer one, Later until the next day's check.
+- It sits between the tabs and the conversation, never over it, and takes no
+  focus. It waits until nothing has been in use for a second: a sheet, a
+  dialog, a drawer or a full-screen view, a question, the keyboard, dictation,
+  a terminal or another screen. It leaves when one of them begins and comes
+  back after.
+- Download brings the file into the app, with its progress and Cancel. It
+  goes on while the app is used, whatever screen shows, and isn't begun again
+  by another tap. When it is whole and checked, Install opens Android's own
+  confirmation. Closing the app in the middle leaves nothing.
+- The first time, Android needs permission for this app to install: the card
+  explains it, opens Android's setting, and goes on when the person comes
+  back with it given. If Android closed the app meanwhile, the download is
+  still there and Install continues.
+- With a dictation under way or a message on its way it says so instead of
+  opening the confirmation. Drafts are saved first. Cancelled in Android's
+  dialog, the download stays to try again.
+- A failure says why, with Retry. Open in GitHub is always there and asks
+  before opening the browser.
+- Settings › Updates › App has the version, the same card, Check for updates
+  (which says when it fails, and shows a skipped version again) and the switch
+  of the automatic check. What it finds there shows as a notice only from the
+  next day. A development build says that its checks are off; iOS and the demo
+  don't show the section.
+
+What is asked and accepted is in
+[security](security.md#the-apps-own-updates); what a release needs, in
+[publishing](publishing.md#what-the-app-reads-from-a-release).
+
 ## Third-party licenses
 
 Settings › About lists the notices of what the app bundles in full
@@ -1480,7 +1743,7 @@ the relay:
   and state (not sent yet, sending, saved on the machine, not saved). While
   what was picked, images too, is still being read, a line says so and Send
   can't be tapped, and Cancel beside it stops waiting and throws it away. It
-  goes on if the chat is left (`picks.ts`): it ends in the draft, or the draft
+  goes on if the chat is left (`chatWork.ts`): it ends in the draft, or the draft
   says what couldn't be read. The files of a message add up to 15 MB at most,
   checked before one is copied and again when its copy is ready, so of two
   picks at once what no longer fits is said and its copy deleted. On
@@ -1489,12 +1752,16 @@ the relay:
   server answered in an `Attached files:` block as the desktop does; the
   conversation and the queue show the names. If a file can't be saved, the
   message is refused or the conversation is left, nothing is sent, the text
-  and the files stay and it says why. Trying again saves only what is
-  missing, and an answer that comes late still counts. If the connection
+  and the files stay and it says why, and which files are already on the
+  machine. Trying again saves only what is missing, and an answer that comes late still counts. If the connection
   drops before the answer, whether the file was saved can't be known, so it
   is saved again. A server from before `save_file` passes it to the agent,
   which refuses it: the app asks to update that machine. After the app
-  restarts the draft names the files it did not keep.
+  restarts the draft names the files it did not keep, and a message whose
+  answer had not come says that it may have been sent, also where the message
+  of a session closed meanwhile comes back, and that its images were not kept.
+  A reason nobody has read yet is stored with the draft. While Send waits for a
+  file for more than 3 s, a line names it and says how long it can take.
 - `/reload`, alone in the composer or picked in the palette, restarts the
   session's agent with its conversation and folder (`restart` with
   `ifIdle`). Offered only when the server's `hello` says `restartIfIdle`;
@@ -1530,6 +1797,8 @@ the relay:
   generated cards, helpers' answers and long answers always stay in view, and
   questions open above the composer. The activity line keeps the turn's
   clock and phase, and names the tool at work only when the title doesn't.
+  The clock goes on when the chat is left and opened again, and after a
+  reconnection: it runs since the session list says it works, or as it ran.
 - Usage & stats asks each connected machine through one attached session
   (a working one, else the first), and keeps it attached while the screen
   is open.
@@ -1658,6 +1927,9 @@ reference, for looks and behavior. What stays different, and why:
 - The live line has no clock (the activity line, always in view, has it):
   on a phone the title needs the width. `/exit` leaves the session running;
   the desktop's ends it after its undo time.
+- The app's own update is a card above the conversation instead of the title
+  bar's pill: a phone's bar has no room for it. It checks once a day (the
+  desktop every six hours), and Later is the phone's own.
 - No toasts or bell rows for a session's `notify` errors: they are notices
   in the conversation.
 - History pages only grow toward older messages (the desktop keeps a 3-page

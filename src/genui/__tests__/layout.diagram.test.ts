@@ -2,8 +2,8 @@ import { colors } from '../../theme';
 import { CARD_H, CARD_W, diagramCanvas, diagramLayout, FIT_MARGIN } from '../layout/diagram';
 import { intersects, labelSize } from '../layout/graph';
 import { parseDiagram } from '../model/diagram';
-import { diagramDetails } from '../testing/fixtures';
-import { inside, onEdge, orthogonal, overlaps } from '../testing/geometry';
+import { diagramDetails } from '../../testing/genui/fixtures';
+import { inside, onEdge, orthogonal, overlaps } from '../../testing/genui/geometry';
 import type { DiagramSpec } from '../types';
 
 describe('diagramLayout', () => {

@@ -44,6 +44,24 @@ describe('Later and the finished ones, kept on this phone', () => {
     expect(after.snapshot().finished).toEqual(['box/a']);
   });
 
+  it('a chat on screen that ended after the app closed is finished unseen at the next start; seen on screen, it is not', async () => {
+    const storage = new MemoryStorage();
+    const before = new AttentionStore(storage);
+    before.follow(box('working'), 'box/a');
+    expect(before.snapshot().finished).toEqual([]);
+    await settled();
+    const after = new AttentionStore(storage);
+    await after.load();
+    after.follow(box('idle'), null);
+    expect(after.snapshot().finished).toEqual(['box/a']);
+    after.follow(box('idle'), 'box/a');
+    after.follow(box('idle'), null);
+    expect(after.snapshot().finished).toEqual([]);
+    before.follow(box('idle'), 'box/a');
+    before.follow(box('idle'), null);
+    expect(before.snapshot().finished).toEqual([]);
+  });
+
   it('puts one off and undoes it, saved both times', async () => {
     const storage = new MemoryStorage();
     const store = new AttentionStore(storage);

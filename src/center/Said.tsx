@@ -18,8 +18,9 @@ const HEARD_LETTERS = 600;
 
 const withoutDiagrams = (text: string): string => text.replace(/^(\s*(?:```|~~~)\s*)mermaid\b/gm, '$1');
 
-export function Said({ text, onOpen }: { text: string; onOpen?(): void }) {
+export function Said({ text, onOpen, on }: { text: string; onOpen?(): void; on?: string }) {
   useTheme();
+  const ground = on ?? colors.panel;
   const t = useT();
   const { fontScale } = useWindowDimensions();
   const [all, setAll] = useState(false);
@@ -52,7 +53,7 @@ export function Said({ text, onOpen }: { text: string; onOpen?(): void }) {
             </View>
             {long && !all ? (
               <View style={styles.fade}>
-                <GradientFill from={{ color: colors.panel, opacity: 0 }} to={{ color: colors.panel }} />
+                <GradientFill from={{ color: ground, opacity: 0 }} to={{ color: ground }} />
               </View>
             ) : null}
           </View>

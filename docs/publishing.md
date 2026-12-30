@@ -14,8 +14,26 @@ screenshot follows. There is no CI/CD yet: releases are built by hand.
    `apksigner verify --print-certs`.
 4. Run the [device check](development.md#the-device-check) on the release
    build.
-5. Create a GitHub release with the tag `v<version>`, the APK attached and
-   short notes on what changed.
+5. Create a GitHub release with the tag `v<version>`, the APKs attached
+   under their names and short notes on what changed
+   ([what the app reads](#what-the-app-reads-from-a-release)).
+
+## What the app reads from a release
+
+The installed Android app asks GitHub for the latest release and offers it
+([security](security.md#the-apps-own-updates)). A release that breaks one of
+these rules is not offered to anyone.
+
+| Part | Rule |
+| --- | --- |
+| Tag | `v<version>`, with a stable version of three numbers, greater than the one before. |
+| APKs | `gentle-shell-mobile-<version>-arm64-v8a.apk` and `gentle-shell-mobile-<version>-x86_64.apk`: Gradle's `app-<abi>-release.apk`, renamed. `src/updates/__tests__/appRelease.test.ts` ties these names to the ones the app looks for. |
+| SHA-256 | GitHub adds it to each file it receives (`digest`). The app needs it. |
+| `versionCode` | Greater than the last release's. The app deletes a download whose code isn't greater than the installed one, and Android refuses it too. |
+| Version name | The APK's own version is the tag's. The app deletes a download that says another. |
+| Signing key | The release keystore. The app knows its own release builds by that certificate (`RELEASE_CERTIFICATE` in `src/updates/appBuild.ts`), so a new key needs a new value there. An update signed with another key is deleted: a new key breaks updating for everyone, who would have to uninstall the app. |
+| Notes | People read them inside the app, under What's new: Markdown, at most 8,000 characters (the rest is cut), written for them. Images show as links. |
+| Draft or pre-release | Never offered. |
 
 ## Name and trademark
 
@@ -52,9 +70,9 @@ before a release.
 
 ## Checklist
 
-- [ ] Version bumped; checks green.
+- [ ] Version bumped, `versionCode` greater than the last release's; checks green.
 - [ ] Release APK signed with the release keystore, verified.
 - [ ] Device check done on the release build.
 - [ ] Screenshots, if changed, come from demo data.
 - [ ] No private values in the diff since the last release.
-- [ ] GitHub release created with the APK and notes.
+- [ ] GitHub release created with both APKs, named as the app looks for them, and notes people can read in the app.

@@ -107,6 +107,7 @@ export interface ModelInfo {
   id: string;
   name: string;
   provider: string;
+  images?: boolean;
 }
 
 export interface AgentState {

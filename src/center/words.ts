@@ -1,5 +1,6 @@
 import type { TextKey, Translate } from '../i18n';
 import { colors } from '../theme';
+import type { Group } from './map/groups';
 import type { CenterSession, CenterSessionState, Place } from './rules';
 
 const STATE_WORDS = {
@@ -30,6 +31,21 @@ export function stateColor(state: CenterSessionState): string {
       return colors.success;
     default:
       return colors.muted;
+  }
+}
+
+export function groupColor(group: Group): string {
+  switch (group) {
+    case 'needs':
+      return colors.warning;
+    case 'failed':
+      return colors.danger;
+    case 'working':
+      return colors.accent;
+    case 'review':
+      return colors.success;
+    default:
+      return colors.faint;
   }
 }
 

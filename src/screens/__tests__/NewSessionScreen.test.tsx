@@ -1,13 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { NEW_DRAFT } from '../../center/talk';
-import { appDrafts } from '../../conversation/ui/appDrafts';
+import { chatKey, NEW_CHAT } from '../../conversation/chatWork';
+import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import { MachineStore, MemoryStorage } from '../../machines/store';
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import { FleetProvider } from '../../state/FleetContext';
+import { put } from '../../testing/chatWork';
 import { pump } from '../../testing/relayHarness';
 import { NewSessionScreen } from '../NewSessionScreen';
 
@@ -77,27 +78,39 @@ describe('the New session form', () => {
   });
 
   it('has the text written for a new session in the Command center, and takes it along once started', async () => {
-    appDrafts().set(NEW_DRAFT, 'Plan the redesign');
+    appChats().chat(NEW_CHAT).write('Plan the redesign');
     const opened: string[][] = [];
     await form('/home/me/shop', (...args) => opened.push(args));
     const first = screen.getByLabelText('First message');
     expect(first.props.value).toBe('Plan the redesign');
     await fireEvent.changeText(first, 'Plan it all');
-    expect(appDrafts().get(NEW_DRAFT)?.text).toBe('Plan it all');
+    expect(appChats().chat(NEW_CHAT).draft?.text).toBe('Plan it all');
     await fireEvent.press(screen.getByLabelText('Open a session in shop'));
     await pump();
     expect(opened).toEqual([[expect.any(String), 'fake-1', '/home/me/shop', 'Plan it all']]);
-    expect(appDrafts().get(NEW_DRAFT)).toBeNull();
+    expect(appChats().chat(NEW_CHAT).draft).toBeNull();
+  });
+
+  it('takes along what was attached in the Command center to the session it starts', async () => {
+    const photo = { type: 'image', mimeType: 'image/png', data: 'QUJD', uri: 'file:///p.png' } as const;
+    await put(appChats().chat(NEW_CHAT), 'Plan it', [photo]);
+    await form('/home/me/shop');
+    await fireEvent.press(screen.getByLabelText('Open a session in shop'));
+    await pump();
+    expect(appChats().chat(NEW_CHAT).draft).toBeNull();
+    const started = appChats().chat(chatKey('box:47471', 'fake-1'));
+    expect(started.draft?.images).toEqual([photo]);
+    started.clear();
   });
 
   it('puts a text that comes back ahead of what is written, and keeps both', async () => {
     await form('/home/me/shop');
     const first = () => screen.getByLabelText('First message');
     await fireEvent.changeText(first(), 'Second');
-    await act(async () => appDrafts().giveBack(NEW_DRAFT, { text: 'First', images: [], notes: [] }));
+    await act(async () => appChats().chat(NEW_CHAT).giveBack({ text: 'First', images: [], notes: [] }));
     expect(first().props.value).toBe('First\n\nSecond');
     await fireEvent.changeText(first(), 'First\n\nSecond!');
-    expect(appDrafts().get(NEW_DRAFT)?.text).toBe('First\n\nSecond!');
-    appDrafts().clear(NEW_DRAFT);
+    expect(appChats().chat(NEW_CHAT).draft?.text).toBe('First\n\nSecond!');
+    appChats().chat(NEW_CHAT).clear();
   });
 });

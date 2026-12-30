@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { MemoryStorage } from '../../../machines/store';
 import { FakeClock } from '../../../testing/fakeClock';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
-import { DRAFTS_KEY, DraftStore } from '../../drafts';
+import { ChatWorks } from '../../chatWork';
+import { DRAFTS_KEY } from '../../drafts';
 import { ConversationView } from '../ConversationView';
 import type { PickedImage } from '../images';
 
@@ -19,14 +20,14 @@ type Relay = ReturnType<typeof fakeRelay>;
 function setup(options: { refuseCommands?: string[] } = {}) {
   const relay = fakeRelay({ sessions: SESSIONS, refuseCommands: options.refuseCommands });
   const storage = new MemoryStorage();
-  const drafts = new DraftStore<PickedImage>({ storage });
+  const drafts = new ChatWorks<PickedImage>({ storage });
   return { relay, storage, drafts };
 }
 
-async function open(relay: Relay, drafts: DraftStore<PickedImage>, sessionId = 's-1') {
+async function open(relay: Relay, drafts: ChatWorks<PickedImage>, sessionId = 's-1') {
   await pump();
   const view = await render(
-    <ConversationView relay={relay.client} machineId="m-1" sessionId={sessionId} title="T" machineName="Workstation" drafts={drafts} onBack={() => undefined} />,
+    <ConversationView relay={relay.client} machineId="m-1" sessionId={sessionId} title="T" machineName="Workstation" chats={drafts} onBack={() => undefined} />,
   );
   await pump();
   return view;
@@ -124,7 +125,7 @@ describe('composer drafts', () => {
     await view.unmount();
     await pump();
 
-    const restarted = new DraftStore<PickedImage>({ storage });
+    const restarted = new ChatWorks<PickedImage>({ storage });
     await open(relay, restarted);
     expect(input().props.value).toBe('before the restart');
   });
@@ -132,7 +133,7 @@ describe('composer drafts', () => {
   it('saves while the screen stays open, once the typing pauses (debounced)', async () => {
     const { relay, storage } = setup();
     const clock = new FakeClock();
-    const drafts = new DraftStore<PickedImage>({ storage, delayMs: 200, clock });
+    const drafts = new ChatWorks<PickedImage>({ storage, delayMs: 200, clock });
     await open(relay, drafts);
     await type('t');
     await type('ty');

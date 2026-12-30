@@ -3,8 +3,8 @@ import { AppState } from 'react-native';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { SPEECH_MODELS } from '../../models/catalog';
 import { appLocalVoice, cleanLeftRecordings, setAppLocalVoice } from '../app';
-import { flush } from '../testing/fakes';
-import { fakeVoice } from '../testing/voice';
+import { flush } from '../../../testing/voice/local/fakes';
+import { fakeVoice } from '../../../testing/voice/local/voice';
 
 fakeTimeHere();
 

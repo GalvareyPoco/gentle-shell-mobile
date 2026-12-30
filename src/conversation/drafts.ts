@@ -1,36 +1,57 @@
 import { t } from '../i18n';
 import type { KeyValueStorage } from '../machines/store';
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
-import { fitting, joinTexts, type AttachedFile } from './files';
-import { Picks, type Picked } from './picks';
+import { joinTexts, type AttachedFile } from './files';
 
 export const DRAFTS_KEY = 'gentle-shell-mobile/drafts/v1';
+const ASIDE_KEY = JSON.stringify(['center', 'out']);
 export const MAX_DRAFTS = 50;
 export const DRAFT_SAVE_DELAY_MS = 600;
+
+interface Back<I> {
+  text: string;
+  images: readonly I[];
+  order: number;
+}
 
 export interface Draft<I> {
   text: string;
   images: readonly I[];
   files?: readonly AttachedFile[];
   lost?: readonly string[];
-  lossSaid?: boolean;
+  maybeSent?: boolean;
   editedAt: number;
   notes?: readonly string[];
+  returned?: readonly Back<I>[];
 }
 
-export type Returned<I> = Pick<Draft<I>, 'text' | 'images'> & { notes: readonly string[] };
+export type Returned<I> = Pick<Draft<I>, 'text' | 'images' | 'files'> & { notes: readonly string[]; order?: number };
 
-export interface Outgoing {
+interface Outgoing {
   readonly text: string;
   dictated: boolean;
   changed: boolean;
   arrived: boolean;
 }
 
-export interface Arrived<I> {
-  text(now: string): string;
-  images: readonly I[];
-  files: readonly AttachedFile[];
+export interface Aside {
+  text: string;
+  draft: string;
+  files?: string[];
+  notes?: string[];
+}
+
+const textsIn = (texts: unknown): string[] => (Array.isArray(texts) ? texts.filter((text) => typeof text === 'string' && text !== '') : []);
+
+export const photosLost = (images: readonly unknown[]): string[] => (images.length ? [t('native.center.attached_lost')] : []);
+
+function readAside(raw: string | undefined): Aside[] {
+  try {
+    const saved: unknown = JSON.parse(raw ?? '[]');
+    return Array.isArray(saved) ? saved.filter((out): out is Aside => typeof out?.text === 'string' && typeof out.draft === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 const holds = (draft: string, message: string): boolean => draft.trimStart().startsWith(message);
@@ -51,17 +72,13 @@ export interface DraftStoreOptions {
   max?: number;
 }
 
-export const sessionDraftKey = ({ host, port }: { host: string; port: number }, sessionId: string): string => draftKey(`${host}:${port}`, sessionId);
-
-export function draftKey(machineId: string, sessionId: string): string {
-  return JSON.stringify([machineId, sessionId]);
-}
-
 interface Saved {
   key: string;
   text: string;
   editedAt: number;
   files?: string[];
+  maybeSent?: boolean;
+  notes?: string[];
 }
 
 const fileNames = (draft: Pick<Draft<unknown>, 'files' | 'lost'> | undefined): string[] => [...(draft?.lost ?? []), ...(draft?.files ?? []).map((file) => file.name)];
@@ -73,11 +90,12 @@ function readSaved(raw: string | null): Saved[] {
     if (!Array.isArray(value)) return [];
     return value
       .filter((d): d is Saved => !!d && typeof d.key === 'string' && typeof d.text === 'string' && typeof d.editedAt === 'number')
-      .map(({ files, ...d }) => {
-        const names = Array.isArray(files) ? files.filter((name) => typeof name === 'string' && name !== '') : [];
-        return names.length ? { ...d, files: names } : d;
+      .map(({ key, text, editedAt, files, maybeSent, notes }) => {
+        const names = textsIn(files);
+        const why = textsIn(notes);
+        return { key, text, editedAt, ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}), ...(why.length ? { notes: why } : {}) };
       })
-      .filter((d) => d.text !== '' || 'files' in d);
+      .filter((d) => d.text !== '' || 'files' in d || 'notes' in d);
   } catch {
     return [];
   }
@@ -91,15 +109,17 @@ export class DraftStore<I = unknown> {
   private readonly max: number;
   private readonly drafts = new Map<string, Draft<I>>();
   private readonly touched = new Set<string>();
-  private readonly composers = new Map<string, (back: Returned<I>) => void>();
   private readonly going = new Map<string, Outgoing[]>();
-  private readonly picking = new Map<string, Picks<I>>();
-  private readonly arrivals = new Map<string, Set<(arrived: Arrived<I>) => void>>();
+  private readonly asides = new Set<Aside>();
+  private readonly heirs = new Map<string, string>();
+  private readonly watchers = new Map<string, Set<() => void>>();
   private loading: Promise<void> | null = null;
   private _loaded = false;
   private timer: TimerHandle | null = null;
   private dirty = false;
+  private returns = 0;
   private writing: Promise<void> = Promise.resolve();
+  private unsaved: { why: unknown } | null = null;
 
   constructor(options: DraftStoreOptions) {
     this.storage = options.storage;
@@ -119,11 +139,17 @@ export class DraftStore<I = unknown> {
       .then(readSaved, () => [])
       .then((saved) => {
         for (const d of saved) {
-          if (!this.touched.has(d.key) && !this.drafts.has(d.key)) this.drafts.set(d.key, { text: d.text, images: [], editedAt: d.editedAt, ...(d.files ? { lost: d.files, notes: [t('native.composer.files_not_kept', { names: d.files.join(', ') })] } : {}) });
+          if (d.key === ASIDE_KEY || this.touched.has(d.key)) continue;
+          const came = this.drafts.get(d.key);
+          const text = came ? joinTexts(came.text, d.text) : d.text;
+          this.drafts.set(d.key, { images: [], ...came, text, editedAt: d.editedAt, ...(d.files ? { lost: d.files } : {}), ...(d.maybeSent ? { maybeSent: true } : {}), notes: [...new Set([...(d.notes ?? []), ...(came?.notes ?? [])])] });
         }
         this.touched.clear();
         this.prune();
         this._loaded = true;
+        const aside = saved.find((d) => d.key === ASIDE_KEY);
+        if (aside) this.recover(readAside(aside.text));
+        for (const key of [...this.watchers.keys()]) this.changed(key);
       });
     return this.loading;
   }
@@ -132,20 +158,84 @@ export class DraftStore<I = unknown> {
     return this.drafts.get(key) ?? null;
   }
 
+  subscribe(key: string, watcher: () => void): () => void {
+    const watchers = this.watchers.get(key) ?? new Set();
+    this.watchers.set(key, watchers.add(watcher));
+    return () => {
+      watchers.delete(watcher);
+      if (!watchers.size && this.watchers.get(key) === watchers) this.watchers.delete(key);
+    };
+  }
+
+  private put(key: string, draft: Draft<I> | null): void {
+    if (draft) this.drafts.set(key, draft);
+    else this.drafts.delete(key);
+    this.changed(key);
+  }
+
+  private recover(asides: readonly Aside[]): void {
+    for (const { draft, text, files, notes } of asides) {
+      this.giveBack(draft, { text, images: [], notes: textsIn(notes) });
+      this.change(draft, { maybeSent: true, lost: [...(this.drafts.get(draft)?.lost ?? []), ...textsIn(files)] });
+    }
+    this.schedule();
+  }
+
+  private changed(key: string): void {
+    for (const watcher of [...(this.watchers.get(key) ?? [])]) watcher();
+  }
+
+  isGoing(key: string, text: string): boolean {
+    return (this.going.get(key) ?? []).some((going) => !going.arrived && going.text === text.trim());
+  }
+
+  inFlight(key: string): boolean {
+    const text = this.drafts.get(key)?.text ?? '';
+    return (this.going.get(key) ?? []).some((going) => !going.arrived && holds(text, going.text));
+  }
+
+  isOnItsWay(key: string): boolean {
+    const text = this.drafts.get(key)?.text.trim();
+    return (this.going.get(key) ?? []).some((going) => !going.arrived && !going.changed && going.text === text);
+  }
+
+  anyOnItsWay(): boolean {
+    return this.asides.size > 0 || [...this.going.values()].some((all) => all.some((going) => !going.arrived));
+  }
+
+  keepAside(aside: Aside): Promise<void> {
+    this.asides.add(aside);
+    this.dirty = true;
+    return this.flush();
+  }
+
+  dropAside(aside: Aside): Promise<void> {
+    this.asides.delete(aside);
+    this.dirty = true;
+    return this.flush();
+  }
+
   set(key: string, text: string, images: readonly I[] = [], files: readonly AttachedFile[] = this.drafts.get(key)?.files ?? []): void {
     if (!this._loaded) this.touched.add(key);
-    for (const going of this.going.get(key) ?? []) if (!holds(text, going.text)) going.changed = true;
+    const { notes, maybeSent, returned } = this.drafts.get(key) ?? {};
+    const empty = !text && !images.length && !files.length;
+    this.replace(key, empty ? null : { text, images, files, notes, maybeSent, returned, editedAt: 0 });
+  }
+
+  change(key: string, part: Partial<Draft<I>>): void {
+    this.replace(key, { text: '', images: [], editedAt: 0, ...this.drafts.get(key), ...part });
+  }
+
+  private replace(key: string, wanted: Draft<I> | null): void {
     const known = this.drafts.get(key);
-    if (!text && !images.length && !files.length) {
-      if (!known) return;
-      this.drafts.delete(key);
-    } else {
-      if (known && known.text === text && sameItems(known.images, images) && sameItems(known.files ?? [], files)) return;
-      this.drafts.set(key, { text, images: [...images], editedAt: this.now(), ...(files.length ? { files: [...files] } : {}) });
-      this.prune();
-    }
-    const now = this.drafts.get(key);
-    if ((known?.text ?? '') !== (now?.text ?? '') || !sameItems(fileNames(known), fileNames(now))) this.schedule();
+    const next = wanted && !isEmpty(wanted) ? compact(wanted) : null;
+    for (const going of this.going.get(key) ?? []) if (!holds(next?.text ?? '', going.text)) going.changed = true;
+    if (!known && !next) return;
+    const written = known?.text !== next?.text || !sameItems(known?.images ?? [], next?.images ?? []) || !sameItems(known?.files ?? [], next?.files ?? []);
+    if (known && next && !written && FACTS.every((fact) => known[fact] === next[fact])) return;
+    this.put(key, next && { ...next, editedAt: written || !known ? this.now() : known.editedAt });
+    this.prune();
+    if ((known?.text ?? '') !== (next?.text ?? '') || !sameItems(fileNames(known), fileNames(next ?? undefined)) || known?.maybeSent !== next?.maybeSent || !sameItems(known?.notes ?? [], next?.notes ?? [])) this.schedule();
   }
 
   clear(key: string): void {
@@ -155,6 +245,8 @@ export class DraftStore<I = unknown> {
   sending(key: string, text: string): Outgoing {
     const going: Outgoing = { text: text.trim(), dictated: false, changed: false, arrived: false };
     this.going.set(key, [...(this.going.get(key) ?? []), going]);
+    this.changed(key);
+    this.saveNow();
     return going;
   }
 
@@ -166,6 +258,8 @@ export class DraftStore<I = unknown> {
     this.end(key, (other) => other === going);
     const last = (this.going.get(key) ?? []).filter((other) => other.arrived).at(-1);
     if (last && !this.included(key, last)) this.takeOut(key, last.text, [], [], last);
+    this.changed(key);
+    this.saveNow();
   }
 
   private included(key: string, going: Outgoing): boolean {
@@ -179,109 +273,78 @@ export class DraftStore<I = unknown> {
     else this.going.delete(key);
   }
 
-  sent(key: string, text: string, images: readonly I[] = [], files: readonly AttachedFile[] = [], going?: Outgoing): void {
-    if (going) going.arrived = this.included(key, going);
+  sent(key: string, text: string, images: readonly I[], files: readonly AttachedFile[], going: Outgoing): void {
+    going.arrived = this.included(key, going);
     this.takeOut(key, text.trim(), images, files, going);
+    this.changed(key);
+    this.saveNow();
   }
 
-  private takeOut(key: string, text: string, images: readonly I[], files: readonly AttachedFile[], going?: Outgoing): void {
-    const waits = !!going && this.included(key, going);
-    if (going && !waits) {
+  hold(key: string): void {
+    this.told(key);
+    this.clear(key);
+  }
+
+  private takeOut(key: string, text: string, images: readonly I[], files: readonly AttachedFile[], going: Outgoing): void {
+    const waits = this.included(key, going);
+    if (!waits) {
       const all = this.going.get(key) ?? [];
       const at = all.indexOf(going);
       this.end(key, (other) => other === going || (other.arrived && all.indexOf(other) < at));
     }
-    const arrived: Arrived<I> = { text: (now) => (waits ? now : textLeft(now, text, going)), images, files };
     const known = this.drafts.get(key);
-    if (known && !onlyNotes(known)) {
-      this.set(
-        key,
-        arrived.text(known.text),
-        known.images.filter((x) => !images.includes(x)),
-        (known.files ?? []).filter((x) => !files.includes(x)),
-      );
-    }
-    for (const listener of [...(this.arrivals.get(key) ?? [])]) listener(arrived);
-    if (going) this.tell(key);
+    if (!known) return;
+    this.change(key, {
+      text: waits ? known.text : textLeft(known.text, text, going),
+      images: known.images.filter((x) => !images.includes(x)),
+      files: (known.files ?? []).filter((x) => !files.includes(x)),
+    });
   }
 
-  onArrived(key: string, listener: (arrived: Arrived<I>) => void): () => void {
-    const listeners = this.arrivals.get(key) ?? new Set();
-    this.arrivals.set(key, listeners.add(listener));
-    return () => {
-      listeners.delete(listener);
-      if (!listeners.size && this.arrivals.get(key) === listeners) this.arrivals.delete(key);
-    };
+  nextReturn(): number {
+    return ++this.returns;
   }
 
-  onReturned(key: string, take: (back: Returned<I>) => void): () => void {
-    this.composers.set(key, take);
-    return () => {
-      if (this.composers.get(key) === take) this.composers.delete(key);
-    };
-  }
-
-  isOpen(key: string): boolean {
-    return this.composers.has(key);
-  }
-
-  giveBack(key: string, back: Returned<I>): void {
-    const take = this.composers.get(key);
-    if (take) return take(back);
+  giveBack(key: string, { text, images, files = [], notes, order = this.nextReturn() }: Returned<I>): void {
     const known = this.drafts.get(key);
-    this.set(key, joinTexts(back.text, known?.text ?? ''), [...back.images, ...(known?.images ?? [])]);
-    this.note(key, [...(known?.notes ?? []), ...back.notes]);
+    const before = returnedIn(known);
+    const comes = text.trim() || images.length ? [{ text, images, order }] : [];
+    const returned = [...before.returned, ...comes].sort((a, b) => a.order - b.order);
+    this.change(key, {
+      text: joinTexts(...returned.map((back) => back.text), before.rest),
+      images: [...returned.flatMap((back) => back.images), ...before.images],
+      ...(files.length ? { files: [...files, ...(known?.files ?? [])] } : {}),
+      ...(comes.length ? { returned } : {}),
+      notes: [...new Set([...(known?.notes ?? []), ...notes])],
+    });
   }
 
-  picks(key: string): Picks<I> {
-    let picks = this.picking.get(key);
-    if (!picks) this.picking.set(key, (picks = new Picks((picked) => this.keepPicked(key, picked))));
-    return picks;
+  note(key: string, notes: readonly string[]): void {
+    this.change(key, { notes: [...new Set([...(this.drafts.get(key)?.notes ?? []), ...notes])] });
   }
 
-  private keepPicked(key: string, { images, files, errors }: Picked<I>): void {
-    const known = this.drafts.get(key);
-    const held = known?.files ?? [];
-    const fits = fitting(held, files);
-    this.set(key, known?.text ?? '', [...(known?.images ?? []), ...images], [...held, ...fits.files]);
-    this.note(key, [...(known?.notes ?? []), ...errors, ...fits.errors]);
-    void this.flush();
-    this.tell(key);
-  }
-
-  private note(key: string, notes: readonly string[]): void {
-    if (!notes.length) return;
-    const draft = this.drafts.get(key) ?? { text: '', images: [], editedAt: this.now() };
-    this.drafts.set(key, { ...draft, notes: [...new Set(notes)] });
-    this.prune();
+  why(key: string): readonly string[] {
+    const { maybeSent, lost, notes = [] } = this.drafts.get(key) ?? {};
+    return [
+      ...(maybeSent ? [t('native.conversation.queue_unsure', { reason: t('native.center.app_closed') })] : []),
+      ...(lost?.length ? [t('native.composer.files_not_kept', { names: lost.join(', ') })] : []),
+      ...notes,
+    ];
   }
 
   told(key: string): void {
-    const draft = this.drafts.get(key);
-    if (draft && onlyNotes(draft)) this.drafts.delete(key);
-    else this.lossSaid(key);
+    this.change(key, { notes: undefined, lost: undefined, maybeSent: undefined });
   }
 
-  unsaidLoss(key: string): readonly string[] {
-    const draft = this.drafts.get(key);
-    return draft?.lossSaid ? [] : (draft?.lost ?? []);
+  leaveTo(key: string, heir: string | null): void {
+    if (heir === null) this.heirs.delete(key);
+    else this.heirs.set(key, heir);
+    this.saveNow();
   }
 
-  lossSaid(key: string): void {
-    const draft = this.drafts.get(key);
-    if (draft?.lost) this.drafts.set(key, { ...draft, lossSaid: true });
-  }
-
-  amend(key: string, change: (text: string) => string): void {
-    const known = this.drafts.get(key);
-    this.set(key, change(known?.text ?? ''), known?.images);
-    const draft = this.drafts.get(key);
-    if (known && draft) this.drafts.set(key, { ...known, ...draft });
-    this.tell(key);
-  }
-
-  private tell(key: string): void {
-    this.composers.get(key)?.({ text: '', images: [], notes: [] });
+  private saveNow(): void {
+    this.dirty = true;
+    void this.flush();
   }
 
   flush(): Promise<void> {
@@ -292,8 +355,21 @@ export class DraftStore<I = unknown> {
     this.writing = this.writing
       .then(() => this.load())
       .then(() => this.storage.setItem(DRAFTS_KEY, JSON.stringify(this.saved())))
-      .catch(() => undefined);
+      .then(
+        () => {
+          this.unsaved = null;
+        },
+        (why: unknown) => {
+          this.unsaved = { why };
+          this.dirty = true;
+        },
+      );
     return this.writing;
+  }
+
+  async save(): Promise<void> {
+    await this.flush();
+    if (this.unsaved) throw this.unsaved.why;
   }
 
   private schedule(): void {
@@ -307,22 +383,56 @@ export class DraftStore<I = unknown> {
 
   private saved(): Saved[] {
     const out: Saved[] = [];
+    const asides = [...this.asides];
     for (const [key, d] of this.drafts) {
       const files = fileNames(d);
-      if (d.text || files.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...(files.length ? { files } : {}) });
+      const heir = this.heirs.get(key);
+      const { notes = [] } = d;
+      if (heir !== undefined) {
+        const why = [...notes, ...photosLost(d.images)];
+        if (d.text || files.length || why.length) asides.push({ text: d.text, draft: heir, ...(files.length ? { files } : {}), ...(why.length ? { notes: why } : {}) });
+        continue;
+      }
+      const maybeSent = d.maybeSent || this.inFlight(key);
+      if (d.text || files.length || notes.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}), ...(notes.length ? { notes: [...notes] } : {}) });
     }
+    if (asides.length) out.push({ key: ASIDE_KEY, text: JSON.stringify(asides), editedAt: this.now() });
     return out;
   }
 
   private prune(): void {
     if (this.drafts.size <= this.max) return;
-    const oldest = [...this.drafts].sort((a, b) => a[1].editedAt - b[1].editedAt).slice(0, this.drafts.size - this.max);
+    const oldest = [...this.drafts].filter(([key]) => !this.watchers.has(key)).sort((a, b) => a[1].editedAt - b[1].editedAt).slice(0, this.drafts.size - this.max);
     for (const [key] of oldest) this.drafts.delete(key);
     this.dirty = true;
   }
 }
 
-const onlyNotes = (draft: Draft<unknown>): boolean => !draft.text && !draft.images.length && !fileNames(draft).length;
+const FACTS = ['lost', 'maybeSent', 'notes', 'returned'] as const;
+
+const isEmpty = (draft: Draft<unknown>): boolean => !draft.text && !draft.images.length && !fileNames(draft).length && !draft.notes?.length;
+
+function compact<I>({ text, images, editedAt, files, lost, maybeSent, notes, returned }: Draft<I>): Draft<I> {
+  return {
+    text,
+    images: [...images],
+    editedAt,
+    ...(files?.length ? { files } : {}),
+    ...(lost?.length ? { lost } : {}),
+    ...(maybeSent ? { maybeSent } : {}),
+    ...(notes?.length ? { notes } : {}),
+    ...(returned?.length ? { returned } : {}),
+  };
+}
+
+function returnedIn<I>(draft: Draft<I> | undefined): { returned: readonly Back<I>[]; rest: string; images: readonly I[] } {
+  const { text = '', images = [], returned = [] } = draft ?? {};
+  const head = joinTexts(...returned.map((back) => back.text));
+  if (text !== head && !text.startsWith(head && `${head}\n\n`)) return { returned: [], rest: text, images };
+  const back = returned.map((one) => ({ ...one, images: one.images.filter((image) => images.includes(image)) }));
+  const theirs = new Set(back.flatMap((one) => one.images));
+  return { returned: back, rest: head ? text.slice(head.length + 2) : text, images: images.filter((image) => !theirs.has(image)) };
+}
 
 function sameItems<T>(a: readonly T[], b: readonly T[]): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);

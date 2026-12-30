@@ -1,6 +1,7 @@
 import { t } from '../i18n';
 import { formatDuration } from '../conversation/display';
 import { LinkDownError, type WriteCancel } from '../conversation/liveWait';
+import { takesImages } from '../conversation/transcript';
 import { RelayRequestError } from '../relay/client';
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
 import { DesktopMethodRefused, DesktopRequestError, type DesktopMethod, type DesktopWriteMethod } from '../relay/desktop';
@@ -283,11 +284,11 @@ export function parseModels(data: Rec): ModelOption[] {
       providerName: PROVIDER_NAMES[m.provider as string] ?? (str(m.providerName) || (m.provider as string)),
       contextWindow: num(m.contextWindow),
       reasoning: m.reasoning === true,
-      images: Array.isArray(m.input) && m.input.length ? m.input.includes('image') : null,
+      images: takesImages(m.input),
     }));
 }
 
-export function modelWithoutImages(models: readonly ModelOption[] | null, model: { id: string; name: string; provider: string } | null): string | null {
+export function modelWithoutImages(models: readonly (Pick<ModelOption, 'id' | 'name' | 'provider'> & { images?: boolean | null })[] | null, model: { id: string; name: string; provider: string } | null): string | null {
   const listed = models?.find((m) => m.provider === model?.provider && m.id === model.id);
   return listed?.images === false ? model?.name || listed.name : null;
 }

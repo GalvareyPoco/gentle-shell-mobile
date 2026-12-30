@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { chartLayout, PLOT_H } from '../layout/chart';
 import { Surface } from '../Surface';
-import { chartDetails } from '../testing/fixtures';
+import { chartDetails } from '../../testing/genui/fixtures';
 import type { ChartSpec } from '../types';
 
 const withSpec = (spec: ChartSpec) => ({ ...chartDetails, spec });

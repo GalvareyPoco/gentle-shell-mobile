@@ -5,7 +5,7 @@ import type { NativeKeyEvent } from '../../../modules/gentle-keys';
 import { MemoryStorage } from '../../machines/store';
 import { LayoutStore } from '../../state/layout';
 import { TabStore } from '../../state/tabs';
-import { fakeAppState, type FakeAppState } from '../../ui/testKeyboard';
+import { fakeAppState, type FakeAppState } from '../../testing/ui/testKeyboard';
 import {
   claimReviewKeys,
   forgetHardwareKeyboard,
@@ -20,10 +20,10 @@ import {
   type KeyPress,
   type Shortcut,
 } from '../keys';
-import { fakeBack } from '../testBack';
-import { marksFleet, mountShell } from '../testShell';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
-import { restoreWindow, setWindow } from '../testWindow';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

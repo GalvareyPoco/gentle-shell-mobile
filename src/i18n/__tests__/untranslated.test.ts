@@ -81,7 +81,6 @@ const NOT_APP_TEXT: readonly string[] = [
   'genui/model/state.ts',
   'genui/model/table.ts',
   'genui/model/timeline.ts',
-  'music/fakeMusicHost.ts',
   'relay/demo.ts',
   'relay/fakeBots.ts',
   'relay/fakeControls.ts',

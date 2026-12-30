@@ -2,7 +2,7 @@ import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { SPEECH_MODELS } from '../../models/catalog';
 import type { SelectedModel } from '../../models/store';
 import { LocalDictation } from '../localDictation';
-import { deferred, FakeRecorder, FakeSink, FakeSpeech, flush } from '../testing/fakes';
+import { deferred, FakeRecorder, FakeSink, FakeSpeech, flush } from '../../../testing/voice/local/fakes';
 import { Transcriber } from '../transcriber';
 
 fakeTimeHere();

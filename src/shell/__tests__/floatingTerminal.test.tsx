@@ -9,9 +9,9 @@ import { colors } from '../../theme';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
 import { lastWebView, pageMessage } from '../../testing/webviewMock';
-import { fakeBack } from '../testBack';
-import { mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));

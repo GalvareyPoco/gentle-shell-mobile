@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useT } from '../i18n';
+import { useT, type TextKey } from '../i18n';
 import type { MachineView } from '../machines/fleet';
 import { usePhoneNotifications } from '../notifications';
 import { useLiveUpdates } from '../notifications/live';
 import { usePhonePush, type PushError } from '../notifications/push';
+import { KINDS, type Change } from '../notifications/transitions';
 import { defaultWebAddress } from '../notifications/push/route';
 import type { RelayClient } from '../relay/client';
 import { readNtfySetting, type NotifyStatus, type NtfyRefusal } from '../relay/notify';
@@ -37,6 +38,12 @@ export function NotificationsPage() {
   );
 }
 
+const KIND_LABELS: Record<Change, TextKey> = {
+  'needs-you': 'settings.notifications.alert_needs_you',
+  failed: 'native.notify.failed',
+  finished: 'settings.notifications.alert_turn_finished',
+};
+
 function PhoneSection() {
   useTheme();
   const t = useT();
@@ -46,6 +53,16 @@ function PhoneSection() {
       <Setting label={t('native.notify.phone.switch')} hint={t('native.notify.phone.hint')}>
         <Switch label={t('native.notify.phone.switch')} value={state.enabled} pending={state.busy} disabled={!service} onChange={(on) => void service?.setEnabled(on)} />
       </Setting>
+      {state.enabled ? (
+        <>
+          {KINDS.map((kind) => (
+            <Setting key={kind} label={t(KIND_LABELS[kind])}>
+              <Switch label={t(KIND_LABELS[kind])} value={state.kinds[kind]} onChange={(on) => void service?.setKind(kind, on)} />
+            </Setting>
+          ))}
+          <Note tone="info">{t('native.notify.phone.kinds_hint')}</Note>
+        </>
+      ) : null}
       {state.denied && !state.enabled ? <Note tone="warning">{t('native.notify.phone.denied')}</Note> : null}
       {state.error ? <Note tone="danger">{t('native.notify.phone.unavailable', { error: state.error })}</Note> : null}
     </Section>

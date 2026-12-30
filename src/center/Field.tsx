@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../i18n';
@@ -7,6 +7,7 @@ import { themed, useTheme } from '../theme/store';
 import { Button } from '../ui/common';
 import { Ico } from '../ui/Lucide';
 import { Appear } from '../ui/motion';
+import { useExtras, type Showing } from './extras';
 import type { CenterSession, CenterSessionState } from './rules';
 import type { Note, SessionRef, Talk } from './talk';
 import { countWords } from './words';
@@ -15,7 +16,7 @@ const SENT_MS = 8000;
 
 const sentence = (text: string): string => (/[.!?…]”?$/.test(text) ? text : `${text}.`);
 
-export interface FieldProps {
+export interface FieldProps extends Showing {
   talk: Talk;
   draft: string;
   title: string | null;
@@ -23,22 +24,28 @@ export interface FieldProps {
   answers: boolean;
   aboutSubagent: boolean;
   sending: boolean;
+  unseenBy: string | null;
   onTarget(): void;
   onSend(): void;
 }
 
-export function Field({ talk, draft, title, target, answers, aboutSubagent, sending, onTarget, onSend }: FieldProps) {
+export function Field({ talk, draft, title, target, answers, aboutSubagent, sending, unseenBy, onTarget, onSend, ...showing }: FieldProps) {
   useTheme();
   const t = useT();
   const text = useSyncExternalStore(talk.subscribe, () => talk.text(draft));
   useEffect(() => talk.receives(draft), [talk, draft]);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const { above, attach, mic, holds, waits, onSelect } = useExtras({ talk, draft, sending, unseenBy, input, ...showing });
   const hint = title === null ? t('command_center.placeholder') : t(aboutSubagent ? 'command_center.hint.subagent' : answers ? 'command_center.hint.answer' : 'command_center.hint.write', title);
   return (
     <View style={styles.box}>
+      {above}
       <TextInput
+        ref={input}
         testID="center-field"
         value={text}
         onChangeText={(next) => talk.write(draft, next)}
+        onSelectionChange={(event) => onSelect(event.nativeEvent.selection)}
         editable={!sending}
         multiline
         placeholder={hint}
@@ -61,7 +68,11 @@ export function Field({ talk, draft, title, target, answers, aboutSubagent, send
           </Text>
           <Ico name="chevron-down" color={colors.muted} size={12} />
         </Pressable>
-        <Button kind="primary" label={t(answers ? 'command_center.answer' : 'command_center.send')} disabled={sending || !text.trim()} onPress={onSend} />
+        <View style={styles.tools}>
+          {attach}
+          {mic}
+          <Button kind="primary" label={t(answers ? 'command_center.answer' : 'command_center.send')} disabled={sending || waits || !(text.trim() || holds)} onPress={onSend} />
+        </View>
       </View>
     </View>
   );
@@ -70,14 +81,14 @@ export function Field({ talk, draft, title, target, answers, aboutSubagent, send
 export interface TalkLineProps {
   note: Note | null;
   sending: boolean;
-  counts: readonly [CenterSessionState, number][];
+  counts?: readonly [CenterSessionState, number][];
   asking: readonly CenterSession[];
   onOpen(session: SessionRef): void;
   onUndo(sessionKey: string): void;
   onOver(): void;
 }
 
-export function TalkLine({ note, sending, counts, asking, onOpen, onUndo, onOver }: TalkLineProps) {
+export function TalkLine({ note, sending, counts = [], asking, onOpen, onUndo, onOver }: TalkLineProps) {
   useTheme();
   const t = useT();
   const sent = note?.kind === 'sent';
@@ -124,6 +135,7 @@ const styles = themed(() =>
     input: { minHeight: touch, maxHeight: 160, paddingHorizontal: space.gap, paddingVertical: space.gutter, color: colors.fg, fontSize: type.body, textAlignVertical: 'top' },
     going: { color: colors.muted },
     foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.gap },
+    tools: { flexShrink: 0, flexDirection: 'row', alignItems: 'center' },
     target: { flexShrink: 1, minHeight: touch, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.inset, borderRadius: radius.row, borderWidth: 1, borderColor: colors.border },
     targetText: { flexShrink: 1, color: colors.fg, fontSize: type.tab, fontWeight: '500' },
     pressed: { backgroundColor: colors.surfaceHover },

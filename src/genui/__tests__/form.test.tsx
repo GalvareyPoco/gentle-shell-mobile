@@ -2,8 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react-native
 
 import { colors } from '../../theme';
 import { Surface } from '../Surface';
-import { formDetails } from '../testing/fixtures';
-import { clone, flatStyle, lastEvent, onlyPrompt } from '../testing/surface';
+import { formDetails } from '../../testing/genui/fixtures';
+import { clone, flatStyle, lastEvent, onlyPrompt } from '../../testing/genui/surface';
 
 async function fill() {
   await fireEvent.changeText(screen.getByLabelText('Project name'), 'Gem');

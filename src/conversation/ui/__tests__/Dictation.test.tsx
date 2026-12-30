@@ -5,10 +5,11 @@ import type { NativeKeyEvent } from '../../../../modules/gentle-keys';
 import { resetLanguageForTest, setLanguageForTest } from '../../../i18n/store';
 import { MemoryStorage } from '../../../machines/store';
 import { OpenVoiceModelsContext } from '../../../shell/VoiceModelsContext';
+import { chatWith } from '../../../testing/chatWork';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
 import { setAppLocalVoice } from '../../../voice/local/app';
-import { deferred } from '../../../voice/local/testing/fakes';
-import { fakeVoice, type FakeVoice } from '../../../voice/local/testing/voice';
+import { deferred } from '../../../testing/voice/local/fakes';
+import { fakeVoice, type FakeVoice } from '../../../testing/voice/local/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../../voice/settings';
 import { requestDictationToggle } from '../../../voice/shortcut';
 import { Composer, type ComposerProps } from '../Composer';
@@ -33,7 +34,7 @@ jest.mock('../../../../modules/gentle-keys', () => ({ loadKeysModule: () => mock
 const BASE = 'whisper-base';
 const MIC = 'Voice dictation';
 const STOP = 'Stop and transcribe';
-const props: ComposerProps = { disabled: false, working: false, onSend: async () => undefined, onStop: async () => undefined };
+const props: Omit<ComposerProps, 'work'> = { disabled: false, working: false, onSend: async () => undefined, onStop: async () => undefined };
 const input = () => screen.getByLabelText('Message to the agent');
 const press = (label: string) =>
   act(async () => {
@@ -46,6 +47,7 @@ const shortcut = () =>
 
 fakeTimeHere();
 
+let work: ComposerProps['work'];
 let fake: FakeVoice;
 let settings: VoiceSettings;
 let appStates: ((state: string) => void)[];
@@ -54,6 +56,7 @@ const openModels = jest.fn();
 const appGoes = (state: string) => act(async () => appStates.forEach((fn) => fn(state)));
 
 beforeEach(() => {
+  work = chatWith();
   openModels.mockClear();
   settings = new VoiceSettings(new MemoryStorage());
   setAppVoiceSettings(settings);
@@ -72,7 +75,7 @@ afterEach(() => {
 
 const composer = (given: Partial<ComposerProps> = {}) => (
   <OpenVoiceModelsContext.Provider value={openModels}>
-    <Composer {...props} {...given} />
+    <Composer {...props} work={work} {...given} />
   </OpenVoiceModelsContext.Provider>
 );
 
@@ -119,7 +122,7 @@ describe('with no usable model', () => {
     ['the shortcut', shortcut],
   ])('%s opens the Voice models page without asking for the microphone, and keeps the draft', async (_what, tap) => {
     await ready(null);
-    await render(composer({ initialText: 'Hi' }));
+    await render(composer({ work: chatWith('Hi') }));
     await tap();
     expect(openModels).toHaveBeenCalledTimes(1);
     nothingRecorded();
@@ -127,7 +130,7 @@ describe('with no usable model', () => {
 
   it('opens it when the selected model’s file is gone', async () => {
     await ready();
-    await render(composer({ initialText: 'Hi' }));
+    await render(composer({ work: chatWith('Hi') }));
     fake.files.disk.clear();
     await press(MIC);
     expect(openModels).toHaveBeenCalledTimes(1);
@@ -160,7 +163,7 @@ describe('with no usable model', () => {
 
 describe('while dictating', () => {
   it('a hardware Esc cancels, which the keys module catches only then', async () => {
-    await mount({ initialText: 'Hi' });
+    await mount({ work: chatWith('Hi') });
     expect(mockKeys.palette.at(-1) ?? false).toBe(false);
     await press(MIC);
     expect(mockKeys.palette.at(-1)).toBe(true);
@@ -215,7 +218,7 @@ describe('the language', () => {
 describe('the microphone permission', () => {
   it('denied: nothing records, the composer says so and opens the phone’s settings', async () => {
     const openSettings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
-    await mount({ initialText: 'Hi' });
+    await mount({ work: chatWith('Hi') });
     fake.recorder.answer = async () => false;
     await press(MIC);
     expect(fake.recorder.log).toEqual([]);
@@ -267,7 +270,7 @@ describe('the microphone permission', () => {
 describe('the dictation shortcut', () => {
   it('starts and stops dictation in the shown composer, like its mic, and never sends', async () => {
     const onSend = jest.fn(async () => undefined);
-    await mount({ onSend, initialText: 'Hi' });
+    await mount({ onSend, work: chatWith('Hi') });
     await shortcut();
     expect(screen.getByLabelText(STOP)).toBeTruthy();
     await shortcut();
@@ -280,8 +283,8 @@ describe('the dictation shortcut', () => {
     await ready();
     await render(
       <>
-        {composer({ shown: false, initialText: 'hidden' })}
-        {composer({ initialText: 'shown' })}
+        {composer({ shown: false, work: chatWith('hidden') })}
+        {composer({ work: chatWith('shown') })}
       </>,
     );
     const [hidden, shown] = screen.getAllByLabelText('Message to the agent');

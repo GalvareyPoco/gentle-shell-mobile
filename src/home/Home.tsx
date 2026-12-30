@@ -4,11 +4,11 @@ import { CommandCenter } from '../center/CommandCenter';
 import { useT } from '../i18n';
 import { surface } from '../screens/sessionSurface';
 import { COMPACT_SIDEBAR_WIDTH, SIDEBAR_DEFAULT_WIDTH } from '../shell/layout';
-import { Tile } from '../shell/Sidebar';
 import { useFleetSnapshot } from '../state/FleetContext';
 import { colors, space, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Button, EmptyState } from '../ui/common';
+import { Tile } from '../ui/Tile';
 import { homeTerminal, type HomeSidebar } from './home';
 
 export interface HomeProps {

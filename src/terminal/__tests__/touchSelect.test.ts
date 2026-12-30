@@ -1,5 +1,5 @@
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
-import { bridgeScript, runPage, type PageRow } from '../testPage';
+import { bridgeScript, runPage, type PageRow } from '../../testing/terminal/testPage';
 import { terminalPage } from '../page';
 
 fakeTimeHere();

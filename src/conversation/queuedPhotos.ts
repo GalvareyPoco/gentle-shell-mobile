@@ -1,3 +1,6 @@
+import { notDone } from '../relay/errors';
+import type { RelayMessage } from '../relay/protocol';
+import type { ConversationRelay } from './relayPort';
 import type { OutgoingImage, QueuedMessage, UserItem } from './types';
 
 interface Sent {
@@ -21,6 +24,20 @@ export class QueuedPhotos {
     return () => {
       this.sent = this.sent.filter((s) => s !== entry);
     };
+  }
+
+  queueing(text: string, images: readonly OutgoingImage[], send: () => Promise<RelayMessage>): Promise<RelayMessage> {
+    const forget = this.add(text, images);
+    const sent = send();
+    sent.then(
+      (record) => {
+        if ((record.data as { disposition?: unknown } | undefined)?.disposition === 'handled') forget();
+      },
+      (error: unknown) => {
+        if (notDone(error)) forget();
+      },
+    );
+    return sent;
   }
 
   delivered(item: Pick<UserItem, 'text' | 'images'>): void {
@@ -49,4 +66,14 @@ export class QueuedPhotos {
     }
     return out;
   }
+}
+
+const bySession = new WeakMap<ConversationRelay, Map<string, QueuedPhotos>>();
+
+export function queuedPhotosOf(relay: ConversationRelay, session: string): QueuedPhotos {
+  let map = bySession.get(relay);
+  if (!map) bySession.set(relay, (map = new Map()));
+  let photos = map.get(session);
+  if (!photos) map.set(session, (photos = new QueuedPhotos()));
+  return photos;
 }

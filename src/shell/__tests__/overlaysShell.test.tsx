@@ -7,8 +7,8 @@ import { NOTIFICATIONS_KEY, PhoneNotifications } from '../../notifications/servi
 import { TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
 import { toolsFleet } from '../../testing/toolsHost';
-import { fakeBack } from '../testBack';
-import { marksFleet, mountShell } from '../testShell';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 

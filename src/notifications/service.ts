@@ -6,7 +6,7 @@ import type { TabsState } from '../state/tabs';
 import { keepPendingAnswer } from './answers';
 import type { Notifier, TapTarget } from './notifier';
 import { changeState, dedupeKey } from './push/route';
-import { changes, notificationOf, statesOf, type States } from './transitions';
+import { changes, KINDS, notificationOf, statesOf, type Change, type States } from './transitions';
 
 export const NOTIFICATIONS_KEY = 'gentle-shell-mobile/notifications/v1';
 
@@ -15,7 +15,10 @@ export interface NotificationsState {
   denied: boolean;
   busy: boolean;
   error: string | null;
+  kinds: Readonly<Record<Change, boolean>>;
 }
+
+export const ALL_KINDS: NotificationsState['kinds'] = { 'needs-you': true, failed: true, finished: true };
 
 export interface PhoneNotificationsOptions {
   fleet: { snapshot(): FleetSnapshot; subscribe(listener: () => void): () => void };
@@ -33,7 +36,7 @@ export interface ShownLedger {
 const appActive = () => AppState.currentState === 'active';
 
 export class PhoneNotifications {
-  private current: NotificationsState = { enabled: false, denied: false, busy: false, error: null };
+  private current: NotificationsState = { enabled: false, denied: false, busy: false, error: null, kinds: ALL_KINDS };
   private readonly listeners = new Set<() => void>();
   private before: States = new Map();
   private stops: (() => void)[] = [];
@@ -100,6 +103,11 @@ export class PhoneNotifications {
     }
   }
 
+  async setKind(kind: Change, on: boolean): Promise<void> {
+    this.set({ kinds: { ...this.current.kinds, [kind]: on } });
+    await this.keep(this.current.enabled);
+  }
+
   routeTaps(handler: (target: TapTarget) => void): () => void {
     this.handler = handler;
     const waiting = this.pendingTap;
@@ -137,12 +145,13 @@ export class PhoneNotifications {
   }
 
   private fleetChanged(): void {
-    const after = statesOf(this.options.fleet.snapshot().machines);
+    const after = statesOf(this.options.fleet.snapshot().machines, this.before);
     const found = changes(this.before, after);
     this.before = after;
     if (!this.current.enabled) return;
     const shown = this.foreground() ? this.options.tabs.snapshot().active : null;
     for (const { key, seen, change } of found) {
+      if (!this.current.kinds[change]) continue;
       const once = dedupeKey(seen.sessionId, changeState(change));
       if (this.ledger?.seen(once)) continue;
       this.ledger?.mark(once);
@@ -154,14 +163,18 @@ export class PhoneNotifications {
   private async readKept(): Promise<boolean> {
     try {
       const raw = await this.options.storage.getItem(NOTIFICATIONS_KEY);
-      return !!raw && (JSON.parse(raw) as { enabled?: unknown }).enabled === true;
+      if (!raw) return false;
+      const { enabled, off } = JSON.parse(raw) as { enabled?: unknown; off?: unknown };
+      if (Array.isArray(off)) this.set({ kinds: { ...ALL_KINDS, ...Object.fromEntries(KINDS.filter((kind) => off.includes(kind)).map((kind) => [kind, false])) } });
+      return enabled === true;
     } catch {
       return false;
     }
   }
 
   private async keep(enabled: boolean): Promise<void> {
-    await this.options.storage.setItem(NOTIFICATIONS_KEY, JSON.stringify({ enabled })).catch(() => undefined);
+    const off = KINDS.filter((kind) => !this.current.kinds[kind]);
+    await this.options.storage.setItem(NOTIFICATIONS_KEY, JSON.stringify(off.length ? { enabled, off } : { enabled })).catch(() => undefined);
   }
 
   private set(part: Partial<NotificationsState>): void {

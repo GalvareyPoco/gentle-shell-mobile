@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { colors } from '../../theme';
 import { Surface } from '../Surface';
-import { tableDetails } from '../testing/fixtures';
-import { clone, flatStyle, lastEvent, onlyPrompt } from '../testing/surface';
+import { tableDetails } from '../../testing/genui/fixtures';
+import { clone, flatStyle, lastEvent, onlyPrompt } from '../../testing/genui/surface';
 
 const names = () => screen.getAllByText(/^(Alpha|Beta|Gamma)$/).map((n) => n.props.children);
 

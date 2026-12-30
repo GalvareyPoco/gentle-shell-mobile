@@ -2,8 +2,8 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
 import { MemoryStorage } from '../../machines/store';
 import { TabStore } from '../../state/tabs';
-import { fakeBack } from '../../shell/testBack';
-import { marksFleet, mountShell } from '../../shell/testShell';
+import { fakeBack } from '../../testing/shell/testBack';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { pump } from '../../testing/relayHarness';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));

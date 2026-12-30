@@ -27,5 +27,8 @@ export function useLanding(reduced: boolean) {
   const rests = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
     scrolled.current = event.nativeEvent.contentOffset.y;
   }, []);
-  return { page, scrolled, goTo, resized, taken, rests };
+  const keepIn = useCallback((most: number) => {
+    scrolled.current = Math.min(scrolled.current, most);
+  }, []);
+  return { page, scrolled, goTo, resized, taken, rests, keepIn };
 }

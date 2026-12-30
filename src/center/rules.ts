@@ -58,6 +58,8 @@ type Names = Readonly<Record<string, string>>;
 
 export const NO_ATTENTION: Attention = { working: [], finished: [], later: [] };
 
+export const outOfReach = (connection: ConnectionState): boolean => connection !== 'connected' && connection !== 'connecting';
+
 export function needsYou(machines: readonly MachineView[]): number {
   return machines.reduce((count, view) => count + openSessions(view).filter((entry) => stateOf(view.state, entry, false) === 'needs').length, 0);
 }
@@ -151,15 +153,16 @@ export function finds(query: string, session: Pick<CenterSession, 'title' | 'fol
 }
 
 const QUIET: ReadonlySet<CenterSessionState> = new Set(['idle', 'asleep', 'away']);
+const NOBODY: ReadonlySet<string> = new Set();
 
-export function machineBoxes(machines: readonly MachineView[], sessions: readonly CenterSession[], query: string, chosen: string | null): MachineBox[] {
+export function machineBoxes(machines: readonly MachineView[], sessions: readonly CenterSession[], query: string, chosen: string | null, tied: ReadonlySet<string> = NOBODY): MachineBox[] {
   const searching = query.trim() !== '';
   const boxes = machines.map((view) => {
     const box: MachineBox = { machineId: view.machine.id, name: view.machine.name, connection: view.state, count: 0, cards: [], folded: [] };
     for (const session of sessions) {
       if (session.machineId !== box.machineId || (searching && !finds(query, session))) continue;
       box.count++;
-      if (!searching && session.key !== chosen && QUIET.has(session.state)) box.folded.push(session);
+      if (!searching && session.key !== chosen && !tied.has(session.key) && QUIET.has(session.state)) box.folded.push(session);
       else box.cards.push(session);
     }
     return box;
@@ -192,7 +195,7 @@ export function attend(was: Attention, machines: readonly MachineView[], shown: 
         continue;
       }
       finished.delete(key);
-      if (key === shown || (hasFailed(entry) && entry.state !== 'waiting')) working.delete(key);
+      if ((key === shown && idle) || (hasFailed(entry) && entry.state !== 'waiting')) working.delete(key);
       else if (entry.state === 'working') working.add(key);
     }
   }
@@ -246,10 +249,21 @@ export function defaultPlace(known: readonly Place[], machines: readonly Machine
   return best ?? known[0] ?? null;
 }
 
+export const samePlace = (a: Place, b: Place): boolean => a.machineId === b.machineId && a.root === b.root;
+
+export function placeFor(picked: Place | null, offered: Place | null, known: readonly Place[], machines: readonly MachineView[]): Place | null {
+  const stillThere = (place: Place | null) => {
+    const view = place && machines.find(({ machine }) => machine.id === place.machineId);
+    if (!view) return null;
+    return known.find((other) => samePlace(other, place)) ?? (view.state === 'connected' ? null : place);
+  };
+  return stillThere(picked) ?? stillThere(offered) ?? defaultPlace(known, machines);
+}
+
 export const PANEL_WIDTH = 400;
 const MAP_MIN_WIDTH = 480;
-const CARD_MIN_WIDTH = 184;
-export const CARD_GAP = 8;
+const CARD_MIN_WIDTH = 176;
+export const COLUMN_GAP = 54;
 const COLUMNS_MOST = 3;
 
 export function mapBeside(width: number): boolean {
@@ -257,5 +271,5 @@ export function mapBeside(width: number): boolean {
 }
 
 export function columns(width: number): number {
-  return Math.max(1, Math.min(COLUMNS_MOST, Math.floor((width + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP))));
+  return Math.max(1, Math.min(COLUMNS_MOST, Math.floor((width + COLUMN_GAP) / (CARD_MIN_WIDTH + COLUMN_GAP))));
 }

@@ -12,9 +12,9 @@ import { toolsFleet } from '../../testing/toolsHost';
 import { BottomSheet } from '../../ui/BottomSheet';
 import { ResizeHandle } from '../Docked';
 import { windowClass } from '../layout';
-import { fakeBack } from '../testBack';
-import { mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { fakeBack } from '../../testing/shell/testBack';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
@@ -354,7 +354,7 @@ describe('the frame on a wide window', () => {
     const labels = within(screen.getByTestId('title-bar'))
       .getAllByRole('button')
       .map((b) => b.props.accessibilityLabel as string);
-    expect(labels[0]).toBe(screen.getByTestId('workspace-chip').props.accessibilityLabel);
+    expect(labels.slice(0, 2)).toEqual(['center-button', 'workspace-chip'].map((id) => screen.getByTestId(id).props.accessibilityLabel));
     expect(labels.slice(-4)).toEqual([expect.stringMatching(/^Notifications/), 'Floating terminal', 'Search', 'Menu']);
   });
 
@@ -499,7 +499,7 @@ describe('a phone (412 dp) keeps its layout', () => {
     const labels = within(screen.getByTestId('title-bar'))
       .getAllByRole('button')
       .map((b) => b.props.accessibilityLabel as string);
-    expect(labels.slice(1, 2)).toEqual(['Show Files sidebar']);
+    expect(labels.slice(0, 3)).toEqual([...['center-button', 'workspace-chip'].map((id) => screen.getByTestId(id).props.accessibilityLabel), 'Show Files sidebar']);
     await fireEvent.press(screen.getByTestId('workspace-chip'));
     const drawer = screen.getByLabelText('Sidebar');
     expect(within(drawer).queryByRole('button', { name: 'Agent' })).toBeNull();

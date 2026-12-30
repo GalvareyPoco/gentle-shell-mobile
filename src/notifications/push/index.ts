@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
-import { Linking, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import { loadUnifiedPushModule } from '../../../modules/gentle-unifiedpush';
+import { launchLinks } from '../launchLinks';
 import type { PhoneNotifications } from '../service';
 import { fetchHttp } from './api';
 import { PhonePush, type PushState } from './controller';
@@ -33,7 +34,7 @@ export function startPhonePush(service: PhoneNotifications): PhonePush | null {
       await notifier.prepare();
       return (await notifier.request()) === 'granted';
     },
-    linking: Linking,
+    linking: launchLinks,
     onTap: (target) => service.tap(target),
   });
   service.setDedupe(push);

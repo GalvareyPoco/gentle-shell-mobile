@@ -5,7 +5,7 @@ import { ProfileSheet } from '../../controls/sheets/ProfileSheet';
 import { FleetProvider } from '../../state/FleetContext';
 import { MemoryStorage } from '../../machines/store';
 import { TabStore } from '../../state/tabs';
-import { marksFleet, mountShell } from '../../shell/testShell';
+import { marksFleet, mountShell } from '../../testing/shell/testShell';
 import { EditProfilesContext } from '../../shell/EditProfilesContext';
 import { toolsFleet } from '../../testing/toolsHost';
 import { pump } from '../../testing/relayHarness';

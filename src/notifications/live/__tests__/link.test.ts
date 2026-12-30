@@ -1,5 +1,5 @@
 import { tapOfPushLink } from '../../push/route';
-import { machineView } from '../../push/testing/fakes';
+import { machineView } from '../../../testing/notifications/push/fakes';
 import { tapOfLiveLink } from '../link';
 
 const machines = [machineView('m1', 'box.tail1.ts.net'), machineView('m2', 'lab.tail1.ts.net', { via: 'box' })];

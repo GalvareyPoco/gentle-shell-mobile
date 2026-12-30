@@ -1,12 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { NEW_DRAFT } from '../center/talk';
 import { useT } from '../i18n';
-import { joinTexts } from '../conversation/queue';
-import { appDrafts } from '../conversation/ui/appDrafts';
+import { chatKey, NEW_CHAT } from '../conversation/chatWork';
+import { appChats } from '../conversation/ui/appChats';
 import { FolderPicker } from '../conversation/ui/FolderPicker';
-import { useDraftsLoaded } from '../conversation/ui/hooks';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { colors, radius, space, touch, type } from '../theme';
 import { Button, EmptyState, SectionLabel } from '../ui/common';
@@ -30,23 +28,8 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
   const fleet = useFleet();
   const { machines } = useFleetSnapshot();
   const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const [drafts] = useState(appDrafts);
-  useDraftsLoaded(drafts);
-  const [typed, setTyped] = useState<string | null>(null);
-  const text = typed ?? drafts.get(NEW_DRAFT)?.text ?? '';
-  const write = (next: string) => {
-    setTyped(next);
-    drafts.set(NEW_DRAFT, next);
-  };
-  useEffect(
-    () =>
-      drafts.onReturned(NEW_DRAFT, (back) => {
-        const both = joinTexts(back.text, drafts.get(NEW_DRAFT)?.text ?? '');
-        drafts.set(NEW_DRAFT, both);
-        setTyped(both);
-      }),
-    [drafts],
-  );
+  const [work] = useState(() => appChats().chat(NEW_CHAT));
+  const text = useSyncExternalStore(work.subscribe, () => work.draft?.text ?? '');
   const chosen =
     machines.find((m) => m.machine.id === picked && m.state === 'connected') ?? (picked ? undefined : machines.find((m) => m.state === 'connected'));
   const client = chosen ? fleet.client(chosen.machine.id) : undefined;
@@ -116,7 +99,7 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
             <View style={styles.composer}>
               <TextInput
                 value={text}
-                onChangeText={write}
+                onChangeText={(next) => work.write(next)}
                 placeholder={t('session.tab.placeholder')}
                 accessibilityLabel={t('native.new_session.first_message')}
                 multiline
@@ -133,7 +116,8 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
                 machineName={chosen.machine.name}
                 start={chosen.machine.id === machineId ? cwd : undefined}
                 onOpened={(sessionId, cwd) => {
-                  drafts.clear(NEW_DRAFT);
+                  work.passAttached(chatKey(client, sessionId));
+                  work.clear();
                   onOpened(chosen.machine.id, sessionId, cwd, text.trim());
                 }}
               />

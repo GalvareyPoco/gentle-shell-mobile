@@ -9,8 +9,8 @@ import type { SessionEntry } from '../../relay/protocol';
 import { LayoutStore } from '../../state/layout';
 import { tabKey, TabStore } from '../../state/tabs';
 import { pump } from '../../testing/relayHarness';
-import { mountShell } from '../testShell';
-import { restoreWindow, setWindow } from '../testWindow';
+import { mountShell } from '../../testing/shell/testShell';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 
 const mockDrawn: string[] = [];
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));

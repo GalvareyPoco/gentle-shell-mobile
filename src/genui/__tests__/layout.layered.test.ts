@@ -1,5 +1,5 @@
 import { layered, type LayoutNode } from '../layout/layered';
-import { overlaps } from '../testing/geometry';
+import { overlaps } from '../../testing/genui/geometry';
 
 const box = (id: string, w = 100, h = 40): LayoutNode => ({ id, w, h, x: 0, y: 0 });
 

@@ -14,6 +14,7 @@ import { alpha, colors, space, touch, type } from '../theme';
 import { Button, styles as common } from '../ui/common';
 import { Ico, type IcoName } from '../ui/Lucide';
 import { MachinesScreen } from './MachinesScreen';
+import { AppUpdateSection } from '../settings/AppUpdateSection';
 import { GentleAiSection } from '../settings/GentleAiSection';
 import { GentleShellSection } from '../settings/GentleShellSection';
 import { MachineDesktop } from '../settings/MachineDesktop';
@@ -192,6 +193,7 @@ function UpdatesPage() {
   const fleet = useFleet();
   return (
     <ScrollView style={common.screen} contentContainerStyle={styles.page}>
+      <AppUpdateSection />
       <MachineDesktop>{(link, m) => <UpdatesSection link={link} machine={m.machine.name} machineId={m.machine.id} host={fleet.client(m.machine.id) ?? null} />}</MachineDesktop>
     </ScrollView>
   );

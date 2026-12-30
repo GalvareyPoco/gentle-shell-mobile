@@ -9,10 +9,13 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 
 import { colors, motion } from '../theme';
 import { useTheme } from '../theme/store';
+
+const SETTLE_MS = 220;
 
 export function Appear({ children, style, enabled = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; enabled?: boolean }) {
   useTheme();
@@ -29,19 +32,27 @@ export function Appear({ children, style, enabled = true }: { children: ReactNod
   return <Animated.View style={[style, still ? null : animated]}>{children}</Animated.View>;
 }
 
-export function PulseDot({ color, size = 8, label }: { color: string; size?: number; label?: string }) {
-  useTheme();
-  const reduced = useReducedMotion();
+export function usePulse(on: boolean): SharedValue<number> {
   const o = useSharedValue<number>(motion.pulse.max);
   useEffect(() => {
-    if (reduced) return;
+    if (!on) {
+      o.value = withTiming(motion.pulse.max, { duration: SETTLE_MS });
+      return;
+    }
     o.value = withRepeat(
       withTiming(motion.pulse.min, { duration: motion.pulse.period / 2, easing: Easing.inOut(Easing.sin) }),
       -1,
       true,
     );
     return () => cancelAnimation(o);
-  }, [reduced, o]);
+  }, [on, o]);
+  return o;
+}
+
+export function PulseDot({ color, size = 8, label }: { color: string; size?: number; label?: string }) {
+  useTheme();
+  const reduced = useReducedMotion();
+  const o = usePulse(!reduced);
   const animated = useAnimatedStyle(() => ({ opacity: o.value }));
   const dot = { width: size, height: size, borderRadius: size / 2, backgroundColor: color };
   return (

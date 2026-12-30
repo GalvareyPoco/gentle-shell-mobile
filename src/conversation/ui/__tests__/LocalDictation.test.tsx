@@ -3,8 +3,9 @@ import { Profiler } from 'react';
 import { AppState, StyleSheet } from 'react-native';
 
 import { MemoryStorage } from '../../../machines/store';
+import { chatWith } from '../../../testing/chatWork';
 import { setAppLocalVoice } from '../../../voice/local/app';
-import { fakeVoice, type FakeVoice } from '../../../voice/local/testing/voice';
+import { fakeVoice, type FakeVoice } from '../../../testing/voice/local/voice';
 import { setAppVoiceSettings, VoiceSettings } from '../../../voice/settings';
 import { Composer } from '../Composer';
 
@@ -36,7 +37,7 @@ async function mount() {
   await fake.voice.store.select(BASE);
   setAppLocalVoice(fake.voice);
   const onSend = jest.fn(async () => undefined);
-  const view = await render(<Composer disabled={false} working={false} onSend={onSend} onStop={async () => undefined} initialText="Hello world" />);
+  const view = await render(<Composer disabled={false} working={false} onSend={onSend} onStop={async () => undefined} work={chatWith('Hello world')} />);
   await fireEvent(input(), 'selectionChange', { nativeEvent: { selection: { start: 5, end: 5 } } });
   return { onSend, view };
 }
@@ -203,9 +204,10 @@ describe('the live waveform', () => {
     await fake.voice.store.select(BASE);
     setAppLocalVoice(fake.voice);
     const renders = jest.fn();
+    const work = chatWith();
     await render(
       <Profiler id="composer" onRender={renders}>
-        <Composer disabled={false} working={false} onSend={async () => undefined} onStop={async () => undefined} />
+        <Composer work={work} disabled={false} working={false} onSend={async () => undefined} onStop={async () => undefined} />
       </Profiler>,
     );
     await press(MIC);
@@ -268,7 +270,7 @@ it('shows a warning above the message box, where the listening line was', async 
 it('shows a failed send above the message box too', async () => {
   const onSend = jest.fn().mockRejectedValue(new Error('The machine is offline'));
   setAppLocalVoice(null);
-  await render(<Composer disabled={false} working={false} onSend={onSend} onStop={async () => undefined} initialText="Hello" />);
+  await render(<Composer disabled={false} working={false} onSend={onSend} onStop={async () => undefined} work={chatWith('Hello')} />);
   await press('Send');
   const shown = JSON.stringify(screen.toJSON());
   expect(shown.indexOf('The machine is offline')).toBeGreaterThan(-1);

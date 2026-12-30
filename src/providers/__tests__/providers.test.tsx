@@ -4,7 +4,7 @@ import { AppState, Linking } from 'react-native';
 import { FakeConnection } from '../../relay/fakeTransport';
 import type { RelayMessage } from '../../relay/protocol';
 import { FleetProvider } from '../../state/FleetContext';
-import { marksFleet } from '../../shell/testShell';
+import { marksFleet } from '../../testing/shell/testShell';
 import { fakeRelay, pump } from '../../testing/relayHarness';
 import { groupProviders, parseLoginMessage, providerInitial } from '../model';
 import { ProvidersPanel, ProvidersScreen, SIGN_IN_LINK_MAX_LENGTH } from '../ProvidersScreen';
