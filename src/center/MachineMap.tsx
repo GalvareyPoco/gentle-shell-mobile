@@ -8,7 +8,7 @@ import type { Names } from './live/names';
 import type { Message, Tie } from './live/traffic';
 import { CenterMap } from './map/CenterMap';
 import type { Pressed } from './map/MapCard';
-import { INSET } from './map/mapLayout';
+import { INSET } from './mapShape';
 import { NothingFound, Search } from './map/Search';
 import { useMapLayout } from './map/useMapLayout';
 import { columns, type CenterSession } from './rules';

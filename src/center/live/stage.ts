@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { cancelAnimation, Easing, makeMutable, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import type { MapLayout } from '../map/mapLayout';
+import type { MapLayout } from '../mapShape';
 import { planMoves, type Plan } from './moves';
 import type { Sight } from './ways';
 

@@ -9,7 +9,7 @@ import { messageColor } from '../live/names';
 import { QUINT, type At } from '../live/stage';
 import { ARRIVAL, type Message } from '../live/traffic';
 import { dashesOf, HEAD, tapOf, twoLines, type Arrow } from '../live/ways';
-import type { MapLayout } from './mapLayout';
+import type { MapLayout } from '../mapShape';
 
 const WIDE = 2;
 const THICK = 4;

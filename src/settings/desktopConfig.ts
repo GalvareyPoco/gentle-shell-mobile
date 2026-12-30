@@ -206,7 +206,7 @@ export async function writeConfig(port: DesktopConfigWritePort, token: WritableS
 
 export type Written = { ok: true; result: SetConfigResult };
 export type Unwritten = { ok: false; kind: 'blocked' | 'refused' | 'conflict' | 'busy' | 'unknown' | 'unreachable'; why: string };
-export type WriteResult = Written | Unwritten | { ok: false; kind: 'locked'; why: string };
+type WriteResult = Written | Unwritten | { ok: false; kind: 'locked'; why: string };
 
 export interface StoreOperation<S extends ConfigStoreName> {
   write(store: S, data: Rec, opts: { target?: WriteTarget; kind: WriteKind }): Promise<Written | Unwritten>;
@@ -275,10 +275,12 @@ export class StoreWriter<S extends ConfigStoreName = ConfigStoreName> {
   begin(): StoreOperation<S> | null {
     if (this.lock) return null;
     this.lock = true;
+    let ended = false;
     return {
-      write: (store, data, opts) => this.send(store, data, opts),
+      write: async (store, data, opts) => (ended ? { ok: false, kind: 'blocked', why: t('native.guard.not_minted') } : this.send(store, data, opts)),
       end: () => {
-        this.lock = false;
+        if (!ended) this.lock = false;
+        ended = true;
       },
     };
   }
@@ -321,7 +323,7 @@ export function writeOutcome(error: unknown): 'refused' | 'unknown' {
   return 'unknown';
 }
 
-export function configErrorCode(error: unknown): string | null {
+function configErrorCode(error: unknown): string | null {
   return error instanceof DesktopRequestError ? error.code : null;
 }
 

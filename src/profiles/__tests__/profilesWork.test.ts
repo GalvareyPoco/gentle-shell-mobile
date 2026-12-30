@@ -130,6 +130,26 @@ describe('two operations asked at once', () => {
   });
 });
 
+describe('an operation whose drawing fails', () => {
+  it.each([
+    ['as it begins', 0],
+    ['as it ends', 1],
+  ])('%s: the next one is made', async (_when, draws) => {
+    const env = await openWork({ selected: 'fast' });
+    const push = env.drawn.push.bind(env.drawn);
+    let left = draws;
+    jest.spyOn(env.drawn, 'push').mockImplementation((state) => {
+      if (state.busy === (draws === 0) && left-- === 0) throw new Error('no screen');
+      return push(state);
+    });
+    left = 0;
+    await expect(env.work.run({ kind: 'rename', name: 'balanced' })).rejects.toThrow('no screen');
+    await env.run({ kind: 'new', name: 'night' });
+    expect(env.writtenStores()).toEqual(['profiles']);
+    expect(env.work.state).toMatchObject({ busy: false, selected: 'night' });
+  });
+});
+
 describe('one operation at a time, its rereads and follow-ups included', () => {
   const PINNED = { selected: 'fast', prepare: (fake: Desktop['fake']) => void (fake.pins = { local: 'fast', repo: null }) };
   const HELD: [string, Operation, (r: Sent) => boolean, ((env: Env) => void)?][] = [

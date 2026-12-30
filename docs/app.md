@@ -594,11 +594,13 @@ bottom.
   opens it over the map, which stays where it was. It has its own field, Open
   session and Later at its bottom. The next question comes in the same sheet,
   and it closes when none is left. Closing it gives the field at the bottom
-  back to who it wrote to. Going to a conversation with it open leaves it closed
-  on coming back, and the field at the bottom writes to its session. It is still
-  open, with what was written, when Android makes the screen again (a change of
-  the system's text size): `Talk.sheetLeft`, in memory only. While it is open the screen reader goes to it and not to what
-  is under it, and it comes back to the card after. Back closes it.
+  back to who it wrote to, with what was written there; what was written in the
+  sheet is there when it opens again. Going to a conversation with it open
+  closes it in the same way. It is still open, with what was written, when
+  Android makes the screen again (a change of the system's text size), and after
+  the window was wide for a while: `Talk` keeps it, in memory only. While it is
+  open the screen reader goes to it and not to what is under it, and it comes
+  back to the card after. Back closes it.
 - **What a question is about** (`About.tsx`) comes before it: what you asked,
   then what the agent says of it; when it says nothing, the last it said and
   did before asking. Only what is known: with nothing, there is no such part.
@@ -619,6 +621,9 @@ and the sheet of a session are only the phone's: here the panel does that.
   (`byTheColumns` in `ways.ts`). It is drawn in pieces, each hung from the card
   it is by, and pressed in the room beside who got the message.
 - What the person writes comes down from the field, by the left of the boxes.
+- A sheet open when the window gets wide goes to the panel. Leaving the panel
+  then gives the field back to who the phone's had, and leaving that one leaves
+  nobody chosen.
 - The last message is under the map. The panel doesn't cover the map, so its
   lights go on with a session chosen; "What they said" does.
 
@@ -650,8 +655,8 @@ bottom tab bar.
     their text only as far as it fits (`growthIn` in `src/theme/tokens.ts`),
     as in the other rows of a fixed height of the shell. On a phone the chip
     shrinks before a button leaves the bar, and to keep room for its name it
-    drops its dot first, then its folder icon, then its chevron (`chipShows`);
-    its label says the same words either way.
+    drops its folder icon first, then its chevron, and its dot last
+    (`chipShows`); its label says the same words either way.
   - `CenterButton.tsx`, the phone app's own: the Command center's icon at the
     left of the title bar, on a phone and in the thin bar of the docked layout.
     It does what the sidebar's "Command center" row does and is selected while
@@ -669,7 +674,9 @@ bottom tab bar.
       message's colour, also with a chat shown. It follows the sessions'
       letters with an engine of its own (`flashes` in `center/context.ts`), so
       the Center's lights run only while the Center is seen. One flash at a
-      time: of those that come during one, only the last flashes after it.
+      time: of those that come during one, only the last flashes after it. One
+      that was there when the button is first shown, or made again, isn't
+      flashed.
     - With reduced motion there is the colour and the number, no motion. In
       the background, or with a sheet, a drawer or another screen over the bar,
       nothing moves, and what came meanwhile isn't flashed after.
@@ -978,7 +985,8 @@ which borrows a session there.
   ("Nothing was written: …") a store that is not `ok` (except the explicit
   seed of a `missing` one), one that would not come back as read or whose
   answer text is missing, one whose last write's outcome is unknown, one
-  being read again, and any write while another is in flight. The token's
+  being read again, and, through one `StoreWriter`, any write while another
+  operation is under way. The token's
   type can't be named outside that module and `writeConfig` refuses one the
   guard did not mint, so no screen can write around it. The token is
   checked again when the session is live, right before sending: if the

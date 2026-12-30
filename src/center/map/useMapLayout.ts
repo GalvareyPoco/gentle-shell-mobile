@@ -6,8 +6,9 @@ import { type } from '../../theme';
 import type { Names } from '../live/names';
 import type { Tie } from '../live/traffic';
 import { tiedKeys, toldInWords } from '../live/ways';
+import { PART, type MapLayout } from '../mapShape';
 import { machineBoxes, type CenterSession, type MachineBox } from '../rules';
-import { layoutMap, PART, type MapLayout } from './mapLayout';
+import { layoutMap } from './mapLayout';
 
 const BODY = 14;
 

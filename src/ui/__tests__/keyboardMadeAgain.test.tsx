@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react-native';
-import { StyleSheet, View } from 'react-native';
+import { useLayoutEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, * as reanimated from 'react-native-reanimated';
 
 import { fakeTimeHere } from '../../testing/fakeTimeHere';
@@ -42,6 +43,20 @@ afterEach(() => {
   keyboard.restore();
   app.restore();
 });
+
+function Up() {
+  const { lift: covers, up, ref, onLayout } = useKeyboardLift();
+  return (
+    <View ref={ref} onLayout={onLayout}>
+      <Text testID="up">{`${up} ${covers}`}</Text>
+    </View>
+  );
+}
+
+function AsItComes({ run }: { run(): unknown }) {
+  useLayoutEffect(() => void run(), [run]);
+  return null;
+}
 
 describe('the whole screen begins', () => {
   it('a keyboard known only from before is not taken, not even on coming back to the front, until one shows here; then what opens over it is', async () => {
@@ -88,5 +103,46 @@ describe('the whole screen begins', () => {
     });
     await shown.rerender(<Probe id="first" />);
     expect(await lift()).toBe(FRAME);
+  });
+});
+
+describe('between a view’s first drawing and its listening', () => {
+  const comes = async (run: () => unknown) => {
+    await render(
+      <>
+        <Probe id="first" />
+        <Up />
+        <AsItComes run={run} />
+      </>,
+    );
+  };
+  const says = () => screen.getByTestId('up').props.children as unknown;
+
+  it('a keyboard that shows is taken, as one shown here', async () => {
+    screenBegins();
+    screenBegins();
+    await comes(() => keyboard.show(300));
+    expect(says()).toBe('true 300');
+    expect(await lift()).toBe(300);
+    await keyboard.hide();
+    expect(says()).toBe('false 0');
+    expect(await lift()).toBe(0);
+  });
+
+  it('one that moves is taken where it is now, and one that hides is let go', async () => {
+    screenBegins();
+    await keyboard.show(300);
+    await comes(() => keyboard.show(280));
+    expect(says()).toBe('true 280');
+    await screen.unmount();
+    await comes(() => keyboard.hide());
+    expect(says()).toBe('false 0');
+  });
+
+  it('nothing is taken from one known only from before', async () => {
+    keyboard.behind(300);
+    screenBegins();
+    await comes(() => undefined);
+    expect(says()).toBe('false 0');
   });
 });

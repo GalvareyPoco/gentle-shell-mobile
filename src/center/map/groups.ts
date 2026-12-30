@@ -1,5 +1,5 @@
+import type { MapItem } from '../mapShape';
 import type { CenterSession, CenterSessionState } from '../rules';
-import type { MapItem } from './mapLayout';
 
 export const GROUPS = ['needs', 'failed', 'working', 'review', 'paused'] as const;
 

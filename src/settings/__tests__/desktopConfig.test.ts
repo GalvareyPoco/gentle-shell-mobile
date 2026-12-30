@@ -173,6 +173,53 @@ describe('the write choke point: only a token the guard mints from the current s
   });
 });
 
+describe('an operation, from begin() to its end()', () => {
+  const data = { kind: 'gentle-pi.agent_model_profiles', version: 1, profiles: {} };
+  const setup = () => {
+    const p = { request: jest.fn(), configWrite: jest.fn(async () => Promise.reject(new LinkNotLiveError(5000))) };
+    const s = parseConfigState(answered(`${DOC}}`), 'profiles');
+    return { p, writer: new StoreWriter(p, () => s) };
+  };
+
+  it('writes as many times as it needs, and leaves the lock to the next one at its end', async () => {
+    const { p, writer } = setup();
+    const operation = writer.begin()!;
+    await operation.write('profiles', data, { kind: 'replace' });
+    await operation.write('profiles', data, { kind: 'replace' });
+    expect(p.configWrite).toHaveBeenCalledTimes(2);
+    expect(writer.begin()).toBeNull();
+    operation.end();
+    expect(writer.begin()).not.toBeNull();
+  });
+
+  it('ended twice, doesn’t free the lock of the one that came after it', async () => {
+    const { p, writer } = setup();
+    const first = writer.begin()!;
+    first.end();
+    const second = writer.begin()!;
+    first.end();
+    expect(writer.locked).toBe(true);
+    expect(writer.begin()).toBeNull();
+    expect(await writer.write('profiles', data, { kind: 'replace' })).toEqual({ ok: false, kind: 'locked', why: '' });
+    second.end();
+    expect(writer.locked).toBe(false);
+    expect(p.configWrite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['with nobody writing', false],
+    ['while another one is under way', true],
+  ])('writes nothing once ended, %s', async (_when, another) => {
+    const { p, writer } = setup();
+    const ended = writer.begin()!;
+    ended.end();
+    if (another) writer.begin();
+    expect(await ended.write('profiles', data, { kind: 'replace' })).toEqual({ ok: false, kind: 'blocked', why: expect.stringMatching(/already used\)\. Nothing was sent/) });
+    expect(p.configWrite).not.toHaveBeenCalled();
+    expect(writer.locked).toBe(another);
+  });
+});
+
 describe('writeOutcome: a failed write either surely wrote nothing or its outcome is unknown', () => {
   it.each([
     ['a refusal from Gentle Shell', new DesktopRequestError('disk full', 'write_failed'), 'refused'],

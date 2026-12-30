@@ -9,7 +9,7 @@ import { messageColor, type Names } from '../live/names';
 import { QUINT } from '../live/stage';
 import { ARRIVAL, TRAVEL, type Light } from '../live/traffic';
 import { inSight, lengthOf, noteAt, pointAt, standsAt, wayOf, type Arrow, type At, type NoteSpot, type Sight } from '../live/ways';
-import type { MapLayout, Spot } from './mapLayout';
+import type { MapLayout, Spot } from '../mapShape';
 
 const HEAD = 7;
 const TRAIL = [

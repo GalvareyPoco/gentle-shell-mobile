@@ -56,9 +56,8 @@ const nameGrows = () => growthIn(CHIP - 2, type.tab);
 function chipShows(room: number, fontScale: number, dot: boolean) {
   const least = NAME_LEAST * type.tab * Math.min(nameGrows(), Math.max(1, fontScale));
   const icon = CHIP_ICON + CHIP_PAD.gap;
-  const bare = room - CHIP_PAD.left - CHIP_PAD.right - 2;
-  const both = bare - 2 * icon;
-  return { dot: dot && both - CHIP_DOT - CHIP_PAD.gap >= least, folder: both >= least, chevron: bare - icon >= least };
+  const beside = room - CHIP_PAD.left - CHIP_PAD.right - 2 - (dot ? CHIP_DOT + CHIP_PAD.gap : 0);
+  return { dot: dot && beside >= least, chevron: beside - icon >= least, folder: beside - 2 * icon >= least };
 }
 
 function chipLabel(t: Translate, name: string | null, elsewhere: TopBarProps['elsewhere']): string {

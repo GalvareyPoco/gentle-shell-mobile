@@ -1,6 +1,7 @@
 import type { SessionSubagent } from '../../../relay/protocol';
 import { countGroups, firstLit, lights } from '../groups';
-import { layoutMap, type MapItem, type MapWanted } from '../mapLayout';
+import type { MapItem } from '../../mapShape';
+import { layoutMap, type MapWanted } from '../mapLayout';
 import type { CenterSession, CenterSessionState, MachineBox } from '../../rules';
 
 const session = (id: string, state: CenterSessionState = 'working', over: Partial<CenterSession> = {}): CenterSession => ({ key: `m1/${id}`, machineId: 'm1', machineName: 'Box', sessionId: id, title: id, folder: 'shop', state, ...over });

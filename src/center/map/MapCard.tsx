@@ -8,10 +8,10 @@ import { themed, useTheme } from '../../theme/store';
 import { Ico } from '../../ui/Lucide';
 import { PulseDot } from '../../ui/motion';
 import { crewColor, STATES, SubagentWord } from '../CrewCards';
+import type { Spot } from '../mapShape';
 import { NumberBadge, TodoLine } from '../parts';
 import type { CenterSession } from '../rules';
 import { fillEach, stateColor, stateWord } from '../words';
-import type { Spot } from './mapLayout';
 
 export const DIM = 0.28;
 const DOT = 7;

@@ -197,14 +197,15 @@ export class ProfilesWork {
       this.refusedMeanwhile = true;
       return this.update({ status: { text: t('native.profiles.under_way'), tone: 'bad' } });
     }
-    this.operation = held;
-    this.refusedMeanwhile = false;
-    this.lastSaid = this.now.status;
-    this.saved = null;
-    this.update({ busy: true });
     try {
+      this.operation = held;
+      this.refusedMeanwhile = false;
+      this.lastSaid = this.now.status;
+      this.saved = null;
+      this.update({ busy: true });
       await run();
     } finally {
+      this.operation = null;
       held.end();
       this.saved = null;
       this.update({ busy: false, ...(this.refusedMeanwhile ? { status: this.lastSaid } : {}) });

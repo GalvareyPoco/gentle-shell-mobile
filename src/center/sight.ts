@@ -3,7 +3,7 @@ import type { LayoutChangeEvent } from 'react-native';
 
 import { useLanding } from './landing';
 import type { Sight } from './live/ways';
-import type { Spot } from './map/mapLayout';
+import type { Spot } from './mapShape';
 
 const LOOKS_MS = 100;
 const ALL: Sight = { top: -Infinity, bottom: Infinity };

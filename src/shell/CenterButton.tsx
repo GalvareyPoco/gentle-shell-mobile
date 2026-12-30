@@ -124,12 +124,11 @@ function Flashes({ letters, on }: { letters: Letters; on: boolean }) {
     return () => letters.watch(false);
   }, [letters, on]);
   const newest = useSyncExternalStore(letters.subscribe, () => letters.snapshot().lights.at(-1));
-  const [flash, setFlash] = useState<{ light: Light; over: boolean } | null>(null);
-  if (flash && !flash.over && !on) setFlash({ ...flash, over: true });
-  if (on && newest && (!flash || (flash.over && newest.id > flash.light.id))) setFlash({ light: newest, over: false });
-  if (!on || !flash || flash.over) return null;
-  const { light } = flash;
-  return <Flash key={light.id} wait={letters.arrivesIn(light)} color={messageColor(light.message)} onOver={() => setFlash({ light, over: true })} />;
+  const [{ light, last }, setFlash] = useState<{ light: Light | null; last: number }>(() => ({ light: null, last: letters.snapshot().latest?.id ?? 0 }));
+  if (light && !on) setFlash({ light: null, last });
+  if (on && !light && newest && newest.id > last) setFlash({ light: newest, last: newest.id });
+  if (!on || !light) return null;
+  return <Flash key={light.id} wait={letters.arrivesIn(light)} color={messageColor(light.message)} onOver={() => setFlash({ light: null, last })} />;
 }
 
 function Flash({ wait, color, onOver }: { wait: number; color: string; onOver(): void }) {

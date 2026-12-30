@@ -1,5 +1,6 @@
 import { planMoves } from '../live/moves';
-import { layoutMap, type MapLayout, type MapWanted } from '../map/mapLayout';
+import { layoutMap, type MapWanted } from '../map/mapLayout';
+import type { MapLayout } from '../mapShape';
 import type { CenterSession, MachineBox } from '../rules';
 
 const session = (id: string, over: Partial<CenterSession> = {}): CenterSession => ({ key: id, machineId: 'm1', machineName: 'Box', sessionId: id, title: id, folder: 'shop', state: 'working', ...over });

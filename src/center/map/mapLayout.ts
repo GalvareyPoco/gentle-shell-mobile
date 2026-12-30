@@ -1,73 +1,19 @@
-import type { SessionSubagent } from '../../relay/protocol';
 import { onCard } from '../crew';
+import { agentKey, BETWEEN_CARDS, cardList, cardsShown, INSET, PART, type BoxSpot, type Kind, type MapItem, type MapLayout, type MapLine, type Spot, type Standing } from '../mapShape';
 import { COLUMN_GAP, outOfReach, type CenterSession, type MachineBox } from '../rules';
 
 const EDGE = 8;
-export const INSET = 12;
 const GUTTER = 54;
 const RAIL_EDGE = 2;
 const HANG = 8;
 const HANGS_IN = 26;
 const LINE_IN = 13;
-export const BETWEEN_CARDS = 16;
 const BETWEEN_BOXES = 27;
 const TOUCH = 44;
 const LINE = 18;
 const SMALL_LINE = 16;
 const TWO_LINES_FROM = 1.5;
 const AGENTS_MOST = 3;
-
-export const PART = 30;
-
-export interface Spot {
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-interface Standing extends Spot {
-  key: string;
-  machineId: string;
-  sessions: readonly CenterSession[];
-}
-
-type Kind =
-  | { kind: 'card' | 'quiet'; session: CenterSession; told?: string; why?: string }
-  | { kind: 'agent'; session: CenterSession; subagent: SessionSubagent }
-  | { kind: 'more'; session: CenterSession; count: number }
-  | { kind: 'retry'; name: string }
-  | { kind: 'fold'; open: boolean }
-  | { kind: 'rest'; list: string };
-
-export type MapItem = Standing & Kind;
-
-export type Point = readonly [x: number, y: number];
-
-export interface MapLine {
-  key: string;
-  from: string;
-  to: string;
-  points: readonly [Point, Point, Point];
-}
-
-export interface BoxSpot extends Spot {
-  box: MachineBox;
-  head: number;
-}
-
-export interface MapLayout {
-  boxes: readonly BoxSpot[];
-  items: readonly MapItem[];
-  lines: readonly MapLine[];
-  width: number;
-  height: number;
-  scale: number;
-  titleLines: number;
-  head: number;
-  rail: { left: number; right: number };
-  columns: { count: number; left: number; step: number };
-}
 
 export interface MapWanted {
   boxes: readonly MachineBox[];
@@ -78,12 +24,6 @@ export interface MapWanted {
   scale: number;
   across?: number;
 }
-
-const cardList = (machineId: string): string => `${machineId}/cards`;
-
-export const cardsShown = ({ machineId, cards }: MachineBox, most: ReadonlyMap<string, number>): CenterSession[] => cards.slice(0, most.get(cardList(machineId)) ?? PART);
-
-export const agentKey = (sessionKey: string, id: string): string => JSON.stringify([sessionKey, id]);
 
 function sizesAt(scale: number) {
   const titleLines = scale >= TWO_LINES_FROM ? 2 : 1;

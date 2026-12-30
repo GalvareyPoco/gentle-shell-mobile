@@ -84,6 +84,12 @@ function onShown(was: ScreenKeyboard, top: number | null): ScreenKeyboard {
 
 const onHidden = (was: ScreenKeyboard): ScreenKeyboard => (was.is === 'up' ? HIDDEN[was.shown] : was);
 
+function sinceDrawn(was: ScreenKeyboard): ScreenKeyboard {
+  const now = upNow('before');
+  if (!now) return onHidden(was);
+  return sameKeyboard(was, now) ? was : onShown(was, topOf(now));
+}
+
 const topOf = (keyboard: ScreenKeyboard): number | null => (keyboard.is === 'up' ? keyboard.top : null);
 
 function sameKeyboard(a: ScreenKeyboard, b: ScreenKeyboard): boolean {
@@ -126,6 +132,7 @@ function useScreenKeyboard(onMoved: () => void): ScreenKeyboard {
       become(onForeground(active));
       if (active) onMoved();
     });
+    become(sinceDrawn(current.current));
     return () => {
       subs.forEach((sub) => sub.remove());
       stop();

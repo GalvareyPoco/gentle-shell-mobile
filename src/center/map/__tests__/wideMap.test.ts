@@ -2,7 +2,8 @@ import type { SessionSubagent } from '../../../relay/protocol';
 import { planMoves } from '../../live/moves';
 import { Traffic, type Message, type Party } from '../../live/traffic';
 import { arrowsOn, tapOf, wayOf, type Arrow, type At } from '../../live/ways';
-import { layoutMap, type MapLayout, type MapWanted, type Spot } from '../mapLayout';
+import type { MapLayout, Spot } from '../../mapShape';
+import { layoutMap, type MapWanted } from '../mapLayout';
 import type { CenterSession, MachineBox } from '../../rules';
 
 const session = (id: string, over: Partial<CenterSession> = {}): CenterSession => ({ key: id, machineId: 'm1', machineName: 'Box', sessionId: id, title: id, folder: 'shop', state: 'working', ...over });

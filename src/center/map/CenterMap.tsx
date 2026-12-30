@@ -16,6 +16,7 @@ import type { Names } from '../live/names';
 import { useStage } from '../live/stage';
 import type { Message } from '../live/traffic';
 import { arrowsOn, wayOf, type Sight } from '../live/ways';
+import type { BoxSpot, MapItem, MapLayout, MapLine } from '../mapShape';
 import { useReconnect } from '../reconnect';
 import { totals, type CenterSession } from '../rules';
 import { countWords, joined } from '../words';
@@ -23,7 +24,6 @@ import { Arrows, ArrowTaps } from './Arrows';
 import { lights, type Group } from './groups';
 import { Lights } from './Lights';
 import { DIM, MapAgent, MapCard, type Pressed } from './MapCard';
-import type { BoxSpot, MapItem, MapLayout, MapLine } from './mapLayout';
 
 export interface CenterMapProps {
   layout: MapLayout;

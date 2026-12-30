@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react-n
 import { AppState, Dimensions, StyleSheet } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
 
+import { Letters } from '../../center/live/letters';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
 import type { RelayMessage, SessionEntry } from '../../relay/protocol';
 import { bench, press, s } from '../../testing/center/testBench';
@@ -11,6 +12,7 @@ import { fakeBack } from '../../testing/shell/testBack';
 import { PHONE, restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { colors } from '../../theme';
 import { cover } from '../../ui/covers';
+import { CenterButton } from '../CenterButton';
 import { TopBar, type TopBarProps } from '../TopBar';
 
 jest.mock('react-native-webview', () => jest.requireActual('../../testing/webviewMock'));
@@ -303,6 +305,67 @@ describe('a message', () => {
   });
 });
 
+describe('a message that was there before', () => {
+  const button = (letters: Letters, key = 'one', onScreen = true) => (
+    <CenterButton key={key} tells={{ group: null, count: 0, moves: null }} letters={letters} shown={false} onScreen={onScreen} onShow={() => undefined} />
+  );
+  const tells = (letters: Letters, text: string, key = 'k') => act(async () => letters.wrote({ key, title: `Session ${key}` }, text));
+  const flashed = () => screen.queryByTestId('center-button-flash');
+
+  it('isn’t flashed when the button is first shown; the next one is', async () => {
+    const letters = new Letters();
+    letters.look(() => true);
+    letters.watch(true);
+    letters.wrote({ key: 'k', title: 'Session k' }, 'Before');
+    expect(letters.snapshot().lights).toHaveLength(1);
+    await render(button(letters));
+    expect(flashed()).toBeNull();
+    await passes(50);
+    expect(flashed()).toBeNull();
+    await tells(letters, 'After', 'other');
+    expect(flashed()).toBeTruthy();
+  });
+
+  it('isn’t flashed again by a button made again while it flashes', async () => {
+    const letters = new Letters();
+    const { rerender } = await render(button(letters));
+    await tells(letters, 'Once');
+    expect(flashed()).toBeTruthy();
+    await rerender(button(letters, 'two'));
+    expect(flashed()).toBeNull();
+    await passes(50);
+    expect(flashed()).toBeNull();
+    await tells(letters, 'Twice');
+    expect(flashed()).toBeTruthy();
+  });
+
+  it('isn’t flashed again when the button is seen again', async () => {
+    const letters = new Letters();
+    const { rerender } = await render(button(letters));
+    await tells(letters, 'Once');
+    await rerender(button(letters, 'one', false));
+    await rerender(button(letters));
+    await passes(50);
+    expect(flashed()).toBeNull();
+  });
+
+  it('isn’t flashed at the app’s start, nor with the first list of a connection that came back', async () => {
+    const told = { messages: [said('result', 'old')] } as unknown as Partial<SessionEntry>;
+    const env = await shell([of('a', 'idle'), of('b', 'working', told)]);
+    expect(flash()).toBeNull();
+    env.host.sessions = [of('a', 'idle'), of('b', 'working', { messages: [said('result', 'meanwhile')] } as unknown as Partial<SessionEntry>)];
+    await act(async () => env.host.dropAll());
+    await pump();
+    await act(async () => env.clock.advance(60_000));
+    await pump();
+    expect(env.fleet.client(env.boxId)!.state).toBe('connected');
+    expect(env.center.flashes.snapshot().latest?.message.text).toBe('meanwhile');
+    expect(flash()).toBeNull();
+    await env.says('b', said('failure', 'new'));
+    expect(flash()).toBeTruthy();
+  });
+});
+
 describe('the selector’s room beside it', () => {
   const nothing = () => undefined;
   const at = async (width: number, fontScale: number, over: Partial<TopBarProps> = {}) => {
@@ -328,6 +391,12 @@ describe('the selector’s room beside it', () => {
     );
   };
   const flat = (node: Node) => StyleSheet.flatten(node.props.style as object) as Record<string, number>;
+  const parts = () => {
+    const chip = screen.getByTestId('workspace-chip') as unknown as Node;
+    const drawn = (chip.children ?? []).filter((c): c is Node => typeof c !== 'string');
+    const name = drawn.findIndex((c) => c.children?.includes('gentlenative'));
+    return drawn.map((c, i) => (i === name ? 'name' : c.props.testID === 'chip-elsewhere' ? 'dot' : i < name ? 'folder' : 'chevron'));
+  };
   const roomForName = (width: number) => {
     const whole = screen.getByTestId('title-bar') as unknown as Node;
     const chip = screen.getByTestId('workspace-chip') as unknown as Node;
@@ -361,18 +430,34 @@ describe('the selector’s room beside it', () => {
 
   it('counts the music button once it shows', async () => {
     await at(360, 1, { music: { capabilities: {}, exec: async () => Promise.reject(new Error('no player')), browse: async () => Promise.reject(new Error('no folder')) } as never });
-    expect(screen.getByTestId('chip-elsewhere')).toBeTruthy();
+    expect(parts()).toEqual(['folder', 'name', 'dot', 'chevron']);
     await fireEvent(screen.getByTestId('music-slot'), 'layout', { nativeEvent: { layout: { width: 40 } } });
-    expect(screen.queryByTestId('chip-elsewhere')).toBeNull();
+    expect(parts()).toEqual(['name', 'dot', 'chevron']);
   });
 
-  it('gives way only what the button already tells: the chip still says it in words, and has it all with room', async () => {
-    await at(320, 1);
-    expect(screen.queryByTestId('chip-elsewhere')).toBeNull();
-    const words = screen.getByTestId('workspace-chip').props.accessibilityLabel;
-    await screen.unmount();
-    await at(412, 1);
-    expect(screen.getByTestId('chip-elsewhere')).toBeTruthy();
-    expect(screen.getByTestId('workspace-chip').props.accessibilityLabel).toBe(words);
+  it.each<[number, number, string[]]>([
+    [412, 0, ['folder', 'name', 'dot', 'chevron']],
+    [320, 0, ['name', 'dot', 'chevron']],
+    [328, 2, ['name', 'dot']],
+    [320, 2, ['name']],
+  ])('at %i dp with %i pages gives way the folder’s icon, then the chevron, and last the dot of a session elsewhere, which it always says in words', async (width, pages, left) => {
+    await at(width, 1, { pages, onPages: nothing });
+    expect(parts()).toEqual(left);
+    expect(roomForName(width)).toBeGreaterThanOrEqual(48);
+    expect(screen.getByTestId('workspace-chip').props.accessibilityLabel).toBe('Switch workspace · an agent in another one needs you');
+  });
+
+  it('has both icons at 320 dp when no session elsewhere needs the dot', async () => {
+    await at(320, 1, { elsewhere: null });
+    expect(parts()).toEqual(['folder', 'name', 'chevron']);
+  });
+
+  it('is the window’s: in the shell nothing at the sides makes the bar narrower than it', async () => {
+    await shell([of('a', 'idle')]);
+    const sides = /^(padding|margin|border)?(Left|Right|Start|End|Horizontal|Width)?$|^(left|right|start|end|width|maxWidth|padding|margin)$/;
+    for (let node = screen.getByTestId('title-bar').parent; node; node = node.parent) {
+      const style = (StyleSheet.flatten(node.props.style as object) ?? {}) as Props;
+      expect(Object.keys(style).filter((key) => sides.test(key))).toEqual([]);
+    }
   });
 });

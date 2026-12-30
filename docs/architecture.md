@@ -131,18 +131,17 @@ compositions. Both show the same map and use the same `Talk`
 (`center/talk.ts`): who is chosen, what is written and what is sent.
 
 `Talk`, without React, is the one owner of who is being talked to: who is
-chosen, whether that is in a sheet and who the field at the bottom goes back
-to when it closes, the question being read, what is sent and what is said of
-it. `CommandCenter` draws that and reports touches; `Shell` only tells it the
+chosen, whether that is in a sheet and who the field goes back to when that
+one is left, the question being read, what is sent and what is said of it. `CommandCenter` draws that and reports touches; `Shell` only tells it the
 machines and whether the Center is shown.
 
 | Call | For |
 | --- | --- |
 | `open(session)` | A row or a card on the phone: its sheet, over whoever the field had. |
-| `choose(session)` | Someone else in the same place: the field, the panel or the open sheet. `choose(null)` leaves them, which closes an open sheet and gives the field back. |
+| `choose(session)` | Someone else in the same place: the field, the panel or the open sheet. `choose(null)` leaves them, which closes an open sheet and gives the field back to who it had. |
 | `setPlace(place)` | A new session, with no sheet. |
-| `drawnOn(screen)` | Which screen draws it and whether it is wide. The same screen made narrow puts the panel in a sheet; another one (Android made it again) finds the sheet as it was. |
-| `follow(machines, shown)` | Sessions that closed, and leaving the Center, which closes the sheet and stays with its session. |
+| `drawnOn(screen)` | Which screen draws it and whether it is wide. Made wide, a sheet goes to the panel and who was under it is kept: the field goes back to them when the panel is left, and the sheet is over them again once narrow. The same screen made narrow puts any other panel in a sheet over a new session; another one (Android made it again) finds the sheet as it was. |
+| `follow(machines, shown)` | Sessions that closed, and leaving the Center, which closes the sheet and gives the field back, as closing it does. |
 | `fieldsOf(state, sessions)` | Who each field writes to. That one value gives a field its name, its draft and where it sends; a sheet whose session isn't listed yet isn't drawn, and the field at the bottom names that session. |
 
 The list of recipients and "What they said" being open stay in
@@ -152,16 +151,22 @@ The list of recipients and "What they said" being open stay in
 | --- | --- | --- |
 | On a phone (under 880 dp) | `src/center/phone/` | `PhoneCenter.tsx`: the five counts, who needs you, the map, and the field at the bottom; a session opens in a sheet (`CenterSheet.tsx`). |
 | In a wide window | `src/center/MachineMap.tsx`, `Panel.tsx` | The map in columns, with the chosen session and the field in a panel beside it. |
-| The map, for both | `src/center/map/` | Where everything goes (`mapLayout.ts`, no React; `useMapLayout.ts`), what draws it (`CenterMap.tsx`, `MapCard.tsx`, `Arrows.tsx`, `Lights.tsx`), its search, and the groups its cards are dimmed by. |
+| The map, for both | `src/center/map/` | Where everything goes (`mapLayout.ts`, no React; `useMapLayout.ts`), what draws it and its motion (`CenterMap.tsx`, `MapCard.tsx`, `Arrows.tsx`, `Lights.tsx`), its search, and the groups its cards are dimmed by. |
 | What moves on it | `src/center/live/` | The messages between sessions as they come (`letters.ts`), what is shown of them and for how long (`traffic.ts`), the way each arrow takes (`ways.ts`), and the map's own moves (`moves.ts`, `stage.ts`). |
 
-`phone/` and `MachineMap.tsx` import `map/`, never the other way round.
+`phone/` and `MachineMap.tsx` import `map/`, and `map/` imports `live/`, never
+the other way round. What a laid out map is (its types, and the measures and
+keys that both the layout and the arrows need) is in `src/center/mapShape.ts`,
+which any of them takes. `src/__tests__/centerFolders.test.ts` follows the
+imports to keep it so, and finds no file of `src/center` that comes back to
+itself.
 
 ### The keyboard's one state
 
 `src/ui/keyboard.ts` keeps one state of the soft keyboard for each view that
-asks (`useKeyboardLift`), from one subscription to React Native's keyboard
-events and to the app going away and coming back:
+asks (`useKeyboardLift`). Each view listens to React Native's keyboard events
+and to the app going away and coming back, and as it begins to listen it takes
+what changed since it was first drawn:
 
 | State | When | What it lifts by |
 | --- | --- | --- |
@@ -173,6 +178,12 @@ events and to the app going away and coming back:
 Both answers come from that state: a number (`lift`, `up`) and an animated
 style (`animate`). Where Reanimated reports no height, as on an iPad, the
 animated one uses the measured cover too.
+
+Two things are known once for the app, since Android may make the whole screen
+again without saying that the keyboard went. `App.tsx` calls `screenBegins()`
+as it is made, which listens by itself: until a keyboard shows after that, what
+React Native still says of one is not taken; and from the second time on,
+Reanimated's frame is not taken either until it moves.
 
 ### Changing the profiles
 
@@ -196,6 +207,10 @@ a write was not made. The guard of each write and the one lock are
 `StoreWriter`'s (`src/settings/desktopConfig.ts`): `begin()` gives the
 operation that may write until its `end()`, its follow-ups included, or nothing
 while another one is under way; `write()` alone is an operation of one write.
+Once ended, an operation writes nothing more and can't free the lock again.
+Each screen has its own `StoreWriter`: the lock of Profiles and the one of the
+persona in Settings don't know of each other, and between them it is the
+revision of each store that refuses a write made over a change.
 
 ## The bridge contract
 
