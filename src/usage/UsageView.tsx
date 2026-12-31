@@ -48,8 +48,8 @@ export function UsageView({ reader, entry, tab }: { reader: StatsReader; entry: 
   useLanguage();
   const [metric, setMetric] = useState<Metric>('tokens');
   useEffect(() => {
-    if (tab === 'subscription' && !entry.usage && !entry.loading && !entry.error) void reader.load();
-    if (tab === 'stats' && !entry.stats && !entry.statsLoading && !entry.statsError) void reader.loadStats();
+    if (tab === 'subscription' && !entry.usage && !entry.loading && !entry.error && !entry.unavailable) void reader.load();
+    if (tab === 'stats' && !entry.stats && !entry.statsLoading && !entry.statsError && !entry.statsUnavailable) void reader.loadStats();
   }, [tab, reader, entry]);
   return (
     <ScrollView contentContainerStyle={styles.body}>
@@ -72,6 +72,7 @@ function Loading({ text }: { text: string }) {
 function Subscription({ entry }: { entry: StatsEntry }) {
   useTheme();
   useLanguage();
+  if (!entry.usage && entry.unavailable) return <Text style={styles.muted}>{entry.unavailable}</Text>;
   if (!entry.usage && entry.error) {
     return (
       <View style={[styles.card, styles.failed]} accessibilityRole="alert">
@@ -95,6 +96,7 @@ function Subscription({ entry }: { entry: StatsEntry }) {
       {entry.usage.map((c) => (
         <Card key={c.id} card={c} />
       ))}
+      {entry.unavailable ? <Text style={styles.muted}>{entry.unavailable}</Text> : null}
       {entry.error ? <Text style={styles.danger}>{entry.error}</Text> : null}
     </View>
   );
@@ -170,6 +172,7 @@ function Stats({ entry, metric, onMetric, onRange }: { entry: StatsEntry; metric
       <Segmented label={USAGE_TEXT.range} segments={RANGES} value={entry.range} onChange={onRange} />
     </View>
   );
+  if (!entry.stats && entry.statsUnavailable) return <Text style={styles.muted}>{entry.statsUnavailable}</Text>;
   if (!entry.stats) {
     return (
       <View style={styles.stack}>

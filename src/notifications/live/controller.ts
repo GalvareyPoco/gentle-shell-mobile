@@ -7,6 +7,8 @@ import { subscribeTheme, themeNow } from '../../theme/store';
 import { liveColors } from '../look';
 import type { TapTarget } from '../notifier';
 import type { PushLinking } from '../push/controller';
+import { LiveBackground, type LiveBackgroundOptions } from './background';
+import { knownFromLists } from './listed';
 import { replyOfLiveLink, tapOfLiveLink } from './link';
 import { aliasesOf, ANSWER_TTL_MS, endsAt, KEEP_MS, noticeOf, ongoing, reached, REPOST_MS, stepLive, SUMMARY_LINES, type LiveEntry, type LiveMap, type LiveProgress, type OpenAsk } from './model';
 
@@ -17,6 +19,7 @@ export interface LiveState {
   promoted: boolean;
   busy: boolean;
   denied: boolean;
+  background?: boolean;
 }
 
 export interface LiveOptions {
@@ -29,6 +32,7 @@ export interface LiveOptions {
   linking?: PushLinking;
   onTap?(target: TapTarget): void;
   labels?(): LiveLabels;
+  background?: LiveBackgroundOptions;
   clock?: Clock;
 }
 
@@ -93,6 +97,7 @@ export class LiveUpdates {
   private readonly unsettled = new Map<string, Unsettled>();
   private timer: TimerHandle | null = null;
   private stopped = false;
+  private background: LiveBackground | null = null;
   private readonly clock: Clock;
 
   constructor(private readonly options: LiveOptions) {
@@ -112,6 +117,7 @@ export class LiveUpdates {
     if (linking) this.listenLinks(linking);
     if (!native) return;
     this.stopped = false;
+    if (native.liveHold && this.options.background) this.background = new LiveBackground(native, this.options.background);
     this.stops.push(subscribeTheme(() => void this.label()));
     await this.read();
     await this.label();
@@ -134,6 +140,8 @@ export class LiveUpdates {
   stop(): void {
     this.stopped = true;
     for (const stop of this.stops.splice(0)) stop();
+    this.background?.stop();
+    this.background = null;
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
   }
@@ -152,7 +160,20 @@ export class LiveUpdates {
       if (on) {
         this.posted.clear();
         this.sync();
-      }
+      } else this.keepAwake();
+    } catch {
+      this.set({ busy: false });
+    }
+  }
+
+  async setBackground(on: boolean): Promise<void> {
+    const { native } = this.options;
+    if (!native?.liveSetBackground || this.current.busy) return;
+    this.set({ busy: true });
+    try {
+      await native.liveSetBackground(on);
+      this.set({ busy: false, background: on });
+      this.keepAwake();
     } catch {
       this.set({ busy: false });
     }
@@ -167,7 +188,8 @@ export class LiveUpdates {
     if (!native) return;
     try {
       const s = await native.liveState();
-      this.set({ enabled: s.enabled, canPromote: s.canPromote, promoted: s.promoted });
+      this.set({ enabled: s.enabled, canPromote: s.canPromote, promoted: s.promoted, background: s.background });
+      this.keepAwake();
     } catch {
     }
   }
@@ -225,7 +247,9 @@ export class LiveUpdates {
     if (!native) return;
     const now = this.clock.now();
     const machines = fleet.snapshot().machines;
-    this.entries = stepLive(this.entries, machines, progress?.snapshot() ?? NO_PROGRESS, now, asks?.snapshot() ?? NO_ASKS);
+    const open = { progress: progress?.snapshot() ?? NO_PROGRESS, asks: asks?.snapshot() ?? NO_ASKS };
+    const known = this.background?.away ? knownFromLists(machines, open) : open;
+    this.entries = stepLive(this.entries, machines, known.progress, now, known.asks);
     const via = this.options.pushVia?.() ?? null;
     const gone = new Set([...this.posted.keys()].filter((key) => !this.entries.has(key)));
     for (const key of this.settle(machines, now)) gone.add(key);
@@ -243,6 +267,12 @@ export class LiveUpdates {
       native.liveUpdate(notice).catch(() => undefined);
     }
     this.schedule(now);
+    this.keepAwake();
+  }
+
+  private keepAwake(): void {
+    const { enabled, background } = this.current;
+    this.background?.want(enabled && background === true && [...this.entries.values()].some((entry) => ongoing(entry.state)));
   }
 
   private schedule(now: number): void {

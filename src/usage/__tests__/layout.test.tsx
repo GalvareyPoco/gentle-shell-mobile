@@ -13,10 +13,12 @@ function entry(): StatsEntry {
   return {
     loading: false,
     error: '',
+    unavailable: '',
     usage: [],
     range: '30d',
     statsLoading: false,
     statsError: '',
+    statsUnavailable: '',
     stats: statsSummary(
       {
         totals: { sessions: 3, messages: 4, inputTokens: 1310, outputTokens: 155, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 1465, cost: 1.76 },

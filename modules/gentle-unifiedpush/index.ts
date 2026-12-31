@@ -3,6 +3,7 @@ import { loadOptionalNative } from '../optionalNative';
 export interface PushDistributor {
   id: string;
   label: string;
+  stopped?: boolean;
 }
 
 export interface PushNativeState {
@@ -78,6 +79,7 @@ export interface LiveNativeState {
   enabled: boolean;
   canPromote: boolean;
   promoted: boolean;
+  background?: boolean;
 }
 
 export interface LiveColors {
@@ -116,6 +118,12 @@ export interface LiveLabels extends LiveColors {
   summaryLines: number;
 }
 
+export interface LiveEvents {
+  onLivePush: { key: string };
+  onLiveHold: { on: boolean };
+  onLiveWake: Record<string, never>;
+}
+
 export interface GentleLiveModule {
   liveState(): Promise<LiveNativeState>;
   liveSetEnabled(on: boolean): Promise<void>;
@@ -123,7 +131,10 @@ export interface GentleLiveModule {
   liveUpdate(notice: LiveNotice): Promise<void>;
   liveEnd(key: string): Promise<void>;
   liveEntries?(): Promise<LiveStored[]>;
-  addListener?(event: 'onLivePush', listener: (event: { key: string }) => void): PushSubscriptionRemove;
+  liveSetBackground?(on: boolean): Promise<void>;
+  liveHold?(on: boolean): Promise<boolean>;
+  liveWake?(ms: number): Promise<void>;
+  addListener?<Event extends keyof LiveEvents>(event: Event, listener: (event: LiveEvents[Event]) => void): PushSubscriptionRemove;
   liveTakeReply(questionId: string): Promise<string | null>;
   liveOpenSettings(): Promise<void>;
 }

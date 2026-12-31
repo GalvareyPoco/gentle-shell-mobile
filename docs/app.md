@@ -1310,13 +1310,17 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   `aps-environment`), `RECEIVE_BOOT_COMPLETED` and C2DM's `RECEIVE`
   blocked, and `plugins/withoutRemotePush.js` removes Firebase Messaging's
   receiver and both messaging services from the merged manifest. Only
-  while the app runs: Android may stop it in the background.
+  while the app runs: Android may stop it in the background, unless the live
+  updates keep it awake (below).
 - **Push (Android)** (`src/notifications/push`, module
   `gentle-unifiedpush`): Web Push from the machine over UnifiedPush. The
   phone's subscription is its UnifiedPush endpoint (from a distributor
   app, ntfy for one) with its own keys, given to the machine's
   `/api/push`; the module decrypts each message (RFC 8291) and shows it
-  with the app closed. iOS keeps local notifications and ntfy.
+  with the app closed. The page says what is missing (`push/readiness.ts`):
+  no distributor, one never opened or force-stopped, this phone not
+  registered, or a connected machine that neither has this phone nor came
+  from the list of the one that has. iOS keeps local notifications and ntfy.
 - **Live updates (Android)** (`src/notifications/live`): one ongoing
   notification for the working agents, a line per session with the one
   needing you first and the plan's progress; updated by the running app
@@ -1343,6 +1347,16 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   machine is removed or has been out of reach for 15 minutes, or 3 hours
   after its last update (app closed). The home-screen widget
   (`gentle-widget`) shows the same agents.
+  "Keep up to date in the background" (on by default) keeps the app awake with
+  a foreground service while a session works or needs you, so the card goes on
+  changing; that card is the service's own notification. It uses some battery
+  while agents work, and nothing runs when none does. It starts only with the
+  app open: an agent that starts working later, with the app in the
+  background, is followed once you open the app. The card then takes the plan
+  and the question from the machine's session list, as conversations are
+  suspended. Swiping the app away ends the service, and push goes on updating
+  the card. Off, Android stops the app in the background and the card changes
+  only by push or on opening the app.
 - **Live Activity (iOS)** (`src/liveActivity`, module
   `gentle-live-activity`): a Lock Screen and Dynamic Island card per
   working session, one combined card for two or more, updated while the

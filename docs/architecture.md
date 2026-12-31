@@ -35,7 +35,7 @@ connection; TypeScript owns the protocol and everything the person sees.
 | `gentle-shell-mobile-relay` | Android, iOS | The Rust core as a Turbo Module (above). |
 | `gentle-app-icon` | Android, iOS | The app icon of the selected theme: iOS alternate icons; Android launcher activity-aliases and, on Android 13+, the next launch's splash. |
 | `gentle-keys` | Android, iOS | Hardware-keyboard chords sent as `onKey` events (React Native 0.88 sends none on iOS). |
-| `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish. |
+| `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish, and the foreground service that keeps the app awake while an agent is active ([README](../modules/gentle-unifiedpush/README.md)). |
 | `gentle-widget` | Android | The home-screen widget, drawn from what the live updates keep; no network. |
 | `gentle-recorder` | Android, iOS | Dictation's microphone: a 16 kHz mono WAV in the private cache with live levels, the microphone permission, the phone's memory and cores, and the no-backup folder of the voice models. |
 | `gentle-tinyasr` | Android, iOS | The TinyASR voice engine (vendored Rust) with its voice detector: loads a model, transcribes a WAV off the main thread, stops and releases; and unpacks the downloaded model, installing it only if its size and SHA-256 match. |
@@ -106,6 +106,16 @@ from it, so both work with the app closed.
 - An ongoing entry also ends after 15 minutes out of reach, when its machine
   is removed, or 3 hours after its last update. A finished one stays 15
   minutes.
+- While a session is active, a foreground service keeps the process and its
+  connections running in the background. `live/background.ts` decides when;
+  the card is the service's notification, in one fixed place that push updates
+  too ([how](../modules/gentle-unifiedpush/README.md)).
+- React Native pauses timers in the background. The connections and the live
+  updates use `relay/wakingClock.ts`, which the module wakes; every other
+  timer stays paused, and the screens stop following the session lists
+  (`state/inFront.ts`) until the app is back.
+- In the background the conversations are detached, so the plan and the open
+  question come from the session list (`live/listed.ts`).
 
 ### A chat's work under way
 

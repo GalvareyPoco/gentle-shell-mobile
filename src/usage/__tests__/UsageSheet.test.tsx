@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { DesktopLink } from '../../controls/desktopLink';
+import { USAGE_TEXT } from '../../controls/stats';
 import { fakeRelay, pump } from '../../testing/relayHarness';
+import { colors } from '../../theme';
 import { UsageSheet } from '../UsageSheet';
 
 describe('UsageSheet', () => {
@@ -50,6 +53,18 @@ describe('UsageSheet', () => {
     const again = desktop().filter((d) => d.method === 'get_usage_stats');
     expect(again[again.length - 1].params).toEqual({ range: '7d', scope: 'all' });
     expect(screen.getByText('LAST 7 DAYS')).toBeTruthy();
+    link.stop();
+    relay.client.close();
+  });
+
+  it('a read that really failed is still an error, with its title', async () => {
+    const relay = fakeRelay({ sessions: [{ id: 's1', title: 'Fix', cwd: '/home/me/shop', state: 'idle' }], desktop: { refuse: ['get_subscription_usage'] } });
+    await pump();
+    const link = new DesktopLink(relay.client, 's1');
+    await render(<UsageSheet link={link} top={0} bottom={0} onClose={() => undefined} />);
+    await pump();
+    expect(screen.getByText(USAGE_TEXT.errorRead.toUpperCase())).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByText(/get_subscription_usage is not supported here/).props.style).color).toBe(colors.danger);
     link.stop();
     relay.client.close();
   });

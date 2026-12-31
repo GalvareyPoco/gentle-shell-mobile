@@ -1,0 +1,50 @@
+# gentle-unifiedpush
+
+Android only. Web Push through a UnifiedPush distributor (the ntfy app, for
+one), and the live card of the working agents, kept current with the app in
+the background.
+
+- `index.ts`: the module's TypeScript shape and its loaders (null in Jest, on
+  iOS, in Expo Go and in builds without it).
+- `PushReceiver`, `WebPushDecrypt`, `PushKeys`, `PushStore`,
+  `PushNotifier`: the registration, RFC 8291 decryption with the app closed,
+  and the ordinary notification of a push.
+- `LiveModel`, `LiveHold` (with `LivePace`): every decision, in plain Kotlin
+  with unit tests. `LiveStore` keeps the entries, `LiveNotifier` draws them.
+- `LiveService`: the foreground service. `LiveWaker`: wakes JavaScript's
+  timers.
+
+## One card, one place
+
+`startForeground` takes an id and no tag. So the card of what is active (one
+session, or the summary of several) always has the same place, whoever draws
+it: no tag, id `SLOT_ID`. The service adopts the notification already there
+and lets go of it without removing it (`STOP_FOREGROUND_DETACH`); a push with
+the app closed updates the same place. Finished sessions keep a notification
+each, tagged `live:<key>`.
+
+## The service
+
+- Type `specialUse`: `dataSync` is stopped after 6 hours a day from Android
+  15 on, and an agent can work longer. The use is declared in the manifest
+  (`PROPERTY_SPECIAL_USE_FGS_SUBTYPE`).
+- The app asks for it (`liveHold`) only in front, while a session is active,
+  with the live updates and "Keep up to date in the background" on.
+- It starts with `startService`, not `startForegroundService`: the app is in
+  front, so it is allowed, and stopping it before it reached
+  `startForeground` can't crash the app.
+- Any refusal leaves the card as an ordinary notification. `onLiveHold`
+  `{ on: false }` tells the app that the service ended by itself: a refusal,
+  a timeout, or the app swiped away. The app asks again once it is in front.
+- `START_NOT_STICKY`, nothing at boot, no wake lock.
+
+## Timers in the background
+
+React Native stops `setTimeout` while the activity is paused. Rather than a
+headless task, which would start every timer of the app again and draw a frame
+callback on each vsync, `liveWake(ms)` asks for one wake and `onLiveWake`
+answers it. Only what runs on `src/relay/wakingClock.ts` goes on: the
+connections and the live card.
+
+In the background the card is drawn at most once a second; the last change is
+always drawn.

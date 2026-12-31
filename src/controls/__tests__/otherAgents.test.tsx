@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import { AgentsDock } from '../../agents/AgentsDock';
 import { ConversationView } from '../../conversation/ui/ConversationView';
@@ -10,9 +10,10 @@ import type { SessionEntry } from '../../relay/protocol';
 import { MachineDesktop } from '../../settings/MachineDesktop';
 import { FleetProvider } from '../../state/FleetContext';
 import { fakeRelay, pump } from '../../testing/relayHarness';
+import { colors } from '../../theme';
 import { UsageSheet } from '../../usage/UsageSheet';
 import { DesktopLink } from '../desktopLink';
-import { pickSession } from '../stats';
+import { pickSession, USAGE_TEXT } from '../stats';
 
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }));
 
@@ -90,10 +91,17 @@ describe('a session Claude or Antigravity runs', () => {
     const link = new DesktopLink(relay.client, 's-1');
     await render(<UsageSheet link={link} top={0} bottom={0} onClose={() => undefined} />);
     await pump();
-    expect(screen.getByText('Usage isn’t available with Antigravity.')).toBeTruthy();
+    const quiet = () => {
+      expect(StyleSheet.flatten(screen.getByText('Usage isn’t available with Antigravity.').props.style).color).toBe(colors.muted);
+      expect(screen.queryByText(USAGE_TEXT.errorRead.toUpperCase())).toBeNull();
+    };
+    quiet();
+    const asked = relay.sent('desktop').length;
+    await pump();
+    expect(relay.sent('desktop')).toHaveLength(asked);
     await act(async () => fireEvent.press(screen.getByRole('tab', { name: 'Local stats' })));
     await pump();
-    expect(screen.getByText('Usage isn’t available with Antigravity.')).toBeTruthy();
+    quiet();
     expect(screen.queryByText(/get_/)).toBeNull();
     link.stop();
     relay.client.close();

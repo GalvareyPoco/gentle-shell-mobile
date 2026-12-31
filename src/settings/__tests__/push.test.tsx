@@ -9,12 +9,16 @@ import { ENDPOINT, FakeUnifiedPush, NTFY, fakeHttp, type Seen } from '../../test
 import { FakeHost, FakeTransport } from '../../relay/fakeTransport';
 import { FleetProvider } from '../../state/FleetContext';
 import { pump } from '../../testing/relayHarness';
+import { fakeAppState } from '../../testing/ui/testKeyboard';
 import { NotificationsPage } from '../NotificationsPage';
 
 const HOST = 'box.tail1.ts.net';
 const API = `https://${HOST}/api/push`;
 
-afterEach(() => setPhonePush(null));
+afterEach(() => {
+  setPhonePush(null);
+  jest.restoreAllMocks();
+});
 
 async function setup(options: { push?: boolean; distributors?: (typeof NTFY)[]; respond?: (r: Seen) => { status: number; body?: unknown } | 'network' } = {}) {
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
@@ -73,6 +77,21 @@ it('without a distributor, says to install one and keeps the switch off', async 
   const env = await setup({ distributors: [] });
   expect(screen.getByText(/No UnifiedPush distributor is installed/)).toBeTruthy();
   expect(pushSwitch().props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+  await env.stop();
+});
+
+it('installed but never opened, says to open it once and then turn push on, and looks again when the app is back', async () => {
+  const app = fakeAppState();
+  const env = await setup({ distributors: [{ ...NTFY, stopped: true }] });
+  expect(screen.getByText(/^ntfy hasn't been opened yet, or was force-stopped/)).toBeTruthy();
+  env.native.list = [{ ...NTFY, stopped: false }];
+  await app.set('active');
+  await pump();
+  expect(screen.queryByText(/hasn't been opened yet/)).toBeNull();
+  expect(screen.getByText(/^This phone isn't registered for push/)).toBeTruthy();
+  await fireEvent.press(pushSwitch());
+  await pump();
+  expect(screen.queryByText(/^This phone isn't registered for push/)).toBeNull();
   await env.stop();
 });
 

@@ -261,12 +261,14 @@ data class LiveSummary(
   val actions: List<LiveAction> get() = target?.actions ?: listOf(LiveAction.OPEN)
 }
 
+enum class LiveSlot { KEEP, POST, CLEAR }
+
 data class LivePlan(
   val combined: Boolean,
   val cancel: List<String>,
   val post: List<LiveEntry>,
   val summary: LiveSummary?,
-  val cancelSummary: Boolean,
+  val slot: LiveSlot,
 )
 
 object LiveReplies {
@@ -461,20 +463,38 @@ object LiveModel {
     val summary = summary(entries, labels)
     if (summary != null) {
       val own = if (!wasCombined || everything) entries.map { it.key } else emptyList()
-      return LivePlan(combined = true, cancel = (ended + own).distinct(), post = emptyList(), summary = summary, cancelSummary = false)
+      return LivePlan(combined = true, cancel = (ended + own).distinct(), post = emptyList(), summary = summary, slot = LiveSlot.POST)
     }
     val post = if (wasCombined || everything) ordered(entries) else entries.filter { it.key == shown }
-    return LivePlan(combined = false, cancel = ended.distinct(), post = post, summary = null, cancelSummary = wasCombined || everything)
+    val slot =
+      when {
+        entries.none { it.ongoing } -> LiveSlot.CLEAR
+        post.any { it.ongoing } -> LiveSlot.POST
+        else -> LiveSlot.KEEP
+      }
+    return LivePlan(combined = false, cancel = ended.distinct(), post = post, summary = null, slot = slot)
   }
 
-  fun repaint(combined: Boolean, entries: List<LiveEntry>, showing: Set<String>, labels: LiveLabels): LivePlan =
-    LivePlan(
+  fun alone(entries: Collection<LiveEntry>): LiveEntry? = entries.filter { it.ongoing }.singleOrNull()
+
+  fun showing(tags: Set<String>, slot: Boolean, combined: Boolean, entries: Collection<LiveEntry>): Set<String> =
+    when {
+      !slot -> tags
+      combined -> tags + SUMMARY_KEY
+      else -> tags + entries.filter { it.ongoing }.map { it.key }
+    }
+
+  fun repaint(combined: Boolean, entries: List<LiveEntry>, showing: Set<String>, labels: LiveLabels): LivePlan {
+    val post = entries.filter { it.key in showing }
+    val summary = if (SUMMARY_KEY in showing) summary(entries, labels) else null
+    return LivePlan(
       combined = combined,
       cancel = emptyList(),
-      post = entries.filter { it.key in showing },
-      summary = if (SUMMARY_KEY in showing) summary(entries, labels) else null,
-      cancelSummary = false,
+      post = post,
+      summary = summary,
+      slot = if (summary != null || post.any { it.ongoing }) LiveSlot.POST else LiveSlot.KEEP,
     )
+  }
 
   fun endsAt(entry: LiveEntry): Long = if (entry.ongoing) entry.at + ONGOING_TIMEOUT_MS else entry.expiresAt
 

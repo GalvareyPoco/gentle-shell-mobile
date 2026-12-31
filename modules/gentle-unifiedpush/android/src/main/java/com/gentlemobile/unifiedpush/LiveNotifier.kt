@@ -8,6 +8,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,6 +16,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -23,8 +25,16 @@ import android.text.style.StyleSpan
 object LiveNotifier {
   const val CHANNEL_ID = "agent_activity"
   private const val TAG_PREFIX = "live:"
+  private const val SLOT_ID = 0x11e
+  private const val PACE_MS = 1_000L
   private const val BAKLAVA = 36
   private val lock = Any()
+  private val pace = LivePace(PACE_MS)
+  private var service: Service? = null
+  private var holding = false
+
+  @Volatile
+  var inFront = false
 
   fun update(context: Context, next: LiveEntry) {
     synchronized(lock) {
@@ -84,11 +94,85 @@ object LiveNotifier {
         show(context, store, LiveModel.plan(store.combined, entries, null, emptyList(), store.labels, everything = true))
       } else {
         for (e in entries) cancel(context, e.key)
-        cancel(context, LiveModel.SUMMARY_KEY)
+        clearSlot(context)
         store.combined = false
       }
     }
   }
+
+  fun setBackground(context: Context, on: Boolean) {
+    synchronized(lock) {
+      LiveStore(context).background = on
+      if (!on) release(remove = false)
+    }
+  }
+
+  fun hold(context: Context, on: Boolean): Boolean {
+    synchronized(lock) {
+      if (!on || !holdable(context)) {
+        release(remove = false)
+        return false
+      }
+      if (service != null) return true
+      holding =
+        try {
+          context.startService(Intent(context, LiveService::class.java)) != null
+        } catch (_: RuntimeException) {
+          false
+        }
+      return holding
+    }
+  }
+
+  fun adopt(started: Service) {
+    val taken =
+      synchronized(lock) {
+        val card = if (holding && holdable(started)) slotCard(started, LiveStore(started)) else null
+        val foreground = card != null && startForeground(started, card)
+        if (foreground) service = started else release(remove = false)
+        foreground
+      }
+    if (taken) return
+    started.stopSelf()
+    tellDropped()
+  }
+
+  fun leave(ending: Service) {
+    synchronized(lock) {
+      if (service !== ending) return
+      release(remove = false)
+    }
+    tellDropped()
+  }
+
+  private fun holdable(context: Context): Boolean {
+    val store = LiveStore(context)
+    return LiveHold.wanted(store.enabled, store.background, visible(context), store.entries())
+  }
+
+  private fun startForeground(started: Service, card: Notification): Boolean =
+    try {
+      started.startForeground(SLOT_ID, card)
+      true
+    } catch (_: RuntimeException) {
+      false
+    }
+
+  private fun release(remove: Boolean) {
+    holding = false
+    val held = service ?: return
+    service = null
+    held.stopForeground(if (remove) Service.STOP_FOREGROUND_REMOVE else Service.STOP_FOREGROUND_DETACH)
+    held.stopSelf()
+  }
+
+  private fun drop(remove: Boolean) {
+    if (service == null) return
+    release(remove)
+    tellDropped()
+  }
+
+  private fun tellDropped() = GentleUnifiedPushModule.emit("onLiveHold", mapOf("on" to false))
 
   fun refresh(context: Context) {
     synchronized(lock) {
@@ -101,10 +185,13 @@ object LiveNotifier {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
     synchronized(lock) {
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-      val showing = manager.activeNotifications.mapNotNull { it.tag }.filter { it.startsWith(TAG_PREFIX) }.map { it.removePrefix(TAG_PREFIX) }.toSet()
-      if (showing.isEmpty()) return
+      val active = manager.activeNotifications
+      val tags = active.mapNotNull { it.tag }.filter { it.startsWith(TAG_PREFIX) }.map { it.removePrefix(TAG_PREFIX) }.toSet()
       val store = LiveStore(context)
-      show(context, store, LiveModel.repaint(store.combined, store.entries(), showing, store.labels))
+      val entries = store.entries()
+      val showing = LiveModel.showing(tags, active.any { it.tag == null && it.id == SLOT_ID }, store.combined, entries)
+      if (showing.isEmpty()) return
+      show(context, store, LiveModel.repaint(store.combined, entries, showing, store.labels))
     }
   }
 
@@ -151,10 +238,62 @@ object LiveNotifier {
 
   private fun show(context: Context, store: LiveStore, plan: LivePlan) {
     for (key in plan.cancel) cancel(context, key)
-    if (plan.cancelSummary) cancel(context, LiveModel.SUMMARY_KEY)
     store.combined = plan.combined
-    plan.summary?.let { postSummary(context, it, store) }
-    for (e in plan.post) post(context, e, store)
+    for (e in plan.post) if (e.ongoing) cancel(context, e.key) else post(context, e, store)
+    when (plan.slot) {
+      LiveSlot.POST -> postSlot(context, store)
+      LiveSlot.CLEAR -> clearSlot(context)
+      LiveSlot.KEEP -> Unit
+    }
+  }
+
+  private fun postSlot(context: Context, store: LiveStore) {
+    val app = context.applicationContext
+    when (val wait = pace.ask(SystemClock.elapsedRealtime(), slow = service != null && !inFront)) {
+      LivePace.NOW -> drawSlot(app, store)
+      LivePace.ALREADY -> Unit
+      else -> LiveWaker.later(wait) { catchUp(app) }
+    }
+  }
+
+  private fun catchUp(context: Context) {
+    synchronized(lock) {
+      pace.caughtUp(SystemClock.elapsedRealtime())
+      drawSlot(context, LiveStore(context))
+    }
+  }
+
+  private fun drawSlot(context: Context, store: LiveStore) {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (!store.enabled || !allowed(context, manager)) {
+      drop(remove = false)
+      return
+    }
+    val card = slotCard(context, store) ?: return
+    cancel(context, LiveModel.SUMMARY_KEY)
+    manager.notify(SLOT_ID, card)
+  }
+
+  private fun slotCard(context: Context, store: LiveStore): Notification? {
+    val entries = store.entries()
+    val summary = LiveModel.summary(entries, store.labels)
+    val card = if (summary != null) summaryCard(context, summary, store) else LiveModel.alone(entries)?.let { entryCard(context, it, store) }
+    if (card != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) card.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+    return card?.build()
+  }
+
+  private fun clearSlot(context: Context) {
+    drop(remove = true)
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    manager.cancel(SLOT_ID)
+    cancel(context, LiveModel.SUMMARY_KEY)
+  }
+
+  private fun visible(context: Context): Boolean {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (!allowed(context, manager)) return false
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+    return manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
   }
 
   private fun allowed(context: Context, manager: NotificationManager): Boolean {
@@ -185,6 +324,11 @@ object LiveNotifier {
       cancel(context, e.key)
       return
     }
+    manager.notify(TAG_PREFIX + e.key, 0, entryCard(context, e, store).build())
+  }
+
+  private fun entryCard(context: Context, e: LiveEntry, store: LiveStore): Notification.Builder {
+    val now = System.currentTimeMillis()
     channel(context, store)
     val labels = store.labels
     val push = PushStore(context)
@@ -218,12 +362,10 @@ object LiveNotifier {
     }
     activity(context, e, e.actions.indexOf(LiveAction.OPEN), push.scheme)?.let { builder.setContentIntent(it) }
     addActions(context, builder, e, labels, push.scheme)
-    manager.notify(TAG_PREFIX + e.key, 0, builder.build())
+    return builder
   }
 
-  private fun postSummary(context: Context, s: LiveSummary, store: LiveStore) {
-    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (!store.enabled || !allowed(context, manager)) return
+  private fun summaryCard(context: Context, s: LiveSummary, store: LiveStore): Notification.Builder {
     channel(context, store)
     val labels = store.labels
     val push = PushStore(context)
@@ -266,7 +408,7 @@ object LiveNotifier {
         builder.addAction(Notification.Action.Builder(null as Icon?, labels.open, it).build())
       }
     }
-    manager.notify(TAG_PREFIX + LiveModel.SUMMARY_KEY, 0, builder.build())
+    return builder
   }
 
   private fun linesText(s: LiveSummary): CharSequence {

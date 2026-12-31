@@ -7,6 +7,7 @@ import { usePhoneNotifications } from '../notifications';
 import { useLiveUpdates } from '../notifications/live';
 import { usePhonePush, type PushError } from '../notifications/push';
 import { changeTitle, KINDS } from '../notifications/transitions';
+import { pushReadiness, type PushReadiness } from '../notifications/push/readiness';
 import { defaultWebAddress } from '../notifications/push/route';
 import type { RelayClient } from '../relay/client';
 import { readNtfySetting, type NotifyStatus, type NtfyRefusal } from '../relay/notify';
@@ -28,7 +29,7 @@ export function NotificationsPage() {
     <FormScrollView style={common.screen} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <PhoneSection />
       {Platform.OS === 'android' ? <LiveSection /> : null}
-      <PushSection machines={reachable} />
+      <PushSection machines={reachable} all={machines} />
       {reachable.length ? (
         reachable.map((m) => <NtfySection key={m.machine.id} client={fleet.client(m.machine.id)!} machine={m.machine.name} />)
       ) : (
@@ -113,6 +114,11 @@ function LiveSection() {
       <Setting label={t('native.live.switch')} hint={t('native.live.switch_hint')}>
         <Switch label={t('native.live.switch')} value={state.enabled} pending={state.busy} onChange={(on) => void live.setEnabled(on)} />
       </Setting>
+      {state.background !== undefined ? (
+        <Setting label={t('native.live.background_switch')} hint={t('native.live.background_hint')}>
+          <Switch label={t('native.live.background_switch')} value={state.background} disabled={!state.enabled} onChange={(on) => void live.setBackground(on)} />
+        </Setting>
+      ) : null}
       {state.denied && !state.enabled ? <Note tone="warning">{t('native.notify.phone.denied')}</Note> : null}
       {state.enabled && state.canPromote && !state.promoted ? <Note tone="info">{t('native.live.not_promoted')}</Note> : null}
       <View style={styles.actions}>
@@ -154,9 +160,22 @@ function pushErrorText(t: Translate, error: PushError, address: string): string 
   }
 }
 
+function readinessText(t: Translate, ready: PushReadiness): string {
+  switch (ready.kind) {
+    case 'no-distributor':
+      return t('native.notify.push.no_distributor');
+    case 'stopped':
+      return t(ready.enabled ? 'native.notify.push.not_ready.stopped_on' : 'native.notify.push.not_ready.stopped', { distributor: ready.distributor });
+    case 'unregistered':
+      return t('native.notify.push.not_ready.unregistered', { distributor: ready.distributor });
+    case 'machines':
+      return t('native.notify.push.not_ready.machines', { machines: ready.machines.join(', '), host: ready.host });
+  }
+}
+
 const endpointHost = (endpoint: string | null) => (endpoint ? (/^https:\/\/([^/?#]+)/i.exec(endpoint)?.[1] ?? '') : '');
 
-function PushSection({ machines }: { machines: MachineView[] }) {
+function PushSection({ machines, all }: { machines: MachineView[]; all: MachineView[] }) {
   useTheme();
   const t = useT();
   const { push, state } = usePhonePush();
@@ -166,6 +185,13 @@ function PushSection({ machines }: { machines: MachineView[] }) {
   const [address, setAddress] = useState<string | null>(null);
   const shownAddress = address ?? (machine && machine === kept && state?.address ? state.address : machine ? (defaultWebAddress(machine.machine) ?? '') : '');
   const title = t('native.notify.push.section');
+  useEffect(() => {
+    if (!push) return;
+    const sub = AppState.addEventListener('change', (now) => {
+      if (now === 'active') void push.refresh();
+    });
+    return () => sub.remove();
+  }, [push]);
 
   if (!push || !state) {
     return (
@@ -176,6 +202,7 @@ function PushSection({ machines }: { machines: MachineView[] }) {
   }
   const { distributors, enabled, busy, error } = state;
   const distributor = distributors.find((d) => d.id === state.distributor) ?? distributors[0] ?? null;
+  const ready = pushReadiness(state, all);
   const canEnable = !!distributor && !!machine;
   const locked = enabled || busy;
   const toggle = (on: boolean) => {
@@ -185,13 +212,11 @@ function PushSection({ machines }: { machines: MachineView[] }) {
   };
   return (
     <Section icon="bell" title={title} description={t('native.notify.push.description')}>
+      {ready ? <Note tone={ready.kind === 'no-distributor' || ready.kind === 'stopped' ? 'warning' : 'info'}>{readinessText(t, ready)}</Note> : null}
       {distributors.length === 0 ? (
-        <>
-          <Note tone="warning">{t('native.notify.push.no_distributor')}</Note>
-          <View style={styles.actions}>
-            <Button small icon="refresh-cw" label={t('native.notify.push.check_again')} onPress={() => void push.refresh()} />
-          </View>
-        </>
+        <View style={styles.actions}>
+          <Button small icon="refresh-cw" label={t('native.notify.push.check_again')} onPress={() => void push.refresh()} />
+        </View>
       ) : distributors.length === 1 ? (
         <Row label={t('native.notify.push.distributor')} value={distributors[0].label} />
       ) : (
