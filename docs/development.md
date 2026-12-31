@@ -336,7 +336,7 @@ same test without speaking.
    Without `-grpc-use-token` or `-grpc-use-jwt`, calls to that port need no
    authorization. Use it only on a computer and network you trust.
 2. In the app, download a model in Settings › General › Voice models.
-   Whisper Tiny is the smallest.
+   TinyASR is the smallest.
 3. Generate a client from
    `$ANDROID_HOME/emulator/lib/emulator_controller.proto`.
 4. Prepare raw PCM: 16 kHz, mono, signed 16-bit little endian, without the

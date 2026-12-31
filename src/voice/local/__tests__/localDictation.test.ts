@@ -7,7 +7,7 @@ import { Transcriber } from '../transcriber';
 
 fakeTimeHere();
 
-const MODEL = SPEECH_MODELS[1]!;
+const MODEL = SPEECH_MODELS.find((model) => model.id === 'whisper-base')!;
 
 function setup() {
   const recorder = new FakeRecorder();

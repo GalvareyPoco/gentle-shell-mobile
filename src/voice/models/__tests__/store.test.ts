@@ -1,5 +1,5 @@
 import { MemoryStorage } from '../../../machines/store';
-import type { SpeechModel } from '../catalog';
+import { SPEECH_MODELS, type SpeechModel } from '../catalog';
 import type { DownloadOptions, ModelFiles } from '../files';
 import { ModelStore, VOICE_MODELS_KEY } from '../store';
 
@@ -14,7 +14,13 @@ const model = (id: string, bytes: number): SpeechModel => ({
   languages: 'multilingual',
   license: 'MIT',
 });
-const CATALOG = [model('a', 1000), model('b', 2000)];
+const PACKED: SpeechModel = {
+  ...model('z', 100),
+  file: 'z.bin.gz',
+  url: 'https://models.test/z.bin.gz',
+  unpacked: { file: 'z.bin', bytes: 300, sha256: 'sha-z-unpacked' },
+};
+const CATALOG = [model('a', 1000), model('b', 2000), PACKED];
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -43,6 +49,9 @@ class FakeFiles implements ModelFiles {
   beforeInstall: () => Promise<void> = async () => undefined;
   afterInstall: () => Promise<void> = async () => undefined;
 
+  readonly unpacks: { part: string; name: string; expected: unknown }[] = [];
+  unpacking: () => Promise<boolean> = async () => true;
+
   freeBytes = () => this.free;
   partUri = (name: string) => `cache/${name}`;
   installedUri = (name: string) => `models/${name}`;
@@ -65,6 +74,13 @@ class FakeFiles implements ModelFiles {
     this.disk.set(this.installedUri(name), this.disk.get(part) ?? 0);
     this.disk.delete(part);
     await this.afterInstall();
+  };
+
+  unpack = async (part: string, file: { file: string; bytes: number; sha256: string }) => {
+    this.unpacks.push({ part, name: file.file, expected: { bytes: file.bytes, sha256: file.sha256 } });
+    const matched = await this.unpacking();
+    if (matched) this.disk.set(this.installedUri(file.file), file.bytes);
+    return matched;
   };
 
   parts = () => [...this.disk.keys()].filter((uri) => uri.startsWith('cache/'));
@@ -430,4 +446,140 @@ it('keeps the previous selection when the new one cannot be saved', async () => 
   expect(store.get().selected).toBe('a');
   expect(await store.select('b')).toBe(true);
   expect(store.get().selected).toBe('b');
+});
+
+describe('a model that is downloaded compressed', () => {
+  async function downloaded(before: (files: FakeFiles) => void = () => undefined) {
+    const parts = setup();
+    parts.files.hash = async () => 'sha-z';
+    before(parts.files);
+    const seen: (string | undefined)[] = [];
+    parts.store.subscribe(() => {
+      const now = parts.state('z')?.state;
+      if (seen.at(-1) !== now) seen.push(now);
+    });
+    const done = parts.store.download('z');
+    await flush();
+    parts.files.finish(100);
+    await flush();
+    return { ...parts, seen, done };
+  }
+
+  it('is checked, then unpacked against its own size and SHA-256, and only the unpacked file stays', async () => {
+    const { files, store, seen, done } = await downloaded();
+    expect(await done).toBe('installed');
+    expect(files.unpacks).toEqual([{ part: files.downloads[0]!.part, name: 'z.bin', expected: { bytes: 300, sha256: 'sha-z-unpacked' } }]);
+    expect(files.installs).toEqual([]);
+    expect([...files.disk]).toEqual([['models/z.bin', 300]]);
+    expect(seen.filter((state) => state !== 'absent')).toEqual(['downloading', 'verifying', 'unpacking', 'installed']);
+    expect(await store.resolveSelected()).toEqual({ model: PACKED, path: 'models/z.bin' });
+  });
+
+  it('is never unpacked when the download does not match', async () => {
+    const { files, state, done } = await downloaded((f) => (f.hash = async () => 'other'));
+    expect(await done).toBe('failed');
+    expect(state('z')).toEqual({ state: 'failed', reason: 'checksum' });
+    expect(files.unpacks).toEqual([]);
+    expect([...files.disk]).toEqual([]);
+  });
+
+  it('says the file did not match when the unpacked one is not the expected', async () => {
+    const { files, state, done } = await downloaded((f) => (f.unpacking = async () => false));
+    expect(await done).toBe('failed');
+    expect(state('z')).toEqual({ state: 'failed', reason: 'checksum' });
+    expect([...files.disk]).toEqual([]);
+  });
+
+  it.each([
+    ['a full disk', 299, 'space'],
+    ['any other failure to write', 300, 'storage'],
+  ])('tells %s while unpacking, and leaves nothing', async (_what, free, reason) => {
+    const { files, state, done } = await downloaded((f) => {
+      f.unpacking = async () => {
+        f.free = free;
+        throw new Error('write failed');
+      };
+    });
+    expect(await done).toBe('failed');
+    expect(state('z')).toEqual({ state: 'failed', reason });
+    expect([...files.disk]).toEqual([]);
+  });
+
+  it('cancelled while unpacking, leaves nothing and is not installed', async () => {
+    const gate = deferred<boolean>();
+    const { files, store, state, done } = await downloaded((f) => (f.unpacking = () => gate.promise));
+    expect(state('z')).toEqual({ state: 'unpacking' });
+    const cancelled = store.cancel('z');
+    expect(state('z')).toEqual({ state: 'absent' });
+    gate.resolve(true);
+    await cancelled;
+    expect(await done).toBe('cancelled');
+    expect(state('z')).toEqual({ state: 'absent' });
+    expect([...files.disk]).toEqual([]);
+    expect(store.get().selected).toBeNull();
+  });
+
+  it('needs room for both files', async () => {
+    const { files, store, state } = setup();
+    files.free = 400 + 200_000_000 - 1;
+    expect(await store.download('z')).toBe('failed');
+    expect(state('z')).toEqual({ state: 'failed', reason: 'space' });
+    expect(files.downloads).toEqual([]);
+  });
+
+  it('counts as installed by the unpacked size, and an unpacking cut by the app closing does not', async () => {
+    const whole = setup({ 'z.bin': 300 });
+    await whole.store.load();
+    expect(whole.state('z')).toEqual({ state: 'installed' });
+    const cut = setup({ 'z.bin.part': 300 });
+    await cut.store.load();
+    expect(cut.state('z')).toEqual({ state: 'absent' });
+    expect([...cut.files.disk]).toEqual([]);
+  });
+
+  it('is deleted by its unpacked file', async () => {
+    const { files, store } = setup({ 'z.bin': 300 });
+    await store.remove('z');
+    expect([...files.disk]).toEqual([]);
+  });
+});
+
+it('keeps every model installed by 0.1.7, and the selected one, without downloading', async () => {
+  const files = new FakeFiles();
+  const installed: [string, number][] = [
+    ['ggml-tiny-q8_0.bin', 43537433],
+    ['ggml-base-q5_1.bin', 59707625],
+    ['ggml-small-q5_1.bin', 190085487],
+    ['ggml-parakeet-tdt-0.6b-v3-q4_0.bin', 355615679],
+    ['ggml-large-v3-turbo-q5_0.bin', 574041195],
+  ];
+  for (const [name, bytes] of installed) files.disk.set(`models/${name}`, bytes);
+  const storage = new MemoryStorage();
+  await storage.setItem(VOICE_MODELS_KEY, JSON.stringify({ selected: 'whisper-small' }));
+  const store = new ModelStore({ storage, files });
+  await store.load();
+  expect(store.get()).toMatchObject({ selected: 'whisper-small', missing: null });
+  const states = SPEECH_MODELS.map(({ id }) => [id, store.get().models[id]?.state]);
+  expect(states.filter(([, state]) => state === 'installed')).toHaveLength(5);
+  expect(states).toContainEqual(['tinyasr', 'absent']);
+  expect(files.disk.size).toBe(5);
+  expect(files.downloads).toEqual([]);
+});
+
+it('without its engine, a selected model is as none, and is selected again when the engine is back', async () => {
+  const storage = new MemoryStorage();
+  const withAll = setup({ 'z.bin': 300 }, storage);
+  await withAll.store.select('z');
+
+  const files = new FakeFiles();
+  files.disk.set('models/z.bin', 300);
+  const without = new ModelStore({ storage, files, catalog: CATALOG.filter(({ id }) => id !== 'z') });
+  expect(await without.resolveSelected()).toBeNull();
+  expect(without.get()).toMatchObject({ selected: null, missing: null });
+  expect(without.get().models).not.toHaveProperty('z');
+  expect(await without.download('z')).toBe('refused');
+  expect([...files.disk]).toEqual([['models/z.bin', 300]]);
+
+  const back = setup({ 'z.bin': 300 }, storage);
+  expect(await back.store.resolveSelected()).toEqual({ model: PACKED, path: 'models/z.bin' });
 });

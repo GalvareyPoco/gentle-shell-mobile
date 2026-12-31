@@ -1,19 +1,24 @@
-export type SpeechEngine = 'whisper' | 'parakeet';
+export type SpeechEngine = 'whisper' | 'parakeet' | 'tinyasr';
 
-export interface SpeechModel {
+export interface ModelFile {
+  file: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface SpeechModel extends ModelFile {
   id: string;
   name: string;
   engine: SpeechEngine;
-  file: string;
   url: string;
-  bytes: number;
-  sha256: string;
+  unpacked?: ModelFile;
   languages: 'multilingual' | readonly string[];
-  license: 'MIT' | 'CC-BY-4.0';
+  license: 'MIT' | 'CC-BY-4.0' | 'Apache-2.0';
 }
 
 const WHISPER = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1';
 const PARAKEET = 'https://huggingface.co/ggml-org/parakeet-GGUF/resolve/35156454d1a39de06863303dd209fd2bed6ee079';
+const TINYASR = 'https://huggingface.co/TelegramMessenger/TinyASR/resolve/0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239';
 
 const whisper = (id: string, name: string, file: string, bytes: number, sha256: string): SpeechModel => ({
   id,
@@ -28,6 +33,22 @@ const whisper = (id: string, name: string, file: string, bytes: number, sha256: 
 });
 
 export const SPEECH_MODELS: readonly SpeechModel[] = [
+  {
+    id: 'tinyasr',
+    name: 'TinyASR',
+    engine: 'tinyasr',
+    file: 'en-es-it-pt.tzf.gz',
+    url: `${TINYASR}/en-es-it-pt.tzf.gz`,
+    bytes: 32201841,
+    sha256: '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20',
+    unpacked: {
+      file: 'en-es-it-pt.tzf',
+      bytes: 36923569,
+      sha256: '93d31b5893148bc52012611ad0075fd84d1b51eee5b32bac8fca39fa1c8afdf3',
+    },
+    languages: ['en', 'es', 'it', 'pt'],
+    license: 'Apache-2.0',
+  },
   whisper('whisper-tiny', 'Whisper Tiny', 'ggml-tiny-q8_0.bin', 43537433, 'c2085835d3f50733e2ff6e4b41ae8a2b8d8110461e18821b09a15c40c42d1cca'),
   whisper('whisper-base', 'Whisper Base', 'ggml-base-q5_1.bin', 59707625, '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898'),
   whisper('whisper-small', 'Whisper Small', 'ggml-small-q5_1.bin', 190085487, 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'),
@@ -53,6 +74,10 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
     '394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2',
   ),
 ];
+
+export function installedFile(model: SpeechModel): ModelFile {
+  return model.unpacked ?? model;
+}
 
 export interface ModelSource {
   repository: string;

@@ -33,6 +33,13 @@ it('gives Parakeet no language', async () => {
   expect(speech.jobs[0]!.options).toEqual({});
 });
 
+it('tells TinyASR the primary language', async () => {
+  const { speech, transcriber } = setup();
+  void transcriber.open({ id: 'tinyasr', engine: 'tinyasr', path: '/models/c.tzf' }).transcribe('file:///1.wav', 'pt-BR');
+  await flush();
+  expect(speech.jobs[0]!.options).toEqual({ language: 'pt' });
+});
+
 it('releases after 60 s idle, never while a session is open', async () => {
   const { speech, transcriber } = setup();
   const session = transcriber.open(A);

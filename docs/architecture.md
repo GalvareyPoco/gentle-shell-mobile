@@ -38,6 +38,7 @@ connection; TypeScript owns the protocol and everything the person sees.
 | `gentle-unifiedpush` | Android | The UnifiedPush registration, RFC 8291 Web Push decryption with the app closed, and the live updates: one ongoing notification for the working agents (promoted with a status chip on Android 16), its Approve / Deny / Answer actions, kept 15 min after the agents finish. |
 | `gentle-widget` | Android | The home-screen widget, drawn from what the live updates keep; no network. |
 | `gentle-recorder` | Android, iOS | Dictation's microphone: a 16 kHz mono WAV in the private cache with live levels, the microphone permission, the phone's memory and cores, and the no-backup folder of the voice models. |
+| `gentle-tinyasr` | Android, iOS | The TinyASR voice engine (vendored Rust) with its voice detector: loads a model, transcribes a WAV off the main thread, stops and releases; and unpacks the downloaded model, installing it only if its size and SHA-256 match. |
 | `gentle-update` | Android | The app's own update: what Android says of the installed app (version, signing certificates, architectures), the download, the checks of the APK and Android's installer. |
 | `gentle-live-activity` | iOS | The Live Activity and Dynamic Island through ActivityKit, updated by the running app (no push); inert unless the build has the extension ([README](../modules/gentle-live-activity/README.md)). |
 
@@ -45,7 +46,7 @@ Every module but the relay loads through one loader,
 `modules/optionalNative.ts` (`loadOptionalNative`): a build
 without the module, Jest and Expo Go get `null` instead of a crash, and the
 feature says it is unavailable. The npm module `whisper.rn` (whisper.cpp,
-which runs the voice models) is optional the same way, through
+which runs the Whisper and Parakeet models) is optional the same way, through
 `src/voice/local/whisper.ts`.
 
 Why Rust for so little: the connection is the same code the desktop uses
@@ -54,14 +55,14 @@ without Tailscale, over TLS 1.3 with raw Ed25519 keys) lives there too.
 
 ### Dictation
 
-![Dictation on the phone. Get a model: the Voice models page downloads it from huggingface.co on a tap, the app checks its size and SHA-256 and keeps it out of backups. Dictate: the microphone, gentle-recorder, whisper.rn and the draft in the composer all work on the phone; the recording is deleted and nothing is sent until you press Send](images/voice-dictation.svg)
+![Dictation on the phone. Get a model: the Voice models page downloads it from huggingface.co on a tap, the app checks its size and SHA-256, unpacks it if it comes compressed, and keeps it out of backups. Dictate: the microphone, gentle-recorder, the voice engine (whisper.rn or gentle-tinyasr) and the draft in the composer all work on the phone; the recording is deleted and nothing is sent until you press Send](images/voice-dictation.svg)
 
 | Part | Path | Owns |
 | --- | --- | --- |
 | Models | `src/voice/models/` | The catalogue (fixed revision, size and SHA-256 of each file), the recommendation, and the store that downloads, checks, selects and deletes. |
 | Local dictation | `src/voice/local/` | One dictation from the mic to the text, and the one model kept in memory. |
 | Recorder | `modules/gentle-recorder` | The WAV file, the voice levels, the phone's hardware and the models folder. |
-| Engine | `whisper.rn` (npm) | Runs the Whisper and Parakeet files. |
+| Engines | `src/voice/local/engines.ts` | One table by engine: whether the build has it, how it loads and what it is told of the language. `whisper.rn` (npm) runs the Whisper and Parakeet files, `modules/gentle-tinyasr` the TinyASR one. |
 
 - The model loads while the person speaks. The text comes after the
   recording stops.

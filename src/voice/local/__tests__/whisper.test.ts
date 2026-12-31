@@ -1,6 +1,7 @@
 import { TurboModuleRegistry } from 'react-native';
 
-import { hasWhisper, loadSpeechContext } from '../whisper';
+import { loadSpeechContext } from '../engines';
+import { hasWhisper } from '../whisper';
 
 const mockContext = { transcribe: jest.fn(), release: jest.fn() };
 const mockInit = { initWhisper: jest.fn(async (_: unknown) => mockContext), initParakeet: jest.fn(async (_: unknown) => mockContext) };

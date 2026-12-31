@@ -8,7 +8,7 @@ import { fakeVoice } from '../../../testing/voice/local/voice';
 
 fakeTimeHere();
 
-const TINY = SPEECH_MODELS[0]!;
+const TINY = SPEECH_MODELS.find((model) => model.id === 'whisper-tiny')!;
 const open = (path = 'models/x') => ({ id: TINY.id, engine: TINY.engine, path });
 
 it('is not there in a build without the native modules', () => {

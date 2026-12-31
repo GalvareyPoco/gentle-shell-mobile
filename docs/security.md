@@ -64,7 +64,7 @@ a LAN host on a device.
 
 `src/voice`, only on a voice model the person downloaded in Settings ›
 General › Voice models (`modules/gentle-recorder` records, `whisper.rn`
-transcribes on the phone). The app uses no speech service of the phone.
+or `modules/gentle-tinyasr` transcribes on the phone). The app uses no speech service of the phone.
 
 | Topic | Rule |
 | --- | --- |
@@ -72,7 +72,7 @@ transcribes on the phone). The app uses no speech service of the phone.
 | Leaving the phone | Never. Recording and transcription both happen on the phone; no audio goes to a speech service, to the machine or anywhere else. |
 | To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. |
 | Recording | One temporary WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled and when it fails. Going to another chat or screen stops the microphone at once and keeps the file only until it is transcribed into the draft of the session where it was dictated. Two sessions can have one each. Leaving the app stops the microphone at once and keeps the file only until the person comes back, when it is transcribed into the draft and deleted. One left by a crash or a killed app is deleted when the app starts, and in any case before the first recording; a recording in use is never deleted by that. The text is a draft like typed text. |
-| Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. |
+| Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. TinyASR comes compressed (gzip, from `TelegramMessenger/TinyASR`): after that check it is unpacked on the phone, and the unpacked file is installed only when its own size and SHA-256 match the catalogue too. The compressed file is deleted in every case. |
 | Model storage | The app's private storage, out of device backups (Android `no_backup`, iOS excluded from backup). Deleting a model in Settings removes its file. |
 
 ## Attached files

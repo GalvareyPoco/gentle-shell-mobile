@@ -1,13 +1,15 @@
 import { AppState } from 'react-native';
 
 import { loadRecorder } from '../../../modules/gentle-recorder';
+import { loadTinyAsr } from '../../../modules/gentle-tinyasr';
 import { MemoryStorage, type KeyValueStorage } from '../../machines/store';
 import { Dictations } from '../dictations';
+import { SPEECH_MODELS } from '../models/catalog';
 import type { Hardware } from '../models/recommend';
 import { ModelStore } from '../models/store';
+import { ENGINES, loadSpeechContext } from './engines';
 import { dictationRecorder, type DictationRecorder } from './recorder';
 import { Transcriber, type TranscriberOptions } from './transcriber';
-import { hasWhisper, loadSpeechContext } from './whisper';
 
 export interface LocalVoice {
   readonly store: Omit<ModelStore, 'remove'>;
@@ -71,12 +73,13 @@ function storage(): KeyValueStorage {
 
 function build(): LocalVoice | null {
   const module = loadRecorder();
-  if (!module || !hasWhisper()) return null;
+  const catalog = SPEECH_MODELS.filter(({ engine }) => ENGINES[engine].isInBuild());
+  if (!module || !catalog.length) return null;
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { expoModelFiles } = require('../models/files') as typeof import('../models/files');
-  const files = expoModelFiles(module);
+  const files = expoModelFiles(module, loadTinyAsr());
   return createLocalVoice({
-    store: new ModelStore({ storage: storage(), files }),
+    store: new ModelStore({ storage: storage(), files, catalog }),
     recorder: dictationRecorder(module, files.remove),
     load: loadSpeechContext,
     hardware: () => module.hardware(),

@@ -1,5 +1,5 @@
 import { MemoryStorage } from '../../../machines/store';
-import { SPEECH_MODELS } from '../../../voice/models/catalog';
+import { installedFile, SPEECH_MODELS, type ModelFile, type SpeechModel } from '../../../voice/models/catalog';
 import type { DownloadOptions, ModelFiles } from '../../../voice/models/files';
 import { ModelStore } from '../../../voice/models/store';
 import { createLocalVoice, type LocalVoice } from '../../../voice/local/app';
@@ -10,6 +10,7 @@ export class FakeModelFiles implements ModelFiles {
   readonly downloads: { url: string; part: string; options: DownloadOptions; end: Deferred<void> }[] = [];
   free: number | null = 50_000_000_000;
   removeError: Error | null = null;
+  unpacking: () => Promise<boolean> = async () => true;
 
   freeBytes = () => this.free;
   partUri = (name: string) => `cache/${name}`;
@@ -31,6 +32,11 @@ export class FakeModelFiles implements ModelFiles {
     this.disk.set(this.installedUri(name), this.disk.get(part) ?? 0);
     this.disk.delete(part);
   };
+  unpack = async (_part: string, { file, bytes }: ModelFile) => {
+    const matched = await this.unpacking();
+    if (matched) this.disk.set(this.installedUri(file), bytes);
+    return matched;
+  };
   finish() {
     const { url, part, end } = this.downloads[this.downloads.length - 1]!;
     this.disk.set(part, SPEECH_MODELS.find((model) => model.url === url)!.bytes);
@@ -46,14 +52,14 @@ export interface FakeVoice {
   storage: MemoryStorage;
 }
 
-export function fakeVoice(options: { installed?: readonly string[]; storage?: MemoryStorage; hardware?: Partial<ReturnType<LocalVoice['hardware']>> } = {}): FakeVoice {
+export function fakeVoice(options: { installed?: readonly string[]; storage?: MemoryStorage; offered?: readonly SpeechModel[]; hardware?: Partial<ReturnType<LocalVoice['hardware']>> } = {}): FakeVoice {
   const files = new FakeModelFiles();
-  for (const model of SPEECH_MODELS) if (options.installed?.includes(model.id)) files.disk.set(`models/${model.file}`, model.bytes);
+  for (const model of SPEECH_MODELS) if (options.installed?.includes(model.id)) files.disk.set(`models/${installedFile(model).file}`, installedFile(model).bytes);
   const storage = options.storage ?? new MemoryStorage();
   const recorder = new FakeRecorder();
   const speech = new FakeSpeech();
   const voice = createLocalVoice({
-    store: new ModelStore({ storage, files }),
+    store: new ModelStore({ storage, files, catalog: options.offered }),
     recorder,
     load: speech.load,
     hardware: () => ({ totalMemory: 8 * 1024 ** 3, cores: 8, arch: 'arm64', lowRam: false, ...options.hardware }),

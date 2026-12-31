@@ -22,6 +22,8 @@ const texts = [
   { name: 'xterm.js 6.0.0 (@xterm/xterm)', what: 'The terminal emulator, bundled in the terminal page', license: 'MIT', text: read('assets/terminal/LICENSE.xterm') },
   { name: '@xterm/addon-fit 0.11.0', what: 'Fits the terminal to the screen', license: 'MIT', text: read('assets/terminal/LICENSE.addon-fit') },
   { name: 'Symbols Nerd Font Mono 3.5.1 (Nerd Fonts)', what: 'The terminal page’s fallback font for prompt icons', license: 'MIT', text: read('assets/terminal/LICENSE.nerd-fonts') },
+  { name: 'TinyASR (engine and speech model)', what: 'Turns dictation into text on the phone, when its voice model is chosen', license: 'Apache-2.0', text: read('modules/gentle-tinyasr/rust/tinyasr/LICENSE') },
+  { name: 'Silero VAD', what: 'Finds the speech in a recording for TinyASR', license: 'MIT', text: read('modules/gentle-tinyasr/ios/assets/silero_vad.LICENSE') },
   { name: 'Gentle Shell scenes and scene kit ASCII engine (0toshigami)', what: 'The animated backdrop scenes and the scene kit’s ASCII helpers, bundled in the scene page', license: 'MIT', text: read('src/scenes/LICENSE') },
   {
     name: 'DejaVu Sans Mono 2.37 (DejaVu fonts)',

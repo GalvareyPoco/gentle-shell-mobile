@@ -11,14 +11,15 @@ import { formatSize } from '../ui/size';
 import { dictationLanguage } from '../voice/language';
 import { appLocalVoice, type LocalVoice } from '../voice/local/app';
 import { useModels } from '../voice/local/useModels';
-import { sourceOf, SPEECH_MODELS, type SpeechModel } from '../voice/models/catalog';
+import { installedFile, sourceOf, type SpeechEngine, type SpeechModel } from '../voice/models/catalog';
 import { ENGINE_AUTHOR, ENGINE_ORIGINAL } from '../voice/models/credits';
 import { recommendModel, type ModelFit, type RecommendationReason } from '../voice/models/recommend';
-import type { FailureReason, ModelsSnapshot, ModelStatus } from '../voice/models/store';
+import { isUnderWay, type FailureReason, type ModelsSnapshot, type ModelStatus } from '../voice/models/store';
 import { appVoiceSettings, useVoicePrefs } from '../voice/settings';
 import { Chip, Note } from './parts';
 
 const REASON: Record<RecommendationReason, TextKey> = {
+  light: 'native.settings.voice_models.reason.light',
   'low-memory': 'native.settings.voice_models.reason.low_memory',
   'modest-memory': 'native.settings.voice_models.reason.modest_memory',
   'medium-memory': 'native.settings.voice_models.reason.medium_memory',
@@ -42,6 +43,22 @@ const FAILURE: Record<FailureReason, TextKey> = {
   space: 'native.settings.voice_models.failed.space',
   checksum: 'native.settings.voice_models.failed.checksum',
   storage: 'native.settings.voice_models.failed.storage',
+};
+
+interface EngineWords {
+  about?: TextKey;
+  languages: TextKey;
+  origin: TextKey;
+}
+
+const WORDS: Record<SpeechEngine, EngineWords> = {
+  whisper: { languages: 'native.settings.voice_models.multilingual', origin: 'native.settings.voice_models.origin.intro' },
+  parakeet: { languages: 'native.settings.voice_models.european', origin: 'native.settings.voice_models.origin.intro' },
+  tinyasr: {
+    about: 'native.settings.voice_models.tinyasr.about',
+    languages: 'native.settings.voice_models.tinyasr.languages',
+    origin: 'native.settings.voice_models.tinyasr.origin',
+  },
 };
 
 function formatMemory(bytes: number): string {
@@ -74,10 +91,10 @@ function Models({ voice, snapshot }: { voice: LocalVoice; snapshot: ModelsSnapsh
   const [hardware] = useState(() => voice.hardware());
   const [problem, setProblem] = useState<TextKey | null>(null);
   const { store } = voice;
-  const installed = SPEECH_MODELS.filter((model) => snapshot.models[model.id]?.state === 'installed').map((model) => model.id);
-  const { model: recommended, reason, fits } = recommendModel(hardware, dictationLanguage(prefs.language, ui), voice.freeBytes(), installed);
-  const ordered = recommended ? [recommended, ...SPEECH_MODELS.filter((model) => model !== recommended)] : SPEECH_MODELS;
-  const busy = SPEECH_MODELS.some((model) => ['downloading', 'verifying'].includes(snapshot.models[model.id]?.state ?? ''));
+  const installed = store.catalog.filter((model) => snapshot.models[model.id]?.state === 'installed').map((model) => model.id);
+  const { model: recommended, reason, fits } = recommendModel(hardware, dictationLanguage(prefs.language, ui), voice.freeBytes(), installed, store.catalog);
+  const ordered = recommended ? [recommended, ...store.catalog.filter((model) => model !== recommended)] : store.catalog;
+  const busy = store.catalog.some((model) => isUnderWay(snapshot.models[model.id]));
   const unknown = t('native.settings.voice_models.unknown');
 
   const attempt = (work: Promise<unknown>, failure: TextKey) => {
@@ -88,7 +105,7 @@ function Models({ voice, snapshot }: { voice: LocalVoice; snapshot: ModelsSnapsh
   const remove = (model: SpeechModel) =>
     Alert.alert(
       t('native.settings.voice_models.delete_title', { name: model.name }),
-      t(snapshot.selected === model.id ? 'native.settings.voice_models.delete_confirm_in_use' : 'native.settings.voice_models.delete_confirm', { size: formatSize(model.bytes) }),
+      t(snapshot.selected === model.id ? 'native.settings.voice_models.delete_confirm_in_use' : 'native.settings.voice_models.delete_confirm', { size: formatSize(installedFile(model).bytes) }),
       [
         { text: t('native.settings.voice_models.keep'), style: 'cancel' },
         { text: t('native.settings.voice_models.delete'), style: 'destructive', onPress: () => attempt(voice.removeModel(model.id), 'native.settings.voice_models.delete_failed') },
@@ -148,8 +165,7 @@ function ModelCard({ model, status, fit, reason, chosen, busy, onDownload, onCan
   const { name } = model;
   const size = formatSize(model.bytes);
   const installed = status.state === 'installed';
-  const languages =
-    model.languages === 'multilingual' ? t('native.settings.voice_models.multilingual') : t('native.settings.voice_models.european', { count: model.languages.length });
+  const { about, languages } = WORDS[model.engine];
   return (
     <View testID={`voice-model-${model.id}`} style={styles.card}>
       <View style={styles.top}>
@@ -170,13 +186,17 @@ function ModelCard({ model, status, fit, reason, chosen, busy, onDownload, onCan
         </Pressable>
       </View>
       {reason ? <Text style={styles.reason}>{reason}</Text> : null}
-      <Text style={styles.detail}>{t(installed ? 'native.settings.voice_models.size_installed' : 'native.settings.voice_models.size', { size })}</Text>
-      <Text style={styles.detail}>{t('native.settings.voice_models.languages', { languages })}</Text>
+      {about ? <Text style={styles.reason}>{t(about)}</Text> : null}
+      <Text style={styles.detail}>
+        {installed ? t('native.settings.voice_models.size_installed', { size: formatSize(installedFile(model).bytes) }) : t('native.settings.voice_models.size', { size })}
+      </Text>
+      <Text style={styles.detail}>{t('native.settings.voice_models.languages', { languages: t(languages, { count: model.languages.length }) })}</Text>
       <Text style={styles.detail}>{t('native.settings.voice_models.license', { author: ENGINE_AUTHOR[model.engine], license: model.license })}</Text>
       {showsSource ? <Origin model={model} /> : null}
       {status.state === 'failed' ? <Note tone="danger">{t(FAILURE[status.reason])}</Note> : null}
       {status.state === 'downloading' ? <Progress received={status.received} total={status.total} /> : null}
       {status.state === 'verifying' ? <Text style={styles.reason}>{t('native.settings.voice_models.verifying')}</Text> : null}
+      {status.state === 'unpacking' ? <Text style={styles.reason}>{t('native.settings.voice_models.unpacking')}</Text> : null}
       <View style={styles.actions}>
         {status.state === 'absent' ? (
           <Button
@@ -196,7 +216,7 @@ function ModelCard({ model, status, fit, reason, chosen, busy, onDownload, onCan
             onPress={onDownload}
           />
         ) : null}
-        {status.state === 'downloading' || status.state === 'verifying' ? (
+        {isUnderWay(status) ? (
           <Button
             style={styles.action}
             label={t('native.settings.voice_models.cancel')}
@@ -242,7 +262,7 @@ function Origin({ model }: { model: SpeechModel }) {
   ];
   return (
     <View style={styles.origin}>
-      <Text style={styles.reason}>{t('native.settings.voice_models.origin.intro', { author })}</Text>
+      <Text style={styles.reason}>{t(WORDS[model.engine].origin, { author })}</Text>
       {facts.map(([label, value]) => (
         <View key={label}>
           <Text style={styles.detail}>{t(label)}</Text>
@@ -252,6 +272,7 @@ function Origin({ model }: { model: SpeechModel }) {
         </View>
       ))}
       <Text style={styles.reason}>{t('native.settings.voice_models.origin.check')}</Text>
+      {model.unpacked ? <Text style={styles.reason}>{t('native.settings.voice_models.origin.unpack')}</Text> : null}
       <View style={styles.actions}>
         <Button style={styles.action} label={t('native.settings.voice_models.origin.page')} onPress={() => open(page)} />
         <Button style={styles.action} label={t('native.settings.voice_models.origin.original', { author })} onPress={() => open(ENGINE_ORIGINAL[model.engine])} />

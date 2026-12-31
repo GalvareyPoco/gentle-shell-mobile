@@ -123,3 +123,25 @@ it('ends on abort without waiting for the native task, and deletes a late file',
   await flush();
   expect(files.size(part)).toBeNull();
 });
+
+describe('unpacking', () => {
+  const FILE = { file: 'a.tzf', bytes: 9, sha256: 'abc' };
+  const written = { bytes: 9, sha256: 'abc' };
+  const unpacker = (unpack: jest.Mock) => expoModelFiles({ modelsDirectory: () => 'file:///Application%20Support/voice-models', installModel }, { unpack });
+
+  it('gives the native module plain paths and what the unpacked file has to be', async () => {
+    const unpack = jest.fn(async () => ({ outcome: 'installed', written }));
+    expect(await unpacker(unpack).unpack('file:///my%20cache/a.part', FILE)).toBe(true);
+    expect(unpack).toHaveBeenCalledWith('/my cache/a.part', '/Application Support/voice-models/a.tzf', { bytes: 9, sha256: 'abc' });
+  });
+
+  it('tells a file that does not match, or is no gzip, from one that cannot be written', async () => {
+    const other = unpacker(jest.fn(async () => ({ outcome: 'mismatch-and-removed', written })));
+    expect(await other.unpack('file:///a.part', FILE)).toBe(false);
+    const damaged = unpacker(jest.fn(async () => Promise.reject(Object.assign(new Error('damaged'), { code: 'ERR_GZIP' }))));
+    expect(await damaged.unpack('file:///a.part', FILE)).toBe(false);
+    const full = unpacker(jest.fn(async () => Promise.reject(Object.assign(new Error('full'), { code: 'ERR_STORAGE' }))));
+    await expect(full.unpack('file:///a.part', FILE)).rejects.toThrow('full');
+    await expect(files.unpack('file:///a.part', FILE)).rejects.toThrow();
+  });
+});

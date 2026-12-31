@@ -12,6 +12,8 @@ import { VoiceSection } from '../VoiceSection';
 
 const TINY = 'whisper-tiny';
 const BASE = 'whisper-base';
+const BASE_MODEL = SPEECH_MODELS.find((m) => m.id === BASE)!;
+const OF_0_1_7 = SPEECH_MODELS.filter((m) => m.id !== 'tinyasr');
 
 let fake: FakeVoice;
 beforeEach(() => {
@@ -63,7 +65,7 @@ describe('Settings › General › Voice models', () => {
   });
 
   it('says when the hardware cannot be read', async () => {
-    await mount({ hardware: { totalMemory: null, cores: null } });
+    await mount({ hardware: { totalMemory: null, cores: null }, offered: OF_0_1_7 });
     expect(screen.getByLabelText('Memory: Unknown')).toBeTruthy();
     expect(screen.getByLabelText('Cores: Unknown')).toBeTruthy();
     expect(card(BASE).getByText('Recommended')).toBeTruthy();
@@ -86,7 +88,7 @@ describe('Settings › General › Voice models', () => {
   });
 
   it('marks what is heavy and what does not fit', async () => {
-    await mount({ hardware: { totalMemory: 2 * 1024 ** 3 }, free: 400_000_000 });
+    await mount({ hardware: { totalMemory: 2 * 1024 ** 3 }, free: 400_000_000, offered: OF_0_1_7 });
     expect(card(TINY).getByText('Recommended')).toBeTruthy();
     expect(card(BASE).getByText('Heavy for this phone')).toBeTruthy();
     expect(card('whisper-large-v3-turbo').getByText('Not enough space')).toBeTruthy();
@@ -113,9 +115,9 @@ describe('Settings › General › Voice models', () => {
     await mount();
     await press('Download Whisper Base, 60 MB from huggingface.co');
     await settle();
-    expect(fake.files.downloads.map((d) => d.url)).toEqual([SPEECH_MODELS[1]!.url]);
+    expect(fake.files.downloads.map((d) => d.url)).toEqual([BASE_MODEL.url]);
     now += 1_000;
-    await act(async () => fake.files.downloads[0]!.options.onProgress(SPEECH_MODELS[1]!.bytes / 2));
+    await act(async () => fake.files.downloads[0]!.options.onProgress(BASE_MODEL.bytes / 2));
     const progress = card(BASE).getByRole('progressbar');
     expect(progress.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 });
     expect(card(BASE).getByText('Downloading: 50%')).toBeTruthy();
@@ -232,6 +234,94 @@ describe('Settings › General › Voice models', () => {
   });
 });
 
+describe('TinyASR on the page', () => {
+  const MODEST = { totalMemory: 5 * 1024 ** 3 };
+  const tinyasr = () => card('tinyasr');
+
+  it('is recommended where a Whisper was, and says what it is good and weak at', async () => {
+    await mount({ hardware: MODEST });
+    expect(screen.getAllByTestId(/^voice-model-/)[0]!.props.testID).toBe('voice-model-tinyasr');
+    expect(tinyasr().getByText('Recommended')).toBeTruthy();
+    expect(tinyasr().getByText('A light model suits this phone, and this one understands your dictation language.')).toBeTruthy();
+    expect(tinyasr().getByText('The lightest and fastest. Weaker with technical words in English inside Spanish.')).toBeTruthy();
+    expect(tinyasr().getByText('Download: 32 MB from huggingface.co')).toBeTruthy();
+    expect(tinyasr().getByText('Languages: Spanish, English, Italian and Portuguese')).toBeTruthy();
+    expect(tinyasr().getByText('Dmytro Karaush / Telegram, Apache-2.0 license')).toBeTruthy();
+    expect(screen.getAllByText('Recommended')).toHaveLength(1);
+  });
+
+  it('says the same in Spanish', async () => {
+    setLanguageForTest('es');
+    await mount({ hardware: MODEST });
+    expect(tinyasr().getByText('A este teléfono le conviene un modelo ligero, y este entiende tu idioma de dictado.')).toBeTruthy();
+    expect(tinyasr().getByText('El más ligero y rápido. Falla más con palabras técnicas en inglés dentro del español.')).toBeTruthy();
+    expect(tinyasr().getByText('Idiomas: español, inglés, italiano y portugués')).toBeTruthy();
+  });
+
+  it('describes itself, but leaves the recommendation and the model in use as they are, where Parakeet is recommended', async () => {
+    await mount({ installed: [BASE], selected: BASE });
+    expect(card('parakeet-tdt-v3').getByText('Recommended')).toBeTruthy();
+    expect(tinyasr().getByText(/^The lightest and fastest/)).toBeTruthy();
+    expect(fake.voice.store.get().selected).toBe(BASE);
+  });
+
+  it('never takes the place of the model in use by being recommended', async () => {
+    await mount({ hardware: MODEST, installed: [BASE, 'tinyasr'], selected: BASE });
+    expect(tinyasr().getByText('Recommended')).toBeTruthy();
+    expect(card(BASE).getByText('In use')).toBeTruthy();
+    expect(fake.voice.store.get().selected).toBe(BASE);
+  });
+
+  it('marks it for a dictation language it does not speak, as any other', async () => {
+    const settings = new VoiceSettings(new MemoryStorage());
+    await settings.setLanguage('ja');
+    setAppVoiceSettings(settings);
+    await mount();
+    expect(tinyasr().getByText('Not for your dictation language')).toBeTruthy();
+  });
+
+  it('shows that it unpacks, with Cancel, then the size it takes', async () => {
+    await mount();
+    let unpacked!: (matched: boolean) => void;
+    fake.files.unpacking = () => new Promise((resolve) => (unpacked = resolve));
+    await press('Download TinyASR, 32 MB from huggingface.co');
+    await settle();
+    fake.files.finish();
+    await settle();
+    expect(tinyasr().getByText('Unpacking the model…')).toBeTruthy();
+    expect(tinyasr().queryByRole('progressbar')).toBeNull();
+    expect(screen.getByLabelText('Cancel the download of TinyASR')).toBeTruthy();
+    expect(screen.getByLabelText(/^Download Whisper Tiny/).props.accessibilityState).toMatchObject({ disabled: true });
+    unpacked(true);
+    await settle();
+    expect(tinyasr().getByText('On this phone: 37 MB')).toBeTruthy();
+    expect(tinyasr().getByText('In use')).toBeTruthy();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await press('Delete TinyASR');
+    expect(alert.mock.calls[0]![1]).toMatch(/^This frees 37 MB\./);
+  });
+
+  it('comes from its own authors, not from whisper.cpp', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await mount();
+    await press('Where TinyASR comes from');
+    for (const text of ['TelegramMessenger/TinyASR', 'en-es-it-pt.tzf.gz', '0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239', '32,201,841 bytes']) expect(tinyasr().getByText(text)).toBeTruthy();
+    expect(tinyasr().getByText('Made by Dmytro Karaush / Telegram, who also publish the open-source engine that runs it in this app.')).toBeTruthy();
+    expect(tinyasr().queryByText(/whisper\.cpp/)).toBeNull();
+    expect(tinyasr().getByText(/It then unpacks it and checks the result the same way/)).toBeTruthy();
+    await press('View the original by Dmytro Karaush / Telegram');
+    expect(open).toHaveBeenCalledWith('https://github.com/dkaraush/tinyasr');
+    open.mockClear();
+  });
+
+  it('is not on the page of a build without its engine; the others are', async () => {
+    await mount({ hardware: MODEST, offered: OF_0_1_7 });
+    expect(screen.queryByText('TinyASR')).toBeNull();
+    expect(card('whisper-small').getByText('Recommended')).toBeTruthy();
+    expect(screen.getAllByTestId(/^voice-model-/)).toHaveLength(5);
+  });
+});
+
 describe('Settings › General › Voice', () => {
   const section = async (onModels = jest.fn()) => {
     await render(<VoiceSection onModels={onModels} />);
@@ -264,10 +354,16 @@ it('credits the models in About', async () => {
   expect(screen.getByText('Whisper by OpenAI')).toBeTruthy();
   expect(screen.getByText('Parakeet TDT 0.6B v3 by NVIDIA')).toBeTruthy();
   expect(screen.getByText(/CC-BY-4\.0 license\. Converted and quantized/)).toBeTruthy();
+  expect(screen.getByText('TinyASR by Dmytro Karaush / Telegram')).toBeTruthy();
+  expect(screen.getByText('Apache-2.0 license, for the model and its engine. https://github.com/dkaraush/tinyasr')).toBeTruthy();
+  expect(screen.getByText('YODAS v3 by ESPnet')).toBeTruthy();
+  expect(screen.getByText(/^CC-BY-3\.0 license\. The recordings TinyASR was trained on\./)).toBeTruthy();
+  expect(screen.getByText('Silero VAD by Silero Team')).toBeTruthy();
+  expect(screen.getByText('MIT license. Finds the speech in a recording for TinyASR. https://github.com/snakers4/silero-vad')).toBeTruthy();
 });
 
 describe('where a model comes from', () => {
-  const model = SPEECH_MODELS.find((m) => m.id === BASE)!;
+  const model = BASE_MODEL;
 
   it('shows the exact file, its publisher and its fingerprint only when asked, and hides it again', async () => {
     await mount();

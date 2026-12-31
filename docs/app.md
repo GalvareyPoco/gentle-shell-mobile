@@ -156,7 +156,7 @@ xcrun simctl launch booted com.gentlemobile.app
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
   widget), `gentle-recorder` (dictation's microphone and the voice models'
-  folder), `gentle-update` (Android: the app's own update, from the
+  folder), `gentle-tinyasr` (the TinyASR voice engine), `gentle-update` (Android: the app's own update, from the
   download to Android's installer) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
@@ -1542,6 +1542,16 @@ the alternative, and the page says so.
   reason (`src/voice/models/recommend.ts`). The others follow with their
   size, languages, license and whether they are heavy for the phone or do
   not fit.
+- Where that would be a Whisper model and TinyASR speaks the dictation
+  language and fits, TinyASR is recommended instead. Parakeet stays where
+  it is recommended, and the model in use never changes by itself.
+- TinyASR (Dmytro Karaush / Telegram, Apache-2.0) is the lightest and
+  fastest, for Spanish, English, Italian and Portuguese, and weaker with
+  technical words in English inside Spanish; its card says so. It
+  downloads compressed: once checked it is unpacked, and the result has to
+  match its own size and SHA-256. The free space asked for covers both
+  files; the compressed one is deleted at the end, and cancelling leaves
+  nothing.
 - Whisper Tiny, Base, Small and Large v3 Turbo (OpenAI, MIT) and Parakeet
   TDT 0.6B v3 (NVIDIA, CC-BY-4.0), converted and quantized. They download
   from huggingface.co on a tap, one at a time, and can be used once their
@@ -1561,7 +1571,9 @@ the alternative, and the page says so.
   the background does not cancel a start then; if the app is still in the
   background once it is answered, nothing records.
 - The dictation language (Settings › General › Voice) is a hint for the
-  Whisper models; Parakeet detects the language by itself.
+  Whisper models; Parakeet detects the language by itself. TinyASR takes one
+  language at a time: the dictation language first, and the others it speaks
+  only while no text comes out.
 - The text appears after speaking, not live: tap the mic,
   speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
   is in the draft. Send waits until then. Cancel and Esc discard it, and
@@ -1598,8 +1610,12 @@ the alternative, and the page says so.
 - The model loads while the person speaks and leaves memory after 60
   seconds without use, in the background, when another is selected and
   before its file is deleted (`src/voice/local/transcriber.ts`).
-- It needs the native modules `gentle-recorder` and `whisper.rn`; a build
-  without them shows no mic, and the page says so.
+- It needs the native module `gentle-recorder` and an engine: `whisper.rn`
+  (Whisper, Parakeet) or `gentle-tinyasr` (TinyASR). The page offers only
+  the models whose engine is in the build (`src/voice/local/engines.ts`); a
+  build without the recorder or any engine shows no mic, and the page says
+  so. A selected model without its engine counts as none, and is in use
+  again in a build that has it, unless another was chosen meanwhile.
 
 ## The app's own updates
 
@@ -1646,7 +1662,8 @@ What is asked and accepted is in
 Settings › About lists the notices of what the app bundles in full
 (xterm.js, its fit addon, Symbols Nerd Font Mono with its icon sets'
 licenses, the backdrop scenes' MIT notice) and the direct dependencies' licenses, from
-`src/screens/licenses.generated.ts`, and credits the voice models
+`src/screens/licenses.generated.ts`, and credits the voice models,
+TinyASR's training data and its voice detector
 (`src/voice/models/credits.ts`). Regenerate it after changing
 `package.json` or `assets/terminal/`: from the repository root, run
 `node src/screens/licenses.generate.mjs` (it reads
