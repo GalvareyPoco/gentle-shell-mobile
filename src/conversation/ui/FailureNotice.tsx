@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
-import { colors } from '../../theme';
+import { colors, space } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { Notice } from '../../ui/common';
 import type { Item, UserItem } from '../types';
@@ -21,11 +21,13 @@ export interface RetryLastProps {
 export function FailureNotice({ why, ...retry }: RetryLastProps & { why: string }) {
   useTheme();
   return (
-    <View testID="failure" style={styles.box}>
+    <View testID="failure">
       <Notice bad icon="error">
         {why}
       </Notice>
-      <RetryLast {...retry} />
+      <View style={styles.beside}>
+        <RetryLast {...retry} />
+      </View>
     </View>
   );
 }
@@ -81,8 +83,8 @@ export function RetryLast({ message, disabled, onRetry }: RetryLastProps) {
 }
 
 const styles = themed(() => StyleSheet.create({
-  box: { gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 4 },
+  beside: { gap: space.gap, paddingHorizontal: space.inset, paddingBottom: space.gap },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   message: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 13, lineHeight: 18 },
   button: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
   pressed: { backgroundColor: colors.surfaceHover },
