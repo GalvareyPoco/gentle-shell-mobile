@@ -17,7 +17,13 @@ export function useSessionControls(port: ConversationSession, view: Conversation
     if (!before.live) controls.reconnected();
     if (!before.live || (before.working && !working)) void controls.refreshAll();
   }, [controls, live, working]);
-  useEffect(() => port.onModelsChanged(() => controls.modelsChanged()), [port, controls]);
+  useEffect(() => {
+    const off = port.onModelsChanged(() => controls.modelsChanged());
+    return () => {
+      off();
+      controls.stopModels();
+    };
+  }, [port, controls]);
   const agent = entry?.agent;
   const next = entry?.nextModel;
   const ran = useRef({ agent, next });

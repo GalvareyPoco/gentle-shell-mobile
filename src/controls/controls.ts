@@ -199,6 +199,7 @@ export interface ControlsState {
   efforts: ReadonlyMap<string, readonly string[]>;
   changingModel: ModelOption | null;
   modelError: string | null;
+  modelsError: string | null;
   modelRefused: boolean;
   effortRefused: boolean;
   stats: Read<SessionStats>;
@@ -484,6 +485,7 @@ export class SessionControls {
     efforts: new Map(),
     changingModel: null,
     modelError: null,
+    modelsError: null,
     modelRefused: false,
     effortRefused: false,
     stats: { status: 'unknown' },
@@ -512,6 +514,7 @@ export class SessionControls {
   private listing: Promise<ModelOption[]> | null = null;
   private listAgain = false;
   private listPartial = false;
+  private modelsLeft = false;
   private modelAsks = 0;
   private unsureModel: ModelOption | null = null;
   private readonly clock: Clock;
@@ -675,11 +678,12 @@ export class SessionControls {
   }
 
   listModels(): Promise<ModelOption[]> {
+    this.modelsLeft = false;
     this.listing ??= this.readModels().finally(() => {
       this.listing = null;
       if (!this.listAgain) return;
       this.listAgain = false;
-      this.listModels().catch(() => undefined);
+      this.modelsChanged();
     });
     return this.listing;
   }
@@ -691,15 +695,16 @@ export class SessionControls {
       const missing = parseMissing(data);
       const modelsLoading = data.loading === true;
       this.listPartial = modelsLoading || missing.length > 0;
-      this.update({ models, missing, modelsLoading, efforts: modelEfforts(data) });
+      this.modelsRetries = 0;
+      this.update({ models, missing, modelsLoading, modelsError: null, efforts: modelEfforts(data) });
       return models;
     } catch (error) {
       if (!isRefusal(error)) {
-        this.listPartial ||= this._state.models !== null;
-        this.update({ modelsLoading: false });
+        this.listPartial ||= this._state.models !== null || !this.modelsLeft;
+        this.update({ modelsLoading: false, modelsError: reason(error) });
         throw error;
       }
-      this.update({ modelRefused: true, modelsLoading: false });
+      this.update({ modelRefused: true, modelsLoading: false, modelsError: null });
       return [];
     }
   }
@@ -709,7 +714,7 @@ export class SessionControls {
     this.askModels();
     return () => {
       this.modelsWanted = false;
-      this.stopModelsTimer();
+      this.stopModels();
     };
   }
 
@@ -721,7 +726,10 @@ export class SessionControls {
 
   modelsChanged(): void {
     if (this.listing) this.listAgain = true;
-    else if (this._state.models) this.listModels().catch(() => undefined);
+    else if (this._state.models || this.listPartial) {
+      this.stopModelsTimer();
+      this.listModels().catch(() => this.modelsLater(() => this.modelsChanged()));
+    }
   }
 
   private askModels(): void {
@@ -740,11 +748,22 @@ export class SessionControls {
   }
 
   private retryModels(): void {
-    if (!this.modelsWanted || this.modelsRetries >= MODELS_RETRY_MS.length) return;
+    if (this.modelsWanted) this.modelsLater(() => this.askModels());
+  }
+
+  private modelsLater(read: () => void): void {
+    if (this.modelsLeft || this.modelsRetries >= MODELS_RETRY_MS.length) return;
     this.modelsTimer = this.clock.setTimeout(() => {
       this.modelsTimer = null;
-      this.askModels();
+      read();
     }, MODELS_RETRY_MS[this.modelsRetries++]);
+  }
+
+  stopModels(): void {
+    this.modelsLeft = true;
+    this.listAgain = false;
+    this.listPartial &&= this._state.models !== null;
+    this.stopModelsTimer();
   }
 
   private stopModelsTimer(): void {

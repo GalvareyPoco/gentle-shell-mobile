@@ -8,10 +8,10 @@ import { alpha, colors } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { IslandSheet } from '../IslandSheet';
 import { useWriteCancel } from '../useWriteCancel';
-import { isRefusal, orderModels, type ControlsState, type ModelOption, type SessionControls } from '../controls';
+import { orderModels, type ControlsState, type ModelOption, type SessionControls } from '../controls';
 import { formatTokens } from './ContextSheet';
 import { MissingModels } from './MissingModels';
-import { ErrorText, Loading, message } from './parts';
+import { ErrorText, Loading } from './parts';
 import { themed, useTheme } from '../../theme/store';
 
 const PROVIDER = themed(() => ([colors.petal, colors.info, colors.success, colors.champagne, colors.warning]));
@@ -23,7 +23,7 @@ function Chip({ text, color }: { text: string; color: string }) {
 
 export interface ModelSheetProps {
   controls: SessionControls;
-  state: Pick<ControlsState, 'models' | 'modelRefused' | 'modelsLoading' | 'missing' | 'changingModel' | 'modelError'>;
+  state: Pick<ControlsState, 'models' | 'modelRefused' | 'modelsLoading' | 'missing' | 'changingModel' | 'modelError' | 'modelsError'>;
   current: { id: string; provider: string } | null;
   change: string | null;
   onSignIn?(provider: string): void;
@@ -35,16 +35,15 @@ const NO_MODELS: readonly ModelOption[] = [];
 export function ModelSheet({ controls, state, current, change, onSignIn, onClose }: ModelSheetProps) {
   useTheme();
   const t = useT();
-  const { missing, modelsLoading, changingModel, modelError } = state;
+  const { missing, modelsLoading, changingModel, modelError, modelsError } = state;
   const models = state.models ?? (state.modelRefused ? NO_MODELS : null);
-  const [error, setError] = useState('');
   const cancel = useWriteCancel();
   const [query, setQuery] = useState('');
   const open = useRef(false);
 
   useEffect(() => {
     open.current = true;
-    controls.listModels().catch((e: unknown) => open.current && !isRefusal(e) && setError(message(e)));
+    controls.listModels().catch(() => undefined);
     return () => {
       open.current = false;
     };
@@ -56,7 +55,6 @@ export function ModelSheet({ controls, state, current, change, onSignIn, onClose
   };
   const pick = async (model: ModelOption) => {
     if (changingModel?.provider === model.provider && changingModel.id === model.id) return;
-    setError('');
     const taken = await controls.setModel(model, cancel()).catch(() => false);
     if (taken && open.current) onClose();
   };
@@ -111,7 +109,7 @@ export function ModelSheet({ controls, state, current, change, onSignIn, onClose
     <IslandSheet title={t('session.details.model')} header={header} onClose={close}>
       {change ? <Loading>{change}</Loading> : null}
       {modelError ? <ErrorText>{modelError}</ErrorText> : null}
-      {!models && !error ? <Loading>{t('session.picker.loading')}</Loading> : null}
+      {!models && !modelsError ? <Loading>{t('session.picker.loading')}</Loading> : null}
       {models && !shown.length && !(modelsLoading || missing.length) ? <Text style={styles.empty}>{models.length ? t('session.picker.no_models_match') : t('session.picker.no_models_yet')}</Text> : null}
       <View>{rows}</View>
       <MissingModels
@@ -125,7 +123,7 @@ export function ModelSheet({ controls, state, current, change, onSignIn, onClose
           })
         }
       />
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      {modelsError ? <ErrorText>{modelsError}</ErrorText> : null}
     </IslandSheet>
   );
 }

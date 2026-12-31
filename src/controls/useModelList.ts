@@ -27,6 +27,7 @@ export function useModelList(link: DesktopLink): { controls: SessionControls; st
     return () => {
       offModels();
       offView();
+      controls.stopModels();
     };
   }, [link, controls]);
   return { controls, state };

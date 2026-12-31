@@ -29,6 +29,7 @@ const base: ControlsState = {
   missing: [],
   efforts: new Map(),
   changingModel: null,
+  modelsError: null,
   modelError: null,
   modelRefused: false,
   effortRefused: false,
