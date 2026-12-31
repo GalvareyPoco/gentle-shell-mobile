@@ -16,6 +16,7 @@ import { card, colors, radius, space, type } from '../../theme';
 import { Notice } from '../../ui/common';
 import { Copyable, HeldText } from '../../ui/Copyable';
 import { useCovered } from '../../ui/covers';
+import { useBackFolds } from '../../ui/useBackClose';
 import { useKeyboardLift } from '../../ui/keyboard';
 import { Spinner } from '../../ui/motion';
 import { activityOf } from '../activity';
@@ -41,7 +42,7 @@ import { ImageFetchContext, ImageFetches } from './RefImage';
 import { SurfaceBoard, SurfacesContext } from './SurfaceStep';
 import { TranscriptList } from './TranscriptList';
 import { useStyle } from '../../theme/appearance';
-import { LINE_ROOM, TodoAbove, TodoChip, TodoDrawer, TodoNotices, TodoOver, TodoRing } from './TodoViews';
+import { LINE_ROOM, TodoAbove, TodoChip, TodoDrawer, todoFolds, TodoNotices, TodoOver, TodoRing } from './TodoViews';
 import { setBrief } from './todoBriefs';
 import { themed, useTheme } from '../../theme/store';
 
@@ -86,6 +87,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   }, []);
   const shown = focused && !covered && hiders === 0;
   const sheetOver = useCovered();
+  const inFront = shown && !obscured && !sheetOver;
   const [expanded] = useState(() => new Expanded());
   const [thoughts] = useState(() => new ThoughtClock());
   const { transcript, status } = view;
@@ -171,6 +173,9 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const look = todoStyle === 'panel' ? 'island' : todoStyle;
   const [todoOpen, setTodoOpen] = useState(false);
   const toggleTodo = useCallback(() => setTodoOpen((now) => !now), []);
+  const foldable = useMemo(() => todoFolds(look, transcript.items), [look, transcript.items]);
+  useBackFolds(() => setTodoOpen(false), inFront && !ended && todoOpen && foldable);
+  useBackFolds(() => controls.dismissReview(), inFront && !ended && !!controlsState.reviewConfirm);
   useEffect(() => {
     if (!tabKey) return;
     if (!plan?.length) return setBrief(tabKey, null);
@@ -263,7 +268,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                 ) : ended ? null : (
                   <Loading />
                 )}
-                {!ended && look === 'island' ? <TodoIsland items={transcript.items} /> : null}
+                {!ended && look === 'island' ? <TodoIsland items={transcript.items} inFront={inFront} /> : null}
                 {!ended ? <TodoOver look={look} items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : null}
                 {!ended ? <TodoNotices items={transcript.items} /> : null}
               </View>
@@ -273,7 +278,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                 <View testID="composer-column" style={styles.column}>
                   {waits ? (
                     <View testID="question-place" style={[styles.dialog, styles.give]}>
-                      <QuestionDialog questions={questions} onAnswer={answer} pendingFor={pendingFor} />
+                      <QuestionDialog questions={questions} onAnswer={answer} pendingFor={pendingFor} inFront={inFront} />
                     </View>
                   ) : null}
                   {controlsState.reviewConfirm ? (
@@ -348,7 +353,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     inputRef={input}
                     draftRef={composerDraft}
                     shown={shown}
-                    inSight={shown && !obscured && !sheetOver}
+                    inSight={inFront}
                     dictationHome={work}
                     todoChip={look === 'chip' ? <TodoChip items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : undefined}
                     behind={look === 'drawer' ? <TodoDrawer items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : undefined}

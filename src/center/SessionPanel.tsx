@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { RetryLast } from '../conversation/ui/FailureNotice';
 import { useT } from '../i18n';
 import { ago } from '../inbox/grouping';
 import type { QuestionDetails, SessionQuestion, SessionSubagent } from '../relay/protocol';
@@ -45,6 +46,7 @@ export interface SessionPanelProps {
   onLeave(): void;
   onOpen(session: CenterSession): void;
   onLater(session: CenterSession): void;
+  onRetry(session: CenterSession, text: string): Promise<void>;
   onSubagent(session: CenterSession, subagent: SessionSubagent): void;
 }
 
@@ -56,7 +58,7 @@ export function saidLast(heard: Heard | null, listening: boolean, { card }: Pane
 export function SessionPanel(props: SessionPanelProps) {
   useTheme();
   const t = useT();
-  const { session, reading, onNewQuestion, asking, several, now, way, onLeave, onOpen, onLater } = props;
+  const { session, reading, onNewQuestion, heard, asking, several, now, way, onLeave, onOpen, onLater, onRetry } = props;
   const number = asking.findIndex((other) => other.key === session.key) + 1;
   const away = session.state === 'away';
   const since = ago(session.since, now);
@@ -90,10 +92,11 @@ export function SessionPanel(props: SessionPanelProps) {
       </Enter>
       {reading ? <QuestionBody {...reading} away={away} way={way} /> : null}
       {session.why ? (
-        <Enter way={way} order={2}>
+        <Enter way={way} order={2} style={styles.failure}>
           <Text style={styles.why} numberOfLines={WHY_LINES}>
             {session.why}
           </Text>
+          <Again session={session} heard={heard} onRetry={onRetry} />
         </Enter>
       ) : null}
       {onNewQuestion ? (
@@ -116,6 +119,14 @@ export function SessionPanel(props: SessionPanelProps) {
       {away ? null : <GoingOn {...props} />}
     </>
   );
+}
+
+export function Again({ session, heard, onRetry }: Pick<SessionPanelProps, 'session' | 'heard' | 'onRetry'>) {
+  const again = heard?.again ?? null;
+  const retry = async () => {
+    if (again) await onRetry(session, again.text);
+  };
+  return <RetryLast key={`${session.why}/${again?.key ?? ''}`} message={again && clean(again.text)} disabled={false} onRetry={retry} />;
 }
 
 export interface GoingOnProps extends Pick<SessionPanelProps, 'session' | 'heard' | 'listening' | 'details' | 'way' | 'onOpen' | 'onSubagent'> {
@@ -206,6 +217,7 @@ const styles = themed(() =>
     names: { flex: 1, minWidth: 0, gap: 4 },
     pressed: { backgroundColor: colors.surfaceHover },
     why: { color: colors.fg, fontSize: type.tab, lineHeight: type.tab * 1.5 },
+    failure: { gap: space.gap },
     asks: { gap: space.gap },
     new: { color: colors.warning, fontSize: type.tab, lineHeight: type.tab * 1.5 },
     see: { alignSelf: 'flex-start' },

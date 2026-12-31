@@ -15,6 +15,7 @@ import { Orbit } from '../../theme/live';
 import { systemFilePicker, type FilePicker } from './files';
 import { systemCamera, type PhotoTaker, type PickedImage } from './images';
 import { themed, useTheme } from '../../theme/store';
+import { useBackFolds } from '../../ui/useBackClose';
 import type { DictationHome } from '../../voice/dictations';
 import { useDictation } from '../../voice/useDictation';
 import { useAttaching } from './composer/attaching';
@@ -111,6 +112,10 @@ export function Composer({
     if (slashing && commands === null) onWantCommands?.();
   }, [slashing, commands, onWantCommands]);
   const matches = disabled ? [] : slashMatches(text, menuCommands(commands ?? [], !!onCloseTab, canReload));
+  const [hiddenAt, setHiddenAt] = useState<string | null>(null);
+  if (hiddenAt !== null && hiddenAt !== text) setHiddenAt(null);
+  const menuShown = matches.length > 0 && hiddenAt !== text;
+  useBackFolds(() => setHiddenAt(text), menuShown && inSight);
   const images = useSyncExternalStore(work.subscribe, () => work.draft?.images ?? NO_IMAGES);
   const files = useSyncExternalStore(work.subscribe, () => work.draft?.files ?? NO_FILES);
   const preparing = useSyncExternalStore(work.subscribe, () => work.attaching);
@@ -435,29 +440,35 @@ export function Composer({
   }
 
   return (
-    <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
-      {attaching.open && !disabled ? <AttachMenu {...attaching.menu} /> : null}
-      {matches.length ? <SlashMenu matches={matches} onPick={(name) => work.write(insertion(name))} /> : null}
-      {error || attaching.refused || unseen || voiceNotice || preparing ? (
-        <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-          {preparing ? <PreparingLine onCancel={work.stopAttaching} /> : null}
-          {attaching.refused ? <CameraRefusedLine /> : null}
-          {unseen ? <ImagesUnseenLine model={unseen} onChange={onChangeModel} /> : null}
-          {voiceNotice}
+    <>
+      {menuShown ? (
+        <View testID="slash-place" style={styles.menuPlace}>
+          <SlashMenu matches={matches} onPick={(name) => work.write(insertion(name))} />
         </View>
       ) : null}
-      {sending || onItsWay ? <SendingLine files={files} onItsWay={onItsWay} /> : null}
-      {voiceLine}
-      <View style={styles.box}>
-        {behind}
-        {body}
+      <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
+        {attaching.open && !disabled ? <AttachMenu {...attaching.menu} /> : null}
+        {error || attaching.refused || unseen || voiceNotice || preparing ? (
+          <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
+            {error ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {error}
+              </Text>
+            ) : null}
+            {preparing ? <PreparingLine onCancel={work.stopAttaching} /> : null}
+            {attaching.refused ? <CameraRefusedLine /> : null}
+            {unseen ? <ImagesUnseenLine model={unseen} onChange={onChangeModel} /> : null}
+            {voiceNotice}
+          </View>
+        ) : null}
+        {sending || onItsWay ? <SendingLine files={files} onItsWay={onItsWay} /> : null}
+        {voiceLine}
+        <View style={styles.box}>
+          {behind}
+          {body}
+        </View>
       </View>
-    </View>
+    </>
   );
 }
 
@@ -466,6 +477,7 @@ const BESIDE = 28;
 
 const styles = themed(() => StyleSheet.create({
   wrap: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, gap: 6 },
+  menuPlace: { flexShrink: 1, minHeight: 0, paddingHorizontal: 12 },
   wrapDocked: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   wrapStrip: { paddingBottom: 0 },
   warningsInset: { paddingHorizontal: 12, paddingTop: 6 },

@@ -10,7 +10,7 @@ import { notDone, RelayRequestError } from '../relay/errors';
 import type { SessionEntry, SessionQuestion, SessionSubagent } from '../relay/protocol';
 import { tabKey } from '../state/tabs';
 import { answerInWords, answerQuestion, type WordsReply } from './answer';
-import { deliver, reasonOf } from './deliver';
+import { deliver, reasonOf, type Delivery } from './deliver';
 import { marksOne, ownWords, saidBy, saidWith, screenOf, takesWords } from './question';
 import { isGone, type CenterSession, type Place } from './rules';
 import { oneLine } from './text';
@@ -150,6 +150,7 @@ export class Talk {
   private state: TalkState = { chosen: null, sheet: null, panelOver: null, screen: null, hidden: false, reading: null, answered: null, done: [], replying: [], passing: [], place: null, sending: [], broughtBack: 0, note: null };
   private readonly out = new Map<string, Held<PickedImage>>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
+  private readonly again = new Map<string, Promise<void>>();
   private readonly left = new Map<string, SessionRef>();
   private readonly listeners = new Set<() => void>();
   private readonly chats: ChatWorks<PickedImage>;
@@ -396,7 +397,7 @@ export class Talk {
     held.goesTo(chatKey(client, session.sessionId, subagent?.id));
     const { images, files } = held;
     const goes = { text: subagent ? aboutSubagent(subagent, text) : text, images, files };
-    const machine = isNew ? to.machineName : (this.machines?.find((view) => view.machine.id === to.machineId)?.machine.name ?? '');
+    const machine = isNew ? to.machineName : this.machineName(to.machineId);
     const done = await deliver(client, session.sessionId, goes, machine, this.clock);
     if (done.kind === 'sent') {
       const sent = subagent ? fillEach(t('command_center.sent_about'), session.title, subagent.name) : t('command_center.sent', session.title);
@@ -404,9 +405,28 @@ export class Talk {
       this.onSent({ key: tabKey(session.machineId, session.sessionId), title: isNew ? t('command_center.new_session_in', to.name) : session.title }, inWords(held), done.message);
       return this.over(from, { kind: 'sent', text: words, open: session });
     }
-    const why = done.kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent';
     const without = isNew && done.kind === 'notSent';
-    this.failed(from, without ? t('command_center.refused.started', { machine: to.machineName, why: done.reason }) : t(why, { reason: done.reason }), session, client);
+    this.failed(from, without ? t('command_center.refused.started', { machine: to.machineName, why: done.reason }) : t(notArrived(done.kind), { reason: done.reason }), session, client);
+  }
+
+  sendAgain(to: SessionRef, text: string): Promise<void> {
+    const key = tabKey(to.machineId, to.sessionId);
+    const going = this.again.get(key) ?? this.deliverAgain(to, key, text).finally(() => this.again.delete(key));
+    this.again.set(key, going);
+    return going;
+  }
+
+  private async deliverAgain(to: SessionRef, key: string, text: string): Promise<void> {
+    const client = this.client(to.machineId);
+    if (!client || client.state !== 'connected') throw new Error(t('command_center.refused.away'));
+    const done = await deliver(client, to.sessionId, { text, images: NO_IMAGES, files: NO_FILES }, this.machineName(to.machineId), this.clock);
+    if (done.kind !== 'sent') throw new Error(t(notArrived(done.kind), { reason: done.reason }));
+    this.onSent({ key, title: to.title }, messageLine(text), done.message);
+    this.set({ note: { kind: 'sent', text: t('command_center.sent', to.title), open: refOf(to) } });
+  }
+
+  private machineName(machineId: string): string {
+    return this.machines?.find((view) => view.machine.id === machineId)?.machine.name ?? '';
   }
 
   async answer({ to, question, asking, more = false }: Answering, payload: AnswerPayload): Promise<void> {
@@ -577,6 +597,8 @@ export class Talk {
     for (const listener of [...this.listeners]) listener();
   }
 }
+
+const notArrived = (kind: Exclude<Delivery['kind'], 'sent'>) => (kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent');
 
 function closedWords(lost: boolean): string {
   const closed = t('command_center.closed');

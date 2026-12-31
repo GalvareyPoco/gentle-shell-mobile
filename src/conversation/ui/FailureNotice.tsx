@@ -12,7 +12,25 @@ export function messageToRetry(items: readonly Item[]): UserItem | null {
   return last?.kind === 'user' && !last.images.length && last.text.trim() ? last : null;
 }
 
-export function FailureNotice({ why, message, disabled, onRetry }: { why: string; message: string | null; disabled: boolean; onRetry(message: string): Promise<void> }) {
+export interface RetryLastProps {
+  message: string | null;
+  disabled: boolean;
+  onRetry(message: string): Promise<void>;
+}
+
+export function FailureNotice({ why, ...retry }: RetryLastProps & { why: string }) {
+  useTheme();
+  return (
+    <View testID="failure" style={styles.box}>
+      <Notice bad icon="error">
+        {why}
+      </Notice>
+      <RetryLast {...retry} />
+    </View>
+  );
+}
+
+export function RetryLast({ message, disabled, onRetry }: RetryLastProps) {
   useTheme();
   const t = useT();
   const sent = useRef(false);
@@ -33,10 +51,7 @@ export function FailureNotice({ why, message, disabled, onRetry }: { why: string
     }
   };
   return (
-    <View testID="failure" style={styles.box}>
-      <Notice bad icon="error">
-        {why}
-      </Notice>
+    <>
       {message === null ? null : (
         <View style={styles.row}>
           <Text numberOfLines={2} style={styles.message}>
@@ -61,7 +76,7 @@ export function FailureNotice({ why, message, disabled, onRetry }: { why: string
           {error}
         </Text>
       ) : null}
-    </View>
+    </>
   );
 }
 

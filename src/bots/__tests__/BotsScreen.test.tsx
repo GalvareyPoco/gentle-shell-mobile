@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { FleetProvider } from '../../state/FleetContext';
 import { pump } from '../../testing/relayHarness';
+import { fakeBack } from '../../testing/shell/testBack';
 import { SAMPLE_BOT, toolsFleet } from '../../testing/toolsHost';
 import { BotScreen } from '../ui/BotScreen';
 import { BotsScreen } from '../ui/BotsScreen';
@@ -59,6 +60,35 @@ describe('BotsScreen', () => {
     ]);
     expect(env.opened).toHaveLength(1);
     expect(env.opened[0]).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it('Back closes the folder picker, then the form, then goes on', async () => {
+    const back = fakeBack();
+    try {
+      const env = await list();
+      const pressBack = async () => {
+        let taken = false;
+        await act(async () => {
+          taken = back.press();
+        });
+        await pump();
+        return taken;
+      };
+      expect(await pressBack()).toBe(false);
+      await fireEvent.press(screen.getByLabelText('New bot'));
+      await fireEvent.changeText(screen.getByLabelText('Name'), 'Docs');
+      await fireEvent.press(screen.getByLabelText('Choose a folder'));
+      await pump();
+      expect(await pressBack()).toBe(true);
+      expect(screen.getByLabelText('Name').props.value).toBe('Docs');
+      expect(await pressBack()).toBe(true);
+      expect(screen.queryByLabelText('Name')).toBeNull();
+      expect(screen.getByLabelText('New bot')).toBeTruthy();
+      expect(env.sent('bot_create')).toEqual([]);
+      expect(await pressBack()).toBe(false);
+    } finally {
+      back.restore();
+    }
   });
 
   it('says when private bots are not available', async () => {

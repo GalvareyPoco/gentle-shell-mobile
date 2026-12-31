@@ -223,6 +223,11 @@ xcrun simctl launch booted com.gentlemobile.app
 - While the agent works and something is written or attached, the composer's
   button is Steer and a Stop of its own stands before the microphone
   (`stop-beside`); the cost gives it its place.
+- A failed session says why over its conversation (`failureReason` in
+  `shell/sidebar.ts`, `FailureNotice.tsx`), with Retry beside the person's
+  last message: it is sent again once, on the tap only. There is no Retry
+  while the agent works or asks, nor when that message had pictures or isn't
+  known.
 - `src/conversation/`: a session's conversation: the transcript model and
   `ConversationSession` (pure TypeScript), and the screen in `ui/`
   (transcript, composer, questions, folder picker); see its README. Edit,
@@ -512,6 +517,9 @@ counts as finished unseen until it is shown.
   drawer, closes the keyboard.
 - A card with a to-do has a bar with a part per task (one bar past 12), the
   task under way and "2 of 5". A failed session says why.
+- Under why it failed, the panel and the sheet offer the conversation's Retry
+  (`RetryLast`, `talk.sendAgain`) with the last message of the conversation
+  they follow. One asleep isn't followed, so it has none.
 - States (`rules.ts`, the first that holds): needs you, failed, working,
   finished, idle, asleep; on a machine out of reach, only that. Finished is a
   session that worked while its conversation wasn't on screen and hasn't been
@@ -793,7 +801,8 @@ bottom tab bar.
     connected one) and adds the recent folders (a new session there);
     Tabs, Files and Branches list theirs alone. Slash commands belong to
     the composer and are not in the palette.
-  - `NoticesSheet.tsx`: the sessions that need you, then the failed ones.
+  - `NoticesSheet.tsx`: the sessions that need you, then the failed ones,
+    those whose last turn failed included, each with why.
 - Pure rules, each tested: `src/state/tabs.ts` (the open tabs and the shown
   one, saved under `gentle-shell-mobile/tabs/v1`, scoped like the machine list on
   the demo relay), `src/shell/sidebar.ts` (Workspaces, Other folders,
@@ -1239,6 +1248,13 @@ none is left). When the app started on the
 Command center, that is where Back ends, from the first tab too. Only from
 there, or from the first tab, or the new tab with no tab open, with nothing
 open, does Back leave the app.
+Before all that, what is unfolded in the shown conversation closes, the last
+opened first, only while nothing is over it (`useBackFolds`, which doesn't
+cover, so dictation goes on): the to-do in any style, the review
+confirmation, the `/` menu (the text stays, and the menu comes back when it
+changes) and a question, which folds to a line with its title and is never
+answered by Back. In Bots it closes the folder picker, then the new bot's
+form.
 `app.json` keeps `android.predictiveBackGestureEnabled: false`, so the
 back swipe arrives as Back on every Android version the app runs on.
 
@@ -1751,7 +1767,9 @@ the relay:
   blocked, else the next pending).
 - The `/` menu follows the desktop's `slash_menu.rs` (a bare `/name` being
   typed, names containing the text, a pick fills in `/name `): the exact
-  name first, then the names that start with the text, then the rest.
+  name first, then the names that start with the text, then the rest. Its
+  list takes the height free over the field, 256 at most, and gives up its
+  own before the field loses any.
 - The clip offers Take a photo, Attach images and Attach files. Take a photo
   opens the system's camera (`expo-image-picker`'s `launchCameraAsync`) and
   isn't offered where there is none: on iOS that is asked of `expo-camera`

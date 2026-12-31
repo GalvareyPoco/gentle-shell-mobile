@@ -1332,6 +1332,7 @@
   "native.question.prefilled": "Tu elección desde la notificación. Tócala para enviarla.",
   "native.question.prefilled_text": "Tu respuesta desde la notificación. Revísala y luego envíala.",
   "native.question.submit_answer": "Enviar la respuesta",
+  "native.question.unfold_hint": "Muestra la pregunta y sus respuestas",
   "native.relay.connection_closed": "la conexión está cerrada",
   "native.relay.desktop_prompt_refused": "Esta app no envía un prompt /gentle:desktop: las solicitudes de Desktop van solo por el canal de Desktop. No se envió nada.",
   "native.relay.file_not_base64": "el servidor envió un archivo que no está en base64",

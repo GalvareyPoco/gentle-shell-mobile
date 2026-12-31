@@ -1332,6 +1332,7 @@
   "native.question.prefilled": "Your choice from the notification. Tap it to send.",
   "native.question.prefilled_text": "Your answer from the notification. Check it, then submit it.",
   "native.question.submit_answer": "Submit the answer",
+  "native.question.unfold_hint": "Shows the question and its answers",
   "native.relay.connection_closed": "the connection is closed",
   "native.relay.desktop_prompt_refused": "A /gentle:desktop prompt is not sent from this app: Desktop requests go only through the Desktop channel. Nothing was sent.",
   "native.relay.file_not_base64": "the server sent a file that is not base64",

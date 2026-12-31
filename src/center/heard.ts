@@ -4,7 +4,8 @@ import { modelWithoutImages } from '../controls/controls';
 import { followConversation } from '../conversation/follow';
 import type { ConversationView } from '../conversation/session';
 import { liveRun, liveTitle, stepNow } from '../conversation/steps';
-import type { Item } from '../conversation/types';
+import type { Item, UserItem } from '../conversation/types';
+import { messageToRetry } from '../conversation/ui/FailureNotice';
 import type { RelayClient } from '../relay/client';
 import { useStyle } from '../theme/appearance';
 import { clean, cut, oneLine } from './text';
@@ -19,6 +20,7 @@ export interface Heard {
   nothing: boolean;
   unseenBy: string | null;
   asks: readonly Record<string, unknown>[];
+  again: UserItem | null;
 }
 
 function lastSaid(items: readonly Item[]): string | null {
@@ -47,7 +49,7 @@ function doingNow(items: readonly Item[], thinking: boolean): string | null {
 
 const bounded = (text: string): string => cut(clean(text.slice(0, 2 * SAID_MOST)).trim(), SAID_MOST);
 
-const ENDED: Heard = { said: null, now: null, nothing: false, unseenBy: null, asks: [] };
+const ENDED: Heard = { said: null, now: null, nothing: false, unseenBy: null, asks: [], again: null };
 
 function reader(thinking: boolean): (view: ConversationView) => Heard | null {
   let last: { raw: string | null; said: string | null } = { raw: null, said: null };
@@ -66,11 +68,12 @@ function reader(thinking: boolean): (view: ConversationView) => Heard | null {
       nothing: raw === null && !working && !history.older && history.status === null,
       unseenBy: modelWithoutImages(model && [model], model),
       asks: working ? askCalls(transcript.items) : [],
+      again: working || status === 'ended' || transcript.questions.some(({ state }) => state !== 'answered') ? null : messageToRetry(transcript.items),
     };
   };
 }
 
-const same = (a: Heard, b: Heard) => a.said === b.said && a.now === b.now && a.nothing === b.nothing && a.unseenBy === b.unseenBy && a.asks.length === b.asks.length && a.asks.every((args, i) => args === b.asks[i]);
+const same = (a: Heard, b: Heard) => a.said === b.said && a.now === b.now && a.nothing === b.nothing && a.unseenBy === b.unseenBy && a.again?.key === b.again?.key && a.asks.length === b.asks.length && a.asks.every((args, i) => args === b.asks[i]);
 
 export function useHeard(client: RelayClient | undefined, sessionId: string | undefined, sessionKey: string | null, on: boolean): Heard | null {
   const { hideThinking } = useStyle();

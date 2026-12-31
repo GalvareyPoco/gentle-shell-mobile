@@ -224,6 +224,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     attention.putOff(session);
     if (sheet) lift();
   };
+  const retry = (session: CenterSession, text: string) => talk.sendAgain(session, text);
   const undo = (sessionKey: string) => {
     attention.undoPutOff(sessionKey);
     talk.say(null);
@@ -361,6 +362,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       onLeave={leavePanel}
       onOpen={onOpen}
       onLater={putOff}
+      onRetry={retry}
     />
   );
   const still = reduced || !watched;
@@ -454,6 +456,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           onSubagent={moveSheet}
           onOpen={openSession}
           onLater={putOff}
+          onRetry={retry}
           onClose={closeSheet}
         />
       ) : null}
