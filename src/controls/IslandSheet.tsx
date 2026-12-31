@@ -17,6 +17,7 @@ export interface IslandSheetProps {
   label?: string;
   closeLabel?: string;
   header?: ReactNode;
+  pinned?: ReactNode;
   onClose(): void;
   children: ReactNode;
 }
@@ -39,7 +40,7 @@ function Scrim({ onPress }: { onPress(): void }) {
 const EDGE = 12;
 const TOP_ROOM = 56;
 
-export function IslandSheet({ title, label, closeLabel, header, onClose, children }: IslandSheetProps) {
+export function IslandSheet({ title, label, closeLabel, header, pinned, onClose, children }: IslandSheetProps) {
   useTheme();
   const t = useT();
   useBackClose(onClose);
@@ -65,6 +66,11 @@ export function IslandSheet({ title, label, closeLabel, header, onClose, childre
               <Glyph name="x" color={colors.muted} size={14} />
             </Pressable>
           </View>
+          {pinned ? (
+            <View testID="sheet-pinned" style={styles.pinned}>
+              {pinned}
+            </View>
+          ) : null}
           <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
@@ -84,6 +90,7 @@ const styles = themed(() => StyleSheet.create({
   heading: { flex: 1, color: colors.faint, fontSize: 10, fontWeight: '600', letterSpacing: 0.4 },
   custom: { flex: 1, minWidth: 0 },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  pinned: { paddingHorizontal: space.inset, paddingTop: space.gap, gap: space.gap },
   body: { paddingHorizontal: 12, paddingBottom: 12, paddingTop: 4, gap: space.gap },
 }));
 

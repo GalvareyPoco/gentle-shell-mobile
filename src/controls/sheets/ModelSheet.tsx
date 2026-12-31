@@ -74,6 +74,13 @@ export function ModelSheet({ controls, state, current, change, onSignIn, onClose
       />
     </View>
   );
+  const pinned =
+    change || modelError ? (
+      <>
+        {change ? <Loading>{change}</Loading> : null}
+        {modelError ? <ErrorText>{modelError}</ErrorText> : null}
+      </>
+    ) : null;
   let provider = '';
   const rows: ReactNode[] = [];
   for (const m of shown) {
@@ -106,9 +113,7 @@ export function ModelSheet({ controls, state, current, change, onSignIn, onClose
     );
   }
   return (
-    <IslandSheet title={t('session.details.model')} header={header} onClose={close}>
-      {change ? <Loading>{change}</Loading> : null}
-      {modelError ? <ErrorText>{modelError}</ErrorText> : null}
+    <IslandSheet title={t('session.details.model')} header={header} pinned={pinned} onClose={close}>
       {!models && !modelsError ? <Loading>{t('session.picker.loading')}</Loading> : null}
       {models && !shown.length && !(modelsLoading || missing.length) ? <Text style={styles.empty}>{models.length ? t('session.picker.no_models_match') : t('session.picker.no_models_yet')}</Text> : null}
       <View>{rows}</View>

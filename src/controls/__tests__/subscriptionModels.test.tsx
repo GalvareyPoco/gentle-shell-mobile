@@ -200,6 +200,14 @@ describe('a change of model that takes long', () => {
     expect(screen.queryByText(why)).toBeNull();
   });
 
+  it('says it is changing, and why not, outside what scrolls', async () => {
+    const { relay } = await changing();
+    expect(within(screen.getByTestId('sheet-pinned')).getByText('Changing to Opus 5…')).toBeTruthy();
+    await act(async () => relay.host.settleModel('s-1', 'Claude refused it'));
+    await pump();
+    expect(within(screen.getByTestId('sheet-pinned')).getByText('Claude refused it')).toBeTruthy();
+  });
+
   it('lets another be chosen meanwhile: the first one’s refusal is no error, and the picker waits for the last', async () => {
     const { relay } = await changing();
     await press('Gemini 3 Pro');
