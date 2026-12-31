@@ -513,6 +513,7 @@ export class SessionControls {
   private listAgain = false;
   private listPartial = false;
   private modelAsks = 0;
+  private unsureModel: ModelOption | null = null;
   private readonly clock: Clock;
 
   constructor(private readonly port: ControlsPort) {
@@ -559,6 +560,11 @@ export class SessionControls {
       patch.model = { id: m.id, name: listed?.name ?? (str(m.name) || m.id), provider, contextWindow: num(m.contextWindow) ?? listed?.contextWindow ?? null };
     }
     if (typeof data.thinkingLevel === 'string' && data.thinkingLevel) patch.thinking = data.thinkingLevel;
+    const unsure = this.unsureModel;
+    if (unsure && patch.model?.id === unsure.id && patch.model.provider === unsure.provider) {
+      this.unsureModel = null;
+      patch.modelError = null;
+    }
     this.update(patch);
   }
 
@@ -749,6 +755,7 @@ export class SessionControls {
   async setModel(model: ModelOption, cancel?: WriteCancel): Promise<boolean> {
     const ask = ++this.modelAsks;
     const isLast = () => ask === this.modelAsks;
+    this.unsureModel = null;
     this.update({ changingModel: model, modelError: null });
     try {
       await this.port.commandWrite({ type: 'set_model', provider: model.provider, modelId: model.id }, { cancel, timeout: false });
@@ -760,6 +767,7 @@ export class SessionControls {
         return false;
       }
       const failure = writeError(error, t('native.controls.what.model'), reason, () => this.readState());
+      if (failure.failure === 'unknown') this.unsureModel = model;
       if (!(error instanceof WriteCancelledError)) this.update({ modelError: failure.message });
       throw failure;
     }

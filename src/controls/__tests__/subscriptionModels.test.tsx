@@ -240,4 +240,15 @@ describe('a change of model that takes long', () => {
     await pump();
     expect(sheet().queryByText(/^Changing to/)).toBeNull();
   });
+
+  it('that the machine did make, though its answer was lost, takes the notice away', async () => {
+    const { relay, agent } = await changing();
+    await act(async () => relay.conn().drop('gone'));
+    await pump();
+    expect(sheet().getByText(/^The outcome is unknown/)).toBeTruthy();
+    agent.model = OPUS;
+    await act(async () => relay.client.reconnectNow());
+    await pump();
+    expect(sheet().queryByText(/^The outcome is unknown/)).toBeNull();
+  });
 });
