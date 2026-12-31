@@ -252,6 +252,18 @@ xcrun simctl launch booted com.gentlemobile.app
   the `/` commands menu, the unified diff view, and Usage & stats' readers
   and chart. `controls.ts` holds the reads and commands; see "Session
   controls" below.
+- Models by subscription (`claude-code`, `antigravity`) are named in one place,
+  `src/providers/names.ts`; the route sent never changes. While the machine
+  still looks for models the picker and Profiles say so, list what is missing
+  with its reason, its command and Sign in (`MissingModels.tsx`), and read the
+  list again on `available_models_changed`, never by polling. `set_model` has
+  no limit of the app's own: the model chip shows the change under way, or
+  that it waits for the end of the work (`nextModel` of the session's entry).
+- In a session Claude or Antigravity runs (`agent` of its entry) the jobs, the
+  changes, the review and the profile aren't offered, and Usage, a subagent's
+  activity and Profiles say they aren't available with it. What is read of a
+  machine goes through a session of Gentle Shell when there is one
+  (`pickSession`).
 - `src/relay/client.ts` also carries the remote tools: typed methods for
   `terminal_*`, `exec`, `fs_list`/`fs_read`, `engram`, `bot_*` and
   `machines`, each answered by id (`machines` by type) and refused
@@ -978,7 +990,9 @@ which borrows a session there.
   one the model takes, and clears its Fast; the efforts offered are the
   ones the model takes (its `thinkingLevelMap`; every one for a model the
   machine doesn't list). The orchestrator without a model of its own is
-  left untouched and follows its model's effort.
+  left untouched and follows its model's effort. Antigravity's models aren't
+  offered to a `review-*` agent, which can't run on them; one already in the
+  file is told and left as it is.
 - `document.ts`: the document read stays as the JSON value it came as;
   a Save sends one `set_config` `{store: "profiles", data,
   expectedRevision}` (the global target's `writeRevision`) whose data is
@@ -1143,6 +1157,12 @@ machine's name and sends nothing.
   Back. The desktop opens the browser and copies a device code at once;
   the phone waits for a tap. A page's full address shows under its host
   before it opens.
+- A row with `install` offers Install, which asks first, naming the program
+  and the machine, and runs as one more flow (`install` in `login_input`):
+  its progress, its error, Cancel, then the list again. It is never tried
+  again by itself. `checking` shows as "checking…". Sign in from the model
+  picker or Profiles opens this screen and starts that sign-in once
+  (`src/shell/SignInContext.ts`).
 - The machine: the one asked for (the shown tab's, or Settings') and no
   other; not connected, it is named and nothing is offered. Only without
   one asked for is a connected machine shown (a picker when several); the

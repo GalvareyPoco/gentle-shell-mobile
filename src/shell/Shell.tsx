@@ -73,6 +73,7 @@ import { appUpdates } from '../updates/app';
 import { AppUpdateNotice } from '../updates/AppUpdateNotice';
 import { ACTIVITY_BAR_WIDTH, ActivityBar, ActivityRail } from './ActivityRail';
 import { EditProfilesContext } from './EditProfilesContext';
+import { SignInContext } from './SignInContext';
 import { OpenVoiceModelsContext } from './VoiceModelsContext';
 import { railSelected, railTools, type RailTool } from './rail';
 import { themed, useTheme } from '../theme/store';
@@ -287,6 +288,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     if (page && overlay?.kind === 'config') return setOverlay({ kind: 'config', pages: [...overlay.pages, page] });
     openRoute(route);
   };
+
+  const signIn = (machineId: string, provider: string) => configLink({ name: 'Providers', machineId, provider });
 
   const openVoiceModels = () => {
     Keyboard.dismiss();
@@ -532,7 +535,9 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const shownScreen = shown ? (
     <EditProfilesContext.Provider value={() => openConfig({ kind: 'profiles', machineId: shown.machineId, sessionId: shown.sessionId })}>
       <OpenVoiceModelsContext.Provider value={openVoiceModels}>
-        <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} onCloseTab={() => switchTab(() => store.close(keyOf(shown)))} covered={contentCovered || pageCovers} obscured={covered || floatingCard !== null} />
+        <SignInContext.Provider value={signIn}>
+          <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} onCloseTab={() => switchTab(() => store.close(keyOf(shown)))} covered={contentCovered || pageCovers} obscured={covered || floatingCard !== null} />
+        </SignInContext.Provider>
       </OpenVoiceModelsContext.Provider>
     </EditProfilesContext.Provider>
   ) : sessions.form ? (
@@ -824,7 +829,9 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       {overlay?.kind === 'providers' ? <ProvidersOverlay machineId={shownLive && shown ? shown.machineId : undefined} top={top} bottom={bottom} onClose={close} /> : null}
       {overlay?.kind === 'config' ? (
         <LeaveHostContext.Provider value={registerGuard}>
-          <ConfigOverlay pages={overlay.pages} demo={demo} top={top} bottom={bottom} onClose={close} onBack={runBack} onLink={configLink} />
+          <SignInContext.Provider value={signIn}>
+            <ConfigOverlay pages={overlay.pages} demo={demo} top={top} bottom={bottom} onClose={close} onBack={runBack} onLink={configLink} />
+          </SignInContext.Provider>
         </LeaveHostContext.Provider>
       ) : null}
       {overlay?.kind === 'notices' ? (

@@ -6,7 +6,7 @@ import { FakeConversation } from './fakeConversation';
 import { FakeLogin } from './fakeLogin';
 import { FakeNotify, type FakeNotifyOptions } from './fakeNotify';
 import { FakeTools, type FakeToolsOptions } from './fakeTools';
-import type { RelayMessage, SessionEntry, FolderEntry } from './protocol';
+import type { RelayMessage, SessionAgent, SessionEntry, FolderEntry } from './protocol';
 import { PairingStartError, type Pairing, type PairedHost, type PairingListener, type RelayConnection, type RelayListener, type RelayTransport } from './transport';
 
 type Schedule = (fn: () => void) => void;
@@ -148,6 +148,28 @@ export class FakePairing {
   }
 }
 
+const AGENTS = { claude: { provider: 'claude-code', name: 'Claude' }, antigravity: { provider: 'antigravity', name: 'Antigravity' } } as const;
+const agentOfProvider = (provider: unknown): SessionAgent | undefined => (Object.keys(AGENTS) as SessionAgent[]).find((agent) => AGENTS[agent].provider === provider);
+
+const AGENT_METHODS: ReadonlySet<string> = new Set([
+  'capabilities',
+  'get_snapshot',
+  'get_permission_mode',
+  'set_permission_mode',
+  'list_subagents',
+  'cancel_subagent',
+  'list_sessions',
+  'switch_session',
+  'get_profile_binding',
+  'clear_profile_binding',
+  'apply_profile',
+]);
+
+interface ModelChoice {
+  command: RelayMessage;
+  answer(record: RelayMessage): void;
+}
+
 export type FakeEntry = SessionEntry & { sessionFile?: string };
 
 export interface FakeHostOptions {
@@ -192,6 +214,8 @@ export class FakeHost {
   private talking = false;
   private saidOfChat = 0;
   attachCount = 0;
+  holdsModels = false;
+  private readonly choices = new Map<string, ModelChoice>();
 
   isAttached(id: string, conn: FakeConnection): boolean {
     return this.attached.get(id)?.has(conn) ?? false;
@@ -266,6 +290,34 @@ export class FakeHost {
   setSessions(sessions: FakeEntry[]): void {
     this.sessions = sessions;
     this.broadcast();
+  }
+
+  modelsChanged(session: string): void {
+    this.toAttached(session, { type: 'event', session, record: { type: 'available_models_changed' } });
+  }
+
+  settleModel(session: string, refused?: string): void {
+    const choice = this.choices.get(session);
+    if (!choice) throw new Error('no model is being changed');
+    this.choices.delete(session);
+    const agent = refused === undefined ? agentOfProvider(choice.command.provider) : this.sessions.find((entry) => entry.id === session)?.agent;
+    const record = refused === undefined ? this.conversation(session).command(choice.command) : { type: 'response', command: 'set_model', success: false, error: refused };
+    this.toAttached(session, this.conversation(session).snapshot(session));
+    choice.answer(record);
+    this.setSessions(
+      this.sessions.map((entry) => {
+        if (entry.id !== session) return entry;
+        const { nextModel: _done, agent: _before, ...rest } = entry;
+        return agent ? { ...rest, agent } : rest;
+      }),
+    );
+  }
+
+  private chooseModel(session: string, choice: ModelChoice): void {
+    this.choices.get(session)?.answer({ type: 'response', command: 'set_model', success: false, error: 'Another model was chosen instead' });
+    this.choices.set(session, choice);
+    const nextModel = `${String(choice.command.provider)}/${String(choice.command.modelId)}`;
+    this.setSessions(this.sessions.map((entry) => (entry.id === session ? { ...entry, nextModel } : entry)));
   }
 
   setMachines(machines: unknown[]): void {
@@ -355,6 +407,9 @@ export class FakeHost {
         const command = (message.command ?? {}) as RelayMessage;
         if (this.extras && command.type === 'get_session_details') return conn.deliver({ type: 'response', session, id, record: this.details(name, command.subagent) });
         if (!this.attached.get(name)?.has(conn)) return conn.deliver({ type: 'error', id, session, message: NOT_ATTACHED });
+        if (this.holdsModels && command.type === 'set_model') {
+          return this.chooseModel(name, { command, answer: (record) => conn.deliver({ type: 'response', session, id, record }) });
+        }
         const asked = this.conversation(name);
         if (command.type === 'abort' && asked.dialogOpen) {
           return asked.stopOnceAnswered(() => conn.deliver({ type: 'response', session, id, record: { type: 'response', command: 'abort', success: true } }));
@@ -442,10 +497,14 @@ export class FakeHost {
     }
     conn.deliver({ type: 'response', session, id, record: { type: 'response', command: 'prompt', success: true } });
     const params = (payload.params && typeof payload.params === 'object' ? payload.params : {}) as RelayMessage;
+    const agent = this.sessions.find((entry) => entry.id === name)?.agent;
+    const method = String(payload.method ?? '');
     const line =
-      utf8Length(String(message.payload)) > 64 * 1024
-        ? JSON.stringify({ schema: payload.schema, type: 'response', requestId, ok: false, error: { code: 'request_too_large', message: 'The request is larger than 64 KiB.' } })
-        : this.desktop.line(name, String(payload.method ?? ''), params, requestId, payload.schema);
+      agent && !AGENT_METHODS.has(method)
+        ? JSON.stringify({ schema: payload.schema, type: 'response', requestId, ok: false, error: { code: 'unsupported_method', message: `${method} isn't available with ${AGENTS[agent].name}` } })
+        : utf8Length(String(message.payload)) > 64 * 1024
+          ? JSON.stringify({ schema: payload.schema, type: 'response', requestId, ok: false, error: { code: 'request_too_large', message: 'The request is larger than 64 KiB.' } })
+          : this.desktop.line(name, method, params, requestId, payload.schema);
     if (line === null) return;
     conn.deliver({
       type: 'event',

@@ -1,25 +1,43 @@
 import { t } from '../i18n';
 import { contextTone, costText, effortGlyph, type ContextTone } from '../conversation/display';
 import type { ModelInfo } from '../conversation/types';
-import { isLiveAgent, isLiveJob, percentText, type ControlsState, type PermissionMode, type ReviewEffective } from './controls';
+import { isLiveAgent, isLiveJob, percentText, type ControlsState, type ModelOption, type PermissionMode, type ReviewEffective } from './controls';
 import type { ControlGlyphName } from './ControlGlyph';
 
 export type ChipKind = 'model' | 'effort' | 'context' | 'usage' | 'profile' | 'agents' | 'jobs' | 'changes' | 'review' | 'permission';
 
 export interface ComposerBar {
-  model: { name: string; provider: string; label: string } | null;
+  model: { name: string; provider: string; label: string; next?: string } | null;
   effort: { level: string; glyph: ReturnType<typeof effortGlyph>; label: string } | null;
   context: { percent: number; tone: ContextTone; label: string } | null;
   cost: string | null;
 }
 
-export function composerBar(state: ControlsState, agent: { model: ModelInfo | null; thinkingLevel: string | null }): ComposerBar {
+export interface NextModel {
+  route?: string;
+  working: boolean;
+}
+
+function modelNamed(route: string, models: readonly ModelOption[] | null): string {
+  const at = route.indexOf('/');
+  const [provider, id] = [route.slice(0, at), route.slice(at + 1)];
+  return models?.find((m) => m.provider === provider && m.id === id)?.name ?? id;
+}
+
+export function modelChange({ changingModel, models }: Pick<ControlsState, 'changingModel' | 'models'>, { route, working }: NextModel): { model: string; text: string } | null {
+  const model = changingModel?.name ?? (route ? modelNamed(route, models) : null);
+  if (model === null) return null;
+  return { model, text: t(route && working ? 'session.picker.goes_on' : 'native.models.changing', { model }) };
+}
+
+export function composerBar(state: ControlsState, agent: { model: ModelInfo | null; thinkingLevel: string | null }, next: NextModel = { working: false }): ComposerBar {
   const model = state.model ?? agent.model;
   const thinking = state.thinking ?? agent.thinkingLevel;
   const stats = state.stats.status === 'ok' ? state.stats.data : null;
   const name = model ? model.name || model.id : '';
+  const change = modelChange(state, next);
   return {
-    model: model ? { name, provider: model.provider, label: t('native.controls.model_label', { name }) } : null,
+    model: model ? { name, provider: model.provider, label: change?.text ?? t('native.controls.model_label', { name }), ...(change ? { next: change.model } : {}) } : null,
     effort: thinking ? { level: thinking, glyph: effortGlyph(thinking), label: t('native.controls.effort_label', { level: thinking }) } : null,
     context: stats
       ? { percent: stats.percent ?? 0, tone: contextTone(stats.percent), label: t('native.controls.context_label', { percent: percentText(stats.percent) }) }

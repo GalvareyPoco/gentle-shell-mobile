@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 
-import type { ConversationView } from '../conversation/session';
-import { SessionControls, type ControlsPort, type ControlsState } from './controls';
+import type { ConversationSession, ConversationView } from '../conversation/session';
+import type { SessionEntry } from '../relay/protocol';
+import { SessionControls, type ControlsState } from './controls';
 
-export function useSessionControls(port: ControlsPort, view: ConversationView): { controls: SessionControls; state: ControlsState } {
+export function useSessionControls(port: ConversationSession, view: ConversationView, entry: Pick<SessionEntry, 'agent' | 'nextModel'> | null): { controls: SessionControls; state: ControlsState } {
   const controls = useMemo(() => new SessionControls(port), [port]);
   const state = useSyncExternalStore(controls.subscribe, controls.snapshot, controls.snapshot);
   const live = view.status === 'live';
@@ -16,5 +17,16 @@ export function useSessionControls(port: ControlsPort, view: ConversationView): 
     if (!before.live) controls.reconnected();
     if (!before.live || (before.working && !working)) void controls.refreshAll();
   }, [controls, live, working]);
+  useEffect(() => port.onModelsChanged(() => controls.modelsChanged()), [port, controls]);
+  const agent = entry?.agent;
+  const next = entry?.nextModel;
+  const ran = useRef({ agent, next });
+  useEffect(() => {
+    const before = ran.current;
+    ran.current = { agent, next };
+    const another = before.agent !== agent;
+    if (another) controls.forgetCommands();
+    if (live && (another || (before.next !== undefined && next === undefined))) void controls.refreshAgain();
+  }, [controls, agent, next, live]);
   return { controls, state };
 }

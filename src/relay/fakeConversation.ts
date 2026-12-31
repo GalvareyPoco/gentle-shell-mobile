@@ -141,6 +141,7 @@ export class FakeConversation {
         this.abort();
         return ok();
       case 'compact': {
+        if (this.controls.cannotCompact) return { type: 'response', command: type, success: false, error: this.controls.cannotCompact };
         this.options.emit({ type: 'compaction_start', reason: 'manual' });
         const answer = this.controls.answer(command);
         this.options.emit({ type: 'compaction_end', reason: 'manual', result: answer?.data, aborted: false, willRetry: false });

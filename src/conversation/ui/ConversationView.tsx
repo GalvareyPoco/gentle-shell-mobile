@@ -15,6 +15,7 @@ import { useSessionControls } from '../../controls/useSessionControls';
 import { card, colors, radius, space, type } from '../../theme';
 import { Notice } from '../../ui/common';
 import { Copyable, HeldText } from '../../ui/Copyable';
+import { SignInContext } from '../../shell/SignInContext';
 import { useCovered } from '../../ui/covers';
 import { useBackFolds } from '../../ui/useBackClose';
 import { useKeyboardLift } from '../../ui/keyboard';
@@ -92,10 +93,13 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const [thoughts] = useState(() => new ThoughtClock());
   const { transcript, status } = view;
   const { agent, questions } = transcript;
-  const { controls, state: controlsState } = useSessionControls(session, view);
+  const { controls, state: controlsState } = useSessionControls(session, view, live);
+  const openSignIn = useContext(SignInContext);
+  const signIn = openSignIn && machineId && relay.capabilities?.login ? (provider: string) => openSignIn(machineId, provider) : undefined;
   const loadModels = useCallback(() => controls.loadModels(), [controls]);
+  const nextModel = useMemo(() => ({ route: live?.nextModel, working: agent.working || live?.state === 'working' }), [live?.nextModel, live?.state, agent.working]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bar = useMemo(() => composerBar(controlsState, agent), [controlsState, agent, t]);
+  const bar = useMemo(() => composerBar(controlsState, agent, nextModel), [controlsState, agent, nextModel, t]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const icons = useMemo(() => statusIcons(controlsState), [controlsState, t]);
   const [sheet, setSheet] = useState<ChipKind | null>(null);
@@ -299,6 +303,13 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                       </Notice>
                     </Pressable>
                   ) : null}
+                  {controlsState.modelError && shownSheet !== 'model' ? (
+                    <Pressable accessibilityRole="alert" accessibilityHint={t('native.conversation.tap_dismiss')} onPress={() => controls.dismissModelError()} style={styles.dialog}>
+                      <Notice bad icon="error">
+                        {controlsState.modelError}
+                      </Notice>
+                    </Pressable>
+                  ) : null}
                   <TodoAbove look={look} items={transcript.items} open={todoOpen} onToggle={toggleTodo} working={working} />
                   {queue.gone ? (
                     <Pressable accessibilityHint={t('native.conversation.tap_dismiss')} onPress={queue.dismissGone} style={styles.dialog}>
@@ -360,7 +371,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                   />
                 </View>
               )}
-              {shownSheet && !ended ? <ControlSheet kind={shownSheet} controls={controls} state={controlsState} agent={agent} lastUsage={transcript.lastUsage} onClose={closeSheet} /> : null}
+              {shownSheet && !ended ? <ControlSheet kind={shownSheet} controls={controls} state={controlsState} agent={agent} lastUsage={transcript.lastUsage} next={nextModel} runsOn={live?.agent} onSignIn={signIn} onClose={closeSheet} /> : null}
             </Animated.View>
             </View>
           </SurfacesContext.Provider>

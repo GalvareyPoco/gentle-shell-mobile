@@ -1,3 +1,6 @@
+import { t } from '../i18n';
+import { AGENT_NAMES, agentOf } from '../relay/agents';
+import { DesktopRequestError } from '../relay/desktop';
 import type { ConversationRelay } from '../conversation/relayPort';
 import { DesktopLink } from './desktopLink';
 import { statsSummary, subscriptionCards, type StatsRange, type StatsSummary, type SubscriptionCard } from './stats';
@@ -45,7 +48,7 @@ export class StatsReader {
       if (refresh) await this.link.request('refresh_subscription_usage');
       this.update({ usage: subscriptionCards(await this.link.request('get_subscription_usage'), this.provider) });
     } catch (error) {
-      this.update({ error: error instanceof Error ? error.message : String(error) });
+      this.update({ error: this.failure(error) });
     }
     this.update({ loading: false });
   }
@@ -58,13 +61,19 @@ export class StatsReader {
       const data = await this.link.request('get_usage_stats', { range, scope: 'all' });
       if (ask === this.statsAsk) this.update({ stats: statsSummary(data, range), statsLoading: false });
     } catch (error) {
-      if (ask === this.statsAsk) this.update({ statsError: error instanceof Error ? error.message : String(error), statsLoading: false });
+      if (ask === this.statsAsk) this.update({ statsError: this.failure(error), statsLoading: false });
     }
   }
 
   stop(): void {
     this.stopped = true;
     if (this.ownLink) this.link.stop();
+  }
+
+  private failure(error: unknown): string {
+    const agent = error instanceof DesktopRequestError && error.code === 'unsupported_method' ? agentOf(this.link.relay, this.session) : undefined;
+    if (agent) return t('native.agent.no_usage', { agent: AGENT_NAMES[agent] });
+    return error instanceof Error ? error.message : String(error);
   }
 
   private async sessionProvider(): Promise<string | null> {

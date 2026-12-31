@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT, type Translate } from '../i18n';
-import { Switch } from '../settings/parts';
+import { routeName } from '../providers/names';
+import { Note, Switch } from '../settings/parts';
 import { colors, radius, space, touch, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
 import { themed, useTheme } from '../theme/store';
 import { Button, styles as common } from '../ui/common';
 import { ORCHESTRATOR, supportsFast } from './document';
-import { agentJobs, clampLevel, fastState, jobRoute, sharedModel, sharedThinking, takesEffort, type Job, type Levels, type Routing, type Shared } from './library';
+import { agentJobs, canReview, clampLevel, fastState, isReview, jobRoute, sharedModel, sharedThinking, takesEffort, type Job, type Levels, type Routing, type Shared } from './library';
 
 export interface RouteTarget {
   label: string;
@@ -63,6 +64,7 @@ export function JobModels(props: JobModelsProps) {
       {agentJobs(agents).map(({ job, agents: doing }) => {
         const title = t(JOB_TEXT[job][0]);
         const opens = doing.length > 1 || job === 'other';
+        const broken = doing.some((agent) => isReview(agent) && !canReview(draft[agent]?.model ?? ''));
         const open = opens && opened.includes(job);
         return (
           <View key={job} testID={job === 'orchestrator' ? 'route-orchestrator' : `job-${job}`} style={styles.card}>
@@ -81,6 +83,7 @@ export function JobModels(props: JobModelsProps) {
               ) : null}
             </View>
             {most({ label: job === 'orchestrator' ? ORCHESTRATOR : title, agents: doing })}
+            {broken ? <Note tone="warning">{t('profiles.say.reviews_refused')}</Note> : null}
             {open
               ? doing.map((agent) => (
                   <View key={agent} testID={`route-${agent}`} style={styles.agent}>
@@ -117,7 +120,7 @@ function Cells({ target, model, effort, draft, levels, disabled, onModel, onEffo
   useTheme();
   const t = useT();
   const alone = isOrchestrator(target);
-  const modelText = model === 'mixed' ? t('profiles.cell.mixed') : (model.same ?? t(alone ? 'profiles.cell.leave_untouched' : 'profiles.cell.inherit'));
+  const modelText = model === 'mixed' ? t('profiles.cell.mixed') : (model.same !== null ? routeName(model.same) : t(alone ? 'profiles.cell.leave_untouched' : 'profiles.cell.inherit'));
   const effortText = () => {
     if (effort === 'mixed') return t('profiles.cell.mixed');
     if (effort.same === null) return t('profiles.cell.inherit');

@@ -12,6 +12,6 @@ export type ScreenRoute =
   | { name: 'SettingsPage'; page: SettingsPageId }
   | { name: 'ScanMachine' }
   | { name: 'Profiles'; machineId?: string; sessionId?: string }
-  | { name: 'Providers'; machineId?: string };
+  | { name: 'Providers'; machineId?: string; provider?: string };
 
 export type OpenScreen = (route: ScreenRoute) => void;

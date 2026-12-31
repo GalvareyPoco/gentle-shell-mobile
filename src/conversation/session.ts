@@ -56,6 +56,7 @@ const IMAGE_GONE = 'that image is no longer here';
 export const OUTPUT_GRACE_MS = 1500;
 export const SHELL_ATTACHMENTS = 'Shell commands cannot carry attachments. Remove them or drop the leading !.';
 const SHELL_FAILED: RelayMessage = Object.freeze({ type: 'response', command: 'bash', success: false });
+const MODELS_CHANGED = 'available_models_changed';
 const NO_LOG: readonly string[] = Object.freeze([]);
 const AGENT_STOPPED = "the session's agent stopped";
 const RESTART_CHANGED = 'folder or conversation changed';
@@ -79,6 +80,7 @@ export class ConversationSession {
   private _view: ConversationView = { status: 'idle', endedReason: null, endedLog: NO_LOG, transcript: emptyTranscript(), history: NO_HISTORY, restarting: false };
   private readonly listeners = new Set<(view: ConversationView) => void>();
   private readonly outcomeListeners = new Set<(outcome: SurfaceOutcome) => void>();
+  private readonly modelsListeners = new Set<() => void>();
   private unsubscribe: (() => void)[] = [];
   private started = false;
   private suspended = false;
@@ -131,6 +133,11 @@ export class ConversationSession {
   onSurfaceOutcome(listener: (outcome: SurfaceOutcome) => void): () => void {
     this.outcomeListeners.add(listener);
     return () => void this.outcomeListeners.delete(listener);
+  }
+
+  onModelsChanged(listener: () => void): () => void {
+    this.modelsListeners.add(listener);
+    return () => void this.modelsListeners.delete(listener);
   }
 
   start(): void {
@@ -507,8 +514,12 @@ export class ConversationSession {
           for (const listener of [...this.outcomeListeners]) listener(outcome);
           return;
         }
-        if (!this.haveSnapshot) return;
         const record = (message.record ?? {}) as Record<string, unknown>;
+        if (record.type === MODELS_CHANGED) {
+          for (const listener of [...this.modelsListeners]) listener();
+          return;
+        }
+        if (!this.haveSnapshot) return;
         if (record.type === 'extension_ui_request' && record.method === 'notify') this.notify(record);
         else if (record.type === 'bash_execution_update') {
           if (this.activeShell && typeof record.delta === 'string') this.setTranscript(shellOutput(this._view.transcript, this.activeShell, record.delta));

@@ -39,7 +39,7 @@ export type RootParams = {
   SettingsPage: { page: SettingsPageId };
   ScanMachine: undefined;
   Profiles: { machineId?: string; sessionId?: string } | undefined;
-  Providers: { machineId?: string } | undefined;
+  Providers: { machineId?: string; provider?: string } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootParams>();
@@ -147,7 +147,7 @@ export function RootNavigator({ demo }: { demo: boolean }) {
             {({ route }) => <ProfilesScreen machineId={route.params?.machineId} sessionId={route.params?.sessionId} />}
           </Stack.Screen>
           <Stack.Screen name="Providers" options={{ title: t('providers.title') }}>
-            {({ route }) => <ProvidersScreen machineId={route.params?.machineId} />}
+            {({ route }) => <ProvidersScreen machineId={route.params?.machineId} signIn={route.params?.provider} />}
           </Stack.Screen>
           <Stack.Screen name="ScanMachine" options={{ headerShown: false }}>
             {({ navigation }) => <AddMachineScanner onClose={() => navigation.goBack()} />}

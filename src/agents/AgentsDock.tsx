@@ -8,7 +8,9 @@ import { agentFigures, agentTally, isLiveAgent, modelEffort, SessionControls, ty
 import type { DesktopLink } from '../controls/desktopLink';
 import { LIVE_POLL_MS, statusColor } from '../controls/sheets/SubagentsSheet';
 import { useWriteCancel } from '../controls/useWriteCancel';
+import { AGENT_NAMES, agentOf } from '../relay/agents';
 import { DesktopRequestError } from '../relay/desktop';
+import type { SessionAgent } from '../relay/protocol';
 import { colors, radius, space, type } from '../theme';
 import { Chip } from '../ui/Chip';
 import { Ico } from '../ui/Lucide';
@@ -119,7 +121,7 @@ export function AgentsDock({
         {active ? <PulseDot color={colors.warning} size={6} label={t('native.agents.working')} /> : null}
       </View>
       {helper ? (
-        <Activity controls={controls} helper={helper} task={live.get(helper.id)} now={now} onBack={() => setShown(null)} />
+        <Activity controls={controls} helper={helper} task={live.get(helper.id)} now={now} runsOn={agentOf(link.relay, link.session)} onBack={() => setShown(null)} />
       ) : state.agents.status === 'ok' && agents.length === 0 ? (
         <View style={styles.empty}>
           <Ico name="bot" color={colors.faint} size={16} />
@@ -175,7 +177,7 @@ function Figures({ helper, task, now }: { helper: Subagent; task: ActivityTask |
 
 type ThreadRead = { status: 'reading' } | { status: 'ok'; thread: SubagentThread } | { status: 'failed'; why: 'gone' | 'unavailable' | 'failed' };
 
-function Activity({ controls, helper, task, now, onBack }: { controls: SessionControls; helper: Subagent; task: ActivityTask | undefined; now: number; onBack(): void }) {
+function Activity({ controls, helper, task, now, runsOn, onBack }: { controls: SessionControls; helper: Subagent; task: ActivityTask | undefined; now: number; runsOn?: SessionAgent; onBack(): void }) {
   useTheme();
   useLanguage();
   const [read, setRead] = useState<ThreadRead>({ status: 'reading' });
@@ -194,14 +196,14 @@ function Activity({ controls, helper, task, now, onBack }: { controls: SessionCo
     [controls, helper.id],
   );
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!runsOn) void load();
+  }, [load, runsOn]);
   const version = read.status === 'ok' ? read.thread.version : undefined;
   useEffect(() => {
-    if (!running) return;
+    if (!running || runsOn) return;
     const timer = setInterval(() => void load(version), LIVE_POLL_MS);
     return () => clearInterval(timer);
-  }, [running, load, version]);
+  }, [running, load, version, runsOn]);
   const stop = async () => {
     setStopping(true);
     try {
@@ -238,7 +240,8 @@ function Activity({ controls, helper, task, now, onBack }: { controls: SessionCo
         <Figures helper={helper} task={task} now={now} />
       </View>
       <ScrollView contentContainerStyle={styles.thread}>
-        {read.status === 'reading' ? <Text style={styles.muted}>{AGENTS_TEXT.reading}</Text> : null}
+        {runsOn ? <Text style={styles.muted}>{t('native.agent.no_activity', { agent: AGENT_NAMES[runsOn] })}</Text> : null}
+        {read.status === 'reading' && !runsOn ? <Text style={styles.muted}>{AGENTS_TEXT.reading}</Text> : null}
         {read.status === 'failed' ? <Text style={styles.muted}>{AGENTS_TEXT[read.why]}</Text> : null}
         {read.status === 'ok' ? (
           <>
