@@ -5,8 +5,9 @@ import { useT } from '../i18n';
 import { colors, space, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
 import { Copyable, HeldText, useHeld } from '../ui/Copyable';
+import { READING_MAX } from '../shell/layout';
 import { Reading } from '../ui/Reading';
-import { CodeBlock } from './CodeBlock';
+import { CodeBlock, codeWidth } from './CodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { incrementalParser, type Align, type Inline, type ListItem, type MdBlock } from './parse';
 import { themed, useTheme } from '../theme/store';
@@ -33,12 +34,14 @@ export const Markdown = memo(function Markdown({ text, onLink = openOutside }: {
 const PARAGRAPH_GAP = 16;
 const NESTED_GAP = 8;
 
+const takesTheWidth = (block: MdBlock) => block.type === 'table' || (block.type === 'code' && (block.lang === 'mermaid' || codeWidth(block.code) > READING_MAX));
+
 function Blocks({ blocks, nested }: { blocks: MdBlock[]; nested?: boolean }) {
   useTheme();
   return (
     <View style={[styles.blocks, { gap: nested ? NESTED_GAP : PARAGRAPH_GAP }]}>
       {blocks.map((block, i) =>
-        block.type === 'code' || block.type === 'table' ? (
+        takesTheWidth(block) ? (
           <Block key={i} block={block} />
         ) : (
           <Reading key={i}>

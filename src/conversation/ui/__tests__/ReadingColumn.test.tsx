@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { Markdown } from '../../../markdown/Markdown';
 import { READING_MAX } from '../../../shell/layout';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { restoreWindow, setWindow } from '../../../testing/shell/testWindow';
+import { ReadingRoom } from '../../../ui/Reading';
 import type { AssistantItem, Item, ToolItem } from '../../types';
 import { ConversationView } from '../ConversationView';
 import { Expanded, ExpandedContext, ThoughtClock, ThoughtClockContext } from '../hooks';
@@ -13,7 +15,7 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn(async () => true) }
 
 afterEach(restoreWindow);
 
-const ANSWER = ['A paragraph to read.', '', '# A heading', '', '- a point', '', '| a | b |', '| --- | --- |', '| cell | two |', '', '```ts', 'const code = 1;', '```'].join('\n');
+const ANSWER = ['A paragraph to read.', '', '# A heading', '', '- a point', '', '| a | b |', '| --- | --- |', '| cell | two |', '', '```ts', `const code = '${'x'.repeat(200)}';`, '```'].join('\n');
 const tool: ToolItem = { kind: 'tool', key: 't-1', callId: 'c', name: 'edit', args: { path: 'a.ts' }, status: 'failed', output: 'FAIL here', images: [], details: null, durationMs: 100 };
 const reply: AssistantItem = { kind: 'assistant', key: 'a-1', blocks: [{ type: 'text', text: ANSWER }], streaming: false, error: null };
 const ITEMS: Item[] = [
@@ -49,6 +51,12 @@ describe('the reading column', () => {
     for (const text of ['What I asked', 'A paragraph to read.', 'A heading', 'a point', 'A notice']) expect([text, columnsOver(screen.getByText(text))]).toEqual([text, COLUMN]);
     for (const text of ['cell', /FAIL here/]) expect([text, columnsOver(screen.getByText(text))]).toEqual([text, []]);
     expect(columnsOver(screen.getByTestId('code-card'))).toEqual([]);
+  });
+
+  it('holds the code whose lines fit in it', async () => {
+    await setWindow(1180);
+    await render(<Markdown text={'```sh\nls -la\n```'} />, { wrapper: ReadingRoom });
+    expect(columnsOver(screen.getByTestId('code-card'))).toEqual(COLUMN);
   });
 
   it('is not there on a phone: the rows are drawn as they were', async () => {

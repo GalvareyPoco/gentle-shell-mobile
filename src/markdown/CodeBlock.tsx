@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PixelRatio, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { languageLabel } from '../conversation/display';
 import { useT } from '../i18n';
@@ -98,6 +98,13 @@ export function CodeBlock({ code, lang, clock }: { code: string; lang: string; c
 }
 
 const codeText = () => codeSize(12.5);
+const CODE_PAD = 14;
+const MONO_ADVANCE = 0.62;
+
+export function codeWidth(code: string): number {
+  const longest = code.split('\n').reduce((most, line) => Math.max(most, line.length), 0);
+  return longest * MONO_ADVANCE * codeText() * PixelRatio.getFontScale() + 2 * CODE_PAD;
+}
 
 export const codeStyles = themed(() => StyleSheet.create({
   code: { backgroundColor: colors.well, borderWidth: 1, borderColor: colors.border, borderRadius: 8, overflow: 'hidden' },
@@ -117,7 +124,7 @@ export const codeStyles = themed(() => StyleSheet.create({
   },
   end: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center' },
   scroll: { flexGrow: 1 },
-  body: { paddingHorizontal: 14, paddingTop: 8, paddingBottom: 12, color: colors.fg, fontFamily: type.monoFamily, fontSize: codeText(), lineHeight: codeText() * 1.7 },
+  body: { paddingHorizontal: CODE_PAD, paddingTop: 8, paddingBottom: 12, color: colors.fg, fontFamily: type.monoFamily, fontSize: codeText(), lineHeight: codeText() * 1.7 },
 }));
 
 const styles = StyleSheet.create({
