@@ -33,6 +33,7 @@ export function ProvidersScreen({ machineId, signIn }: { machineId?: string; sig
   const t = useT();
   const fleet = useFleet();
   const demo = useContext(DemoContext);
+  const wantedRef = useRef(signIn ?? null);
   const { machines } = useFleetSnapshot();
   const connected = machines.filter((m) => m.state === 'connected' && fleet.client(m.machine.id));
   const [chosen, setChosen] = useState<string | null>(null);
@@ -59,7 +60,7 @@ export function ProvidersScreen({ machineId, signIn }: { machineId?: string; sig
     }
     return (
       <View style={common.screen}>
-        <ProvidersPanel key={asked.machine.id} client={fleet.client(asked.machine.id)!} machineId={asked.machine.id} machine={asked.machine.name} demo={demo} signIn={signIn} />
+        <ProvidersPanel key={asked.machine.id} client={fleet.client(asked.machine.id)!} machineId={asked.machine.id} machine={asked.machine.name} demo={demo} wantedRef={wantedRef} />
       </View>
     );
   }
@@ -104,18 +105,18 @@ interface PanelProps {
   machine: string;
   demo?: boolean;
   clock?: Clock;
-  signIn?: string;
+  wantedRef?: RefObject<string | null>;
 }
 
-export function ProvidersPanel({ signIn, ...props }: PanelProps) {
+export function ProvidersPanel({ wantedRef, ...props }: PanelProps) {
   useTheme();
   const [generation, setGeneration] = useState(0);
-  const wantedRef = useRef(signIn ?? null);
+  const nobody = useRef(null);
   const back = useCallback(() => setGeneration((g) => g + 1), []);
-  return <HelperPanel key={generation} {...props} wantedRef={wantedRef} onBack={back} />;
+  return <HelperPanel key={generation} {...props} wantedRef={wantedRef ?? nobody} onBack={back} />;
 }
 
-function HelperPanel({ client, machineId, machine, demo = false, clock, wantedRef, onBack }: Omit<PanelProps, 'signIn'> & { wantedRef: RefObject<string | null>; onBack(): void }) {
+function HelperPanel({ client, machineId, machine, demo = false, clock, wantedRef, onBack }: PanelProps & { wantedRef: RefObject<string | null>; onBack(): void }) {
   useTheme();
   const t = useT();
   const [session] = useState(() => new LoginSession(client, clock, { machineId }));

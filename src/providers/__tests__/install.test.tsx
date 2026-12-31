@@ -15,7 +15,7 @@ afterEach(() => resetLanguageForTest());
 async function open(official: FakeProvider[], signIn?: string) {
   const relay = fakeRelay({ hello: { type: 'hello', version: 1, login: true }, sessions: [] });
   relay.host.login.providers.push(...official);
-  await render(<ProvidersPanel client={relay.client} machine="Box" signIn={signIn} />);
+  await render(<ProvidersPanel client={relay.client} machine="Box" wantedRef={{ current: signIn ?? null }} />);
   await pump();
   const asked = () => relay.sent('login_input').map((m) => m.request as Record<string, unknown>);
   const helper = () => String(relay.sent('login_open').at(-1)?.id);

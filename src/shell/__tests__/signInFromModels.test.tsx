@@ -61,3 +61,38 @@ it('and in Profiles, which it comes back to', async () => {
   await press(/^Back to Profiles/);
   expect(screen.getByLabelText('Profiles screen')).toBeTruthy();
 });
+
+it('from the model picker, isn’t begun again by a connection that comes back', async () => {
+  const { env, begun } = await shell();
+  await press(/^Model: /);
+  await press(SIGN_IN, within(screen.getByLabelText('Model sheet')));
+  expect(begun()).toHaveLength(1);
+  env.host.reachable = false;
+  await act(async () => env.transport.connections.forEach((connection) => connection.drop('gone')));
+  await pump();
+  expect(screen.getByText(/isn.t connected/)).toBeTruthy();
+  env.host.reachable = true;
+  resetHelperLimits();
+  await act(async () => env.fleet.client(env.machineId)?.reconnectNow());
+  await pump();
+  expect(screen.queryByText(/isn.t connected/)).toBeNull();
+  expect(env.sent('login_input').map((m) => (m.request as { type: string }).type).at(-1)).toBe('list');
+  expect(begun()).toHaveLength(1);
+});
+
+it('from Profiles with edits unsaved, asks before leaving them', async () => {
+  const { begun } = await shell();
+  await fireEvent.press(screen.getByLabelText('Menu'));
+  await fireEvent.press(within(screen.getByLabelText('Menu sheet')).getByLabelText('Profiles'));
+  await pump();
+  await press(/^balanced/);
+  await press(/^Model for orchestrator/);
+  await press('openai/gpt-5');
+  await press(/^Model for orchestrator/);
+  await press(SIGN_IN);
+  expect(begun()).toHaveLength(0);
+  expect(screen.getAllByText(/unsaved/).length).toBeGreaterThan(0);
+  await act(async () => fireEvent.press(screen.getAllByRole('button', { name: /^Discard/ }).at(-1)!));
+  await pump();
+  expect(begun()).toHaveLength(1);
+});
