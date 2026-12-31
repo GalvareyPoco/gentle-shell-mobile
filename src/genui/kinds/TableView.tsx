@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT, type TextKey } from '../../i18n';
 import { alpha, colors, radius, space, type } from '../../theme';
@@ -34,7 +34,6 @@ import { Ask } from '../ui/Ask';
 import { Chip, ErrorText, useSend } from '../ui/parts';
 import type { KindProps } from './props';
 import { themed, useTheme } from '../../theme/store';
-import { SideScroll } from '../../ui/SideScroll';
 
 const K = (key: string) => key as TextKey;
 
@@ -173,7 +172,8 @@ export function TableView({ surface, onEvent, onAsk }: KindProps<'table'>) {
           {count}
         </Text>
       </View>
-      <SideScroll
+      <ScrollView
+        horizontal
         testID="genui-table-scroll"
         style={styles.scroll}
         accessibilityLabel={t('genui.panel.title.table')}
@@ -305,7 +305,7 @@ export function TableView({ surface, onEvent, onAsk }: KindProps<'table'>) {
             })
           )}
         </View>
-      </SideScroll>
+      </ScrollView>
       {refused ? (
         <View style={styles.refused}>
           <Glyph name="circle-x" color={colors.error} size={13} />

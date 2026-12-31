@@ -36,16 +36,6 @@ const noTestHelpers = {
 
 const local = { rules: { 'no-comments': noComments, 'no-test-helpers': noTestHelpers } };
 
-const noSelectable = {
-  selector: 'JSXAttribute[name.name="selectable"]',
-  message: 'On Android text selected in place stays lit and stops at its own paragraph. Wrap the text in `Copyable` (src/ui/Copyable): a long press offers Copy and Select text.',
-};
-
-const noPlainSideScroll = {
-  selector: 'JSXOpeningElement[name.name="ScrollView"] > JSXAttribute[name.name="horizontal"]',
-  message: "The conversation's list belongs to the gesture library: inside it React Native's own sideways scroll ignores a slow drag. Use `SideScroll` (src/ui/SideScroll).",
-};
-
 module.exports = defineConfig([
   expoConfig,
   {
@@ -62,11 +52,15 @@ module.exports = defineConfig([
   },
   {
     files: ['src/**/*.tsx'],
-    rules: { 'no-restricted-syntax': ['error', noSelectable] },
-  },
-  {
-    files: ['src/conversation/**/*.tsx', 'src/controls/**/*.tsx', 'src/genui/**/*.tsx', 'src/markdown/**/*.tsx', 'src/files/ui/FileViewer.tsx'],
-    rules: { 'no-restricted-syntax': ['error', noSelectable, noPlainSideScroll] },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXAttribute[name.name="selectable"]',
+          message: 'On Android text selected in place stays lit and stops at its own paragraph. Wrap the text in `Copyable` (src/ui/Copyable): a long press offers Copy and Select text.',
+        },
+      ],
+    },
   },
   {
     files: [

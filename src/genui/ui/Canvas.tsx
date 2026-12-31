@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useReducer, useState } from 'react';
-import { Animated, type LayoutChangeEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, type LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   type ComposedGesture,
   GestureDetector,
@@ -16,7 +16,6 @@ import { useT } from '../../i18n';
 import { colors, radius, space, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { DragScaleContext, type DragOptions, TOUCH_SLOP, useDrag, useDragging } from './drag';
-import { SideScroll } from '../../ui/SideScroll';
 
 const MIN = 0.25;
 const MAX = 4;
@@ -69,9 +68,9 @@ export function Canvas({ width, height, full, label, children, fit, locked, over
       </FitView>
     );
   return (
-    <SideScroll style={styles.wrap} contentContainerStyle={styles.content} accessibilityLabel={label} showsHorizontalScrollIndicator>
+    <ScrollView horizontal style={styles.wrap} contentContainerStyle={styles.content} accessibilityLabel={label} showsHorizontalScrollIndicator>
       <View style={{ width, height }}>{children}</View>
-    </SideScroll>
+    </ScrollView>
   );
 }
 

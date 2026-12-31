@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT, type TextKey } from '../../i18n';
 import { colors, type } from '../../theme';
@@ -11,7 +11,6 @@ import { isLiveJob, jobElapsed, jobLabel, jobOutcome, jobRows, jobStatus, type J
 import { ErrorText, Hint, message, SmallButton } from './parts';
 import { LIVE_POLL_MS, Pill } from './SubagentsSheet';
 import { themed, useTheme } from '../../theme/store';
-import { SideScroll } from '../../ui/SideScroll';
 
 export const JOB_OUTPUT_POLL_MS = 1000;
 
@@ -135,7 +134,7 @@ function OutputWell({ read }: { read: Shown['read'] }) {
   else
     body = (
       <Copyable text={read.output} mono>
-        <SideScroll showsHorizontalScrollIndicator>
+        <ScrollView horizontal showsHorizontalScrollIndicator>
           <View>
             {read.truncated ? note(t('session.agents.job_output.earlier_not_shown')) : null}
             {read.output.replace(/\n$/, '').split('\n').map((line, i) => (
@@ -144,7 +143,7 @@ function OutputWell({ read }: { read: Shown['read'] }) {
               </HeldText>
             ))}
           </View>
-        </SideScroll>
+        </ScrollView>
       </Copyable>
     );
   return (

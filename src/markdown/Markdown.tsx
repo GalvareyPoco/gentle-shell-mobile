@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useMemo, useState } from 'react';
-import { Linking, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { useT } from '../i18n';
 import { colors, space, type } from '../theme';
@@ -9,7 +9,6 @@ import { CodeBlock } from './CodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { incrementalParser, type Align, type Inline, type ListItem, type MdBlock } from './parse';
 import { themed, useTheme } from '../theme/store';
-import { SideScroll } from '../ui/SideScroll';
 
 const Tone = createContext<string | null>(null);
 
@@ -130,7 +129,7 @@ function Table({ head, rows, align }: { head: Inline[][]; rows: Inline[][][]; al
     </View>
   );
   return (
-    <SideScroll accessibilityLabel={t('genui.panel.title.table')} showsHorizontalScrollIndicator style={styles.table}>
+    <ScrollView horizontal accessibilityLabel={t('genui.panel.title.table')} showsHorizontalScrollIndicator style={styles.table}>
       <View>
         <View style={[styles.row, styles.headRow]}>{head.map((c, i) => cell(c, i, true))}</View>
         {rows.map((r, k) => (
@@ -139,7 +138,7 @@ function Table({ head, rows, align }: { head: Inline[][]; rows: Inline[][][]; al
           </View>
         ))}
       </View>
-    </SideScroll>
+    </ScrollView>
   );
 }
 

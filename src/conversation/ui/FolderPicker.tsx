@@ -11,7 +11,6 @@ import { Spinner } from '../../ui/motion';
 import { basename } from './format';
 import { breadcrumb, joinPath, parentPath } from './paths';
 import { themed, useTheme } from '../../theme/store';
-import { SideScroll } from '../../ui/SideScroll';
 
 export interface FolderPickerProps {
   relay: Pick<RelayClient, 'browse' | 'open'>;
@@ -89,9 +88,10 @@ export function FolderPicker({ relay, machineName, start = '~', onOpened }: Fold
     <View style={styles.wrap}>
       <Text style={[common.eyebrow, styles.label]}>{t('bots.new.folder', machineName)}</Text>
       <View style={styles.where}>
-        <SideScroll
+        <ScrollView
           ref={crumbs}
           testID="folder-path"
+          horizontal
           showsHorizontalScrollIndicator={false}
           onContentSizeChange={showCurrent}
           onLayout={showCurrent}
@@ -116,7 +116,7 @@ export function FolderPicker({ relay, machineName, start = '~', onOpened }: Fold
           ) : (
             <Text style={styles.crumb}>{start}</Text>
           )}
-        </SideScroll>
+        </ScrollView>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('native.folder.up_one')}
