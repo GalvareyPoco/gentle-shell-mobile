@@ -100,10 +100,12 @@ describe('with TinyASR on offer', () => {
   it('asks for the room of the download and the unpacked file, and leaves the Whisper that fits without it', () => {
     const need = 32_201_841 + 36_923_569 + 200 * MB;
     expect(requiredBytes(SPEECH_MODELS.find((m) => m.id === 'tinyasr')!)).toBe(need);
-    expect(now(phone(8), 'es', need)).toEqual(['tinyasr', 'light']);
+    expect(now(phone(8), 'es', need)).toEqual(['tinyasr', 'limited-space']);
+    expect(now(phone(5), 'es', need)).toEqual(['tinyasr', 'limited-space']);
     expect(now(phone(8), 'es', need - 1)).toEqual(['whisper-base', 'limited-space']);
     expect(now(phone(8), 'es', 0)).toEqual([null, 'no-space']);
     expect(now(phone(8), 'es', 0, ['tinyasr'])).toEqual(['tinyasr', 'light']);
+    expect(now(phone(5), 'es')).toEqual(['tinyasr', 'light']);
   });
 
   it('rates it good on any phone, except for its languages and the space', () => {

@@ -119,6 +119,8 @@ export function recommendModel(
     (model) => hasSpace(model, freeBytes, installedIds),
   );
   const light = offered.find((model) => model.id === TINYASR);
-  if (light && fits[light.id] === 'good' && heavier.model?.id !== PARAKEET) return { model: light, reason: 'light', fits };
+  if (light && fits[light.id] === 'good' && heavier.model?.id !== PARAKEET) {
+    return { model: light, reason: heavier.reason === 'limited-space' ? 'limited-space' : 'light', fits };
+  }
   return { ...heavier, fits };
 }

@@ -6,7 +6,8 @@ private const val STOPPED = "STOPPED"
 
 internal class TinyasrException(code: String, message: String, cause: Throwable? = null) : CodedException(code, message, cause)
 
-internal class Recognizers(private val speech: Speech) {
+internal class Recognizers(speech: () -> Speech) {
+  private val speech by lazy(speech)
   private val open = mutableSetOf<Int>()
   private var destroyed = false
 
@@ -42,7 +43,7 @@ internal class Recognizers(private val speech: Speech) {
       destroyed = true
       open.toList().also { open.clear() }
     }
-    left.forEach(speech::release)
+    left.forEach { speech.release(it) }
   }
 
   private fun keep(context: Int): Boolean = synchronized(open) { !destroyed && open.add(context) }

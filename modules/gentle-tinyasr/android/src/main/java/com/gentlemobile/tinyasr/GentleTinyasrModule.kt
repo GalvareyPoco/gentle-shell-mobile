@@ -9,6 +9,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import java.io.File
+import java.io.IOException
 import kotlin.concurrent.thread
 
 private const val VAD_ASSET = "silero_vad.onnx"
@@ -22,14 +23,13 @@ class GentleTinyasrModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
-  private val loaded = lazy { Recognizers(NativeSpeech) }
-  private val recognizers by loaded
+  private val recognizers = Recognizers { NativeSpeech }
 
   override fun definition() = ModuleDefinition {
     Name("GentleTinyasr")
 
     OnDestroy {
-      if (loaded.isInitialized()) thread(name = "gentle-tinyasr") { recognizers.destroy() }
+      thread(name = "gentle-tinyasr") { recognizers.destroy() }
     }
 
     AsyncFunction("load") { modelPath: String, promise: Promise ->
@@ -83,12 +83,23 @@ class GentleTinyasrModule : Module() {
   }
 
   private fun <T> withVad(use: (File) -> T): T {
-    val vad = File.createTempFile("silero_vad", null, context.cacheDir)
+    val vad = copiedVad()
     try {
-      context.assets.open(VAD_ASSET).use { input -> vad.outputStream().use(input::copyTo) }
       return use(vad)
     } finally {
       vad.delete()
+    }
+  }
+
+  private fun copiedVad(): File {
+    var copy: File? = null
+    try {
+      val file = File.createTempFile("silero_vad", null, context.cacheDir).also { copy = it }
+      context.assets.open(VAD_ASSET).use { input -> file.outputStream().use(input::copyTo) }
+      return file
+    } catch (e: IOException) {
+      copy?.delete()
+      throw TinyasrException("ERR_STORAGE", "Could not prepare the voice detector: ${e.message}", e)
     }
   }
 }

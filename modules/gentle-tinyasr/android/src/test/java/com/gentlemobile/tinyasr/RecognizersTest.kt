@@ -23,7 +23,7 @@ private class FakeSpeech : Speech {
 
 class RecognizersTest {
   private val speech = FakeSpeech()
-  private val recognizers = Recognizers(speech)
+  private val recognizers = Recognizers { speech }
 
   private fun failure(block: () -> Unit): Pair<String, String?> {
     try {
@@ -68,6 +68,15 @@ class RecognizersTest {
   @Test fun aModelLoadedAfterDestroyIsReleased() {
     speech.whileLoading = recognizers::destroy
     assertEquals("ERR_RELEASED", failure { recognizers.load("m", "v") }.first)
+    assertEquals(listOf(1), speech.released)
+  }
+
+  @Test fun destroyBeforeTheFirstLoadStillReleasesIt() {
+    var opened = 0
+    val first = Recognizers { speech.also { opened += 1 } }
+    first.destroy()
+    assertEquals(0, opened)
+    assertEquals("ERR_RELEASED", failure { first.load("m", "v") }.first)
     assertEquals(listOf(1), speech.released)
   }
 }
