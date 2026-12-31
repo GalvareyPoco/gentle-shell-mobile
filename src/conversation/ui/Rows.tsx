@@ -7,6 +7,7 @@ import { card, colors, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { AnswerText } from '../../ui/Copyable';
 import { Appear } from '../../ui/motion';
+import { Reading } from '../../ui/Reading';
 import type { AssistantItem, CommandOutputItem, CustomItem, Item, NoticeTone, ShellItem, ToolItem } from '../types';
 import { liveBlock, ThinkingContext, thoughtId, TurnContext } from './hooks';
 import type { DisplayRow } from './layout';
@@ -20,7 +21,7 @@ import { themed, useTheme } from '../../theme/store';
 
 export const Row = memo(function Row({ row, animate }: { row: DisplayRow; animate: boolean }) {
   useTheme();
-  const body = row.kind === 'run' ? <RunLine items={row.items} open={row.open} title={row.title} /> : itemBody(row.item, row.underLive);
+  const body = row.kind === 'run' ? <Reading><RunLine items={row.items} open={row.open} title={row.title} /></Reading> : itemBody(row.item, row.underLive);
   if (!body) return null;
   return (
     <Appear enabled={animate} style={[styles.row, { paddingTop: row.pad }]}>
@@ -32,7 +33,7 @@ export const Row = memo(function Row({ row, animate }: { row: DisplayRow; animat
 function itemBody(item: Item, underLive: boolean) {
   switch (item.kind) {
     case 'user':
-      return <UserBubble item={item} />;
+      return <Reading><UserBubble item={item} /></Reading>;
     case 'assistant':
       return <AssistantColumn item={item} underLive={underLive} />;
     case 'tool':
@@ -40,20 +41,22 @@ function itemBody(item: Item, underLive: boolean) {
     case 'custom':
       return <StepOrSurface item={item} />;
     case 'notice':
-      return <NoticeCard tone={item.tone} text={item.text} />;
+      return <Reading><NoticeCard tone={item.tone} text={item.text} /></Reading>;
     case 'commandOutput':
-      return <CommandOutputRow item={item} />;
+      return <Reading><CommandOutputRow item={item} /></Reading>;
     default:
       return null;
   }
 }
 
+const TEXT_SURFACES: ReadonlySet<unknown> = new Set(['form', 'checklist']);
+
 function StepOrSurface({ item }: { item: ToolItem | ShellItem | CustomItem }) {
   useTheme();
   const surface = useSurfaceAt(item.key);
-  if (surface && !surface.closed) return <SurfaceStep entry={surface} />;
-  if (item.kind === 'tool' && item.name === 'gentle_ui') return <GenUiCallRow item={item} home={surface} />;
-  return item.kind === 'custom' ? <CustomRow item={item} /> : <StepRow item={item} />;
+  if (surface && !surface.closed) return TEXT_SURFACES.has(surface.details.kind) ? <Reading><SurfaceStep entry={surface} /></Reading> : <SurfaceStep entry={surface} />;
+  if (item.kind === 'tool' && item.name === 'gentle_ui') return <Reading><GenUiCallRow item={item} home={surface} /></Reading>;
+  return item.kind === 'custom' ? <Reading><CustomRow item={item} /></Reading> : <StepRow item={item} />;
 }
 
 function AssistantColumn({ item, underLive }: { item: AssistantItem; underLive: boolean }) {
@@ -81,17 +84,22 @@ function AssistantColumn({ item, underLive }: { item: AssistantItem; underLive: 
       const isLive = i === live;
       thinkingLive ||= isLive;
       afterThought = true;
-      parts.push(<ThoughtRow key={i} id={thoughtId(item, i)} text={block.text} live={isLive} />);
+      parts.push(
+        <Reading key={i}>
+          <ThoughtRow id={thoughtId(item, i)} text={block.text} live={isLive} />
+        </Reading>,
+      );
     }
   });
-  return (
+  const column = (
     <View style={styles.column}>
       {item.streaming ? <View style={styles.petal} /> : null}
       {parts}
       {item.streaming && !thinkingLive && !underLive ? <WorkingIndicator label={t('session.view.working')} since={startedAt} /> : null}
-      {item.error ? <NoticeCard tone="bad" text={item.error} /> : null}
+      {item.error ? <Reading><NoticeCard tone="bad" text={item.error} /></Reading> : null}
     </View>
   );
+  return item.streaming ? <Reading>{column}</Reading> : column;
 }
 
 const NOTICE = themed(() => ({

@@ -1144,7 +1144,7 @@ describe('docked in a wide window', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Git' }));
     expect(await screen.findByRole('tab', { name: 'Git', selected: true })).toBeTruthy();
     expect(within(within(card()).getByLabelText('Sidebar views')).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
-    expect(headerButtons()).toEqual([]);
+    expect(headerButtons()).toEqual(['Refresh']);
     await fireEvent.press(screen.getByRole('tab', { name: 'Engram' }));
     expect(await screen.findByRole('tab', { name: 'Engram', selected: true })).toBeTruthy();
     expect(within(card()).getByLabelText('Memory')).toBeTruthy();

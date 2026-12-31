@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -6,7 +6,9 @@ import { useT } from '../i18n';
 import { colors, island, motion, space } from '../theme';
 import { Glyph } from '../theme/Glyph';
 import { PopIn } from '../theme/live';
+import { useBarRoom } from '../ui/AboveBar';
 import { useKeyboardLift } from '../ui/keyboard';
+import { useSheetWidth } from '../ui/sheetWidth';
 import { useBackClose } from '../ui/useBackClose';
 import { themed, useTheme } from '../theme/store';
 
@@ -36,18 +38,20 @@ function Scrim({ onPress }: { onPress(): void }) {
 
 const EDGE = 12;
 const TOP_ROOM = 56;
-const RIDE = { edge: EDGE, room: TOP_ROOM, share: 0.8 };
 
 export function IslandSheet({ title, label, closeLabel, header, onClose, children }: IslandSheetProps) {
   useTheme();
   const t = useT();
   useBackClose(onClose);
-  const { style: ride } = useKeyboardLift({ animate: { ride: RIDE } });
+  const width = useSheetWidth();
+  const rest = useBarRoom();
+  const animate = useMemo(() => ({ ride: { edge: EDGE, room: TOP_ROOM, share: 0.8, rest } }), [rest]);
+  const { style: ride } = useKeyboardLift({ animate });
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Scrim onPress={onClose} />
       <Animated.View testID="island-place" pointerEvents="box-none" style={[styles.place, ride]}>
-      <PopIn style={styles.fill}>
+      <PopIn testID="sheet-frame" style={[styles.fill, width]}>
         <View accessibilityLabel={label ?? t('native.ui.sheet_named', { title })} style={styles.island}>
           <View style={styles.header}>
             {header ? (

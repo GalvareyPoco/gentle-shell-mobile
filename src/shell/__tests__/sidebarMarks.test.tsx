@@ -85,7 +85,7 @@ describe('the finished-unseen mark', () => {
     const { turn, center } = await shell();
     expect(spoken(row('Busy one'))).toBe('Working');
     await turn('w1', 'idle');
-    expect(spoken(row('Busy one'))).toBe('finished');
+    expect(spoken(row('Busy one'))).toBe('Done');
     expect(within(row('Busy one')).getByTestId('mark-finished')).toBeTruthy();
     expect(spoken(row('Quiet one'))).toBeUndefined();
     await press(row('Busy one'));
@@ -98,7 +98,7 @@ describe('the finished-unseen mark', () => {
     const tab = () => screen.getByTestId(`session-tab-${busyTab}`);
     expect(spoken(tab())).toBe('Working');
     await turn('w1', 'idle');
-    expect(spoken(tab())).toBe('finished');
+    expect(spoken(tab())).toBe('Done');
     expect(within(tab()).getByTestId('mark-finished')).toBeTruthy();
     await press(tab());
     expect(spoken(tab())).toBeUndefined();
@@ -112,7 +112,7 @@ describe('the finished-unseen mark', () => {
       ['waiting', 'needs', 'Needs you'],
       ['error', 'failed', 'Failed'],
       ['working', 'working', 'Working'],
-      ['idle', 'finished', 'finished'],
+      ['idle', 'finished', 'Done'],
     ] as const) {
       await turn('w1', state);
       expect(within(tile()).getByTestId(`mark-${mark}`)).toBeTruthy();
@@ -126,7 +126,7 @@ describe('the finished-unseen mark', () => {
     const { turn } = await shell();
     await turn('w1', 'idle');
     await press(screen.getByTestId('workspace-chip'));
-    expect(within(screen.getByTestId('workspace-menu')).getByRole('menuitem', { name: 'Busy one · finished' })).toBeTruthy();
+    expect(within(screen.getByTestId('workspace-menu')).getByRole('menuitem', { name: 'Busy one · Done' })).toBeTruthy();
   });
 });
 

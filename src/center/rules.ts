@@ -262,7 +262,7 @@ export function placeFor(picked: Place | null, offered: Place | null, known: rea
 
 export const PANEL_WIDTH = 400;
 const MAP_MIN_WIDTH = 480;
-const CARD_MIN_WIDTH = 176;
+const CARD_MIN_WIDTH = 240;
 export const COLUMN_GAP = 54;
 const COLUMNS_MOST = 3;
 

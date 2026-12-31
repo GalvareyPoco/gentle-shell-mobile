@@ -20,6 +20,7 @@ import { useCovered } from '../../ui/covers';
 import { useBackFolds } from '../../ui/useBackClose';
 import { useKeyboardLift } from '../../ui/keyboard';
 import { Spinner } from '../../ui/motion';
+import { useFramedColumn } from '../../ui/Reading';
 import { activityOf } from '../activity';
 import { chatKey, type ChatWorks, type Visit } from '../chatWork';
 import { saveIn, sendWithFiles, type AttachedFile } from '../files';
@@ -224,6 +225,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     session.answer(id, payload).catch(() => undefined);
   };
 
+  const reading = useFramedColumn();
   const windowSize = useWindowDimensions();
   const [paneWidth, setPaneWidth] = useState<number | null>(null);
   const collapse = (paneWidth ?? windowSize.width) < TINY;
@@ -239,12 +241,12 @@ export function ConversationView({ relay, sessionId, title, machineName, session
             <Animated.View testID="conversation-column" style={[styles.screen, lift]}>
               {underTabStrip ? null : <Header title={title} machineName={machineName} state={state} onBack={onBack} />}
               {status === 'reconnecting' && !ended ? (
-                <View style={styles.banner}>
+                <View style={[styles.banner, reading]}>
                   <Notice bad icon="off">{t('native.conversation.reconnecting', { machine: machineName })}</Notice>
                 </View>
               ) : null}
               {sessionError && !ended ? (
-                <View style={styles.banner}>
+                <View style={[styles.banner, reading]}>
                   <FailureNotice
                     key={`${sessionError}/${retryable?.key ?? ''}`}
                     why={sessionError}
@@ -270,16 +272,20 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     </ImageFetchContext.Provider>
                   </HidesChatContext.Provider>
                 ) : ended ? null : (
-                  <Loading />
+                  <View style={reading}>
+                    <Loading />
+                  </View>
                 )}
                 {!ended && look === 'island' ? <TodoIsland items={transcript.items} inFront={inFront} /> : null}
                 {!ended ? <TodoOver look={look} items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : null}
                 {!ended ? <TodoNotices items={transcript.items} /> : null}
               </View>
               {ended ? (
-                <Ended reason={view.endedReason} log={view.endedLog} />
+                <View style={reading}>
+                  <Ended reason={view.endedReason} log={view.endedLog} />
+                </View>
               ) : (
-                <View testID="composer-column" style={styles.column}>
+                <View testID="composer-column" style={[styles.column, reading]}>
                   {waits ? (
                     <View testID="question-place" style={[styles.dialog, styles.give]}>
                       <QuestionDialog questions={questions} onAnswer={answer} pendingFor={pendingFor} inFront={inFront} />

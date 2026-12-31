@@ -1,5 +1,6 @@
 import type { GentleLiveModule, LiveLabels, LiveStored } from '../../../modules/gentle-unifiedpush';
 import { t } from '../../i18n';
+import { stateTitle, workCount, workWordIn, type WorkState } from '../../ui/states';
 import type { FleetSnapshot, MachineView } from '../../machines/fleet';
 import { systemClock, type Clock, type TimerHandle } from '../../relay/clock';
 import { subscribeTheme, themeNow } from '../../theme/store';
@@ -41,26 +42,28 @@ const NO_PROGRESS: ReadonlyMap<string, LiveProgress> = new Map();
 const NO_ASKS: ReadonlyMap<string, OpenAsk> = new Map();
 
 export function liveLabels(): LiveLabels {
+  const [working, needs, done, failed] = (['working', 'needs', 'done', 'failed'] as const).map((state) => stateTitle(t, state));
+  const many = (state: WorkState) => `{count} ${workWordIn(t.language, state, 2)}`;
   return {
-    working: t('native.live.chip.working'),
-    needs: t('native.live.chip.needs'),
-    done: t('native.live.chip.done'),
-    failed: t('native.live.chip.failed'),
-    needsLine: t('settings.notifications.alert_needs_you'),
-    doneLine: t('native.notify.finished'),
-    failedLine: t('native.notify.failed'),
+    working,
+    needs,
+    done,
+    failed,
+    needsLine: needs,
+    doneLine: done,
+    failedLine: failed,
     open: t('native.live.action.open'),
     approve: t('native.live.action.approve'),
     deny: t('native.live.action.deny'),
     answer: t('native.live.action.answer'),
     replyHint: t('native.live.reply_hint'),
     summaryAgents: t('native.live.summary.agents'),
-    summaryNeedsOne: t('native.live.summary.needs_one'),
-    summaryNeedsMany: t('native.live.summary.needs_many'),
-    summaryWorking: t('native.live.summary.working'),
-    summaryFailed: t('native.live.summary.failed'),
-    summaryDoneOne: t('native.live.summary.done_one'),
-    summaryDoneMany: t('native.live.summary.done_many'),
+    summaryNeedsOne: workCount(t, 'needs', 1),
+    summaryNeedsMany: many('needs'),
+    summaryWorking: many('working'),
+    summaryFailed: many('failed'),
+    summaryDoneOne: workCount(t, 'done', 1),
+    summaryDoneMany: many('done'),
     summaryMore: t('native.live.summary.more'),
     channel: t('native.live.channel'),
     channelDescription: t('native.live.channel_description'),

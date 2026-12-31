@@ -76,13 +76,13 @@ const opacity = (title: string) => styleOf(card(title)).opacity ?? 1;
 describe('the counts at the top', () => {
   it('are five, always, each with its number and one word', async () => {
     await phone(EVERY(), { asks: { ask: [COLOR] } });
-    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['For you: 1', 'Failed: 1', 'Working: 1', 'Review: 0', 'Paused: 2']);
+    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['Needs you: 1', 'Failed: 1', 'Working: 1', 'Done: 0', 'Paused: 2']);
   });
 
   it('are in Spanish too', async () => {
     setLanguageForTest('es');
     await phone();
-    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['Para ti: 0', 'Error: 1', 'Trabajan: 2', 'Revisar: 0', 'Pausa: 2']);
+    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['Te necesita: 0', 'Con error: 1', 'Trabajando: 2', 'Terminó: 0', 'Pausa: 2']);
   });
 
   it('dim the other cards when one is pressed, go to the first, and pressed again undo it', async () => {
@@ -100,7 +100,7 @@ describe('the counts at the top', () => {
 
   it('do nothing at zero, and let go by themselves when nobody is left in that state', async () => {
     const env = await phone();
-    expect(count('Review').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(count('Done').props.accessibilityState).toMatchObject({ disabled: true });
     await press(count('Failed'));
     await env.change('bad', { state: 'working', error: undefined });
     expect(opacity('Write the notes')).toBe(1);
@@ -110,7 +110,7 @@ describe('the counts at the top', () => {
 
   it('have their dot in the same row as their number, with as much room on the other side', async () => {
     await phone();
-    for (const name of ['For you', 'Failed', 'Working', 'Review', 'Paused']) {
+    for (const name of ['Needs you', 'Failed', 'Working', 'Done', 'Paused']) {
       const row = within(count(name)).getByTestId('center-count-number');
       expect(styleOf(row).flexDirection).toBe('row');
       const [mark, number, room] = (row.children as { props: { style?: unknown } }[]).map(styleOf);

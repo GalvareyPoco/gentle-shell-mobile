@@ -171,7 +171,13 @@ xcrun simctl launch booted com.gentlemobile.app
   (see "Command center" below). `src/home/` frames it: the Terminal tile, and
   Add a machine when there is none.
 - `src/ui/`: shared parts: `SheetHost.tsx` (every `BottomSheet` drawn at
-  the app root, full width, above drawers, newest on top),
+  the app root, above drawers, newest on top; from 600 dp of window a sheet is
+  at most 560 wide and centred, `sheetWidth.ts`, the composer's `IslandSheet`
+  too),
+  `states.ts` (one word and one colour for working, needs you, failed and
+  done, for the Center, the sidebar, the tabs, the notices, the helpers and
+  the notifications), `AboveBar.tsx` (keeps a machine's tools, the drawers and
+  the docked panels off the gesture bar), `Reading.tsx` (the reading column),
   `Copyable.tsx` (a long press on text: see "Copying text" below),
   `keyboard.ts` (`useKeyboardLift`: how much of a view the soft keyboard
   covers), `SandboxedHtml.tsx`, confirmations, sliders.
@@ -213,9 +219,9 @@ xcrun simctl launch booted com.gentlemobile.app
   (`MachineStore`, add/rename/remove, saved in AsyncStorage), and `Fleet`, one
   relay client per machine with its connection state and last sessions.
 - `src/inbox/grouping.ts`: helpers the screens share: a session's status
-  words as the desktop reads them (`remote_machines.rs` `session_status`:
-  "working", "waiting for you", "stopped", "restored", "asleep", "last seen
-  4:12 p.m."), its title, its folder's name, "5m ago".
+  words (`remote_machines.rs` `session_status`, with the words of
+  `src/ui/states.ts`: "working", "needs you", "failed", "restored", "asleep",
+  "last seen 4:12 p.m."), its title, its folder's name, "5m ago".
 - `src/theme/`: the colors (the desktop's palette roles), type, spacing,
   radii and motion tokens, the seven bundled themes and the animated
   examples (`themes/`), the theme's backdrop and the appearance the person
@@ -401,7 +407,8 @@ counts as finished unseen until it is shown.
   starts a session in that folder and sends the text as its first message;
   with a session chosen it writes there without opening it. The chip's sheet
   has the sessions within reach, the known workspaces and "Choose a folder"
-  (the New session form, with the same text). Choosing the same session again
+  (the New session form, with the same text; its "Open here" stays in view
+  under the folders while the rest scrolls). Choosing the same session again
   leaves nobody chosen.
 - What is written stays with each recipient, in the conversation's drafts
   (`conversation/chatWork.ts`), so a session's own composer has the same text.
@@ -533,9 +540,9 @@ counts as finished unseen until it is shown.
   (`RetryLast`, `talk.sendAgain`) with the last message of the conversation
   they follow. One asleep isn't followed, so it has none.
 - States (`rules.ts`, the first that holds): needs you, failed, working,
-  finished, idle, asleep; on a machine out of reach, only that. Finished is a
+  done, idle, asleep; on a machine out of reach, only that. Done is a
   session that worked while its conversation wasn't on screen and hasn't been
-  opened since. Finished and Later live on this phone
+  opened since. Done and Later live on this phone
   (`gentle-shell-mobile/attention/v1`), in `attention.ts`, the one source for
   any other mark; the shell feeds it while any screen shows.
 - A box says its machine's name, sessions and connection. Out of reach, it has
@@ -560,8 +567,8 @@ Center's own width. What the rest of this section says of what is known, sent
 and answered holds here too; the panel is a sheet and the field is at the
 bottom.
 
-- **Counts** (`Counts.tsx`, `map/groups.ts`), fixed at the top: for you, failed,
-  working, review and paused (idle or asleep), always five. A tap dims the
+- **Counts** (`Counts.tsx`, `map/groups.ts`), fixed at the top: needs you, failed,
+  working, done and paused (idle or asleep), always five. A tap dims the
   other cards and goes to the first one; another tap undoes it. One at zero
   does nothing. What is on a machine out of reach is in none: its box says it.
 - **Who needs you** (`Asks.tsx`): a row each with the question in two lines
@@ -645,7 +652,7 @@ arrows, lights, last message and "What they said". The five counts at the top
 and the sheet of a session are only the phone's: here the panel does that.
 
 - `layoutMap` gets how many cards go side by side (`columns` in `rules.ts`: up
-  to three, 176 dp at least and 54 between them, where the arrows go). The
+  to three, 240 dp at least and 54 between them, where the arrows go). The
   cards of a row are as tall as the tallest, and the next row starts under all
   that hangs from it. A card that changes place goes to its column and its row
   together. Why one failed is in the panel, not on its card.
@@ -786,7 +793,8 @@ bottom tab bar.
     `LayoutTool` and workspace/right_sidebar.rs): Files, Git, Git History,
     Engram, Agents, Usage & Stats, Sessions, Profiles, Providers and
     Configuration, in the
-    desktop's order, as a row (a phone's drawer is narrow). The docked
+    desktop's order, as a row whenever the panel is a drawer, beside a docked
+    left sidebar too. The docked
     tools switch the drawer: `FilesSidebar.tsx`, the desktop's right
     sidebar for the shown session's folder, read-only (see "The right
     sidebar" below: Files, Changes ±N, Branches and History, and the
@@ -1286,7 +1294,7 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   token and no push server. While the app is connected, the sessions'
   states of every connected machine are compared as the server's
   `push.rs` `changes()` does: → `waiting` is "Needs you", → `error` is
-  "Stopped with an error", `working` → `idle` is "Finished"; a session
+  "Failed", `working` → `idle` is "Done"; a session
   first seen says nothing, and what changed while its machine was out of
   reach is said once when it is back. Each kind can be turned off on its own
   (`kinds`); that doesn't govern push, ntfy or the live notification. The
@@ -1527,14 +1535,14 @@ through `exec`):
 | Desktop | Source | On the phone |
 | --- | --- | --- |
 | Files: tree, lazy folders | files/tree.rs 857-997, 1764-1918 | built |
-| Files: "Search files" | tree.rs 1737 (en.json), 1938-2062 | built (filters what is read) |
+| Files: "Search files" | tree.rs 1737 (en.json), 1938-2062 | built (what the tree shows, then every file under the folder, found as the palette finds them: `walkFiles`, `rankFiles`; says so when nothing matches) |
 | Files: another machine's entry menu: Open, Insert Path, Copy Path, Copy Relative Path, read-only | tree.rs `read_only_menu` 2176-2210 | built (long press), but Insert Path (the composer's) |
 | Files: ⋯ Refresh, Collapse All, Show Ignored Files | tree.rs `more_menu` 2212-2287 | built |
 | Files: header tools (Terminal, Git, Memory there) | tree.rs 2315-2440 | built ("Terminal here" also per entry) |
 | Files: new, rename, duplicate, cut/copy/paste, trash, reveal, open in an IDE | tree.rs 1333-1508, 2063-2175 | not built: writes or local only |
 | Viewer: text, markdown, highlighting | files/viewer.rs | built read-only (src/files/ui/FileViewer: the app's highlighter, lines, size, Copy Path); the editor is not |
 | Changes: Staged / Unstaged / Untracked with counts, fold | files/changes.rs `render_section_header` 1075-1170 | built |
-| Changes: row (name, folder, status), per-file diff | changes.rs `render_entry` 1305-1560, `open_entry` 581 | built (the diff inline) |
+| Changes: row (name, folder, status), per-file diff | changes.rs `render_entry` 1305-1560, `open_entry` 581 | built (the diff inline). Git reads again when a turn of the shown session ends, when it comes back on screen and with Refresh in its header; never by a timer nor while hidden, and what it showed stays until the answer |
 | Changes: stage, unstage, discard, stash, commit, push | changes.rs 540-1000, 1176-1196, 1670-1860 | not built (writes; argv below) |
 | Branches: local, remotes, tags, ahead/behind, gone | files/refs.rs `render_branch` 1102-1177, `ahead_behind` 1472-1489; git/refs.rs 32-60 | built (`src/git/ui/refs.ts`: one `for-each-ref`, its argv in `src/git/commands.ts` `refsArgv`; the local list when the machine can't) |
 | Branches: stashes, worktrees, submodules, filter | files/refs.rs | not built |
@@ -1963,6 +1971,9 @@ Settings › About shows which one runs: **Native relay** or **Demo data**.
   asks for reduced motion.
 - Icons: the desktop's Lucide names, drawn with react-native-svg
   (`src/theme/Glyph.tsx`, `src/ui/Lucide.tsx`).
+- On a window over 760 dp the text and the composer keep a centred column of
+  760 (`READING_MAX`); code, tables, diffs, unfolded steps and drawn surfaces
+  take the whole width. The list and its rows keep their full width.
 - Transcript: the core `FlatList`, inverted (its end is offset 0, so it stays
   pinned while the last row grows), rather than a list library.
 - Keyboard: Reanimated's `useAnimatedKeyboard` (already a dependency) rather

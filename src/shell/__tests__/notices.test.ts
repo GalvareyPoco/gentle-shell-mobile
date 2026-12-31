@@ -27,11 +27,11 @@ describe('sessionNotices', () => {
       view('m3', 'Off', [{ id: 'f', title: 'Was waiting', state: 'waiting', since: 10 }], 'unreachable'),
     ]);
     expect(notices.map((n) => [n.session.id, n.kind, n.detail, n.machineName])).toEqual([
-      ['d', 'needs', 'waiting for you', 'Workstation'],
-      ['a', 'needs', 'waiting for you', 'Workstation'],
-      ['b', 'failed', 'stopped: npm test failed', 'Workstation'],
-      ['g', 'failed', 'stopped: 529 overloaded', 'Mini'],
-      ['e', 'failed', 'stopped: the agent ended', 'Laptop'],
+      ['d', 'needs', 'needs you', 'Workstation'],
+      ['a', 'needs', 'needs you', 'Workstation'],
+      ['b', 'failed', 'failed: npm test failed', 'Workstation'],
+      ['g', 'failed', 'failed: 529 overloaded', 'Mini'],
+      ['e', 'failed', 'failed: the agent ended', 'Laptop'],
     ]);
   });
 });

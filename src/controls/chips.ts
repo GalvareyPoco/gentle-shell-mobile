@@ -109,7 +109,7 @@ export function statusIcons(state: ControlsState): StatusIcon[] {
   if (state.agents.status === 'ok' && state.agents.data.length) {
     const all = state.agents.data;
     const running = all.filter(isLiveAgent).length;
-    const tone = running ? 'warning' : 'muted';
+    const tone = running ? 'accent' : 'muted';
     icons.push({ kind: 'agents', glyph: 'users', text: `${running}/${all.length}`, tone, textTone: tone, label: t('native.controls.helpers_label', { running, total: all.length }) });
   }
   if (state.jobs.status === 'ok' && state.jobs.data.length) {

@@ -1,5 +1,6 @@
 import { formatClock, formatShortDate, t } from '../i18n';
 import type { SessionEntry } from '../relay/protocol';
+import { failedWhy, workWord } from '../ui/states';
 
 export type GroupId = 'need' | 'error' | 'working' | 'offline' | 'open';
 
@@ -29,7 +30,7 @@ export function sessionStatus(
     const day = localDay(ms, offsetSecs);
     return day === localDay(now, offsetSecs) ? time : `${dayLabel(day)} ${time}`;
   };
-  const failure = () => t('native.status.stopped_why', { why: session.error ?? t('native.status.agent_ended') });
+  const failure = () => failedWhy(session.error ?? t('native.status.agent_ended'));
   if (lastSeen != null) {
     const was = session.hibernated
       ? t('native.status.asleep')
@@ -41,15 +42,15 @@ export function sessionStatus(
   if (session.hibernated) return { short: t('native.status.asleep'), detail: `${t('native.status.asleep')}${since}`, tone: 'asleep' };
   switch (activity) {
     case 'working':
-      return { short: t('palette.activity.working'), detail: `${t('palette.activity.working')}${since}`, tone: 'working' };
+      return { short: workWord(t, 'working'), detail: `${workWord(t, 'working')}${since}`, tone: 'working' };
     case 'waiting':
-      return { short: t('native.status.waiting'), detail: `${t('native.status.waiting')}${since}`, tone: 'waiting' };
+      return { short: workWord(t, 'needs'), detail: `${workWord(t, 'needs')}${since}`, tone: 'waiting' };
     case 'idle':
       return session.restored
         ? { short: t('native.status.restored'), detail: t('native.status.restored_detail', { since }), tone: 'quiet' }
         : { short: t('bots.state.idle'), detail: `${t('bots.state.idle')}${since}`, tone: 'quiet' };
     default:
-      return { short: t('bots.state.failed'), detail: `${failure()}${since}`, tone: 'error' };
+      return { short: workWord(t, 'failed'), detail: `${failure()}${since}`, tone: 'error' };
   }
 }
 

@@ -410,10 +410,10 @@ describe('notices', () => {
     await fireEvent.press(bell);
     const sheet = screen.getByLabelText('Notifications sheet');
     expect(within(sheet).getAllByTestId('notice-row').map((r) => r.props.accessibilityLabel)).toEqual([
-      'Asks a question: waiting for you',
-      'Broke the build: stopped: npm test failed',
+      'Asks a question: needs you',
+      'Broke the build: failed: npm test failed',
     ]);
-    await fireEvent.press(within(sheet).getByLabelText('Broke the build: stopped: npm test failed'));
+    await fireEvent.press(within(sheet).getByLabelText('Broke the build: failed: npm test failed'));
     await pump();
     expect(screen.queryByLabelText('Notifications sheet')).toBeNull();
     expect(screen.getByTestId(`session-tab-${env.machineId}/f1`).props.accessibilityState).toMatchObject({ selected: true });

@@ -81,7 +81,7 @@ it('posts one ongoing notice for a working session at start, with the labels in 
   const { native, live } = await setup();
   expect(native.short()).toEqual(['m1/s1:working']);
   expect(native.posted[0]).toMatchObject({ title: 'Fix login', text: 'Working · m1', chip: 'Working', ongoing: true, actions: ['open'], aliases: ['tailscale://box.tail1.ts.net:47471'] });
-  expect(native.labels).toMatchObject({ working: 'Working', needs: 'Review', done: 'Done', failed: 'Failed', open: 'Open', approve: 'Approve', deny: 'Deny', channel: 'Agent activity' });
+  expect(native.labels).toMatchObject({ working: 'Working', needs: 'Needs you', done: 'Done', failed: 'Failed', open: 'Open', approve: 'Approve', deny: 'Deny', channel: 'Agent activity' });
   expect(live.state()).toEqual({ supported: true, enabled: true, canPromote: true, promoted: true, busy: false, denied: false });
 });
 
@@ -109,7 +109,7 @@ it('updates the same notice in place as the session changes, never stacking anot
   expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs', 'm1/s1:working', 'm1/s1:done']);
   expect(new Set(native.posted.map((n) => n.key)).size).toBe(1);
   expect(native.ended).toEqual([]);
-  expect(native.posted[1]).toMatchObject({ chip: 'Review', ongoing: true });
+  expect(native.posted[1]).toMatchObject({ chip: 'Needs you', ongoing: true });
   expect(native.posted[3]).toMatchObject({ chip: 'Done', ongoing: false, keepMs: KEEP_MS });
 });
 
@@ -182,7 +182,7 @@ describe('when an agent needs you', () => {
   it('the open conversation`s question makes it need you and names it: a choice offers Answer', async () => {
     const { native, asks } = await setup();
     asks.set(new Map([['m1/s1', { questionId: 'q1', kind: 'choice' }]]));
-    expect(native.posted.at(-1)).toMatchObject({ key: 'm1/s1', state: 'needs', chip: 'Review', question: 'q1', ask: 'choice', actions: ['open', 'answer'] });
+    expect(native.posted.at(-1)).toMatchObject({ key: 'm1/s1', state: 'needs', chip: 'Needs you', question: 'q1', ask: 'choice', actions: ['open', 'answer'] });
     expect(native.labels).toMatchObject({ answer: 'Answer', replyHint: 'Your answer', summaryAgents: '{count} agents', summaryNeedsOne: '1 needs you', summaryNeedsMany: '{count} need you' });
   });
 

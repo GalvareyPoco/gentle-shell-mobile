@@ -63,6 +63,16 @@ describe('the New session form', () => {
     }
   });
 
+  it('keeps “Open here” in view: outside of everything that scrolls, over the gesture bar', async () => {
+    await form();
+    const holders: { scrolls: boolean; paddingBottom?: unknown }[] = [];
+    for (let view = screen.getByLabelText('Open a session in me').parent; view; view = view.parent) {
+      holders.push({ scrolls: view.type === 'RCTScrollView', ...(StyleSheet.flatten(view.props.style as object) as object) });
+    }
+    expect(holders.filter((one) => one.scrolls)).toEqual([]);
+    expect(screen.getByLabelText('First message')).toBeTruthy();
+  });
+
   it('starts at ~ with no folder given', async () => {
     const env = await form();
     expect(env.browsed()).toEqual(['~']);

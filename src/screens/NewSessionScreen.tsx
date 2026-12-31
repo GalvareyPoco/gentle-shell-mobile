@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import { useT } from '../i18n';
 import { chatKey, NEW_CHAT } from '../conversation/chatWork';
@@ -8,7 +9,9 @@ import { FolderPicker } from '../conversation/ui/FolderPicker';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { colors, radius, space, touch, type } from '../theme';
 import { Button, EmptyState, SectionLabel } from '../ui/common';
+import { useBarRoom } from '../ui/AboveBar';
 import { FormScrollView } from '../ui/FormScrollView';
+import { useKeyboardLift } from '../ui/keyboard';
 import { surface } from './sessionSurface';
 import { Ico } from '../ui/Lucide';
 import { CONNECTION_WORDS } from '../shell/sidebar';
@@ -34,9 +37,13 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
     machines.find((m) => m.machine.id === picked && m.state === 'connected') ?? (picked ? undefined : machines.find((m) => m.state === 'connected'));
   const client = chosen ? fleet.client(chosen.machine.id) : undefined;
 
+  const bottom = useBarRoom();
+  const { style: lift, ref: frame, onLayout } = useKeyboardLift({ animate: { padding: bottom } });
+
   return (
-    <View style={surface.session}>
-      <FormScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+    <View ref={frame} onLayout={onLayout} style={surface.session}>
+      <Animated.View style={[styles.page, lift]}>
+      <FormScrollView style={chosen && client ? styles.form : null} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {onHome ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('command_center.name')} onPress={onHome} hitSlop={8} style={({ pressed }) => [styles.home, pressed && styles.pressed]}>
             <Ico name="arrow-left" color={colors.muted} size={14} />
@@ -95,42 +102,46 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
         )}
 
         {chosen && client ? (
-          <>
-            <View style={styles.composer}>
-              <TextInput
-                value={text}
-                onChangeText={(next) => work.write(next)}
-                placeholder={t('session.tab.placeholder')}
-                accessibilityLabel={t('native.new_session.first_message')}
-                multiline
-                placeholderTextColor={colors.faint}
-                selectionColor={colors.accent}
-                style={styles.input}
-              />
-              <Text style={styles.composerHint}>{t('native.new_session.composer_hint')}</Text>
-            </View>
-            <View style={styles.picker}>
-              <FolderPicker
-                key={chosen.machine.id}
-                relay={client}
-                machineName={chosen.machine.name}
-                start={chosen.machine.id === machineId ? cwd : undefined}
-                onOpened={(sessionId, cwd) => {
-                  work.passAttached(chatKey(client, sessionId));
-                  work.clear();
-                  onOpened(chosen.machine.id, sessionId, cwd, text.trim());
-                }}
-              />
-            </View>
-          </>
+          <View style={styles.composer}>
+            <TextInput
+              value={text}
+              onChangeText={(next) => work.write(next)}
+              placeholder={t('session.tab.placeholder')}
+              accessibilityLabel={t('native.new_session.first_message')}
+              multiline
+              placeholderTextColor={colors.faint}
+              selectionColor={colors.accent}
+              style={styles.input}
+            />
+            <Text style={styles.composerHint}>{t('native.new_session.composer_hint')}</Text>
+          </View>
         ) : null}
       </FormScrollView>
+      {chosen && client ? (
+        <View style={styles.picker}>
+          <FolderPicker
+            key={chosen.machine.id}
+            relay={client}
+            machineName={chosen.machine.name}
+            start={chosen.machine.id === machineId ? cwd : undefined}
+            onOpened={(sessionId, cwd) => {
+              work.passAttached(chatKey(client, sessionId));
+              work.clear();
+              onOpened(chosen.machine.id, sessionId, cwd, text.trim());
+            }}
+          />
+        </View>
+      ) : null}
+      </Animated.View>
     </View>
   );
 }
 
+const FORM_MAX = 560;
+const PICKER_LEAST = 200;
+
 const styles = themed(() => StyleSheet.create({
-  content: { paddingHorizontal: space.section, paddingBottom: space.section, gap: space.gap, maxWidth: 560, width: '100%', alignSelf: 'center' },
+  content: { paddingHorizontal: space.section, paddingBottom: space.section, gap: space.gap, maxWidth: FORM_MAX, width: '100%', alignSelf: 'center' },
   home: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, minHeight: 32, paddingHorizontal: space.gap, marginTop: space.gap, borderRadius: radius.row },
   homeText: { color: colors.muted, fontSize: type.tab },
   head: { gap: 4, paddingHorizontal: space.gutter, paddingTop: space.inset },
@@ -167,5 +178,7 @@ const styles = themed(() => StyleSheet.create({
   },
   input: { minHeight: 44, maxHeight: 140, color: colors.fg, fontSize: type.body, padding: 0, textAlignVertical: 'top' },
   composerHint: { color: colors.faint, fontSize: 11.5 },
-  picker: { height: 420 },
+  picker: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minHeight: PICKER_LEAST, width: '100%', maxWidth: FORM_MAX, alignSelf: 'center', paddingHorizontal: space.section },
+  page: { flex: 1 },
+  form: { flexGrow: 0 },
 }));

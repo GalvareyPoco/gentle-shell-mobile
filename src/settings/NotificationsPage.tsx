@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useT, type TextKey } from '../i18n';
+import { useT } from '../i18n';
 import type { MachineView } from '../machines/fleet';
 import { usePhoneNotifications } from '../notifications';
 import { useLiveUpdates } from '../notifications/live';
 import { usePhonePush, type PushError } from '../notifications/push';
-import { KINDS, type Change } from '../notifications/transitions';
+import { changeTitle, KINDS } from '../notifications/transitions';
 import { defaultWebAddress } from '../notifications/push/route';
 import type { RelayClient } from '../relay/client';
 import { readNtfySetting, type NotifyStatus, type NtfyRefusal } from '../relay/notify';
@@ -38,12 +38,6 @@ export function NotificationsPage() {
   );
 }
 
-const KIND_LABELS: Record<Change, TextKey> = {
-  'needs-you': 'settings.notifications.alert_needs_you',
-  failed: 'native.notify.failed',
-  finished: 'settings.notifications.alert_turn_finished',
-};
-
 function PhoneSection() {
   useTheme();
   const t = useT();
@@ -56,8 +50,8 @@ function PhoneSection() {
       {state.enabled ? (
         <>
           {KINDS.map((kind) => (
-            <Setting key={kind} label={t(KIND_LABELS[kind])}>
-              <Switch label={t(KIND_LABELS[kind])} value={state.kinds[kind]} onChange={(on) => void service?.setKind(kind, on)} />
+            <Setting key={kind} label={changeTitle(t, kind)}>
+              <Switch label={changeTitle(t, kind)} value={state.kinds[kind]} onChange={(on) => void service?.setKind(kind, on)} />
             </Setting>
           ))}
           <Note tone="info">{t('native.notify.phone.kinds_hint')}</Note>

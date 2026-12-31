@@ -7,6 +7,7 @@ import { Markdown } from '../../markdown/Markdown';
 import { card, codeSize, colors, motion, type, well, withAlpha } from '../../theme';
 import { Glyph, type GlyphName } from '../../theme/Glyph';
 import { Copyable, HeldText } from '../../ui/Copyable';
+import { Reading } from '../../ui/Reading';
 import { formatDuration } from '../display';
 import { stepOpenByDefault, type StepKind } from '../steps';
 import type { CustomItem, ShellItem, ToolItem, ToolStatus, TranscriptImage } from '../types';
@@ -175,7 +176,7 @@ export function StepRow({ item }: { item: ToolItem | ShellItem }) {
   const duration = item.kind === 'tool' ? item.durationMs : null;
   const byDefault = stepOpenByDefault(item);
   const open = byDefault === null ? true : byDefault !== toggled;
-  if (!open) return <StepLine spec={spec} label={label} duration={duration} fold={{ open: false, toggle }} />;
+  if (!open) return <Reading><StepLine spec={spec} label={label} duration={duration} fold={{ open: false, toggle }} /></Reading>;
   return (
     <View style={styles.card}>
       <StepLine

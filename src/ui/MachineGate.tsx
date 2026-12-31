@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { useMachine } from '../machines/useMachine';
 import type { Capability } from '../relay/capabilities';
 import type { RelayClient } from '../relay/client';
+import { AboveBar } from './AboveBar';
 import { EmptyState, styles as common } from './common';
 import type { IconName } from './Icon';
 import { useTheme } from '../theme/store';
@@ -14,10 +15,11 @@ export interface MachineGateProps {
   needs: Capability;
   unavailable: string;
   icon: IconName;
+  ownEdge?: boolean;
   children: (client: RelayClient, machineName: string) => ReactNode;
 }
 
-export function MachineGate({ machineId, needs, unavailable, icon, children }: MachineGateProps) {
+export function MachineGate({ machineId, needs, unavailable, icon, ownEdge = false, children }: MachineGateProps) {
   useTheme();
   const t = useT();
   const { view, client, name, connected, capabilities } = useMachine(machineId);
@@ -36,5 +38,6 @@ export function MachineGate({ machineId, needs, unavailable, icon, children }: M
     blocked = <EmptyState icon={icon} title={unavailable} body={t('native.machines.server_lacks', { name })} />;
   }
   if (blocked) return <View style={common.screen}>{blocked}</View>;
-  return <>{children(client!, name)}</>;
+  const screen = children(client!, name);
+  return ownEdge ? <>{screen}</> : <AboveBar>{screen}</AboveBar>;
 }

@@ -357,7 +357,7 @@ describe('ConversationView', () => {
 
     await live('error');
     await pump();
-    expect(screen.getByLabelText('State: Error')).toBeTruthy();
+    expect(screen.getByLabelText('State: Failed')).toBeTruthy();
   });
 
   it('the pill stays working from agent_end until agent_settled, as the desktop tab does', async () => {

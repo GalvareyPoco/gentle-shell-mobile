@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { colors, space, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
 import { Copyable, HeldText, useHeld } from '../ui/Copyable';
+import { Reading } from '../ui/Reading';
 import { CodeBlock } from './CodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { incrementalParser, type Align, type Inline, type ListItem, type MdBlock } from './parse';
@@ -36,9 +37,15 @@ function Blocks({ blocks, nested }: { blocks: MdBlock[]; nested?: boolean }) {
   useTheme();
   return (
     <View style={[styles.blocks, { gap: nested ? NESTED_GAP : PARAGRAPH_GAP }]}>
-      {blocks.map((block, i) => (
-        <Block key={i} block={block} />
-      ))}
+      {blocks.map((block, i) =>
+        block.type === 'code' || block.type === 'table' ? (
+          <Block key={i} block={block} />
+        ) : (
+          <Reading key={i}>
+            <Block block={block} />
+          </Reading>
+        ),
+      )}
     </View>
   );
 }

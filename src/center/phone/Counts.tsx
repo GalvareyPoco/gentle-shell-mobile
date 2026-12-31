@@ -1,19 +1,12 @@
 import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useT, type TextKey } from '../../i18n';
+import { useT } from '../../i18n';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { GROUPS, type Group } from '../map/groups';
-import { groupColor } from '../words';
-
-const WORDS = {
-  needs: 'native.center.count.needs',
-  failed: 'native.center.count.failed',
-  working: 'native.center.count.working',
-  review: 'native.center.count.review',
-  paused: 'native.center.count.paused',
-} as const satisfies Record<Group, TextKey>;
+import { stateTitle } from '../../ui/states';
+import { groupColor, groupWork } from '../words';
 
 const WORD_GROWS = 1.3;
 const DOT = 8;
@@ -28,7 +21,8 @@ export const Counts = memo(function Counts({ lit, onPress, ...counts }: CountsPr
   return (
     <View testID="center-counts" accessibilityLabel={t('native.center.counts')} style={styles.counts}>
       {GROUPS.map((group) => {
-        const word = t(WORDS[group]);
+        const state = groupWork(group);
+        const word = state ? stateTitle(t, state) : t('native.center.count.paused');
         const none = counts[group] === 0;
         return (
           <Pressable

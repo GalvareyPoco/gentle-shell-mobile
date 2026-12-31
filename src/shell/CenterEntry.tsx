@@ -6,6 +6,7 @@ import { useFleetSnapshot } from '../state/FleetContext';
 import { colors, space, touch, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico } from '../ui/Lucide';
+import { workColor } from '../ui/states';
 
 const TILE = 34;
 const TILE_SLOP = (touch - TILE) / 2;
@@ -53,6 +54,6 @@ const styles = themed(() =>
     chosen: { borderColor: colors.petal },
     pressed: { backgroundColor: colors.surfaceHover },
     name: { flex: 1, minWidth: 0, color: colors.fg, fontSize: type.body - 0.5, fontWeight: '500' },
-    count: { color: colors.warning, fontSize: type.meta, fontFamily: type.monoFamily },
+    count: { color: workColor('needs'), fontSize: type.meta, fontFamily: type.monoFamily },
   }),
 );

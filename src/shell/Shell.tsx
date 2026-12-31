@@ -197,6 +197,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const working = !!shown && sessionMark(shownView?.state, shownView?.sessions.find((s) => s.id === shown.sessionId)) === 'working';
   const { idle, touched } = useIdleRest();
   const { sceneScale } = useStyle();
+  const turning = !!shown && ['working', 'waiting'].includes(shownView?.sessions.find((s) => s.id === shown.sessionId)?.state ?? '');
   const files = !!(shown && shownCwd && shownView?.state === 'connected' && (shownView.capabilities.files || shownView.capabilities.exec));
 
   const layout = shellLayout(windowWidth, prefs, shownLive);
@@ -364,7 +365,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   };
   const panel = panels.panel;
   const railPanel = panel ?? (shownView?.capabilities.files ? 'files' : 'changes');
-  const railRow = docked ? null : <ActivityRail tools={rail} selected={railSelected(railPanel)} onPick={pickRail} />;
+  const railRow = layout.right !== null ? null : <ActivityRail tools={rail} selected={railSelected(railPanel)} onPick={pickRail} />;
   const railShown = docked && shownLive && rail.length > 0;
   const rightShown = panels.rightShown;
   const pickBar = (tool: RailTool) => {
@@ -442,7 +443,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
               onTabMenu: (key) => setOverlay({ kind: 'tab', key }),
               onAgent: newHere,
               onTerminal: floating.open,
-              bottom,
               tabs: prefs.tabs === 'vertical',
               onCompact: prefs.tabs === 'vertical' ? () => sidebars.setCompact(true) : null,
             }
@@ -502,6 +502,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       <FilesSidebar
         rail={railRow}
         docked={docked}
+        turning={turning}
+        seen={onScreenNow && !contentCovered}
         tab={panel && panel !== 'agents' && panel !== 'memory' ? panel : undefined}
         onTab={panels.pick}
         key={`${shown.machineId}:${shownCwd}`}

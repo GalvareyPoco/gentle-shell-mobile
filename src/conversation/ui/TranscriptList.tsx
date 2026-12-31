@@ -7,6 +7,7 @@ import { colors, motion, space, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { GradientFill } from '../../ui/GradientFill';
 import { Appear } from '../../ui/motion';
+import { Reading, ReadingRoom } from '../../ui/Reading';
 import { useDragging } from '../../genui/ui/drag';
 import type { HistoryView } from '../session';
 import type { Item } from '../types';
@@ -125,7 +126,9 @@ export function TranscriptList({
   const live = data.some((row) => row.kind === 'run' && row.title !== null);
   const tail = working && !live && idleTail(items) ? (
     <View style={styles.tail}>
-      <WorkingIndicator label={t('session.view.working')} since={startedAt} />
+      <Reading>
+        <WorkingIndicator label={t('session.view.working')} since={startedAt} />
+      </Reading>
     </View>
   ) : null;
 
@@ -141,6 +144,7 @@ export function TranscriptList({
   return (
     <GestureHandlerRootView style={styles.wrap}>
       <ThinkingContext.Provider value={thinking}>
+      <ReadingRoom>
       <GestureFlatList
         ref={list}
         testID="transcript"
@@ -172,6 +176,7 @@ export function TranscriptList({
         onEndReachedThreshold={0.5}
         ListEmptyComponent={empty && !tail ? <Text style={styles.empty}>{empty}</Text> : undefined}
       />
+      </ReadingRoom>
       </ThinkingContext.Provider>
       {glass ? null : <EndFade />}
       {away ? (

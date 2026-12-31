@@ -365,6 +365,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       onRetry={retry}
     />
   );
+  const endRoom = { paddingBottom: space.section + bottom };
   const still = reduced || !watched;
   const lastPart = <LastLine scene={scene} names={whoNames} still={still} fresh={letters.fresh} pressed={lastLine} onPress={saidAll} />;
   const mapPart = (room: number, contentStyle: StyleProp<ViewStyle>, over?: ReactNode) => (
@@ -387,7 +388,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
         names={whoNames}
         over={over}
         footer={footer}
-        contentStyle={contentStyle}
+        contentStyle={scene.latest ? contentStyle : [contentStyle, endRoom]}
         onChoose={openPanel}
         onSubagent={openPanel}
         onSession={showSession}
@@ -485,7 +486,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
               <View style={styles.beside}>
                 <View style={styles.fill}>{mapPart(width - PANEL_WIDTH - 3 * space.section, styles.part)}</View>
                 <View testID="center-side" style={styles.side}>
-                  <FormScrollView scrollViewRef={side} contentContainerStyle={styles.part} keyboardShouldPersistTaps="handled">
+                  <FormScrollView scrollViewRef={side} contentContainerStyle={[styles.part, endRoom]} keyboardShouldPersistTaps="handled">
                     {panelPart}
                   </FormScrollView>
                 </View>

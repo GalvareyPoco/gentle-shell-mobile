@@ -7,7 +7,8 @@ import { alpha, card, colors, radius, space, type } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
 import { Ico } from '../../ui/Lucide';
 import { PulseDot } from '../../ui/motion';
-import { crewColor, STATES, SubagentWord } from '../CrewCards';
+import { helperWord, workColor } from '../../ui/states';
+import { crewColor, SubagentWord } from '../CrewCards';
 import type { Spot } from '../mapShape';
 import { NumberBadge, TodoLine } from '../parts';
 import type { CenterSession } from '../rules';
@@ -135,7 +136,7 @@ export function MapAgent({ session, subagent, dim, chosen, onChoose, ...spot }: 
       ref={me}
       testID="center-agent"
       accessibilityRole="button"
-      accessibilityLabel={[name, task, t(STATES[state])].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, task, helperWord(t, state)].filter(Boolean).join(', ')}
       accessibilityState={{ selected: chosen }}
       onPress={() => onChoose(session, me.current, subagent)}
       style={({ pressed }) => [styles.agent, chosen && styles.chosen, pressed && styles.pressed, styles.placed, spot, dim && styles.dim]}
@@ -166,7 +167,7 @@ const styles = themed(() =>
     card: { ...card(), justifyContent: 'center', gap: 2, paddingHorizontal: space.gap, overflow: 'hidden' },
     quiet: { justifyContent: 'center', paddingHorizontal: space.gap, borderRadius: radius.row, borderWidth: 1, borderColor: 'transparent' },
     agent: { ...card(), flexDirection: 'row', alignItems: 'center', gap: space.gap, paddingHorizontal: space.gap, borderRadius: radius.row, overflow: 'hidden' },
-    needs: { borderColor: colors.warning },
+    needs: { borderColor: workColor('needs') },
     chosen: { backgroundColor: colors.raised, borderColor: colors.petal },
     pressed: { backgroundColor: colors.surfaceHover },
     head: { flexDirection: 'row', alignItems: 'center', gap: space.gap },
