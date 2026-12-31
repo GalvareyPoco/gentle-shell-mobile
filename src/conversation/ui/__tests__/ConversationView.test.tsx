@@ -162,6 +162,42 @@ describe('ConversationView', () => {
     expect(screen.getByLabelText('Message to the agent').props.value).toBe('');
   });
 
+  describe('a failed session', () => {
+    const PICTURE = { type: 'image', data: 'aGk=', mimeType: 'image/png' };
+    const failed = async (history: Record<string, unknown>[]) => {
+      const relay = fakeRelay({ sessions: [SESSION] });
+      relay.host.conversation('s-1').messages.push(...history);
+      await pump();
+      await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" sessionError="529 overloaded" onBack={() => undefined} />);
+      await pump();
+      return relay;
+    };
+    const said = (text: string) => ({ role: 'user', content: [{ type: 'text', text }] });
+
+    it('says why, shows the last message and sends it again once, on the tap only', async () => {
+      const relay = await failed([said('First one'), said('Run the tests')]);
+      expect(screen.getByText('529 overloaded')).toBeTruthy();
+      expect(within(screen.getByTestId('failure')).getByText('Run the tests')).toBeTruthy();
+      expect(relay.actions()).toEqual([]);
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      await act(async () => {
+        fireEvent.press(retry);
+        fireEvent.press(retry);
+      });
+      await pump();
+      expect(relay.actions()).toEqual([{ type: 'prompt', message: 'Run the tests' }]);
+    });
+
+    it.each([
+      ['nothing was said', []],
+      ['the last message had pictures', [said('Run the tests'), { role: 'user', content: [{ type: 'text', text: 'Look' }, PICTURE] }]],
+    ])('offers no Retry when %s', async (_, history) => {
+      await failed(history);
+      expect(screen.getByText('529 overloaded')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+  });
+
   it('turns Send into Stop while the agent works; Stop sends abort', async () => {
     const relay = await open();
     await type('List the files');

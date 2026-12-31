@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import type { MachineView } from '../machines/fleet';
 import type { SessionEntry } from '../relay/protocol';
 import { tabKey } from '../state/tabs';
+import { failureReason } from './sidebar';
 
 export interface NoticeItem {
   key: string;
@@ -27,7 +28,10 @@ export function sessionNotices(machines: readonly MachineView[]): NoticeItem[] {
     for (const session of view.sessions) {
       const base = { key: tabKey(view.machine.id, session.id), machineId: view.machine.id, machineName: view.machine.name, session };
       if (session.state === 'waiting') needs.push({ ...base, kind: 'needs', detail: t('native.status.waiting') });
-      else if (session.state === 'error') failed.push({ ...base, kind: 'failed', detail: failureText(session.error) });
+      else {
+        const why = failureReason(session);
+        if (why !== undefined) failed.push({ ...base, kind: 'failed', detail: failureText(why) });
+      }
     }
   }
   const newest = (a: NoticeItem, b: NoticeItem) => since(b.session) - since(a.session);

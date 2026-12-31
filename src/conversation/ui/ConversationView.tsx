@@ -32,6 +32,7 @@ import { ActivityLine, QueueRows, TINY } from './ActivityLine';
 import { appChats } from './appChats';
 import { Composer, type ComposerInput, type Taken } from './Composer';
 import type { ComposerDraft } from './composer/draft';
+import { FailureNotice, messageToRetry } from './FailureNotice';
 import { Header, type ConversationState } from './Header';
 import { Expanded, ExpandedContext, HidesChatContext, ThoughtClock, ThoughtClockContext, TurnContext, useConversation, useDraftsLoaded, useLiveSession, usePromptQueue, useRelayState, useScreenFocused } from './hooks';
 import type { PickedImage } from './images';
@@ -177,6 +178,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     setBrief(tabKey, { done, total, blocked });
   }, [tabKey, plan]);
   const pendingFor = useMemo(() => (machineId ? { machineId, sessionId } : undefined), [machineId, sessionId]);
+  const retryable = useMemo(() => messageToRetry(transcript.items), [transcript.items]);
   const queue = usePromptQueue(session, work, draftsLoaded);
 
   const post = async (message: string, images: readonly PickedImage[]): Promise<Taken> => {
@@ -234,9 +236,13 @@ export function ConversationView({ relay, sessionId, title, machineName, session
               ) : null}
               {sessionError && !ended ? (
                 <View style={styles.banner}>
-                  <Notice bad icon="error">
-                    {sessionError}
-                  </Notice>
+                  <FailureNotice
+                    key={`${sessionError}/${retryable?.key ?? ''}`}
+                    why={sessionError}
+                    message={working || waits ? null : (retryable?.text ?? null)}
+                    disabled={offline || !transcript.loaded || view.restarting}
+                    onRetry={async (message) => void (await post(message, []))}
+                  />
                 </View>
               ) : null}
               <View style={styles.body}>

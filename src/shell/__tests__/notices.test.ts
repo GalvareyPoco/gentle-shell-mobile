@@ -22,6 +22,7 @@ describe('sessionNotices', () => {
         { id: 'c', title: 'Busy', state: 'working', since: 9 },
         { id: 'd', title: 'New question', state: 'waiting', since: 7 },
       ]),
+      view('m4', 'Mini', [{ id: 'g', title: 'Turn failed', state: 'idle', failed: '529 overloaded', since: 4 }]),
       view('m2', 'Laptop', [{ id: 'e', title: 'Ended', state: 'error', since: 3 }]),
       view('m3', 'Off', [{ id: 'f', title: 'Was waiting', state: 'waiting', since: 10 }], 'unreachable'),
     ]);
@@ -29,6 +30,7 @@ describe('sessionNotices', () => {
       ['d', 'needs', 'waiting for you', 'Workstation'],
       ['a', 'needs', 'waiting for you', 'Workstation'],
       ['b', 'failed', 'stopped: npm test failed', 'Workstation'],
+      ['g', 'failed', 'stopped: 529 overloaded', 'Mini'],
       ['e', 'failed', 'stopped: the agent ended', 'Laptop'],
     ]);
   });
