@@ -46,6 +46,23 @@ describe('the input styles', () => {
     expect(screen.getByLabelText('Attach images')).toBeTruthy();
   });
 
+  it.each(['card', 'bar', 'prompt', 'pill', 'soft'] as const)('%s keeps a Stop of its own while the agent works and something is written, which stays written', async (style) => {
+    styled(style);
+    const c = composer({ working: true });
+    const view = await render(<Composer {...c.props} />);
+    expect(screen.queryByTestId('stop-beside')).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Message to the agent'), 'not that file');
+    const stop = screen.getByTestId('stop-beside');
+    expect(stop).toHaveProp('accessibilityLabel', 'Stop the agent');
+    await act(async () => fireEvent.press(stop));
+    expect([c.stopped, c.sent]).toEqual([[1], []]);
+    expect(screen.getByLabelText('Message to the agent')).toHaveProp('value', 'not that file');
+    await view.rerender(<Composer {...c.props} working={false} />);
+    expect(screen.queryByTestId('stop-beside')).toBeNull();
+    await view.rerender(<Composer {...c.props} disabled />);
+    expect(screen.queryByTestId('stop-beside')).toBeNull();
+  });
+
   it('Bar: docked on a hairline, the chips then attach in one row, a ↵ key to send; no floating card', async () => {
     styled('bar');
     await render(<Composer {...composer().props} />);

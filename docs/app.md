@@ -220,6 +220,9 @@ xcrun simctl launch booted com.gentlemobile.app
   radii and motion tokens, the seven bundled themes and the animated
   examples (`themes/`), the theme's backdrop and the appearance the person
   chose (see "Themes" below).
+- While the agent works and something is written or attached, the composer's
+  button is Steer and a Stop of its own stands before the microphone
+  (`stop-beside`); the cost gives it its place.
 - `src/conversation/`: a session's conversation: the transcript model and
   `ConversationSession` (pure TypeScript), and the screen in `ui/`
   (transcript, composer, questions, folder picker); see its README. Edit,
