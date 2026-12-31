@@ -1213,6 +1213,11 @@ files, memories and the Center's last answer have it too; background jobs'
 output and the log of an ended session as well. A diagram keeps its own long
 press, which drags; its code is copied from its header or its source.
 
+The long press belongs to the gesture library, not to a `Pressable`: on
+Android a `Pressable` around a table or a block of code claims the touch, and
+a slow sideways drag then moves nothing. Never wrap what scrolls sideways in
+one.
+
 The lint rule in `eslint.config.js` refuses `selectable` elsewhere, except in
 the files that show a short value on its own (an address, a path, an exported
 text).
