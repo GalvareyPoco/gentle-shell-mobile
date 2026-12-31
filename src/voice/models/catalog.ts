@@ -38,7 +38,7 @@ export const SPEECH_MODELS: readonly SpeechModel[] = [
     name: 'TinyASR',
     engine: 'tinyasr',
     file: 'en-es-it-pt.tzf.gz',
-    url: `${TINYASR}/en-es-it-pt.tzf.gz`,
+    url: `${TINYASR}/models/en-es-it-pt.tzf.gz`,
     bytes: 32201841,
     sha256: '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20',
     unpacked: {

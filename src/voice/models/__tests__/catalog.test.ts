@@ -7,7 +7,7 @@ const byId = (id: string) => SPEECH_MODELS.find((m) => m.id === id)!;
 
 it('pins every model to a revision, a size and a SHA-256', () => {
   expect(SPEECH_MODELS.map((m) => [m.url, m.bytes, m.sha256])).toEqual([
-    [`${TINYASR}en-es-it-pt.tzf.gz`, 32201841, '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20'],
+    [`${TINYASR}models/en-es-it-pt.tzf.gz`, 32201841, '7f2dcfcf16abd076769291aff538afa48ae08697c1ec69b90c7b9896f28b2e20'],
     [`${WHISPER}ggml-tiny-q8_0.bin`, 43537433, 'c2085835d3f50733e2ff6e4b41ae8a2b8d8110461e18821b09a15c40c42d1cca'],
     [`${WHISPER}ggml-base-q5_1.bin`, 59707625, '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898'],
     [`${WHISPER}ggml-small-q5_1.bin`, 190085487, 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'],
@@ -42,8 +42,9 @@ it('matches a language tag on its primary subtag', () => {
 it('names the source of each file from the address it is downloaded from', () => {
   for (const model of SPEECH_MODELS) {
     const { repository, revision, page } = sourceOf(model);
-    expect(model.url).toBe(`https://huggingface.co/${repository}/resolve/${revision}/${model.file}`);
-    expect(page).toBe(`https://huggingface.co/${repository}/blob/${revision}/${model.file}`);
+    const path = model.engine === 'tinyasr' ? `models/${model.file}` : model.file;
+    expect(model.url).toBe(`https://huggingface.co/${repository}/resolve/${revision}/${path}`);
+    expect(page).toBe(`https://huggingface.co/${repository}/blob/${revision}/${path}`);
     expect(revision).toMatch(/^[0-9a-f]{40}$/);
   }
 });
