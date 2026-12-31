@@ -14,8 +14,8 @@ export function knownFromLists(machines: readonly MachineView[], left: Known): K
     for (const { id, state, todo, question } of sessions) {
       const key = tabKey(machine.id, id);
       if (todo) progress.set(key, { done: todo.done, total: todo.total });
-      if (state !== 'waiting') asks.delete(key);
-      else if (question) asks.set(key, { questionId: question.id, kind: askKindOf(question.method) });
+      if (question && (state === 'waiting' || state === 'working')) asks.set(key, { questionId: question.id, kind: askKindOf(question.method) });
+      else if (state !== 'waiting') asks.delete(key);
     }
   }
   return { progress, asks };

@@ -34,12 +34,25 @@ object LiveNotifier {
   private var holding = false
   private var linger: LiveLinger? = null
   private var watch = 0
+  private var slotAt: Long? = null
+  private val postedAt = mutableMapOf<String, Long>()
+
+  @Volatile
+  private var closed = false
 
   @Volatile
   var inFront = false
+    set(value) {
+      field = value
+      if (value) closed = false
+    }
 
   fun update(context: Context, next: LiveEntry) {
     synchronized(lock) {
+      if (closed && next.ongoing) {
+        end(context, next.key)
+        return
+      }
       val store = LiveStore(context)
       val now = System.currentTimeMillis()
       val entries = store.entries(now).toMutableList()
@@ -79,11 +92,11 @@ object LiveNotifier {
     }
   }
 
-  fun end(context: Context, key: String) {
+  fun end(context: Context, key: String, lapsed: Boolean = false) {
     synchronized(lock) {
       val store = LiveStore(context)
       val entries = store.entries().filter { it.key != key }
-      changed(context, store, entries, null, listOf(key))
+      changed(context, store, entries, null, listOf(key), lapsed)
     }
   }
 
@@ -141,12 +154,24 @@ object LiveNotifier {
     tellDropped()
   }
 
-  fun leave(ending: Service) {
-    synchronized(lock) {
-      if (service !== ending) return
-      letGo(ending)
-    }
-    tellDropped()
+  fun leave(ending: Service, closing: Boolean = false) {
+    val clears =
+      synchronized(lock) {
+        if (service !== ending) return
+        val push = PushStore(ending)
+        val clears = closing && !LiveHold.keptByPush(push.registered, push.endpoint)
+        letGo(ending, remove = clears)
+        if (clears) clearActive(ending)
+        clears
+      }
+    tellDropped(clears)
+  }
+
+  private fun clearActive(context: Context) {
+    closed = true
+    val store = LiveStore(context)
+    val (active, finished) = store.entries().partition { it.ongoing }
+    if (active.isNotEmpty()) changed(context, store, finished, null, active.map { it.key })
   }
 
   private fun permitted(context: Context): Boolean {
@@ -154,10 +179,10 @@ object LiveNotifier {
     return LiveHold.permitted(store.enabled, store.background, visible(context))
   }
 
-  private fun letGo(context: Context) {
-    val rest = linger
+  private fun letGo(context: Context, remove: Boolean = false) {
+    val rest = noticed(context)
     if (rest == null) {
-      release(remove = false)
+      release(remove)
       return
     }
     val store = LiveStore(context)
@@ -167,8 +192,28 @@ object LiveNotifier {
   }
 
   private fun ownAgain(context: Context, store: LiveStore, entries: List<LiveEntry>, rest: LiveLinger) {
-    if (LiveHold.over(rest, SystemClock.elapsedRealtime())) return
-    entries.firstOrNull { it.key == rest.key && !it.ongoing }?.let { post(context, it, store) }
+    LiveHold.back(entries, rest, System.currentTimeMillis())?.let { post(context, it, store) }
+  }
+
+  private fun noticed(context: Context): LiveLinger? {
+    val rest = linger ?: return null
+    if (rest.dismissed || !visible(context)) return rest
+    return rest.copy(dismissed = LiveHold.dismissed(onScreen(context, null, SLOT_ID), slotAt, SystemClock.elapsedRealtime()))
+  }
+
+  private fun hidden(context: Context, store: LiveStore, entries: List<LiveEntry>, shown: LiveEntry?): Set<String> {
+    if (service == null || store.combined || entries.any { it.ongoing } || !visible(context)) return emptySet()
+    val elapsed = SystemClock.elapsedRealtime()
+    return entries
+      .filter { it.key != shown?.key && LiveHold.dismissed(onScreen(context, TAG_PREFIX + it.key, 0), postedAt[it.key], elapsed) }
+      .map { it.key }
+      .toSet()
+  }
+
+  private fun onScreen(context: Context, tag: String?, id: Int): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return manager.activeNotifications.any { it.tag == tag && it.id == id }
   }
 
   private fun watchRest(context: Context, rest: LiveLinger) {
@@ -217,7 +262,7 @@ object LiveNotifier {
     tellDropped()
   }
 
-  private fun tellDropped() = GentleUnifiedPushModule.emit("onLiveHold", mapOf("on" to false))
+  private fun tellDropped(cleared: Boolean = false) = GentleUnifiedPushModule.emit("onLiveHold", mapOf("on" to false, "cleared" to cleared))
 
   fun refresh(context: Context) {
     synchronized(lock) {
@@ -265,29 +310,32 @@ object LiveNotifier {
     }
   }
 
-  fun settingsIntent(context: Context): Intent {
+  fun settingsIntents(context: Context): List<Intent> {
     val pkg = context.packageName
-    return when {
-      canPromote() -> Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
-      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null)))
+    val own =
+      if (canPromote()) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+      } else {
         channel(context, LiveStore(context))
-        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg).putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
       }
-      else -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", pkg, null))
-    }
+    return listOf(own, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)).map { it.putExtra(Settings.EXTRA_APP_PACKAGE, pkg) }
   }
 
-  private fun changed(context: Context, store: LiveStore, entries: List<LiveEntry>, shown: LiveEntry?, ended: List<String>) {
+  private fun changed(context: Context, store: LiveStore, entries: List<LiveEntry>, shown: LiveEntry?, ended: List<String>, lapsed: Boolean = false) {
     val push = PushStore(context)
     store.save(entries) { linkOf(it, it.actions.indexOf(LiveAction.OPEN), push.scheme)?.toString() }
-    show(context, store, entries, LiveModel.plan(store.combined, entries, shown?.key, ended, store.labels), shown)
+    show(context, store, entries, LiveModel.plan(store.combined, entries, shown?.key, ended, store.labels), shown, lapsed)
     tellWidget(context, entries)
   }
 
-  private fun show(context: Context, store: LiveStore, entries: List<LiveEntry>, plan: LivePlan, shown: LiveEntry? = null) {
-    val was = linger
-    val rest = LiveHold.linger(was, service != null, entries, shown, System.currentTimeMillis(), SystemClock.elapsedRealtime(), store.labels.keepMs)
+  private fun show(context: Context, store: LiveStore, entries: List<LiveEntry>, plan: LivePlan, shown: LiveEntry? = null, lapsed: Boolean = false) {
+    val was = noticed(context)
+    val hidden = hidden(context, store, entries, shown)
+    val rest = LiveHold.linger(was, service != null, entries, shown, System.currentTimeMillis(), SystemClock.elapsedRealtime(), store.labels.keepMs, lapsed, hidden)
     linger = rest
+    rest?.key?.let { if (it != was?.key) cancel(context, it) }
     draw(context, store, plan)
     if (was == null && rest != null) watchRest(context.applicationContext, rest)
     if (was != null && rest == null && !plan.combined) ownAgain(context, store, entries, was)
@@ -322,7 +370,7 @@ object LiveNotifier {
 
   private fun drawSlot(context: Context, store: LiveStore) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (!store.enabled || !allowed(context, manager)) {
+    if (!store.enabled || !visible(context)) {
       val held = service != null
       letGo(context)
       if (held) tellDropped()
@@ -331,6 +379,7 @@ object LiveNotifier {
     val card = slotCard(context, store) ?: return
     cancel(context, LiveModel.SUMMARY_KEY)
     manager.notify(SLOT_ID, card)
+    slotAt = SystemClock.elapsedRealtime()
   }
 
   private fun slotCard(context: Context, store: LiveStore): Notification? {
@@ -341,7 +390,7 @@ object LiveNotifier {
       when {
         summary != null -> summaryCard(context, summary, store)
         active != null -> entryCard(context, active, store)
-        else -> linger?.let { restCard(context, LiveModel.resting(entries, it.key), store) }
+        else -> linger?.takeIf { !it.dismissed }?.let { restCard(context, LiveModel.resting(entries, it.key), store) }
       }
     if (card != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) card.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
     return card?.build()
@@ -380,9 +429,8 @@ object LiveNotifier {
 
   private fun visible(context: Context): Boolean {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    if (!allowed(context, manager)) return false
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
-    return manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+    val importance = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) null else manager.getNotificationChannel(CHANNEL_ID)?.importance
+    return LiveHold.visible(allowed(context, manager), importance)
   }
 
   private fun allowed(context: Context, manager: NotificationManager): Boolean {
@@ -414,6 +462,7 @@ object LiveNotifier {
       return
     }
     manager.notify(TAG_PREFIX + e.key, 0, entryCard(context, e, store).build())
+    postedAt[e.key] = SystemClock.elapsedRealtime()
   }
 
   private fun entryCard(context: Context, e: LiveEntry, store: LiveStore): Notification.Builder {
@@ -582,6 +631,7 @@ object LiveNotifier {
   private fun cancel(context: Context, key: String) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     manager.cancel(TAG_PREFIX + key, 0)
+    postedAt.remove(key)
   }
 
   private fun linkOf(e: LiveEntry, index: Int, scheme: String): Uri? {

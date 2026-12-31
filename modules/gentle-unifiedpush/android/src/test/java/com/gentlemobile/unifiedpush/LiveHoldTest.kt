@@ -23,8 +23,8 @@ class LiveHoldTest {
 
   private val keep = 15L * 60 * 1000
 
-  private fun rest(was: LiveLinger?, entries: List<LiveEntry>, shown: LiveEntry? = null, held: Boolean = true, now: Long = 1_000, elapsed: Long = 50_000) =
-    LiveHold.linger(was, held, entries, shown, now, elapsed, keep)
+  private fun rest(was: LiveLinger?, entries: List<LiveEntry>, shown: LiveEntry? = null, held: Boolean = true, now: Long = 1_000, elapsed: Long = 50_000, lapsed: Boolean = false, hidden: Set<String> = emptySet()) =
+    LiveHold.linger(was, held, entries, shown, now, elapsed, keep, lapsed, hidden)
 
   private fun finished(key: String, state: LiveState = LiveState.DONE, at: Long = 1_000) = entry(key, state, at).copy(expiresAt = at + keep)
 
@@ -37,9 +37,69 @@ class LiveHoldTest {
     assertEquals(LiveLinger("m1/a", 50_000 + keep), rest(null, listOf(done.copy(expiresAt = 1_000 + 9 * keep)), done.copy(expiresAt = 1_000 + 9 * keep)))
   }
 
-  @Test fun oneThatLeftWithoutFinishingLeavesTheSlotToNobody() {
+  @Test fun oneThatLeftWithoutFinishingLeavesTheSlotToTheLastFinishedOrToNobody() {
     assertEquals(LiveLinger(null, 50_000 + keep), rest(null, emptyList()))
-    assertEquals(LiveLinger(null, 50_000 + keep), rest(null, listOf(finished("m1/b"))))
+    val before = finished("m1/a", at = 1_000)
+    val last = finished("m1/b", at = 2_000)
+    assertEquals(LiveLinger("m1/b", 50_000 + keep), rest(null, listOf(before, last), now = 5_000))
+    assertEquals(LiveLinger("m1/a", 50_000 + keep), rest(null, listOf(before, last), now = 5_000, hidden = setOf("m1/b")))
+    assertEquals(LiveLinger(null, 50_000 + keep), rest(null, listOf(last), now = 5_000, hidden = setOf("m1/b")))
+  }
+
+  @Test fun oneOutOfReachTooLongEndsItUnlessAnotherIsActiveOrAFinishedOneHasTimeLeft() {
+    assertNull(rest(null, emptyList(), lapsed = true))
+    assertNull(rest(null, listOf(entry("m1/b", LiveState.WORKING)), lapsed = true))
+    val done = finished("m1/a")
+    assertEquals(LiveLinger("m1/a", 50_000 + keep - 4_000), rest(null, listOf(done), now = 5_000, lapsed = true))
+    assertNull(rest(null, listOf(done), now = 5_000, lapsed = true, hidden = setOf("m1/a")))
+  }
+
+  @Test fun aFinishedCardComesBackOnlyIfItWasNotDismissedAndHasTimeLeft() {
+    val done = finished("m1/a")
+    val was = LiveLinger("m1/a", 50_000 + keep)
+    assertEquals(done, LiveHold.back(listOf(done), was, 5_000))
+    assertNull(LiveHold.back(listOf(done), was.copy(dismissed = true), 5_000))
+    assertNull(LiveHold.back(listOf(done), was, 1_000 + keep))
+    assertNull(LiveHold.back(listOf(done), LiveLinger(null, 50_000 + keep), 5_000))
+    assertNull(LiveHold.back(listOf(entry("m1/a", LiveState.WORKING)), was, 5_000))
+  }
+
+  @Test fun aCardIsDismissedWhenItIsNotThereAndWasNotPostedJustNow() {
+    assertFalse(LiveHold.dismissed(there = true, postedAt = 1_000, elapsed = 90_000))
+    assertTrue(LiveHold.dismissed(there = false, postedAt = 1_000, elapsed = 90_000))
+    assertTrue(LiveHold.dismissed(there = false, postedAt = null, elapsed = 90_000))
+    assertFalse(LiveHold.dismissed(there = false, postedAt = 89_500, elapsed = 90_000))
+  }
+
+  @Test fun whileItRestsADismissedCardGivesItsPlaceToNobody() {
+    val was = LiveLinger("m1/a", 60_000 + keep, dismissed = true)
+    assertEquals(was, rest(was, listOf(finished("m1/a"), finished("m1/b"))))
+    assertEquals(was, rest(was, listOf(finished("m1/b"))))
+    assertNull(rest(was, listOf(entry("m1/b", LiveState.WORKING))))
+  }
+
+  @Test fun closedFromRecentsTheActiveCardStaysOnlyWithPushRegistered() {
+    assertTrue(LiveHold.keptByPush(registered = true, endpoint = "https://ntfy.sh/up1"))
+    assertFalse(LiveHold.keptByPush(registered = true, endpoint = null))
+    assertFalse(LiveHold.keptByPush(registered = false, endpoint = "https://ntfy.sh/up1"))
+  }
+
+  @Test fun aBlockedChannelShowsNothingAndOneNotMadeYetDoes() {
+    assertTrue(LiveHold.visible(allowed = true, importance = null))
+    assertTrue(LiveHold.visible(allowed = true, importance = 2))
+    assertFalse(LiveHold.visible(allowed = true, importance = 0))
+    assertFalse(LiveHold.visible(allowed = false, importance = 2))
+  }
+
+  @Test fun aPageAndroidCannotOpenGivesWayToTheNext() {
+    val asked = mutableListOf<String>()
+    LivePages.open(listOf("promotion", "app", "other")) { page ->
+      asked.add(page)
+      if (page == "promotion") throw IllegalStateException(page)
+    }
+    assertEquals(listOf("promotion", "app"), asked)
+    val refusal = assertThrows(IllegalStateException::class.java) { LivePages.open(listOf("promotion", "app")) { throw IllegalStateException(it) } }
+    assertEquals("promotion", refusal.message)
   }
 
   @Test fun itOnlyRestsIfItWasHeldAndNobodyIsActive() {
@@ -50,12 +110,13 @@ class LiveHoldTest {
     assertNull(rest(LiveLinger("m1/a", 60_000), listOf(done, active), active))
   }
 
-  @Test fun theCountGoesOnWhateverElseChangesAndForgetsACardThatIsGone() {
+  @Test fun theCountGoesOnWhateverElseChangesAndACardThatIsGoneGivesItsPlaceToTheOneLeft() {
     val was = LiveLinger("m1/a", 60_000 + keep)
     val done = finished("m1/a")
     val other = finished("m1/b")
     assertEquals(was, rest(was, listOf(done, other), other, elapsed = 70_000))
-    assertEquals(LiveLinger(null, 60_000 + keep), rest(was, listOf(other), elapsed = 70_000))
+    assertEquals(LiveLinger("m1/b", 60_000 + keep), rest(was, listOf(other), elapsed = 70_000))
+    assertEquals(LiveLinger(null, 60_000 + keep), rest(was, emptyList(), elapsed = 70_000))
   }
 
   @Test fun theTimeIsReadAgainAtEachWakeSoALateOrEarlyOneDoesNoHarm() {

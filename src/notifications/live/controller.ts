@@ -118,7 +118,7 @@ export class LiveUpdates {
     if (linking) this.listenLinks(linking);
     if (!native) return;
     this.stopped = false;
-    if (native.liveHold && this.options.background) this.background = new LiveBackground(native, this.options.background);
+    if (native.liveHold && this.options.background) this.background = new LiveBackground(native, this.options.background, () => this.repost());
     this.stops.push(subscribeTheme(() => void this.label()));
     await this.read();
     await this.label();
@@ -222,8 +222,8 @@ export class LiveUpdates {
     this.sync();
   }
 
-  private settle(machines: readonly MachineView[], now: number): string[] {
-    const ended: string[] = [];
+  private settle(machines: readonly MachineView[], now: number): Map<string, boolean> {
+    const ended = new Map<string, boolean>();
     for (const [key, item] of this.unsettled) {
       const { stored } = item;
       const machine = machineOf(stored, machines);
@@ -237,10 +237,15 @@ export class LiveUpdates {
       }
       this.unsettled.delete(key);
       if (!entry) {
-        if (ongoing(stored.state)) ended.push(key);
+        if (ongoing(stored.state)) ended.set(key, !!machine && !reached(machine));
       } else if (entry.state !== stored.state) this.posted.delete(key);
     }
     return ended;
+  }
+
+  private repost(): void {
+    for (const [key, entry] of this.entries) if (ongoing(entry.state)) this.posted.delete(key);
+    this.sync();
   }
 
   private sync(): void {
@@ -250,13 +255,15 @@ export class LiveUpdates {
     const machines = fleet.snapshot().machines;
     const open = { progress: progress?.snapshot() ?? NO_PROGRESS, asks: asks?.snapshot() ?? NO_ASKS };
     const known = this.background?.away ? knownFromLists(machines, open) : open;
+    const before = this.entries;
     this.entries = stepLive(this.entries, machines, known.progress, now, known.asks);
     const via = this.options.pushVia?.() ?? null;
-    const gone = new Set([...this.posted.keys()].filter((key) => !this.entries.has(key)));
-    for (const key of this.settle(machines, now)) gone.add(key);
-    for (const key of gone) {
+    const away = new Set(machines.filter((m) => !reached(m)).map((m) => m.machine.id));
+    const gone = new Map([...this.posted.keys()].filter((key) => !this.entries.has(key)).map((key) => [key, away.has(before.get(key)?.machineId ?? '')]));
+    for (const [key, lapsed] of this.settle(machines, now)) gone.set(key, lapsed);
+    for (const [key, lapsed] of gone) {
       this.posted.delete(key);
-      native.liveEnd(key).catch(() => undefined);
+      native.liveEnd(key, lapsed).catch(() => undefined);
     }
     for (const [key, entry] of this.entries) {
       const machine = machines.find((m) => m.machine.id === entry.machineId)?.machine;

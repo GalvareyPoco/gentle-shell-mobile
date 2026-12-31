@@ -1353,14 +1353,18 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   stays 15 minutes more, as an agent often rests between turns and Android
   doesn't let the service start again from the background: the card shows the
   one that finished last, without a second notification of its own, or "No
-  active agents in sight" when the last one left without finishing. An agent
+  active agents in sight" when no finished one is left. A machine out of reach
+  has already had its 15 minutes: the service ends with its card, unless a
+  finished one still has time. A finished card you dismiss doesn't come back.
+  An agent
   that works again in that time takes the card back. It uses some battery
   while agents work and in those minutes; then nothing runs. It starts only
   with the app open: an agent that starts working after that, with the app in
   the background, is followed once you open the app. The card then takes the plan
   and the question from the machine's session list, as conversations are
-  suspended. Swiping the app away ends the service, and push goes on updating
-  the card. Off, Android stops the app in the background and the card changes
+  suspended. Swiping the app away ends the service: with push registered
+  the card stays and push updates it; without push it goes, and only finished
+  cards stay. Off, Android stops the app in the background and the card changes
   only by push or on opening the app.
 - **Live Activity (iOS)** (`src/liveActivity`, module
   `gentle-live-activity`): a Lock Screen and Dynamic Island card per

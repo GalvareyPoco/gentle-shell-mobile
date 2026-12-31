@@ -133,8 +133,8 @@ class GentleUnifiedPushModule : Module() {
       LiveNotifier.update(context, entry)
     }
 
-    AsyncFunction("liveEnd") { key: String ->
-      LiveNotifier.end(context, key)
+    AsyncFunction("liveEnd") { key: String, lapsed: Boolean? ->
+      LiveNotifier.end(context, key, lapsed == true)
     }
 
     AsyncFunction("liveEntries") { ->
@@ -147,12 +147,13 @@ class GentleUnifiedPushModule : Module() {
     }
 
     AsyncFunction("liveOpenSettings") { ->
-      val intent = LiveNotifier.settingsIntent(context)
       val activity = appContext.currentActivity
-      if (activity != null) {
-        activity.startActivity(intent)
-      } else {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      LivePages.open(LiveNotifier.settingsIntents(context)) { intent ->
+        if (activity != null) {
+          activity.startActivity(intent)
+        } else {
+          context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
       }
     }
   }

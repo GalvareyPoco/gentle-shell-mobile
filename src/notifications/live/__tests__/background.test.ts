@@ -14,9 +14,9 @@ function still<T>(value: ReadonlyMap<string, T>) {
   return { snapshot: () => value, subscribe: () => () => undefined };
 }
 
-async function setup(options: { native?: FakeLive; sessions?: SessionEntry[]; briefs?: ReadonlyMap<string, LiveProgress>; asks?: ReadonlyMap<string, OpenAsk> } = {}) {
+async function setup(options: { native?: FakeLive; sessions?: SessionEntry[]; view?: Partial<MachineView>; briefs?: ReadonlyMap<string, LiveProgress>; asks?: ReadonlyMap<string, OpenAsk> } = {}) {
   const native = options.native ?? FakeLive.withBackground();
-  const fleet = fakeFleet([m1(options.sessions ?? [s1('working')])]);
+  const fleet = fakeFleet([m1(options.sessions ?? [s1('working')], options.view)]);
   const clock = new FakeClock();
   clock.advance(1_000);
   let front = true;
@@ -135,6 +135,57 @@ describe('the app kept awake while an agent works', () => {
     expect(t.native.holds).toEqual([true]);
   });
 
+  it('tells the native side when one ends for being out of reach too long, so its time is not counted twice', async () => {
+    const t = await setup({ sessions: [s1('working'), { id: 's2', title: 'B', state: 'working' }] });
+    await t.go(false);
+    await t.list(s1('working'));
+    expect(t.native.ended).toEqual(['m1/s2']);
+    expect(t.native.lapsed).toEqual([]);
+    t.fleet.set([m1([], { state: 'connecting', listed: false })]);
+    t.clock.advance(KEEP_MS - 1);
+    await flush();
+    expect(t.native.ended).toEqual(['m1/s2']);
+    t.clock.advance(1);
+    await flush();
+    expect(t.native.ended).toEqual(['m1/s2', 'm1/s1']);
+    expect(t.native.lapsed).toEqual(['m1/s1']);
+  });
+
+  it('says the same of one kept from before the app started, and not of one whose machine was removed', async () => {
+    const native = FakeLive.withBackground();
+    native.stored = [{ key: 'm1/s9', machineId: 'm1', via: null, hub: null, aliases: [], sessionId: 's9', state: 'working' }];
+    const t = await setup({ native, sessions: [], view: { state: 'connecting', listed: false } });
+    t.clock.advance(KEEP_MS);
+    await flush();
+    expect(native.lapsed).toEqual(['m1/s9']);
+    const removed = await setup();
+    removed.fleet.set([]);
+    await flush();
+    expect(removed.native.ended).toEqual(['m1/s1']);
+    expect(removed.native.lapsed).toEqual([]);
+  });
+
+  it('closed from Recents without push, posts the active cards again before asking to be held once the app is back, and no finished one', async () => {
+    const t = await setup({ sessions: [s1('working'), { id: 's2', title: 'B', state: 'working' }] });
+    await t.go(false);
+    await t.list(s1('working'), { id: 's2', title: 'B', state: 'idle' });
+    t.native.emit('onLiveHold', { on: false, cleared: true });
+    const before = t.native.order.length;
+    await t.go(true);
+    expect(t.native.order.slice(before)).toEqual(['post m1/s1:working', 'hold true']);
+    await t.go(false);
+    await t.go(true);
+    expect(t.native.order.slice(before)).toEqual(['post m1/s1:working', 'hold true', 'hold true']);
+  });
+
+  it('ended with its card kept, posts nothing again', async () => {
+    const t = await setup();
+    await t.go(false);
+    t.native.emit('onLiveHold', { on: false, cleared: false });
+    await t.go(true);
+    expect(t.native.order).toEqual(['post m1/s1:working', 'hold true', 'hold true']);
+  });
+
   it.each(['refuses', 'throws'] as const)('when Android %s, the card goes on as before and it is asked for again only when the app is back in front', async (how) => {
     const native = FakeLive.withBackground();
     native.holding = how;
@@ -238,6 +289,16 @@ describe('what the card says while the conversations are suspended', () => {
     expect(t.native.posted.at(-1)).toMatchObject({ state: 'working', question: '' });
     await t.list(s1('waiting', { question }));
     expect(t.native.posted.at(-1)).toMatchObject({ state: 'needs', question: 'q2', ask: 'confirm', actions: ['open', 'approve', 'deny'] });
+  });
+
+  it('a session listed as working with a named question still needs you, until the list names none', async () => {
+    const t = await setup({ sessions: [s1('working', { question })], asks: new Map([['m1/s1', { questionId: 'q2', kind: 'confirm' }]]) });
+    expect(t.native.posted.at(-1)).toMatchObject({ state: 'needs', question: 'q2' });
+    await t.go(false);
+    await t.list(s1('working', { question, todo: todo(5) }));
+    expect(t.native.posted.at(-1)).toMatchObject({ state: 'needs', question: 'q2', ask: 'confirm', done: 5 });
+    await t.list(s1('working', { todo: todo(5) }));
+    expect(t.native.posted.at(-1)).toMatchObject({ state: 'working', question: '' });
   });
 
   it('in front, the open conversation still says it first', async () => {

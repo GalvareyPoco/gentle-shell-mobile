@@ -121,7 +121,7 @@ export interface LiveLabels extends LiveColors {
 
 export interface LiveEvents {
   onLivePush: { key: string };
-  onLiveHold: { on: boolean };
+  onLiveHold: { on: boolean; cleared?: boolean };
   onLiveWake: Record<string, never>;
 }
 
@@ -130,7 +130,7 @@ export interface GentleLiveModule {
   liveSetEnabled(on: boolean): Promise<void>;
   liveSetLabels(labels: LiveLabels): Promise<void>;
   liveUpdate(notice: LiveNotice): Promise<void>;
-  liveEnd(key: string): Promise<void>;
+  liveEnd(key: string, lapsed?: boolean): Promise<void>;
   liveEntries?(): Promise<LiveStored[]>;
   liveSetBackground?(on: boolean): Promise<void>;
   liveHold?(on: boolean): Promise<boolean>;

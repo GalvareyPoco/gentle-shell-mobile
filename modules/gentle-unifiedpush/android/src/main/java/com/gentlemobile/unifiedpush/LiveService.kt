@@ -13,7 +13,7 @@ class LiveService : Service() {
   }
 
   override fun onTaskRemoved(rootIntent: Intent?) {
-    LiveNotifier.leave(this)
+    LiveNotifier.leave(this, closing = true)
   }
 
   override fun onTimeout(startId: Int) {

@@ -22,16 +22,18 @@ export class LiveBackground {
   private held = false;
   private refused = false;
   private asking = false;
+  private cleared = false;
   private drops = 0;
   private readonly stops: (() => void)[] = [];
 
   constructor(
     private readonly native: GentleLiveModule,
     private readonly options: LiveBackgroundOptions,
+    private readonly repost: () => void,
   ) {
     this.stops.push(options.app.subscribe((front) => front && this.returned()));
-    const sub = native.addListener?.('onLiveHold', ({ on }) => {
-      if (!on) this.dropped();
+    const sub = native.addListener?.('onLiveHold', ({ on, cleared }) => {
+      if (!on) this.dropped(cleared === true);
     });
     const wakes = native.addListener?.('onLiveWake', () => options.waking.woken());
     this.stops.push(() => {
@@ -59,11 +61,16 @@ export class LiveBackground {
 
   private returned(): void {
     this.refused = false;
+    if (this.cleared) {
+      this.cleared = false;
+      this.repost();
+    }
     if (this.wanted) void this.ask(true);
   }
 
-  private dropped(): void {
+  private dropped(cleared: boolean): void {
     this.drops++;
+    this.cleared ||= cleared;
     this.held = false;
     this.refused = this.wanted;
     this.options.waking.keep(null);

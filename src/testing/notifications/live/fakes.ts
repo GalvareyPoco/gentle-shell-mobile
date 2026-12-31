@@ -4,6 +4,7 @@ export class FakeLive implements GentleLiveModule {
   current: LiveNativeState = { enabled: true, canPromote: true, promoted: true };
   readonly posted: LiveNotice[] = [];
   readonly ended: string[] = [];
+  readonly lapsed: string[] = [];
   readonly calls: string[] = [];
   readonly holds: boolean[] = [];
   readonly wakes: number[] = [];
@@ -48,8 +49,9 @@ export class FakeLive implements GentleLiveModule {
     this.posted.push(notice);
     this.order.push(`post ${notice.key}:${notice.state}`);
   }
-  async liveEnd(key: string) {
+  async liveEnd(key: string, lapsed = false) {
     this.ended.push(key);
+    if (lapsed) this.lapsed.push(key);
   }
   async liveEntries() {
     return this.stored;
