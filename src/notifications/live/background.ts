@@ -11,7 +11,13 @@ export interface LiveBackgroundOptions {
   waking: Waking;
 }
 
+export interface LiveNeed {
+  allowed: boolean;
+  active: boolean;
+}
+
 export class LiveBackground {
+  private allowed = false;
   private wanted = false;
   private held = false;
   private refused = false;
@@ -38,15 +44,17 @@ export class LiveBackground {
     return this.held && !this.options.app.front();
   }
 
-  want(on: boolean): void {
-    if (on && !this.wanted) this.refused = false;
-    this.wanted = on;
+  need({ allowed, active }: LiveNeed): void {
+    const wanted = allowed && active;
+    if (wanted && !this.wanted) this.refused = false;
+    this.allowed = allowed;
+    this.wanted = wanted;
     this.settle();
   }
 
   stop(): void {
     for (const stop of this.stops.splice(0)) stop();
-    this.want(false);
+    this.need({ allowed: false, active: false });
   }
 
   private returned(): void {
@@ -63,7 +71,7 @@ export class LiveBackground {
 
   private settle(): void {
     if (this.wanted && !this.held && !this.refused && this.options.app.front()) void this.ask(true);
-    else if (!this.wanted && this.held) void this.ask(false);
+    else if (!this.allowed && this.held) void this.ask(false);
   }
 
   private async ask(on: boolean): Promise<void> {

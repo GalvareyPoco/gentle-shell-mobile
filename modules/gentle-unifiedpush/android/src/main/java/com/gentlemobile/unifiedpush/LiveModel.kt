@@ -102,6 +102,7 @@ data class LiveLabels(
   val summaryDoneOne: String = "1 done",
   val summaryDoneMany: String = "{count} done",
   val summaryMore: String = "+{count} more",
+  val resting: String = "No active agents in sight",
   val channel: String = "Agent activity",
   val channelDescription: String = "",
   val keepMs: Long = 15 * 60 * 1000L,
@@ -131,6 +132,7 @@ data class LiveLabels(
       "summaryDoneOne" to summaryDoneOne,
       "summaryDoneMany" to summaryDoneMany,
       "summaryMore" to summaryMore,
+      "resting" to resting,
       "channel" to channel,
       "channelDescription" to channelDescription,
       "keepMs" to keepMs,
@@ -191,6 +193,7 @@ data class LiveLabels(
         summaryDoneOne = word("summaryDoneOne", d.summaryDoneOne),
         summaryDoneMany = word("summaryDoneMany", d.summaryDoneMany),
         summaryMore = word("summaryMore", d.summaryMore),
+        resting = word("resting", d.resting),
         channel = word("channel", d.channel),
         channelDescription = (map["channelDescription"] as? String)?.take(LIMIT) ?: d.channelDescription,
         keepMs = number("keepMs", d.keepMs),
@@ -476,6 +479,9 @@ object LiveModel {
   }
 
   fun alone(entries: Collection<LiveEntry>): LiveEntry? = entries.filter { it.ongoing }.singleOrNull()
+
+  fun resting(entries: Collection<LiveEntry>, key: String?): LiveEntry? =
+    entries.firstOrNull { it.key == key && !it.ongoing }?.copy(done = -1, total = -1)
 
   fun showing(tags: Set<String>, slot: Boolean, combined: Boolean, entries: Collection<LiveEntry>): Set<String> =
     when {

@@ -67,14 +67,46 @@ describe('the app kept awake while an agent works', () => {
     expect(t.woken).toHaveBeenCalledTimes(1);
   });
 
-  it('ends when the last one stops being active, and starts again with the next one in front', async () => {
+  it('with the last one finished, leaves the end to the native side: still held, still woken, and followed when it works again in the background', async () => {
+    const t = await setup();
+    await t.go(false);
+    await t.list(s1('idle'));
+    expect(t.native.holds).toEqual([true]);
+    expect(t.wakers.at(-1)).not.toBeNull();
+    t.clock.advance(60_000);
+    await t.list(s1('working'));
+    expect(t.native.short()).toEqual(['m1/s1:working', 'm1/s1:done', 'm1/s1:working']);
+    expect(t.native.holds).toEqual([true]);
+    expect(t.wakers.at(-1)).not.toBeNull();
+  });
+
+  it('once the native side says it ended, asks for no more wakes, never starts again from the background, and does in front', async () => {
+    const t = await setup();
+    await t.go(false);
+    await t.list(s1('idle'));
+    t.native.emit('onLiveHold', { on: false });
+    expect(t.wakers.at(-1)).toBeNull();
+    await t.list(s1('working'));
+    expect(t.native.holds).toEqual([true]);
+    await t.go(true);
+    expect(t.native.holds).toEqual([true, true]);
+  });
+
+  it('back in front with only finished ones, asks for nothing', async () => {
+    const t = await setup();
+    await t.go(false);
+    await t.list(s1('idle'));
+    await t.go(true);
+    expect(t.native.holds).toEqual([true]);
+  });
+
+  it.each(['background', 'enabled'] as const)('while it rests after the last one, the switch (%s) lets go at once', async (which) => {
     const t = await setup();
     await t.list(s1('idle'));
+    await (which === 'background' ? t.live.setBackground(false) : t.live.setEnabled(false));
+    await flush();
     expect(t.native.holds).toEqual([true, false]);
     expect(t.wakers.at(-1)).toBeNull();
-    t.native.emit('onLiveHold', { on: false });
-    await t.list(s1('working'));
-    expect(t.native.holds).toEqual([true, false, true]);
   });
 
   it('never starts with nothing active, nor for one that failed or finished', async () => {
@@ -91,7 +123,7 @@ describe('the app kept awake while an agent works', () => {
     expect(t.native.holds).toEqual([true]);
   });
 
-  it('goes on in the background, and while its machine is out of reach, until its 15 minutes are over', async () => {
+  it('goes on in the background, and while its machine is out of reach, then leaves the end to the native side', async () => {
     const t = await setup();
     await t.go(false);
     t.fleet.set([m1([], { state: 'connecting', listed: false })]);
@@ -100,7 +132,7 @@ describe('the app kept awake while an agent works', () => {
     t.clock.advance(KEEP_MS);
     await flush();
     expect(t.native.ended).toEqual(['m1/s1']);
-    expect(t.native.holds).toEqual([true, false]);
+    expect(t.native.holds).toEqual([true]);
   });
 
   it.each(['refuses', 'throws'] as const)('when Android %s, the card goes on as before and it is asked for again only when the app is back in front', async (how) => {
@@ -139,6 +171,11 @@ describe('the app kept awake while an agent works', () => {
     t.native.emit('onLiveWake', {});
     expect(t.woken).not.toHaveBeenCalled();
   });
+});
+
+it('gives the native side the words for when nobody is active, in the app`s language', async () => {
+  const t = await setup();
+  expect(t.native.labels).toMatchObject({ resting: 'No active agents in sight', keepMs: KEEP_MS });
 });
 
 describe('its switch', () => {

@@ -30,6 +30,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 | Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
+| Foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`) | Android | Never: normal permissions, granted at install | Keeps the connection to the person's machines while an agent is active there, so the live notification stays current with the app in the background. The notification is always in sight while it runs; Settings › Notifications turns it off. |
 | Install packages (`REQUEST_INSTALL_PACKAGES`) | Android | When the person taps Install on an update the first time: the app explains it, then opens Android's setting for this app | Installing the app's own update (see The app's own updates). Android still asks before each installation. |
 | Photos (`NSPhotoLibraryUsageDescription`) | iOS | When the person picks images to attach | Attaching images to a message; Android's picker needs no permission. |
 

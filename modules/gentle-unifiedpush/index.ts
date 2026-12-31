@@ -111,6 +111,7 @@ export interface LiveLabels extends LiveColors {
   summaryDoneOne: string;
   summaryDoneMany: string;
   summaryMore: string;
+  resting: string;
   channel: string;
   channelDescription: string;
   keepMs: number;

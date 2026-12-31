@@ -69,6 +69,7 @@ export function liveLabels(): LiveLabels {
     summaryDoneOne: workCount(t, 'done', 1),
     summaryDoneMany: many('done'),
     summaryMore: t('native.live.summary.more'),
+    resting: t('native.live.resting'),
     channel: t('native.live.channel'),
     channelDescription: t('native.live.channel_description'),
     keepMs: KEEP_MS,
@@ -272,7 +273,7 @@ export class LiveUpdates {
 
   private keepAwake(): void {
     const { enabled, background } = this.current;
-    this.background?.want(enabled && background === true && [...this.entries.values()].some((entry) => ongoing(entry.state)));
+    this.background?.need({ allowed: enabled && background === true, active: [...this.entries.values()].some((entry) => ongoing(entry.state)) });
   }
 
   private schedule(now: number): void {

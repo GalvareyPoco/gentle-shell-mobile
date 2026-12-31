@@ -106,9 +106,10 @@ from it, so both work with the app closed.
 - An ongoing entry also ends after 15 minutes out of reach, when its machine
   is removed, or 3 hours after its last update. A finished one stays 15
   minutes.
-- While a session is active, a foreground service keeps the process and its
-  connections running in the background. `live/background.ts` decides when;
-  the card is the service's notification, in one fixed place that push updates
+- While a session is active, and 15 minutes after the last one, a foreground
+  service keeps the process and its connections running in the background.
+  `live/background.ts` asks for it to start, and to end when the person
+  switches it off; the module decides the end of the 15 minutes. The card is the service's notification, in one fixed place that push updates
   too ([how](../modules/gentle-unifiedpush/README.md)).
 - React Native pauses timers in the background. The connections and the live
   updates use `relay/wakingClock.ts`, which the module wakes; every other

@@ -21,6 +21,75 @@ class LiveHoldTest {
     assertFalse(LiveHold.wanted(enabled = true, background = true, allowed = true, entries = over))
   }
 
+  private val keep = 15L * 60 * 1000
+
+  private fun rest(was: LiveLinger?, entries: List<LiveEntry>, shown: LiveEntry? = null, held: Boolean = true, now: Long = 1_000, elapsed: Long = 50_000) =
+    LiveHold.linger(was, held, entries, shown, now, elapsed, keep)
+
+  private fun finished(key: String, state: LiveState = LiveState.DONE, at: Long = 1_000) = entry(key, state, at).copy(expiresAt = at + keep)
+
+  @Test fun theLastOneToFinishTakesTheSlotForAsLongAsItsCardStays() {
+    val done = finished("m1/a")
+    assertEquals(LiveLinger("m1/a", 50_000 + keep), rest(null, listOf(done, finished("m1/b")), done))
+    val failed = finished("m1/a", LiveState.FAILED)
+    assertEquals(LiveLinger("m1/a", 50_000 + keep), rest(null, listOf(failed), failed))
+    assertEquals(LiveLinger("m1/a", 50_000 + keep - 400), rest(null, listOf(done), done, now = 1_400))
+    assertEquals(LiveLinger("m1/a", 50_000 + keep), rest(null, listOf(done.copy(expiresAt = 1_000 + 9 * keep)), done.copy(expiresAt = 1_000 + 9 * keep)))
+  }
+
+  @Test fun oneThatLeftWithoutFinishingLeavesTheSlotToNobody() {
+    assertEquals(LiveLinger(null, 50_000 + keep), rest(null, emptyList()))
+    assertEquals(LiveLinger(null, 50_000 + keep), rest(null, listOf(finished("m1/b"))))
+  }
+
+  @Test fun itOnlyRestsIfItWasHeldAndNobodyIsActive() {
+    val done = finished("m1/a")
+    assertNull(rest(null, listOf(done), done, held = false))
+    val active = entry("m1/b", LiveState.WORKING)
+    assertNull(rest(null, listOf(done, active), done))
+    assertNull(rest(LiveLinger("m1/a", 60_000), listOf(done, active), active))
+  }
+
+  @Test fun theCountGoesOnWhateverElseChangesAndForgetsACardThatIsGone() {
+    val was = LiveLinger("m1/a", 60_000 + keep)
+    val done = finished("m1/a")
+    val other = finished("m1/b")
+    assertEquals(was, rest(was, listOf(done, other), other, elapsed = 70_000))
+    assertEquals(LiveLinger(null, 60_000 + keep), rest(was, listOf(other), elapsed = 70_000))
+  }
+
+  @Test fun theTimeIsReadAgainAtEachWakeSoALateOrEarlyOneDoesNoHarm() {
+    val was = LiveLinger("m1/a", 100_000)
+    assertFalse(LiveHold.over(was, 90_000))
+    assertTrue(LiveHold.over(was, 100_000))
+    assertTrue(LiveHold.over(was, 9_000_000))
+    assertNull(rest(was, listOf(finished("m1/a")), elapsed = 9_000_000))
+    assertEquals(10_000L, LiveHold.nextCheck(was, 90_000))
+    assertEquals(LiveHold.CHECK_MS, LiveHold.nextCheck(LiveLinger(null, keep), 0))
+    assertEquals(0L, LiveHold.nextCheck(was, 200_000))
+  }
+
+  @Test fun itsCardHasNoProgressAndIsTheSamesOtherwise() {
+    val done = finished("m1/a").copy(done = 3, total = 9, text = "Done · mac")
+    assertEquals(done.copy(done = -1, total = -1), LiveModel.resting(listOf(done), "m1/a"))
+    assertNull(LiveModel.resting(listOf(done), null))
+    assertNull(LiveModel.resting(listOf(entry("m1/a", LiveState.WORKING)), "m1/a"))
+  }
+
+  @Test fun theWordsForNobodyActiveAreTheApps() {
+    assertEquals("Sin agentes activos a la vista", LiveLabels.of(mapOf("resting" to "Sin agentes activos a la vista")).resting)
+    assertEquals("No active agents in sight", LiveLabels.of(emptyMap()).resting)
+    val own = LiveLabels(resting = "x")
+    assertEquals(own, LiveLabels.of(own.stored()))
+  }
+
+  @Test fun onceHeldItMayGoOnWithNobodyActiveButNotWithoutTheSwitches() {
+    assertTrue(LiveHold.permitted(enabled = true, background = true, allowed = true))
+    assertFalse(LiveHold.permitted(enabled = false, background = true, allowed = true))
+    assertFalse(LiveHold.permitted(enabled = true, background = false, allowed = true))
+    assertFalse(LiveHold.permitted(enabled = true, background = true, allowed = false))
+  }
+
   @Test fun aWakeIsNeverInThePastNorBeyondADay() {
     assertEquals(0L, LiveHold.wakeIn(-5.0))
     assertEquals(0L, LiveHold.wakeIn(Double.NaN))

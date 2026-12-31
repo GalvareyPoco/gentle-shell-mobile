@@ -36,6 +36,18 @@ each, tagged `live:<key>`.
 - Any refusal leaves the card as an ordinary notification. `onLiveHold`
   `{ on: false }` tells the app that the service ended by itself: a refusal,
   a timeout, or the app swiped away. The app asks again once it is in front.
+- With nobody active any more, the service it already holds stays 15 minutes
+  (`keepMs`, what a finished card stays). The module alone decides that end
+  (`LiveHold.linger`), so it comes without JavaScript too: a timer in the
+  service's process looks at the time at least once a minute while the phone
+  is awake, so a late or early wake does no harm. JavaScript never asks it to end
+  because agents finished; it hears `onLiveHold` and only then lets its
+  timers go. `liveHold(false)` is for the switches and the app's own end.
+- In those minutes the slot has the card of the one that finished last, and
+  that session has no tagged one; if the last one left without finishing, the
+  slot has the `resting` label. Somebody active again takes the slot, and the
+  finished one gets its own card back. Switched off or swiped away, the slot
+  goes at once and the finished card is an ordinary one again.
 - `START_NOT_STICKY`, nothing at boot, no wake lock.
 
 ## Timers in the background

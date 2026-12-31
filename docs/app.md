@@ -1349,10 +1349,15 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   (`gentle-widget`) shows the same agents.
   "Keep up to date in the background" (on by default) keeps the app awake with
   a foreground service while a session works or needs you, so the card goes on
-  changing; that card is the service's own notification. It uses some battery
-  while agents work, and nothing runs when none does. It starts only with the
-  app open: an agent that starts working later, with the app in the
-  background, is followed once you open the app. The card then takes the plan
+  changing; that card is the service's own notification. After the last one it
+  stays 15 minutes more, as an agent often rests between turns and Android
+  doesn't let the service start again from the background: the card shows the
+  one that finished last, without a second notification of its own, or "No
+  active agents in sight" when the last one left without finishing. An agent
+  that works again in that time takes the card back. It uses some battery
+  while agents work and in those minutes; then nothing runs. It starts only
+  with the app open: an agent that starts working after that, with the app in
+  the background, is followed once you open the app. The card then takes the plan
   and the question from the machine's session list, as conversations are
   suspended. Swiping the app away ends the service, and push goes on updating
   the card. Off, Android stops the app in the background and the card changes
