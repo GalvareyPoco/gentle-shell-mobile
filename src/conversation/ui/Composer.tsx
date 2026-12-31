@@ -391,7 +391,7 @@ export function Composer({
             {thumbs}
             {field}
           </View>
-          {mic ? <View style={styles.onLine}>{mic}</View> : null}
+          {mic ? <View testID="pill-tools" style={[styles.onLine, styles.pillTools]}>{mic}</View> : null}
           <View style={styles.onLine}>{action}</View>
         </View>
         <View style={[styles.row, styles.under]}>
@@ -463,7 +463,7 @@ export function Composer({
         ) : null}
         {sending || onItsWay ? <SendingLine files={files} onItsWay={onItsWay} /> : null}
         {voiceLine}
-        <View style={styles.box}>
+        <View key={look} testID="composer-body" style={styles.box}>
           {behind}
           {body}
         </View>
@@ -549,6 +549,7 @@ const styles = themed(() => StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 6, borderRadius: 22, borderWidth: 1, backgroundColor: colors.surface },
   pillText: { flex: 1, minWidth: 0, gap: 8, paddingVertical: 8 },
   onLine: { paddingVertical: 4, minHeight: type.body * 1.5 + 16, justifyContent: 'center' },
+  pillTools: { flexDirection: 'row', alignItems: 'center' },
   under: { paddingHorizontal: 8 },
   soft: { gap: 4, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 8, borderRadius: 20, borderWidth: 1, backgroundColor: colors.surface },
   softThumbs: { paddingHorizontal: 10, paddingTop: 8 },

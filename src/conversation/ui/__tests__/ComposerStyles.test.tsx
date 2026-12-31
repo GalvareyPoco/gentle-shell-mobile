@@ -63,6 +63,24 @@ describe('the input styles', () => {
     expect(screen.queryByTestId('stop-beside')).toBeNull();
   });
 
+  it('a change of style starts its field afresh, with what was written', async () => {
+    styled('prompt');
+    await render(<Composer {...composer().props} />);
+    await fireEvent.changeText(screen.getByLabelText('Message to the agent'), 'not that file');
+    const before = screen.getByTestId('composer-body');
+    await act(async () => styled('pill'));
+    expect(screen.getByTestId('composer-body')).not.toBe(before);
+    expect(screen.getByLabelText('Message to the agent')).toHaveProp('value', 'not that file');
+  });
+
+  it('Pill: Stop, the microphone and Send share one line', async () => {
+    styled('pill');
+    await render(<Composer {...composer({ working: true }).props} />);
+    await fireEvent.changeText(screen.getByLabelText('Message to the agent'), 'not that file');
+    expect(screen.getByTestId('pill-tools')).toHaveStyle({ flexDirection: 'row' });
+    expect(within(screen.getByTestId('pill-tools')).getByTestId('stop-beside')).toBeTruthy();
+  });
+
   it('Bar: docked on a hairline, the chips then attach in one row, a ↵ key to send; no floating card', async () => {
     styled('bar');
     await render(<Composer {...composer().props} />);
