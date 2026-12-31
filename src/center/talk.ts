@@ -163,11 +163,15 @@ export class Talk {
     this.chats = options.chats;
     this.clock = options.clock ?? systemClock;
     this.onSent = options.onSent ?? (() => undefined);
-    void this.chats.load().then(() => this.set({}));
+    void this.chats.load().then(() => {
+      this.set({});
+      this.leaveGone();
+    });
   }
 
-  reach(hosts: TalkHosts): void {
+  reach(hosts: TalkHosts): () => void {
     this.hosts = hosts;
+    return this.chats.onCame(() => this.giveBackLeft(false));
   }
 
   snapshot = (): TalkState => this.state;
@@ -329,13 +333,9 @@ export class Talk {
     const inUse = [chosen, sheet?.under, panelOver?.under].map((to) => to?.draft);
     let gaveBack = false;
     let lost = lostBefore;
-    for (const [draft, { machineId, sessionId }] of [...this.left]) {
-      if (this.out.has(draft)) continue;
+    for (const draft of this.closed()) {
       const work = this.chats.chat(draft);
-      const empty = !work.draft && !work.attaching;
-      if (empty) this.left.delete(draft);
-      if (empty || inUse.includes(draft) || !this.machines || !isGone(this.machines, machineId, sessionId)) continue;
-      this.left.delete(draft);
+      if (this.out.has(draft) || inUse.includes(draft) || !work.waits) continue;
       const hadText = this.text(draft) !== '' && !work.onItsWay;
       const closed = work.close(NEW_CHAT);
       gaveBack = gaveBack || hadText || closed.lost;
@@ -345,6 +345,13 @@ export class Talk {
     const waits = chosen !== null || saysLater;
     if (waits) this.chats.chat(NEW_CHAT).notAttached(closedWords(lost));
     this.set({ broughtBack: this.state.broughtBack + 1, ...(waits ? {} : { note: { kind: 'info', text: closedWords(lost) } }) });
+  }
+
+  private closed(): Set<string> {
+    const machines = this.machines ?? [];
+    const left = this.machines ? [...this.left].filter(([, { machineId, sessionId }]) => isGone(machines, machineId, sessionId)).map(([draft]) => draft) : [];
+    const kept = machines.flatMap(({ machine }) => this.chats.keptFor(machine).filter(({ sessionId }) => isGone(machines, machine.id, sessionId)));
+    return new Set([...left, ...kept.map(({ key }) => key)]);
   }
 
   private whyNotYet(draft: string): string | null {
@@ -559,7 +566,7 @@ export class Talk {
     const { state } = this;
     if ('note' in next) this.said = null;
     const { chosen: was } = state;
-    if (was && 'chosen' in next && at(next.chosen ?? null) !== at(was) && (this.holds(was.draft) || this.chats.chat(was.draft).attaching)) this.left.set(was.draft, refOf(was));
+    if (was && 'chosen' in next && at(next.chosen ?? null) !== at(was)) this.left.set(was.draft, refOf(was));
     const { draft } = { ...state, ...next }.chosen ?? {};
     const elsewhere = draft !== undefined && !this.out.has(draft) && this.chats.chat(draft).onItsWay;
     const sending = [...this.out.keys(), ...(elsewhere ? [draft] : [])];

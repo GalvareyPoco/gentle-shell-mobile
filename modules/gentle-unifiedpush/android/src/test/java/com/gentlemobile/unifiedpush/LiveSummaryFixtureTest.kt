@@ -33,15 +33,12 @@ class LiveSummaryFixtureTest {
       val card = expected["card"] as Map<*, *>
       assertEquals(name, card["title"], s.card.title)
       assertEquals(name, card["text"], s.card.text)
-      assertEquals(name, card["lines"], s.card.lines)
-      assertEquals(name, (listOf(card["text"]) + (card["lines"] as List<*>)).joinToString("\n"), s.card.expanded)
       assertEquals(name, card["chip"], s.card.chip)
-      assertEquals(name, card["progress"], s.card.progress?.key)
       assertEquals(name, s.lines, LiveModel.summary(entries.reversed(), labels)!!.lines)
       assertTrue(name, s.promoted)
       assertTrue(name, s.text.length <= LiveModel.COMPACT_CHARS)
       assertEquals(name, s.text + "\n" + s.lines.joinToString("\n"), LiveModel.expandedText(s))
-      for (line in s.lines + s.card.lines + s.title + s.text) for (e in entries) assertFalse("$name: $line", line.contains(e.machine))
+      for (line in s.lines + s.card.text + s.title + s.text) for (e in entries) assertFalse("$name: $line", line.contains(e.machine))
     }
   }
 

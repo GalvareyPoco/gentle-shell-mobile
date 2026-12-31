@@ -85,7 +85,7 @@ const lastOf = <T>(all: readonly T[], most: number): T[] => all.slice(Math.max(0
 
 export const settled = (since: number, now: number): boolean => now >= since + ARRIVAL;
 
-export class LightQueue {
+class LightQueue {
   private shown: readonly Light[] = [];
   private waiting: Light[] = [];
 

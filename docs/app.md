@@ -415,7 +415,11 @@ counts as finished unseen until it is shown.
   for. A photo taken when
   Android had closed the app waits in the field it was for. If that session closes, the text
   comes back to the field and it says that the rest wasn't kept, what was
-  still being read included. A text whose files a restart of the app left
+  still being read included, and a photo or a file that comes from the gallery
+  after the session closed. A text left for a session comes back in the same way after a
+  restart of the app, once its machine says that the session closed; it stays
+  while that machine is out of reach or has no list yet, and while the
+  session's conversation is on screen. A text whose files a restart of the app left
   behind says so, as in its chat, before it can go.
 - On a narrow card the folder shortens first; the state and its time stay.
 - The line under the field counts the sessions in each state, or says what
@@ -683,7 +687,9 @@ bottom tab bar.
       and to the button (`letters.flashes`), each with its own "in sight": the
       Center's lights run only while the Center is seen, the flash while the
       bar is. One flash at a
-      time: of those that come during one, only the last flashes after it. One
+      time: of several at once the first flashes, and of those that come during
+      a flash only the last one flashes after it, however many lights the map
+      still has waiting. One
       that was there when the button is first shown, or made again, isn't
       flashed.
     - With reduced motion there is the colour and the number, no motion. In
@@ -1266,11 +1272,18 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   in the session, never sent by itself); on a locked screen only its
   state. On Android 16 it is promoted as a Live Update with a status chip,
   and with two or more agents its card is about the first one: its title,
-  project, plan and buttons, then, when it has no plan to draw, a short
-  line for each of the next four. The pill takes the colour of the theme's
-  scene when one is vivid enough behind white text, else the accent; the
-  progress bar takes the accent; both change with the theme. Every maker gets the same standard promotion
-  request; One UI shows the pill once "Live notifications for all apps" is
+  project and buttons, with everybody counted in its text. Its bar has one
+  segment per session, the most urgent first, in its state's colour
+  (warning needs you, accent works, danger failed, success is done); over
+  the system's limit of 10, one segment per state as long as its number of
+  sessions. The chip says how many need you ("2 need you") when several
+  do, "Review" for one, else the first one's plan or "Working". The pill
+  takes the theme's warning, darkened only as much as white text needs,
+  while someone in that card needs you; otherwise the colour of the
+  theme's scene when one is vivid enough behind white text, else the
+  accent. One agent's own progress bar takes the accent. They all change
+  with the theme, and hold with the app closed. Every maker gets the same
+  standard promotion request; One UI shows the pill once "Live notifications for all apps" is
   on in Developer options, which Settings › Notifications explains on
   Samsung phones with Android 16 or newer (the app can't read that
   switch reliably). Finished ones stay 15 minutes. An ongoing one ends

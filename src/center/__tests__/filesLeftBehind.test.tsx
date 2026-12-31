@@ -1,4 +1,4 @@
-import { act, within } from '@testing-library/react-native';
+import { act, screen, within } from '@testing-library/react-native';
 
 import { chatKey, ChatWorks } from '../../conversation/chatWork';
 import { AttachedFile } from '../../conversation/files';
@@ -27,4 +27,39 @@ it('a text whose files a restart left behind says so when it shows, and one tap 
   await press(within(home()).getByRole('button', { name: 'Send' }));
   expect(env.prompts()).toEqual(['See the report']);
   await act(async () => env.stop());
+});
+
+describe('a text left for a session that closed while the app was', () => {
+  const left = async () => {
+    const storage = new MemoryStorage();
+    const before = new ChatWorks<PickedImage>({ storage });
+    before.chat(chatKey('box:47471', 'gone')).write('for the form');
+    before.chat(chatKey('box:47471', 'a')).write('for a');
+    await before.flush();
+    mockDrafts = new ChatWorks<PickedImage>({ storage });
+    return bench([s('a', 'Notes', 'working')]);
+  };
+
+  it('is in the new session’s field with why as the Center opens, and the living one’s stays', async () => {
+    const env = await left();
+    await env.mount();
+    expect(field().props.value).toBe('for the form');
+    expect(note()).toHaveTextContent(/This session closed\./);
+    expect(mockDrafts.chat(chatKey('box:47471', 'a')).draft?.text).toBe('for a');
+    await act(async () => env.stop());
+  });
+
+  it('stays in its conversation while that is on screen, and is in the field once the Center is', async () => {
+    const env = await left();
+    const { store } = await env.mount();
+    mockDrafts.chat(chatKey('box:47471', 'gone')).write('for the form');
+    await act(async () => store.open({ machineId: env.boxId, sessionId: 'gone', title: 'Form', cwd: '/home/me/shop' }));
+    await env.change('a', { state: 'idle' });
+    expect(screen.queryByTestId('home')).toBeNull();
+    expect(mockDrafts.chat(chatKey('box:47471', 'gone')).draft?.text).toBe('for the form');
+    await act(async () => store.activate(null));
+    expect(mockDrafts.chat(chatKey('box:47471', 'gone')).draft).toBeNull();
+    expect(field().props.value).toContain('for the form');
+    await act(async () => env.stop());
+  });
 });

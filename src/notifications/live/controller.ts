@@ -2,6 +2,8 @@ import type { GentleLiveModule, LiveLabels, LiveStored } from '../../../modules/
 import { t } from '../../i18n';
 import type { FleetSnapshot, MachineView } from '../../machines/fleet';
 import { systemClock, type Clock, type TimerHandle } from '../../relay/clock';
+import { subscribeTheme, themeNow } from '../../theme/store';
+import { liveColors } from '../look';
 import type { TapTarget } from '../notifier';
 import type { PushLinking } from '../push/controller';
 import { replyOfLiveLink, tapOfLiveLink } from './link';
@@ -65,6 +67,7 @@ export function liveLabels(): LiveLabels {
     keepMs: KEEP_MS,
     replyTtlMs: ANSWER_TTL_MS,
     summaryLines: SUMMARY_LINES,
+    ...liveColors(themeNow().theme),
   };
 }
 
@@ -106,11 +109,9 @@ export class LiveUpdates {
     if (linking) this.listenLinks(linking);
     if (!native) return;
     this.stopped = false;
+    this.stops.push(subscribeTheme(() => void this.label()));
     await this.read();
-    try {
-      await native.liveSetLabels((this.options.labels ?? liveLabels)());
-    } catch {
-    }
+    await this.label();
     this.stops.push(fleet.subscribe(() => this.sync()));
     if (progress) this.stops.push(progress.subscribe(() => this.sync()));
     if (asks) this.stops.push(asks.subscribe(() => this.sync()));
@@ -164,6 +165,13 @@ export class LiveUpdates {
     try {
       const s = await native.liveState();
       this.set({ enabled: s.enabled, canPromote: s.canPromote, promoted: s.promoted });
+    } catch {
+    }
+  }
+
+  private async label(): Promise<void> {
+    try {
+      await this.options.native?.liveSetLabels((this.options.labels ?? liveLabels)());
     } catch {
     }
   }

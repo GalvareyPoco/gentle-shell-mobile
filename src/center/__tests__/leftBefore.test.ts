@@ -1,0 +1,170 @@
+import { chatKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
+import { DRAFTS_KEY } from '../../conversation/drafts';
+import { AttachedFile } from '../../conversation/files';
+import type { PickedImage } from '../../conversation/ui/images';
+import type { MachineView } from '../../machines/fleet';
+import { MemoryStorage } from '../../machines/store';
+import { NO_CAPABILITIES } from '../../relay/capabilities';
+import type { RelayClient } from '../../relay/client';
+import { put } from '../../testing/chatWork';
+import { FakeClock } from '../../testing/fakeClock';
+import { flush } from '../../testing/relayHarness';
+import { Talk } from '../talk';
+
+const CLOSED = 'This session closed.';
+const key = (id: string, subagent?: string) => chatKey('box:47471', id, subagent);
+
+const machine = (ids: string[], over: Partial<MachineView> = {}): MachineView => ({
+  machine: { id: 'm1', name: 'Workstation', host: 'box', port: 47471 } as unknown as MachineView['machine'],
+  state: 'connected',
+  sessions: ids.map((id) => ({ id, title: id })),
+  listed: true,
+  reason: null,
+  capabilities: NO_CAPABILITIES,
+  via: null,
+  unreachable: [],
+  ...over,
+});
+
+async function run(storage: MemoryStorage) {
+  const clock = new FakeClock();
+  const chats = new ChatWorks<PickedImage>({ storage, clock });
+  const talk = new Talk({ chats, clock });
+  const client = { host: 'box', port: 47471, state: 'connected', sessions: [] } as unknown as RelayClient;
+  talk.reach({ client: () => client });
+  await chats.load();
+  await flush();
+  const lists = (ids: string[], over?: Partial<MachineView>) => talk.follow([machine(ids, over)]);
+  const open = (id: string) => talk.choose({ machineId: 'm1', sessionId: id, title: id });
+  const field = () => ({ text: talk.text(NEW_CHAT), note: talk.snapshot().note?.text ?? null });
+  return { chats, talk, lists, open, field };
+}
+
+async function left(...ids: string[]) {
+  const storage = new MemoryStorage();
+  const { chats, talk, lists, open } = await run(storage);
+  lists(ids);
+  for (const id of ids) {
+    open(id);
+    talk.write(key(id), `for ${id}`);
+  }
+  talk.choose(null);
+  await chats.flush();
+  return storage;
+}
+
+describe('a draft left for a session before the app restarted', () => {
+  it('goes to the new session’s field with why once its machine says that it closed, and only once', async () => {
+    const storage = await left('a', 'b');
+    const again = await run(storage);
+    again.lists(['b']);
+    expect(again.field()).toEqual({ text: 'for a', note: CLOSED });
+    expect(again.chats.chat(key('a')).draft).toBeNull();
+    again.talk.write(NEW_CHAT, 'Mine now');
+    again.lists(['b']);
+    expect(again.field()).toEqual({ text: 'Mine now', note: null });
+    await again.chats.flush();
+    const third = await run(storage);
+    third.lists(['b']);
+    expect(third.field()).toEqual({ text: 'Mine now', note: null });
+    third.lists([]);
+    expect(third.field()).toEqual({ text: 'for b\n\nMine now', note: CLOSED });
+  });
+
+  it('goes also when the list came before what was stored was read', async () => {
+    const storage = await left('a');
+    const clock = new FakeClock();
+    const talk = new Talk({ chats: new ChatWorks<PickedImage>({ storage, clock }), clock });
+    talk.follow([machine([])]);
+    expect(talk.text(NEW_CHAT)).toBe('');
+    await flush();
+    expect(talk.text(NEW_CHAT)).toBe('for a');
+    expect(talk.snapshot().note?.text).toBe(CLOSED);
+  });
+
+  it.each([
+    ['is connecting', [machine([], { state: 'connecting' })]],
+    ['is out of reach', [machine([], { state: 'unreachable' })]],
+    ['has no list yet', [machine([], { listed: false })]],
+    ['is not among the machines', []],
+    ['has another address', [machine([], { machine: { id: 'm1', name: 'Workstation', host: 'box', port: 1 } as unknown as MachineView['machine'] })]],
+  ])('stays while its machine %s', async (_what, machines) => {
+    const again = await run(await left('a'));
+    again.talk.follow(machines);
+    expect(again.field()).toEqual({ text: '', note: null });
+    expect(again.talk.text(key('a'))).toBe('for a');
+    again.lists([]);
+    expect(again.field()).toEqual({ text: 'for a', note: CLOSED });
+  });
+
+  it('waits there with why while the field is someone else’s', async () => {
+    const again = await run(await left('a', 'b'));
+    again.open('b');
+    again.lists(['b']);
+    expect(again.talk.snapshot()).toMatchObject({ chosen: { sessionId: 'b' }, note: null });
+    expect([again.talk.text(NEW_CHAT), again.talk.why(NEW_CHAT)]).toEqual(['for a', CLOSED]);
+  });
+
+  it('goes as those of two sessions and of a subagent do, all of them', async () => {
+    const storage = await left('a', 'b');
+    const before = await run(storage);
+    before.chats.chat(key('a', 'helper')).write('for the helper');
+    await before.chats.flush();
+    const again = await run(storage);
+    again.lists([]);
+    expect(again.field().text.split('\n\n').sort()).toEqual(['for a', 'for b', 'for the helper']);
+    expect(again.field().note).toBe(CLOSED);
+  });
+
+  it('says that its files were not kept, also with no text', async () => {
+    const storage = new MemoryStorage();
+    const before = await run(storage);
+    await put(before.chats.chat(key('a')), '', [], [new AttachedFile({ name: 'report.pdf', size: 3, read: async () => 'QUJD', release: () => undefined })]);
+    await before.chats.flush();
+    const again = await run(storage);
+    again.lists([]);
+    expect(again.field()).toEqual({ text: '', note: `${CLOSED} Its images and files weren’t kept.` });
+    expect(again.chats.chat(key('a')).draft).toBeNull();
+  });
+
+  it('is read as 0.1.5 and 0.1.6 stored it, a message on its way included', async () => {
+    const storage = new MemoryStorage();
+    await storage.setItem(
+      DRAFTS_KEY,
+      JSON.stringify([
+        { key: 'no key of ours', text: 'x', editedAt: 1 },
+        { key: NEW_CHAT, text: 'Already here', editedAt: 1 },
+        { key: key('a'), text: 'for a', editedAt: 2 },
+        { key: JSON.stringify(['center', 'out']), text: JSON.stringify([{ text: 'on its way', draft: key('a') }]), editedAt: 4 },
+      ]),
+    );
+    const again = await run(storage);
+    again.lists([]);
+    expect(again.field()).toEqual({ text: 'on its way\n\nfor a\n\nAlready here', note: CLOSED });
+    expect(again.talk.why(NEW_CHAT)).toMatch(/the app closed.*Check the conversation before sending it again/);
+  });
+});
+
+describe('what a conversation’s own composer wrote before the app restarted', () => {
+  it('stays while the session is alive on its machine, with no tab open or with one', async () => {
+    const again = await run(await left('a'));
+    again.lists(['a']);
+    const visit = again.chats.chat(key('a')).enter();
+    again.lists(['a']);
+    visit.leave();
+    again.lists(['a']);
+    expect(again.field()).toEqual({ text: '', note: null });
+    expect(again.talk.text(key('a'))).toBe('for a');
+  });
+
+  it('is not taken from the conversation that shows it, and goes once that one is left', async () => {
+    const again = await run(await left('a'));
+    const visit = again.chats.chat(key('a')).enter();
+    again.lists([]);
+    expect(again.talk.text(key('a'))).toBe('for a');
+    expect(again.field()).toEqual({ text: '', note: null });
+    visit.leave();
+    again.lists([]);
+    expect(again.field()).toEqual({ text: 'for a', note: CLOSED });
+  });
+});

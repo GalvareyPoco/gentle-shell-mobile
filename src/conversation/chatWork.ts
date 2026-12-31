@@ -26,6 +26,20 @@ export function conversationOf(key: string): { machine: string; sessionId: strin
   return key === NEW_CHAT || machine.startsWith('["') || typeof sessionId !== 'string' ? null : { machine, sessionId };
 }
 
+function sessionOf(key: string): { machine: string; sessionId: string } | null {
+  try {
+    const [of] = JSON.parse(key) as string[];
+    return conversationOf(of!.startsWith('["') ? of! : key);
+  } catch {
+    return null;
+  }
+}
+
+export interface Kept {
+  readonly key: string;
+  readonly sessionId: string;
+}
+
 interface Message<I> {
   readonly text: string;
   readonly images: readonly I[];
@@ -57,6 +71,7 @@ export class ChatWork<I = unknown> {
     readonly key: string,
     private readonly store: DraftStore<I>,
     private readonly chat: (key: string) => ChatWork<I>,
+    private readonly came: () => void,
   ) {}
 
   get draft(): Draft<I> | null {
@@ -84,6 +99,10 @@ export class ChatWork<I = unknown> {
     return this.store.isOnItsWay(this.key);
   }
 
+  get waits(): boolean {
+    return this.visit === null && this.heir === null && (this.draft !== null || this.attaching);
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     const offs = [this.store.subscribe(this.key, listener), this.picks.subscribe(listener)];
     return () => offs.forEach((off) => off());
@@ -97,13 +116,15 @@ export class ChatWork<I = unknown> {
     this.store.clear(this.key);
   }
 
-  attach(read: ReadPicked<I>): Promise<void> {
-    return this.picks.add(read);
+  async attach(read: ReadPicked<I>): Promise<void> {
+    await this.picks.add(read);
+    this.came();
   }
 
   notAttached(why: string): void {
     this.tell([why]);
     void this.store.flush();
+    this.came();
   }
 
   stopAttaching = (): void => this.picks.cancel();
@@ -124,6 +145,7 @@ export class ChatWork<I = unknown> {
     this.store.dictated(this.key);
     this.store.change(this.key, { text: state.text });
     void this.store.flush();
+    this.came();
     return caret;
   }
 
@@ -276,6 +298,8 @@ export class ChatWork<I = unknown> {
 export class ChatWorks<I = unknown> {
   private readonly works = new Map<string, ChatWork<I>>();
   private readonly store: DraftStore<I>;
+  private readonly listeners = new Set<() => void>();
+  private kept: readonly (Kept & { machine: string })[] = [];
   private loading: Promise<void> | null = null;
 
   constructor(options: DraftStoreOptions) {
@@ -287,8 +311,23 @@ export class ChatWorks<I = unknown> {
   }
 
   load(): Promise<void> {
-    this.loading ??= this.store.load().then(() => this.works.forEach((work) => work.sayWhy()));
+    this.loading ??= this.store.load().then(() => {
+      this.kept = this.store.written().flatMap((key) => {
+        const of = sessionOf(key);
+        return of ? [{ key, ...of }] : [];
+      });
+      this.works.forEach((work) => work.sayWhy());
+    });
     return this.loading;
+  }
+
+  keptFor({ host, port }: Place): readonly Kept[] {
+    return this.kept.filter(({ machine }) => machine === `${host}:${port}`);
+  }
+
+  onCame(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
   }
 
   get sending(): boolean {
@@ -305,7 +344,7 @@ export class ChatWorks<I = unknown> {
 
   chat = (key: string): ChatWork<I> => {
     let work = this.works.get(key);
-    if (!work) this.works.set(key, (work = new ChatWork(key, this.store, this.chat)));
+    if (!work) this.works.set(key, (work = new ChatWork(key, this.store, this.chat, () => this.listeners.forEach((listener) => listener()))));
     return work;
   };
 }
