@@ -78,6 +78,13 @@ class LiveHoldTest {
     assertNull(rest(was, listOf(entry("m1/b", LiveState.WORKING))))
   }
 
+  @Test fun theRestEndsWithItsTimeOrWhenItsCardIsDismissed() {
+    val rest = LiveLinger("m1/a", 100_000)
+    assertFalse(LiveHold.finished(rest, 50_000))
+    assertTrue(LiveHold.finished(rest, 100_000))
+    assertTrue(LiveHold.finished(rest.copy(dismissed = true), 50_000))
+  }
+
   @Test fun closedFromRecentsTheActiveCardStaysOnlyWithPushRegistered() {
     assertTrue(LiveHold.keptByPush(registered = true, endpoint = "https://ntfy.sh/up1"))
     assertFalse(LiveHold.keptByPush(registered = true, endpoint = null))

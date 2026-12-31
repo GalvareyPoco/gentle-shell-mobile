@@ -223,9 +223,10 @@ object LiveNotifier {
 
   private fun checkRest(context: Context, turn: Int) {
     synchronized(lock) {
-      val rest = linger ?: return
       if (turn != watch) return
-      if (!LiveHold.over(rest, SystemClock.elapsedRealtime())) {
+      val rest = noticed(context) ?: return
+      linger = rest
+      if (!LiveHold.finished(rest, SystemClock.elapsedRealtime())) {
         watchRest(context, rest)
         return
       }

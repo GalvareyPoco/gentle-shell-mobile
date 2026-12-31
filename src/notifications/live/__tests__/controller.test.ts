@@ -10,7 +10,7 @@ import { PhoneNotifications } from '../../service';
 import { LiveUpdates } from '../controller';
 import type { OpenAsk } from '../asks';
 import type { LiveStored } from '../../../../modules/gentle-unifiedpush';
-import { KEEP_MS, REPOST_MS } from '../model';
+import { BACK_MS, KEEP_MS, REPOST_MS } from '../model';
 import { FakeLive } from '../../../testing/notifications/live/fakes';
 import { flush } from '../../../testing/relayHarness';
 import { themeChanged, themeNow } from '../../../theme/store';
@@ -365,6 +365,23 @@ it('ends an ongoing one 15 minutes after its machine went out of reach, and post
   expect(native.ended).toEqual(['m1/s1']);
   set('waiting');
   expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs']);
+});
+
+it('after the phone slept past those 15 minutes, gives its machine a minute to answer before it ends', async () => {
+  const { native, fleet, clock, set } = await setup();
+  fleet.set([m1([], { state: 'unreachable', listed: false })]);
+  const awake = clock.now.bind(clock);
+  clock.now = () => awake() + 8 * 60 * 60 * 1000;
+  fleet.set([m1([], { state: 'connecting', listed: false })]);
+  expect(native.ended).toEqual([]);
+  clock.advance(BACK_MS - 1);
+  expect(native.ended).toEqual([]);
+  set('working');
+  clock.advance(KEEP_MS);
+  expect(native.ended).toEqual([]);
+  fleet.set([m1([], { state: 'unreachable', listed: false })]);
+  clock.advance(KEEP_MS);
+  expect(native.ended).toEqual(['m1/s1']);
 });
 
 it('posts a long-running one again before the phone would drop it', async () => {

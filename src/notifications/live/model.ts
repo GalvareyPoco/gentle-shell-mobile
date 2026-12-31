@@ -18,6 +18,10 @@ export interface OpenAsk {
 }
 
 export const KEEP_MS = 15 * 60 * 1000;
+export const BACK_MS = 60 * 1000;
+const LATE_MS = 5 * 1000;
+
+export const awayFrom = (since: number, now: number): number => (now - since - KEEP_MS > LATE_MS ? now - KEEP_MS + BACK_MS : since);
 export const REPOST_MS = 60 * 60 * 1000;
 export const ANSWER_TTL_MS = 5 * 60 * 1000;
 export const SUMMARY_ROWS = 5;
@@ -114,7 +118,7 @@ export function stepLive(prev: LiveMap, machines: readonly MachineView[], progre
   for (const [key, was] of prev) {
     if (next.has(key) || !known.has(was.machineId)) continue;
     if (!ongoing(was.state)) next.set(key, was);
-    else if (!listed.has(was.machineId)) next.set(key, { ...was, awaySince: was.awaySince ?? now });
+    else if (!listed.has(was.machineId)) next.set(key, { ...was, awaySince: awayFrom(was.awaySince ?? now, now) });
   }
   for (const [key, entry] of next) if (expired(entry, now)) next.delete(key);
   return next;

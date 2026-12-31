@@ -36,7 +36,7 @@
       android:foregroundServiceType="specialUse">
       <property
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-        android:value="Keeps the connection to the person's own computers while a coding agent works there, so the ongoing notification about it stays current. Runs only while an agent works or waits for an answer." />
+        android:value="Keeps the connection to the person's own computers while a coding agent works there, so the ongoing notification about it stays current. Runs only while an agent works or waits for an answer, and up to 15 minutes after the last one, in case it goes on." />
     </service>
   </application>
 </manifest>

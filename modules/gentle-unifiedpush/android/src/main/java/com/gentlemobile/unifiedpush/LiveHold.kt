@@ -50,6 +50,8 @@ object LiveHold {
 
   fun over(linger: LiveLinger, elapsed: Long): Boolean = elapsed >= linger.until - SLACK_MS
 
+  fun finished(linger: LiveLinger, elapsed: Long): Boolean = linger.dismissed || over(linger, elapsed)
+
   fun nextCheck(linger: LiveLinger, elapsed: Long): Long = (linger.until - elapsed).coerceIn(0, CHECK_MS)
 
   fun wakeIn(ms: Double): Long = if (ms.isNaN()) 0 else ceil(ms.coerceIn(0.0, WAKE_LIMIT_MS.toDouble())).toLong()

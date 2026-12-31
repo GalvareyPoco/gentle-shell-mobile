@@ -10,7 +10,7 @@ import type { PushLinking } from '../push/controller';
 import { LiveBackground, type LiveBackgroundOptions } from './background';
 import { knownFromLists } from './listed';
 import { replyOfLiveLink, tapOfLiveLink } from './link';
-import { aliasesOf, ANSWER_TTL_MS, endsAt, KEEP_MS, noticeOf, ongoing, reached, REPOST_MS, stepLive, SUMMARY_LINES, type LiveEntry, type LiveMap, type LiveProgress, type OpenAsk } from './model';
+import { aliasesOf, ANSWER_TTL_MS, awayFrom, endsAt, KEEP_MS, noticeOf, ongoing, reached, REPOST_MS, stepLive, SUMMARY_LINES, type LiveEntry, type LiveMap, type LiveProgress, type OpenAsk } from './model';
 
 export interface LiveState {
   supported: boolean;
@@ -229,7 +229,7 @@ export class LiveUpdates {
       const machine = machineOf(stored, machines);
       const entry = this.entries.get(key);
       if (machine && !reached(machine)) {
-        item.awaySince ??= now;
+        item.awaySince = awayFrom(item.awaySince ?? now, now);
         if (entry || now < item.awaySince + KEEP_MS) continue;
       } else if (machine && machine.sessions === item.before) {
         delete item.awaySince;
