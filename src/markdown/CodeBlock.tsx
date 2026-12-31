@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { languageLabel } from '../conversation/display';
 import { useT } from '../i18n';
@@ -10,6 +10,7 @@ import { Glyph } from '../theme/Glyph';
 import { Copyable, HeldText } from '../ui/Copyable';
 import { highlight, type TokenKind } from './highlight';
 import { themed, useTheme } from '../theme/store';
+import { SideScroll } from '../ui/SideScroll';
 
 export const COPY_RESET_MS = 1600;
 
@@ -77,7 +78,7 @@ export function CodeBlock({ code, lang, clock }: { code: string; lang: string; c
         )}
         <CopyButton code={code} clock={clock} />
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={codeStyles.scroll}>
+      <SideScroll showsHorizontalScrollIndicator={false} contentContainerStyle={codeStyles.scroll}>
         <HeldText testID="code-body" style={codeStyles.body}>
           {lines
             ? lines.map((tokens, i) => (
@@ -92,7 +93,7 @@ export function CodeBlock({ code, lang, clock }: { code: string; lang: string; c
               ))
             : code}
         </HeldText>
-      </ScrollView>
+      </SideScroll>
     </Copyable>
   );
 }

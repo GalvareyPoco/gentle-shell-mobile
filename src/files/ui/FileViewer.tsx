@@ -14,6 +14,7 @@ import { Spinner } from '../../ui/motion';
 import { useAsync } from '../../ui/useAsync';
 import { MAX_LINES, READ_LIMIT, classifyFile, formatSize, gutterWidth, isMarkdown } from '../view';
 import { themed, useTheme } from '../../theme/store';
+import { SideScroll } from '../../ui/SideScroll';
 
 export function FileViewer({ machineId, path, line }: { machineId: string; path: string; line?: number }) {
   useTheme();
@@ -120,7 +121,7 @@ function Viewer({ client, path, line }: { client: RelayClient; path: string; lin
           <Markdown text={shown.text} />
         </ScrollView>
       ) : (
-        <ScrollView horizontal style={styles.well} contentContainerStyle={styles.wide}>
+        <SideScroll style={styles.well} contentContainerStyle={styles.wide}>
           <FlatList
             testID="file-lines"
             data={shown.lines}
@@ -145,7 +146,7 @@ function Viewer({ client, path, line }: { client: RelayClient; path: string; lin
               </View>
             )}
           />
-        </ScrollView>
+        </SideScroll>
       )}
     </View>
   );

@@ -1,10 +1,11 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { useT, type TextKey } from '../i18n';
 import { alpha, codeSize, colors, space, type } from '../theme';
 import { DIFF_ROWS, type DiffRow, unifiedRows, type DiffKind } from './diff';
 import { themed, useTheme } from '../theme/store';
 import { gutterWidth } from '../files/view';
+import { SideScroll } from '../ui/SideScroll';
 
 const LABEL: Record<DiffKind, TextKey> = { add: 'files.viewer.status_added', del: 'native.diff.removed', ctx: 'session.composer.context_title', gap: 'native.diff.hunk' };
 const SIGN: Record<DiffKind, string> = { add: '+', del: '−', ctx: ' ', gap: '' };
@@ -44,7 +45,7 @@ export function DiffView({ data }: { data: { diff: string; truncated?: boolean }
   return (
     <View style={styles.wrap}>
       {rows.length ? (
-        <ScrollView testID="diff-scroll" horizontal showsHorizontalScrollIndicator style={styles.block}>
+        <SideScroll testID="diff-scroll" showsHorizontalScrollIndicator style={styles.block}>
           <View style={styles.lines}>
             {rows.map((row, i) => (
               <View key={i} style={[styles.row, styles[`${row.kind}Row`]]}>
@@ -60,7 +61,7 @@ export function DiffView({ data }: { data: { diff: string; truncated?: boolean }
               </View>
             ))}
           </View>
-        </ScrollView>
+        </SideScroll>
       ) : (
         <Text style={styles.note}>{t('native.diff.none')}</Text>
       )}

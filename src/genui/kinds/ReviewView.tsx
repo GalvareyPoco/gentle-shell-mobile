@@ -25,6 +25,7 @@ import { Chip, ErrorText, styles as parts, useSend } from '../ui/parts';
 import type { KindProps } from './props';
 import { themed, useTheme } from '../../theme/store';
 import { baseKey, claimReviewKeys, holdsReviewKeys, type KeyPress, noteHardwareKey, releaseReviewKeys, useNativeKeys } from '../../shell/keys';
+import { SideScroll } from '../../ui/SideScroll';
 
 const K = (key: string) => key as TextKey;
 
@@ -48,7 +49,7 @@ function numbered(lines: DiffLine[], oldStart: number, newStart: number) {
 function Diff({ lines, oldStart = 1, newStart = 1 }: { lines: DiffLine[]; oldStart?: number; newStart?: number }) {
   useTheme();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.diff}>
+    <SideScroll showsHorizontalScrollIndicator={false} style={styles.diff}>
       <View style={styles.diffLines}>
         {numbered(lines, oldStart, newStart).map((l, i) => (
           <View key={i} style={[styles.line, l.kind === 'add' && styles.add, l.kind === 'del' && styles.del]}>
@@ -61,7 +62,7 @@ function Diff({ lines, oldStart = 1, newStart = 1 }: { lines: DiffLine[]; oldSta
           </View>
         ))}
       </View>
-    </ScrollView>
+    </SideScroll>
   );
 }
 
