@@ -158,6 +158,10 @@ export class DraftStore<I = unknown> {
     return this.drafts.get(key) ?? null;
   }
 
+  written(): string[] {
+    return [...this.drafts].filter(([, draft]) => draft.text !== '' || fileNames(draft).length > 0).map(([key]) => key);
+  }
+
   subscribe(key: string, watcher: () => void): () => void {
     const watchers = this.watchers.get(key) ?? new Set();
     this.watchers.set(key, watchers.add(watcher));

@@ -284,6 +284,12 @@ and the session id, and a subagent's id for what is written about it.
   a text still on its way.
 - `close`: a session that closed hands its text to another chat. What is on
   its way goes there only if it is refused, with why.
+- `waits`: it holds something, no conversation has it on screen and it isn't
+  being handed over by `close` already.
+- `ChatWorks.keptFor(machine)`: the chats, with their session, that had
+  something when what was stored was read. `ChatWorks.onCame`: something picked
+  or dictated, or why it couldn't be, reached a chat. The Command center uses
+  both to bring back what is left under the key of a session that closed.
 
 The unsent text is saved under `gentle-shell-mobile/drafts/v1` 600 ms after
 the last edit (debounced), at once when the screen unmounts, and when the app

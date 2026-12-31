@@ -107,7 +107,7 @@ class GentleUnifiedPushModule : Module() {
     }
 
     AsyncFunction("liveSetLabels") { labels: Map<String, Any?> ->
-      LiveStore(context).labels = LiveLabels.of(labels)
+      if (LiveStore(context).setLabels(LiveLabels.of(labels)) && LiveNotifier.canPromote()) LiveNotifier.recolor(context)
     }
 
     AsyncFunction("liveUpdate") { notice: Map<String, Any?> ->

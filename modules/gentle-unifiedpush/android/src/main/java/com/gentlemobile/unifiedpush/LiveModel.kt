@@ -44,6 +44,43 @@ object LiveAsk {
   fun of(wire: Any?): String? = (wire as? String)?.takeIf { it == CONFIRM || it == CHOICE || it == TEXT }
 }
 
+data class LiveColors(
+  val needs: String? = null,
+  val failed: String? = null,
+  val working: String? = null,
+  val done: String? = null,
+  val needsPill: String? = null,
+) {
+  fun of(state: LiveState): Int? =
+    argb(
+      when (state) {
+        LiveState.NEEDS -> needs
+        LiveState.FAILED -> failed
+        LiveState.WORKING -> working
+        LiveState.DONE -> done
+      },
+    )
+
+  val pill: Int? get() = argb(needsPill)
+
+  private fun argb(hex: String?): Int? = hex?.let { (0xFF000000L or it.drop(1).toLong(16)).toInt() }
+
+  companion object {
+    fun of(map: Map<String, Any?>): LiveColors {
+      fun color(name: String): String? = (map[name] as? String)?.takeIf { PushStore.COLOR.matches(it) }
+      return LiveColors(
+        needs = color("colorNeeds"),
+        failed = color("colorFailed"),
+        working = color("colorWorking"),
+        done = color("colorDone"),
+        needsPill = color("colorNeedsPill"),
+      )
+    }
+  }
+}
+
+data class LiveSegment(val length: Int, val color: Int?)
+
 data class LiveLabels(
   val working: String = "Working",
   val needs: String = "Review",
@@ -70,7 +107,44 @@ data class LiveLabels(
   val keepMs: Long = 15 * 60 * 1000L,
   val replyTtlMs: Long = 5 * 60 * 1000L,
   val summaryLines: Int = 9,
+  val colors: LiveColors = LiveColors(),
 ) {
+  fun stored(): Map<String, Any> {
+    val out = mutableMapOf<String, Any>(
+      "working" to working,
+      "needs" to needs,
+      "done" to done,
+      "failed" to failed,
+      "needsLine" to needsLine,
+      "doneLine" to doneLine,
+      "failedLine" to failedLine,
+      "open" to open,
+      "approve" to approve,
+      "deny" to deny,
+      "answer" to answer,
+      "replyHint" to replyHint,
+      "summaryAgents" to summaryAgents,
+      "summaryNeedsOne" to summaryNeedsOne,
+      "summaryNeedsMany" to summaryNeedsMany,
+      "summaryWorking" to summaryWorking,
+      "summaryFailed" to summaryFailed,
+      "summaryDoneOne" to summaryDoneOne,
+      "summaryDoneMany" to summaryDoneMany,
+      "summaryMore" to summaryMore,
+      "channel" to channel,
+      "channelDescription" to channelDescription,
+      "keepMs" to keepMs,
+      "replyTtlMs" to replyTtlMs,
+      "summaryLines" to summaryLines,
+    )
+    colors.needs?.let { out["colorNeeds"] = it }
+    colors.failed?.let { out["colorFailed"] = it }
+    colors.working?.let { out["colorWorking"] = it }
+    colors.done?.let { out["colorDone"] = it }
+    colors.needsPill?.let { out["colorNeedsPill"] = it }
+    return out
+  }
+
   fun chip(state: LiveState): String =
     when (state) {
       LiveState.WORKING -> working
@@ -122,6 +196,7 @@ data class LiveLabels(
         keepMs = number("keepMs", d.keepMs),
         replyTtlMs = number("replyTtlMs", d.replyTtlMs),
         summaryLines = number("summaryLines", d.summaryLines.toLong()).coerceAtMost(LINES_LIMIT).toInt(),
+        colors = LiveColors.of(map),
       )
     }
   }
@@ -160,11 +235,10 @@ data class LiveCard(
   val lead: LiveEntry,
   val text: String,
   val chip: String,
-  val lines: List<String>,
-  val progress: LiveEntry?,
+  val segments: List<LiveSegment>,
+  val accent: Int?,
 ) {
   val title: String get() = lead.title
-  val expanded: String get() = (listOf(text) + lines).joinToString("\n")
   val actions: List<LiveAction> get() = lead.actions.filter { it != LiveAction.OPEN } + LiveAction.OPEN
 }
 
@@ -232,8 +306,7 @@ object LiveModel {
 
   const val COMPACT_CHARS = 80
 
-  private const val CARD_LINES = 4
-  private const val CARD_LINE_CHARS = 40
+  private const val SEGMENTS_LIMIT = 10
 
   fun pushActions(state: LiveState, question: String?): List<LiveAction> =
     when {
@@ -269,34 +342,27 @@ object LiveModel {
 
   fun promotionExtras(promoted: Boolean): Map<String, Boolean> = if (promoted) mapOf(EXTRA_REQUEST_PROMOTED_ONGOING to true) else emptyMap()
 
-  private fun shortened(line: String): String {
-    if (line.length <= CARD_LINE_CHARS) return line
-    val cut = line.take(CARD_LINE_CHARS - 1)
-    return (if (cut.last().isHighSurrogate()) cut.dropLast(1) else cut).trimEnd() + "…"
-  }
-
-  private fun cardLines(others: List<LiveEntry>, labels: LiveLabels): List<String> {
-    val lines = others.take(CARD_LINES).map { e ->
-      val state = if (e.state == LiveState.WORKING) "" else labels.chip(e.state)
-      shortened(listOf(state, projectNameOf(e), e.title).filter { it.isNotEmpty() }.joinToString(" · "))
+  private fun segments(sorted: List<LiveEntry>, colors: LiveColors): List<LiveSegment> =
+    if (sorted.size <= SEGMENTS_LIMIT) {
+      sorted.map { LiveSegment(1, colors.of(it.state)) }
+    } else {
+      sorted.groupBy { it.state }.map { (state, same) -> LiveSegment(same.size, colors.of(state)) }
     }
-    val more = others.size - lines.size
-    return if (more > 0) lines + count(labels.summaryMore, more) else lines
-  }
 
   private fun card(entries: List<LiveEntry>, labels: LiveLabels): LiveCard {
     val lead = entries.first()
-    val lines = cardLines(entries.drop(1), labels)
+    val segments = segments(entries, labels.colors)
     val project = projectNameOf(lead)
+    val others = countsText(entries.filter { it.state != lead.state }, labels)
     fun join(vararg parts: String): String = parts.filter { it.isNotEmpty() }.joinToString(" · ")
     if (lead.state == LiveState.NEEDS) {
       val needs = entries.count { it.state == LiveState.NEEDS }
-      return LiveCard(lead, join(project, labels.needs, if (needs > 1) count(labels.summaryNeedsMany, needs) else ""), labels.needs, lines, null)
+      val chip = if (needs > 1) count(labels.summaryNeedsMany, needs) else labels.needs
+      return LiveCard(lead, join(project, chip, others), chip, segments, labels.colors.pill)
     }
     val working = count(labels.summaryWorking, entries.count { it.state == LiveState.WORKING })
-    if (!lead.hasProgress) return LiveCard(lead, join(working, project), labels.working, lines, null)
-    val others = countsText(entries.filter { it.state != LiveState.WORKING }, labels)
-    return LiveCard(lead, join(working, project, others), "${lead.done}/${lead.total}", lines, lead)
+    val chip = if (lead.hasProgress) "${lead.done}/${lead.total}" else labels.working
+    return LiveCard(lead, join(working, project, others), chip, segments, null)
   }
 
   fun expandedText(s: LiveSummary): String = s.text + "\n" + s.lines.joinToString("\n")

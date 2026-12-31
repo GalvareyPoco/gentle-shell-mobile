@@ -529,10 +529,10 @@ class LiveModelTest {
     assertEquals(listOf(LiveAction.OPEN), actions(working, entry("m1/v", LiveState.WORKING, 1)))
   }
 
-  @Test fun theCardLeadsWithItsSessionAndExpandsToTheOthers() {
+  @Test fun theCardLeadsWithItsSessionAndCountsTheOthers() {
     val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, "Docs"), entry("m1/b", LiveState.NEEDS, 2, "Fix login")), labels)!!
     assertEquals("m1/b", s.card.lead.key)
-    assertEquals("mac · Review\nmac · Docs", s.card.expanded)
+    assertEquals("mac · Review · 1 working", s.card.text)
     val planned = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3, done = 8, total = 10), entry("m1/b", LiveState.WORKING, 2)), labels)!!
     assertEquals("8/10", planned.card.chip)
     assertEquals("Working", planned.chip)
@@ -541,7 +541,89 @@ class LiveModelTest {
   @Test fun aCardWithNoProjectNamedLeavesItOut() {
     val s = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 3).copy(machineName = ""), entry("m1/b", LiveState.WORKING, 2)), labels)!!
     assertEquals("2 working", s.card.text)
-    val unnamed = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 1, "Docs").copy(machineName = "", text = ""), entry("m1/b", LiveState.NEEDS, 2)), labels)!!
-    assertEquals(listOf("Docs"), unnamed.card.lines)
+    val asking = LiveModel.summary(listOf(entry("m1/a", LiveState.WORKING, 1), entry("m1/b", LiveState.NEEDS, 2).copy(machineName = "")), labels)!!
+    assertEquals("Review · 1 working", asking.card.text)
+  }
+
+  private val colors = mapOf("colorNeeds" to "#e5c07b", "colorFailed" to "#E06C75", "colorWorking" to "#f095c8", "colorDone" to "#8ccf7e", "colorNeedsPill" to "#8b754b")
+  private val colored = LiveLabels.of(colors)
+  private val needs = 0xFFE5C07B.toInt()
+  private val failed = 0xFFE06C75.toInt()
+  private val working = 0xFFF095C8.toInt()
+  private val done = 0xFF8CCF7E.toInt()
+
+  private fun card(labels: LiveLabels, vararg states: LiveState): LiveCard =
+    LiveModel.summary(states.mapIndexed { i, state -> entry("m1/s$i", state, i.toLong(), done = 1, total = 5) }, labels)!!.card
+
+  @Test fun theBarHasASegmentPerSessionInItsStatesColourTheMostUrgentFirst() {
+    val card = card(colored, LiveState.DONE, LiveState.WORKING, LiveState.FAILED, LiveState.NEEDS, LiveState.WORKING)
+    assertEquals(listOf(LiveSegment(1, needs), LiveSegment(1, working), LiveSegment(1, working), LiveSegment(1, failed), LiveSegment(1, done)), card.segments)
+  }
+
+  @Test fun theBarKeepsASegmentPerSessionUpToTheSystemsLimit() {
+    val ten = listOf(LiveState.NEEDS, LiveState.FAILED) + List(8) { LiveState.WORKING }
+    assertEquals(listOf(LiveSegment(1, needs)) + List(8) { LiveSegment(1, working) } + LiveSegment(1, failed), card(colored, *ten.toTypedArray()).segments)
+  }
+
+  @Test fun overTheSystemsLimitTheBarHasASegmentPerStateAsLongAsItsSessions() {
+    val eleven = listOf(LiveState.DONE, LiveState.NEEDS, LiveState.FAILED, LiveState.DONE) + List(7) { LiveState.WORKING }
+    assertEquals(listOf(LiveSegment(1, needs), LiveSegment(7, working), LiveSegment(1, failed), LiveSegment(2, done)), card(colored, *eleven.toTypedArray()).segments)
+    assertEquals(listOf(LiveSegment(11, working)), card(colored, *Array(11) { LiveState.WORKING }).segments)
+  }
+
+  @Test fun theChipSaysHowManyNeedYouWhenSeveralDo() {
+    assertEquals("Review", card(labels, LiveState.NEEDS, LiveState.WORKING).chip)
+    assertEquals("2 need you", card(labels, LiveState.NEEDS, LiveState.NEEDS, LiveState.WORKING).chip)
+    assertEquals("3 te necesitan", card(labels.copy(summaryNeedsMany = "{count} te necesitan"), LiveState.NEEDS, LiveState.NEEDS, LiveState.NEEDS).chip)
+    assertEquals("1/5", card(labels, LiveState.WORKING, LiveState.WORKING).chip)
+  }
+
+  @Test fun theAccentIsTheNeedsPillOnlyWhileSomeoneNeedsYou() {
+    assertEquals(0xFF8B754B.toInt(), card(colored, LiveState.WORKING, LiveState.NEEDS).accent)
+    assertNull(card(colored, LiveState.WORKING, LiveState.WORKING, LiveState.FAILED).accent)
+  }
+
+  @Test fun aColourThatIsNotRrggbbIsIgnored() {
+    for (bad in listOf("red", "#fff", "#e5c07b80", "e5c07b", "#e5c07g", " #e5c07b", "#e5c07b\n", "", 7, null)) {
+      val card = card(LiveLabels.of(colors + mapOf("colorNeeds" to bad, "colorNeedsPill" to bad)), LiveState.NEEDS, LiveState.WORKING)
+      assertEquals("$bad", listOf(LiveSegment(1, null), LiveSegment(1, working)), card.segments)
+      assertNull("$bad", card.accent)
+    }
+  }
+
+  @Test fun labelsStoredByAnOlderVersionHaveNoColoursAndLeaveTodaysAccent() {
+    val card = card(LiveLabels.of(mapOf("working" to "Trabajando", "needs" to "Revisar", "keepMs" to 900_000)), LiveState.NEEDS, LiveState.WORKING)
+    assertEquals("Revisar", card.chip)
+    assertEquals(listOf(LiveSegment(1, null), LiveSegment(1, null)), card.segments)
+    assertNull(card.accent)
+  }
+
+  @Test fun whatIsStoredGivesTheSameLabelsAndColoursBack() {
+    val own = colored.copy(working = "Trabajando", channelDescription = "Agentes", keepMs = 1, replyTtlMs = 2, summaryLines = 3)
+    assertEquals(own, LiveLabels.of(own.stored()))
+    assertEquals("#e5c07b", own.stored()["colorNeeds"])
+    assertEquals(labels, LiveLabels.of(labels.stored()))
+  }
+
+  @Test fun aNewThemesColoursRepaintTheSummaryOnlyWhileItIsShowing() {
+    val both = listOf(entry("m1/a", LiveState.WORKING, 1), entry("m1/b", LiveState.NEEDS, 2))
+    val next = LiveLabels.of(colors + ("colorNeeds" to "#112233"))
+    assertNotEquals(colored.colors, next.colors)
+    assertEquals(colored.colors, colored.copy(working = "Trabajando").colors)
+    val shown = LiveModel.repaint(true, both, setOf(LiveModel.SUMMARY_KEY), next).summary!!
+    assertEquals(listOf(LiveSegment(1, 0xFF112233.toInt()), LiveSegment(1, working)), shown.card.segments)
+    val dismissed = LiveModel.repaint(true, both, emptySet(), next)
+    assertNull(dismissed.summary)
+    assertEquals(emptyList<LiveEntry>(), dismissed.post)
+  }
+
+  @Test fun theColoursChangeOnlyTheAndroid16Card() {
+    val one = listOf(entry("m1/a", LiveState.NEEDS, 1, done = 1, total = 5), entry("m1/b", LiveState.DONE, 2))
+    assertEquals(LiveModel.plan(false, one, "m1/a", emptyList(), LiveLabels()), LiveModel.plan(false, one, "m1/a", emptyList(), colored))
+    val several = one + entry("m1/c", LiveState.NEEDS, 3)
+    val plain = LiveModel.summary(several, LiveLabels())!!
+    assertEquals(plain, LiveModel.summary(several, colored)!!.copy(card = plain.card))
+    assertEquals("Review", plain.chip)
+    assertEquals("m1/a", plain.progress?.key)
   }
 }
