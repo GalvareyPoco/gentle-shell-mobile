@@ -70,7 +70,7 @@ afterEach(async () => {
 
 let round = 0;
 
-async function shell(ids: [string, string] = [`form-${++round}`, `docs-${round}`]) {
+async function shell(ids: [string, string, ...string[]] = [`form-${++round}`, `docs-${round}`]) {
   const [first, second] = ids;
   const transport = new FakeTransport({ schedule: (fn) => queueMicrotask(fn) });
   const session = (id: string) => ({ id, title: `The ${id}`, cwd: '/home/me/shop', state: 'idle', since: 1 });
@@ -154,7 +154,7 @@ const HELPER = { id: 'helper', agent: 'worker', task: 'Tests', state: 'running' 
 
 describe('what 0.1.5 left stored', () => {
   it('is read: the texts, the names of files, a subagent’s text and what was on its way', async () => {
-    const env = await shell(['kept', 'files']);
+    const env = await shell(['kept', 'files', 'going']);
     expect(composer().props.value).toBe('Written in 0.1.5');
     expect(await visit(env, env.docs)).toBe('See the report');
     expect(screen.getByRole('alert')).toHaveTextContent('These files were attached but not sent, and they were not kept: report.pdf. Attach them again.');

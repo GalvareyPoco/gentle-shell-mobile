@@ -1,9 +1,9 @@
 import { Platform } from 'react-native';
 
-import { parseTheme } from '../../theme/palette';
+import { blend, contrast, parseTheme } from '../../theme/palette';
 import { themeChanged } from '../../theme/store';
-import { THEMES } from '../../theme/themes';
-import { notificationColor, pillColor } from '../look';
+import { DEFAULT_THEME, THEMES } from '../../theme/themes';
+import { liveColors, notificationColor, pillColor } from '../look';
 import { CHANNEL_ID, expoNotifier, REMINDER_CHANNEL_ID } from '../notifier';
 
 jest.mock('expo-notifications', () => {
@@ -95,6 +95,23 @@ describe('expoNotifier', () => {
     expect(pillColor('Honu Lagoon')).toBe('#1d7ad8');
     expect(pillColor('Sakura Dusk')).toBe('#8c4a5e');
     for (const name of ['Aurora', 'Cloud Drift', 'Moonlit', 'Gentle', 'Studio Light', 'No Such Theme']) expect(pillColor(name)).toBe(notificationColor(name));
+  });
+
+  it('gives each state of the live bar the theme’s own colour, as #rrggbb', () => {
+    for (const theme of THEMES) {
+      const roles = parseTheme(theme);
+      const { colorNeeds, colorFailed, colorWorking, colorDone } = liveColors(theme.name);
+      expect([colorNeeds, colorFailed, colorWorking, colorDone]).toEqual([roles.warning, roles.danger, roles.accent, roles.success].map((c) => c.toLowerCase()));
+      for (const color of Object.values(liveColors(theme.name))) expect(color).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(liveColors('No Such Theme')).toEqual(liveColors(DEFAULT_THEME));
+  });
+
+  it.each(THEMES.map((t) => t.name))('gives the pill that needs you the theme’s warning, darkened only as much as white text needs: %s', (name) => {
+    const { colorNeeds, colorNeedsPill } = liveColors(name);
+    const steps = Array.from({ length: 101 }, (_, i) => blend(colorNeeds, '#000000', i / 100).toLowerCase());
+    expect(contrast(colorNeedsPill, '#FFFFFF')).toBeGreaterThanOrEqual(4);
+    expect(colorNeedsPill).toBe(steps.find((color) => contrast(color, '#FFFFFF') >= 4));
   });
 
   it('falls back to the default theme’s accent for a theme it does not know', () => {

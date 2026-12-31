@@ -80,7 +80,7 @@ describe('the combined summary by project (shared fixture)', () => {
         more: s!.more,
         progress: s!.progress?.key ?? null,
         target: s!.target?.key ?? null,
-        card: { ...s!.card, progress: s!.card.progress?.key ?? null },
+        card: s!.card,
       }).toEqual(c.expected);
       const ids = (c.entries as FixtureEntry[]).map((e) => e.machineId);
       for (const line of [s!.title, s!.text, ...s!.lines]) for (const id of ids) expect(line).not.toContain(id);

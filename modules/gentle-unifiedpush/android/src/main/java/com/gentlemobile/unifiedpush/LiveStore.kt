@@ -29,34 +29,14 @@ class LiveStore(context: Context) {
         LiveLabels()
       }
     set(value) {
-      val json = JSONObject()
-        .put("working", value.working)
-        .put("needs", value.needs)
-        .put("done", value.done)
-        .put("failed", value.failed)
-        .put("needsLine", value.needsLine)
-        .put("doneLine", value.doneLine)
-        .put("failedLine", value.failedLine)
-        .put("open", value.open)
-        .put("approve", value.approve)
-        .put("deny", value.deny)
-        .put("answer", value.answer)
-        .put("replyHint", value.replyHint)
-        .put("summaryAgents", value.summaryAgents)
-        .put("summaryNeedsOne", value.summaryNeedsOne)
-        .put("summaryNeedsMany", value.summaryNeedsMany)
-        .put("summaryWorking", value.summaryWorking)
-        .put("summaryFailed", value.summaryFailed)
-        .put("summaryDoneOne", value.summaryDoneOne)
-        .put("summaryDoneMany", value.summaryDoneMany)
-        .put("summaryMore", value.summaryMore)
-        .put("channel", value.channel)
-        .put("channelDescription", value.channelDescription)
-        .put("keepMs", value.keepMs)
-        .put("replyTtlMs", value.replyTtlMs)
-        .put("summaryLines", value.summaryLines)
-      prefs.edit().putString("labels", json.toString()).commit()
+      prefs.edit().putString("labels", JSONObject(value.stored()).toString()).commit()
     }
+
+  fun setLabels(next: LiveLabels): Boolean {
+    val before = labels.colors
+    labels = next
+    return next.colors != before
+  }
 
   fun entries(now: Long = System.currentTimeMillis()): List<LiveEntry> =
     all().filter { !LiveModel.expired(it, now) }
