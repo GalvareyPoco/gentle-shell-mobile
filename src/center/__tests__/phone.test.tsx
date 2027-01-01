@@ -249,6 +249,29 @@ describe('a session’s sheet', () => {
     expect(note()).toHaveTextContent(/^Sent to “Broke the build”/);
   });
 
+  it('keeps a place of one height for what came of it, before, while and after it is said', async () => {
+    const env = await phone(EVERY(), { asks: { ask: [{ ...COLOR, options: ['Red', 'Blue'], own: undefined }] } });
+    await press(rows()[0]);
+    const place = () => inSheet().getByTestId('center-note-place');
+    const { height } = styleOf(place());
+    expect(height).toBeGreaterThanOrEqual(32);
+    expect(within(place()).queryByTestId('center-note')).toBeNull();
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'Hurry');
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask', 'Date'] });
+    try {
+      await press(inSheet().getByRole('button', { name: 'Send' }));
+      expect(within(place()).getByTestId('center-note')).toHaveTextContent(/Its question still waits for your answer\.$/);
+      expect(styleOf(place()).height).toBe(height);
+      expect(inSheet().getAllByRole('button', { name: 'Open session' })).toHaveLength(1);
+      await act(async () => void jest.advanceTimersByTime(8000));
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(within(place()).queryByTestId('center-note')).toBeNull();
+    expect(styleOf(place()).height).toBe(height);
+    expect(env.prompts()).toEqual(['Hurry']);
+  });
+
   it('of a subagent goes to its session and tells the same', async () => {
     await phone();
     await press(within(home()).getAllByTestId('center-agent')[0]);

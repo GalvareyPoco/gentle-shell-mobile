@@ -512,7 +512,7 @@ describe('other records', () => {
 
   it('a snapshot keeps the queue while the turn runs and drops it once the turn has settled (back from the background)', () => {
     const queued = apply(empty(), [{ type: 'agent_start' }, { type: 'queue_update', steering: ['a'], followUp: [] }]);
-    const running = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: true } }), { now: T0, previous: queued });
+    const running = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: true, pendingMessageCount: 1 } }), { now: T0, previous: queued });
     expect(running.agent.queue).toEqual([{ kind: 'steering', text: 'a' }]);
     const settled = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: false } }), { now: T0, previous: queued });
     expect(settled.agent.queue).toEqual([]);

@@ -11,6 +11,7 @@ import type {
   Question,
   QuestionKind,
   QuestionOption,
+  QueuedMessage,
   ToolItem,
   ToolStatus,
   TranscriptImage,
@@ -168,7 +169,7 @@ export function emptyTranscript(): TranscriptState {
   };
 }
 
-export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: TranscriptState; since?: number | null }): TranscriptState {
+export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: TranscriptState; since?: number | null; queue?: QueuedMessage[] }): TranscriptState {
   const previous = options.previous ?? emptyTranscript();
   const messages = Array.isArray(snapshot.messages) ? snapshot.messages.map(rec) : [];
   const state = rec(snapshot.state);
@@ -201,7 +202,7 @@ export function loadSnapshot(snapshot: Rec, options: { now: number; previous?: T
       startedAt: streaming ? (options.since ?? options.now) : null,
       model: modelOf(state.model),
       thinkingLevel: present(state.thinkingLevel) ? state.thinkingLevel : null,
-      queue: queueOnSnapshot(previous.agent.queue, streaming),
+      queue: queueOnSnapshot(options.queue ?? previous.agent.queue, streaming, items, num(state.pendingMessageCount)),
     },
     lastUsage: previous.lastUsage,
     diagnostics: previous.diagnostics,

@@ -243,7 +243,9 @@ xcrun simctl launch booted com.gentlemobile.app
   Send now asks first, as it cancels it
   (`queuedPhotos.ts`, in memory only: Pi lists its queue as text), and the
   composer says so when a message came from another device or before the
-  app restarted. A queued message whose answer is lost is not put back if
+  app restarted. The server tells its queue only when it changes, so the
+  last one listed is kept there too, by machine and session, and shown again
+  when the conversation is opened again. A queued message whose answer is lost is not put back if
   the queue or the conversation shows it; otherwise it comes back saying
   it may have been sent. What comes back after the conversation is left
   waits in its draft. Any file can be attached (`files.ts`), `/reload`
@@ -659,7 +661,9 @@ bottom.
   session wrote or got.
 - **The sheet** (`CenterSheet.tsx`, the shared `BottomSheet`): a row or a card
   opens it over the map, which stays where it was. It has its own field, Open
-  session and Later at its bottom. The next question comes in the same sheet,
+  session and Later at its bottom. What came of the last action has a place of
+  its own there, two lines high also when empty (`TalkPlace`, in the panel of
+  wide windows too; a longer one scrolls), so the answers never move. The next question comes in the same sheet,
   and it closes when none is left. Closing it gives the field at the bottom
   back to who it wrote to, with what was written there; what was written in the
   sheet is there when it opens again, and when its session closes meanwhile it

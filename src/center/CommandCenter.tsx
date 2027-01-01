@@ -21,7 +21,7 @@ import { useKeyboardLift } from '../ui/keyboard';
 import { useAttention, useCenter, useLetters, useTalk } from './context';
 import { useDestination, useUnread } from './destination';
 import { useSessionDetails, useSubagentDetails, type PanelDetails } from './details';
-import { Field, TalkLine } from './Field';
+import { Field, TalkLine, TalkPlace } from './Field';
 import { useHeard, type Heard } from './heard';
 import { useNames } from './live/names';
 import type { Message } from './live/traffic';
@@ -346,6 +346,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       <DraftOffer chats={talk.chats} to={place} machines={view.machines} />
     </>
   );
+  const said = note ?? (why ? { kind: 'refused' as const, text: why } : null);
   const talkPart = (
     <View style={styles.talk}>
       {bare ? (
@@ -355,7 +356,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
       ) : null}
       <Field {...fieldTo(dock, inWords)} target={nameOf(dock)} unseenBy={unseenBy} onTarget={askWho} shown={shownHere} inSight={shownHere && !asksWho && !saying} dictates />
       {dock ? null : aboutNew}
-      <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
+      <TalkPlace note={said} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );
   const panelPart = bare ? (
@@ -416,7 +417,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
     </>
   );
   const saidByQuestion = standing === 'passing' || (!!inSheet && standing === 'going');
-  const talkLine = <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={going && !saidByQuestion} asking={asking} onOpen={openSession} onUndo={undo} onOver={over} />;
+  const line = { note: said, sending: going && !saidByQuestion, asking, onOpen: openSession, onUndo: undo, onOver: over };
   const spoken = !!note || !!why || going;
   const phonePart = (
     <>
@@ -441,7 +442,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           names={whoNames}
           dock={
             <>
-              {!inSheet && spoken ? talkLine : lastPart}
+              {!inSheet && spoken ? <TalkLine {...line} /> : lastPart}
               {dock ? null : aboutNew}
               <WriteCard {...fieldTo(dock, null)} to={{ name: nameOf(dock), onPress: askWho }} unseenBy={null} shown={shownHere && !inSheet} inSight={shownHere && !inSheet && !asksWho && !saying} dictates={!inSheet} />
             </>
@@ -466,7 +467,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           way={turn.way}
           field={
             <>
-              {spoken ? talkLine : null}
+              <TalkPlace {...line} here={chosen} />
               <WriteCard {...fieldTo(inSheet, inWords)} to={null} unseenBy={unseenBy} shown={shownHere} inSight={shownHere && !asksWho} dictates />
             </>
           }

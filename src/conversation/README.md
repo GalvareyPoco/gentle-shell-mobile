@@ -36,9 +36,11 @@ the screen in `ui/` renders `ConversationSession.view`.
   photos end sent once or back in the composer with a note: after a lost
   answer it looks for the message in the queue and the transcript first.
   Once the screen is left, what comes back goes to the draft.
-- `queuedPhotos.ts`: the photos of the messages this app queued, per
-  session, kept while the screen is closed (`queuedPhotosOf`), and when each is
-  forgotten.
+- `queuedPhotos.ts`: the queue last listed and the photos of the messages
+  this app queued, per machine and session, kept while the screen is closed or
+  the app is drawn again (`queuedPhotosOf`), and when each is forgotten. A
+  snapshot says only how many wait (`pendingMessageCount`, and some agents not
+  even that): `queueOnSnapshot` drops what was delivered meanwhile.
 - `tools.ts`: how a tool step reads in one line (`summarize`, the info chip).
 - `relayPort.ts`: the relay interface the session needs.
 - `plan.ts`: the agent's plan, the latest `todo` call's tasks, counted as

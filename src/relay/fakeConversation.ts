@@ -99,7 +99,7 @@ export class FakeConversation {
       type: 'snapshot',
       session,
       messages: [...this.messages],
-      state: { isStreaming: this.running, sessionFile: `/home/me/.pi/agent/sessions/${session}.jsonl`, ...this.controls.state },
+      state: { isStreaming: this.running, pendingMessageCount: this.steering.length + this.followUps.length, sessionFile: `/home/me/.pi/agent/sessions/${session}.jsonl`, ...this.controls.state },
       questions: [...this.questions.values()],
       ...(!paging && this.earlier.length ? { historyBefore: `e${this.earlier.length}` } : {}),
     };

@@ -448,6 +448,18 @@ describe('the field', () => {
     expect(home()).toBeTruthy();
   });
 
+  wideIt('keeps one height for the line of counts and for what came of a message', async () => {
+    await center();
+    const height = () => StyleSheet.flatten(within(home()).getByTestId('center-note-place').props.style).height;
+    const before = height();
+    expect(before).toBeGreaterThanOrEqual(32);
+    await press(card('Broke the build'));
+    await fireEvent.changeText(field(), 'Try again');
+    await press(send());
+    expect(within(within(home()).getByTestId('center-note-place')).getByTestId('center-note')).toBeTruthy();
+    expect(height()).toBe(before);
+  });
+
   it('says that a question still waits after writing to who asks', async () => {
     const env = await center();
     await act(async () => void env.host.conversation('new').command({ type: 'prompt', message: 'x' }));

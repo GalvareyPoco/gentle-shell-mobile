@@ -519,7 +519,7 @@ export class ConversationSession {
         this.haveSnapshot = true;
         this.snapshotted = true;
         this.requests.forgetRun();
-        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince(message.messages) });
+        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince(message.messages), queue: this.photos.listed });
         turnKeeperOf(this.relay, this.session).forget();
         this.awayAt = null;
         this.stopping &&= transcript.agent.working;
@@ -607,6 +607,7 @@ export class ConversationSession {
       next.restarting === this._view.restarting
     )
       return;
+    if (next.transcript.agent.queue !== this._view.transcript.agent.queue) this.photos.listed = next.transcript.agent.queue;
     this._view = next;
     for (const listener of [...this.listeners]) listener(next);
   }
