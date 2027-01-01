@@ -6,6 +6,7 @@ import { ago } from '../inbox/grouping';
 import { alpha, colors, space, type } from '../theme';
 import { BottomSheet } from '../ui/BottomSheet';
 import { Ico } from '../ui/Lucide';
+import { workColor } from '../ui/states';
 import type { NoticeItem } from './notices';
 import { themed, useTheme } from '../theme/store';
 
@@ -27,7 +28,7 @@ export function NoticesSheet({ items, onOpen, onClose }: { items: NoticeItem[]; 
         </View>
       ) : (
         items.map((item) => {
-          const color = item.kind === 'needs' ? colors.warning : colors.danger;
+          const color = workColor(item.kind);
           const title = item.session.title.trim() || t('native.session.untitled');
           const when = ago(item.session.since, now);
           return (

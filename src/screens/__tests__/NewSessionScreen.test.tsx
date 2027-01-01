@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
-import { chatKey, NEW_CHAT } from '../../conversation/chatWork';
+import { CenterContext, createCenter } from '../../center/context';
+import { chatKey, closedKey, NEW_CHAT } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { resetLanguageForTest, setLanguageForTest } from '../../i18n/store';
@@ -30,9 +31,13 @@ async function form(cwd?: string, onOpened: (...args: string[]) => void = () => 
   fleet.start();
   stop = () => fleet.stop();
   await pump();
+  const center = createCenter(new MemoryStorage());
+  center.destination.choose({ machineId: box.id, root: cwd ?? '~', name: 'chosen' });
   await render(
     <FleetProvider fleet={fleet}>
-      <NewSessionScreen machineId={box.id} cwd={cwd} onOpened={onOpened} onHome={onHome} />
+      <CenterContext.Provider value={center}>
+        <NewSessionScreen onOpened={onOpened} onHome={onHome} />
+      </CenterContext.Provider>
     </FleetProvider>,
   );
   await pump();
@@ -61,6 +66,16 @@ describe('the New session form', () => {
     } finally {
       resetLanguageForTest();
     }
+  });
+
+  it('keeps “Open here” in view: outside of everything that scrolls, over the gesture bar', async () => {
+    await form();
+    const holders: { scrolls: boolean; paddingBottom?: unknown }[] = [];
+    for (let view = screen.getByLabelText('Open a session in me').parent; view; view = view.parent) {
+      holders.push({ scrolls: view.type === 'RCTScrollView', ...(StyleSheet.flatten(view.props.style as object) as object) });
+    }
+    expect(holders.filter((one) => one.scrolls)).toEqual([]);
+    expect(screen.getByLabelText('First message')).toBeTruthy();
   });
 
   it('starts at ~ with no folder given', async () => {
@@ -101,6 +116,22 @@ describe('the New session form', () => {
     const started = appChats().chat(chatKey('box:47471', 'fake-1'));
     expect(started.draft?.images).toEqual([photo]);
     started.clear();
+  });
+
+  it('can’t restore a closed session’s draft while the new session’s message is on its way', async () => {
+    const closed = closedKey(chatKey('box:47471', 'gone'));
+    const work = appChats().chat(NEW_CHAT);
+    work.write('Being sent');
+    const held = work.hold()!;
+    appChats().chat(closed).write('Orphan');
+    await form('/home/me/shop');
+    const restore = () => screen.getByRole('button', { name: 'Restore' });
+    expect(restore().props.accessibilityState).toMatchObject({ disabled: true });
+    await act(async () => held.arrived());
+    expect(restore().props.accessibilityState).not.toMatchObject({ disabled: true });
+    await fireEvent.press(restore());
+    expect(screen.getByLabelText('First message').props.value).toBe('Orphan');
+    work.clear();
   });
 
   it('puts a text that comes back ahead of what is written, and keeps both', async () => {

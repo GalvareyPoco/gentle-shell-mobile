@@ -23,7 +23,7 @@ describe('AgentsDock', () => {
     const asked = relay.sent('desktop').map((m) => JSON.parse(String(m.payload))).filter((p) => p.method === 'get_subagent_thread');
     expect(asked[0].params).toEqual({ id: 'sa-1' });
     expect(screen.getByText('Looking at the checkout form')).toBeTruthy();
-    expect(screen.getByText('running')).toBeTruthy();
+    expect(screen.getByText('working')).toBeTruthy();
 
     await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Stop' })));
     await pump();

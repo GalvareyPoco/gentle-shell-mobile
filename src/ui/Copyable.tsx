@@ -1,6 +1,7 @@
 import * as Clipboard from 'expo-clipboard';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, type AccessibilityActionEvent, type PressableProps, type TextProps } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent, type PressableProps, type TextProps } from 'react-native';
+import { GestureDetector, useLongPressGesture } from 'react-native-gesture-handler';
 
 import { useT } from '../i18n';
 import { asRead } from '../markdown/asRead';
@@ -13,6 +14,7 @@ import { SelectableText } from './SelectableText';
 import { useOpenSheet } from './SheetHost';
 
 const HIDE_MS = 50;
+const HOLD_MS = 500;
 
 interface Held {
   hold(): void;
@@ -31,14 +33,14 @@ export function HeldText(props: TextProps) {
   return <Text {...held?.spoken} {...props} />;
 }
 
-export interface CopyableProps extends Omit<PressableProps, 'onLongPress' | 'children'> {
+export interface CopyableProps extends Pick<PressableProps, 'testID' | 'accessible' | 'accessibilityRole' | 'accessibilityLabel' | 'accessibilityHint' | 'onPress' | 'style'> {
   text: string;
   markdown?: boolean;
   mono?: boolean;
   children: ReactNode;
 }
 
-export function Copyable({ text, markdown, mono, accessible = false, children, ...rest }: CopyableProps) {
+export function Copyable({ text, markdown, mono, accessible = false, onPress, style, children, ...rest }: CopyableProps) {
   const t = useT();
   const answer = useContext(AnswerContext);
   const openSheet = useOpenSheet();
@@ -71,11 +73,23 @@ export function Copyable({ text, markdown, mono, accessible = false, children, .
       },
     };
   }, [text, answer, markdown, mono, openSheet, t]);
+  const holding = useLongPressGesture(
+    useMemo(() => ({ minDuration: HOLD_MS, enabled: !!held, runOnJS: true, disableReanimated: true, onActivate: () => held?.hold() }), [held]),
+  );
+  const own = { accessible, focusable: accessible, ...(accessible ? held?.spoken : null), ...rest };
   return (
     <HeldContext.Provider value={held}>
-      <Pressable accessible={accessible} focusable={accessible} {...(accessible ? held?.spoken : null)} {...rest} onLongPress={held?.hold}>
-        {children}
-      </Pressable>
+      <GestureDetector gesture={holding}>
+        {onPress ? (
+          <Pressable {...own} onPress={onPress} style={style}>
+            {children}
+          </Pressable>
+        ) : (
+          <View {...own} collapsable={false} style={typeof style === 'function' ? style({ pressed: false }) : style}>
+            {children}
+          </View>
+        )}
+      </GestureDetector>
       {inPlace?.(() => setInPlace(null))}
     </HeldContext.Provider>
   );

@@ -1,6 +1,9 @@
 import { render, screen, within } from '@testing-library/react-native';
 import { StyleSheet, Text, type TextStyle } from 'react-native';
 
+import { t } from '../../../i18n';
+import type { StatusIcon } from '../../../controls/chips';
+import { StatusIcons } from '../../../controls/StatusIcons';
 import { ActivityLine } from '../ActivityLine';
 
 const flat = (style: unknown) => StyleSheet.flatten(style as TextStyle) as TextStyle;
@@ -29,5 +32,21 @@ describe('the composer’s status bar with little room', () => {
     const tool = screen.getByText('Read src/a/very/long/path.ts');
     expect(tool.props.numberOfLines).toBe(1);
     expect(flat(screen.getByTestId('activity-tool').props.style)).toMatchObject({ flex: 1, minWidth: 0 });
+  });
+
+  it.each([0, 1, 12])('keeps “needs you” whole with %i queued: the status icons make room, not the word', async (queued) => {
+    await render(line({ waits: true, queued, tool: 'Read src/a/very/long/path.ts' }));
+    expect(within(screen.getByTestId('activity-word')).getByText('✿ needs you…')).toBeTruthy();
+    const left = flat(screen.getByTestId('activity-now').props.style);
+    expect(left).toMatchObject({ flexShrink: 0 });
+    expect([left.flex, left.flexWrap]).toEqual([undefined, undefined]);
+    expect(flat(screen.getByTestId('activity-side').props.style)).toMatchObject({ flexShrink: 1, minWidth: 0 });
+    expect(screen.queryByTestId('activity-tool')).toBeNull();
+    expect(screen.getByText('status')).toBeTruthy();
+  });
+
+  it('the status icons that don’t fit drop whole', async () => {
+    await render(<StatusIcons icons={[{ kind: 'tools', glyph: 'eye', label: 'Tools', tone: 'muted', text: '', textTone: 'muted' } as unknown as StatusIcon]} onOpen={() => undefined} />);
+    expect(flat(screen.getByLabelText(t('native.controls.session_status')).props.style)).toMatchObject({ flexWrap: 'wrap', overflow: 'hidden', flexShrink: 1, minWidth: 0, height: 24 });
   });
 });

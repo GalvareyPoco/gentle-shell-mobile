@@ -16,6 +16,10 @@ export class RelayRequestError extends Error {
   }
 }
 
+export function unanswered(error: unknown): boolean {
+  return error instanceof RelayRequestError && error.kind !== 'host';
+}
+
 export function notDone(error: unknown): boolean {
   return error instanceof RelayRequestError && (error.kind === 'host' || error.kind === 'unsupported' || error.kind === 'not-connected');
 }

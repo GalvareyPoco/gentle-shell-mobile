@@ -168,7 +168,7 @@ describe('what is shown', () => {
     t.emitSame();
     t.set('idle');
     await flush();
-    expect(t.notifier.presented.map((n) => n.body)).toEqual(['Finished · mac']);
+    expect(t.notifier.presented.map((n) => n.body)).toEqual(['Done · mac']);
     t.service.stop();
   });
 
@@ -187,7 +187,7 @@ describe('what is shown', () => {
     await flush();
     expect(t.notifier.presented.map((n) => [n.id, n.body])).toEqual([
       ['m1/a', 'Needs you · mac'],
-      ['m1/b', 'Stopped with an error · mac'],
+      ['m1/b', 'Failed · mac'],
     ]);
     t.service.stop();
   });
@@ -327,7 +327,7 @@ describe('a machine that was out of reach', () => {
     t.machines(box(now, AWAY));
     t.machines(box(now));
     await flush();
-    expect(said(t)).toEqual([['a', 'Needs you · mac'], ['b', 'Stopped with an error · mac'], ['d', 'Finished · mac']]);
+    expect(said(t)).toEqual([['a', 'Needs you · mac'], ['b', 'Failed · mac'], ['d', 'Done · mac']]);
     t.service.stop();
   });
 

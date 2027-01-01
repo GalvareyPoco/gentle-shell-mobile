@@ -8,6 +8,7 @@ import { keyOf, type TabsState } from '../state/tabs';
 import type { Remembered } from '../state/workspaces';
 import type { ScreenRoute } from './routes';
 import { CONNECTION_WORDS, folderName, normalizeFolder, sidebarWorkspaces, type WorkspaceData } from './sidebar';
+import { workWord, type WorkState } from '../ui/states';
 
 export function fuzzyScore(query: string, text: string): number | null {
   if (!query) return 0;
@@ -130,7 +131,9 @@ export const GENTLE_GROUP = 'Gentle Shell';
 
 const PAGE_ICONS: Record<string, PaletteIcon> = { general: 'settings', appearance: 'sparkles', agents: 'shield-check' };
 
-const STATUS: Record<string, TextKey> = { working: 'palette.activity.working', waiting: 'native.status.waiting', idle: 'bots.state.idle', error: 'bots.state.failed' };
+const STATUS: Record<string, WorkState> = { working: 'working', waiting: 'needs', error: 'failed' };
+
+const statusWord = (state: string): string => (state === 'idle' ? t('bots.state.idle') : STATUS[state] ? workWord(t, STATUS[state]) : '');
 
 export function paletteRows(
   query: string,
@@ -264,7 +267,7 @@ function machineRows(needle: string, machines: readonly MachineView[]): PaletteR
         key: `session:${view.machine.id}/${s.id}`,
         icon: 'message-square',
         title,
-        meta: connected ? (STATUS[s.state ?? ''] ? t(STATUS[s.state ?? '']) : '') : t('palette.machines.not_connected'),
+        meta: connected ? statusWord(s.state ?? '') : t('palette.machines.not_connected'),
         detail: t('palette.machines.on', name),
         group: GROUPS.machines,
         action: { kind: 'session', machineId: view.machine.id, sessionId: s.id, title, cwd: s.cwd },

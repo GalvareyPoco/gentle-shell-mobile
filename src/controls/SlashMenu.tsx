@@ -12,10 +12,10 @@ export function SlashMenu({ matches, onPick }: { matches: readonly SlashCommand[
   useTheme();
   const t = useT();
   return (
-    <Appear>
-      <View accessibilityLabel={t('session.slash.section')} style={styles.menu}>
+    <Appear style={styles.gives}>
+      <View accessibilityLabel={t('session.slash.section')} style={[styles.menu, styles.gives]}>
         <Text style={styles.section}>{t('session.slash.section')}</Text>
-        <ScrollView style={styles.list} keyboardShouldPersistTaps="always">
+        <ScrollView testID="slash-list" style={styles.list} keyboardShouldPersistTaps="always">
           {matches.map((c) => (
             <Pressable
               key={c.name}
@@ -38,9 +38,10 @@ export function SlashMenu({ matches, onPick }: { matches: readonly SlashCommand[
 }
 
 const styles = themed(() => StyleSheet.create({
-  menu: { padding: 4, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  gives: { flexShrink: 1, minHeight: 0 },
+  menu: { overflow: 'hidden', padding: 4, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   section: { paddingHorizontal: space.gap, paddingVertical: 4, fontSize: type.meta, fontWeight: '700', letterSpacing: 1, color: colors.muted, textTransform: 'uppercase' },
-  list: { maxHeight: MENU_HEIGHT },
+  list: { flexGrow: 0, flexShrink: 1, maxHeight: MENU_HEIGHT },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.inset, minHeight: 40, paddingHorizontal: space.gap, borderRadius: radius.row },
   name: { flexShrink: 0, color: colors.accent, fontFamily: type.monoFamily, fontSize: type.tab },
   description: { flex: 1, color: colors.muted, fontSize: type.tab },

@@ -8,7 +8,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
 cd "$repo"
 pnpm install
-scripts/rust-android.sh
+pnpm rust:android
 CI=1 npx expo prebuild --platform android --no-install
 (cd android && mise exec -- ./gradlew assembleDebug -PreactNativeArchitectures="$ABIS")
 echo "APK: $repo/android/app/build/outputs/apk/debug/app-debug.apk"

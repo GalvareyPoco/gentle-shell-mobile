@@ -3,13 +3,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { t, useT } from '../../i18n';
 import { contextTone } from '../../conversation/display';
+import { AGENT_NAMES } from '../../relay/agents';
+import type { SessionAgent } from '../../relay/protocol';
 import { alpha, colors, space, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { IslandSheet } from '../IslandSheet';
 import { useWriteCancel } from '../useWriteCancel';
 import { Button } from '../../ui/common';
 import type { SessionControls, SessionStats } from '../controls';
-import { ErrorText, Eyebrow, message } from './parts';
+import { ErrorText, Eyebrow, Hint, message } from './parts';
 import { themed, useTheme } from '../../theme/store';
 
 export function formatTokens(tokens: number): string {
@@ -24,15 +26,18 @@ export function contextAdvice(percent: number): string {
   return t('session.composer.advice_hint');
 }
 
+const CANNOT_COMPACT = /can't compact this conversation/;
+
 const TONE = themed(() => ({ success: colors.success, warning: colors.warning, danger: colors.danger }));
 
-export function ContextSheet({ controls, stats, autoCompaction, onClose }: { controls: SessionControls; stats: SessionStats; autoCompaction: boolean | null; onClose(): void }) {
+export function ContextSheet({ controls, stats, autoCompaction, runsOn, onClose }: { controls: SessionControls; stats: SessionStats; autoCompaction: boolean | null; runsOn?: SessionAgent; onClose(): void }) {
   useTheme();
   const tr = useT();
   const [compacting, setCompacting] = useState(false);
   const cancel = useWriteCancel();
   const [details, setDetails] = useState(false);
   const [error, setError] = useState('');
+  const [cannotCompact, setCannotCompact] = useState(false);
 
   useEffect(() => {
     void controls.readStats();
@@ -44,7 +49,8 @@ export function ContextSheet({ controls, stats, autoCompaction, onClose }: { con
     try {
       await controls.compact(cancel());
     } catch (e) {
-      setError(message(e));
+      if (runsOn && CANNOT_COMPACT.test(message(e))) setCannotCompact(true);
+      else setError(message(e));
     }
     setCompacting(false);
   };
@@ -84,18 +90,24 @@ export function ContextSheet({ controls, stats, autoCompaction, onClose }: { con
         <Text style={styles.advice}>{contextAdvice(percent)}</Text>
         <Text style={styles.advice}>{tr('session.composer.advice_instruction')}</Text>
       </View>
-      <Button kind="primary" label={compacting ? tr('session.composer.compacting_button') : tr('session.composer.compact_now')} accessibilityLabel={tr('session.composer.compact_now')} disabled={compacting} onPress={compact} />
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityLabel={tr('session.composer.auto_compact')}
-        accessibilityState={{ checked: autoCompaction === true, disabled: autoCompaction == null }}
-        disabled={autoCompaction == null}
-        onPress={toggleAuto}
-        style={[styles.check, autoCompaction == null && { opacity: 0.5 }]}
-      >
-        <View style={[styles.box, autoCompaction && styles.boxOn]}>{autoCompaction ? <Glyph name="check" color={colors.bg} size={11} strokeWidth={3} /> : null}</View>
-        <Text style={styles.checkText}>{tr('session.composer.auto_compact')}</Text>
-      </Pressable>
+      {runsOn && cannotCompact ? (
+        <Hint>{tr('native.agent.no_compaction', { agent: AGENT_NAMES[runsOn] })}</Hint>
+      ) : (
+        <Button kind="primary" label={compacting ? tr('session.composer.compacting_button') : tr('session.composer.compact_now')} accessibilityLabel={tr('session.composer.compact_now')} disabled={compacting} onPress={compact} />
+      )}
+      {runsOn ? null : (
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityLabel={tr('session.composer.auto_compact')}
+          accessibilityState={{ checked: autoCompaction === true, disabled: autoCompaction == null }}
+          disabled={autoCompaction == null}
+          onPress={toggleAuto}
+          style={[styles.check, autoCompaction == null && { opacity: 0.5 }]}
+        >
+          <View style={[styles.box, autoCompaction && styles.boxOn]}>{autoCompaction ? <Glyph name="check" color={colors.bg} size={11} strokeWidth={3} /> : null}</View>
+          <Text style={styles.checkText}>{tr('session.composer.auto_compact')}</Text>
+        </Pressable>
+      )}
       <Pressable accessibilityRole="button" accessibilityLabel={tr('session.composer.session_info')} accessibilityState={{ expanded: details }} onPress={() => setDetails((d) => !d)} style={styles.toggle}>
         <Glyph name={details ? 'chevron-down' : 'chevron-right'} color={colors.muted} size={12} />
         <Text style={styles.toggleText}>{tr('session.composer.session_info')}</Text>

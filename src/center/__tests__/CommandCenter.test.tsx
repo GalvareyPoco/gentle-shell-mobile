@@ -164,21 +164,21 @@ describe('a session that finished', () => {
   phoneIt('is to review on its card while it hasn’t been opened, and opening it takes it off', async () => {
     const env = await center({ box: [s('busy', 'Write the notes', 'working', 1)] });
     await env.change('busy', { state: 'idle' });
-    expect(within(home()).getByRole('button', { name: 'Review: 1' })).toBeTruthy();
-    expect(cards('Workstation')).toEqual([expect.stringMatching(/^Write the notes, shop, finished/)]);
+    expect(within(home()).getByRole('button', { name: 'Done: 1' })).toBeTruthy();
+    expect(cards('Workstation')).toEqual([expect.stringMatching(/^Write the notes, shop, done/)]);
     await press(card('Write the notes'));
     await press(within(panel()).getByRole('button', { name: 'Open session' }));
     await act(async () => env.store.activate(null));
     await pump();
     expect(cards('Workstation')).toEqual([]);
-    expect(within(home()).getByRole('button', { name: 'Review: 0' })).toBeTruthy();
+    expect(within(home()).getByRole('button', { name: 'Done: 0' })).toBeTruthy();
   });
 
   wideIt('shows while it hasn’t been opened, and opening it takes it off', async () => {
     const env = await center({ box: [s('busy', 'Write the notes', 'working', 1)] });
     await env.change('busy', { state: 'idle' });
-    expect(within(home()).getByText('1 FINISHED')).toBeTruthy();
-    expect(names('center-finished')).toEqual(['Write the notes, Workstation · shop, finished']);
+    expect(within(home()).getByText('1 DONE')).toBeTruthy();
+    expect(names('center-finished')).toEqual(['Write the notes, Workstation · shop, done']);
     expect(env.center.attention.snapshot().finished).toEqual([tabKey(env.boxId, 'busy')]);
     await press(within(home()).getByTestId('center-finished'));
     await press(within(panel()).getByRole('button', { name: 'Open session' }));
@@ -196,8 +196,8 @@ describe('a session that finished', () => {
     await env.change('mine', { state: 'idle' });
     await act(async () => tabs.activate(null));
     await pump();
-    if (WIDE) expect(names('center-finished')).toEqual(['Write the notes, Workstation · shop, finished']);
-    else expect(cards('Workstation').map((c) => c.split(',').slice(0, 3).join())).toEqual(['Write the notes, shop, finished']);
+    if (WIDE) expect(names('center-finished')).toEqual(['Write the notes, Workstation · shop, done']);
+    else expect(cards('Workstation').map((c) => c.split(',').slice(0, 3).join())).toEqual(['Write the notes, shop, done']);
   });
 });
 
@@ -400,14 +400,15 @@ describe('a session closed anywhere', () => {
     expect(names('center-card')).toEqual([]);
   });
 
-  it('while chosen gives the text back to the field, with nobody chosen', async () => {
+  it('while chosen offers its text apart from the field, with nobody chosen', async () => {
     const env = await center();
     await press(card('Write the notes'));
     await fireEvent.changeText(field(), 'Half a thought');
     await env.change('busy', null);
     expect(target().props.accessibilityLabel).toMatch(/^New session/);
-    expect(field().props.value).toBe('Half a thought');
-    expect(note()).toHaveTextContent('This session closed.');
+    expect(field().props.value).toBe('');
+    expect(within(screen.getByTestId('draft-offer')).getByText('Half a thought')).toBeTruthy();
+    expect(note()).toHaveTextContent('The session “Write the notes” closed.');
     expect(names('center-asks')).toHaveLength(2);
   });
 });
@@ -445,6 +446,18 @@ describe('the field', () => {
     expect(env.prompts()).toEqual([['bad', 'Try again']]);
     expect(env.store.snapshot()).toMatchObject({ tabs: [], active: null });
     expect(home()).toBeTruthy();
+  });
+
+  wideIt('keeps one height for the line of counts and for what came of a message', async () => {
+    await center();
+    const height = () => StyleSheet.flatten(within(home()).getByTestId('center-note-place').props.style).height;
+    const before = height();
+    expect(before).toBeGreaterThanOrEqual(32);
+    await press(card('Broke the build'));
+    await fireEvent.changeText(field(), 'Try again');
+    await press(send());
+    expect(within(within(home()).getByTestId('center-note-place')).getByTestId('center-note')).toBeTruthy();
+    expect(height()).toBe(before);
   });
 
   it('says that a question still waits after writing to who asks', async () => {
@@ -507,7 +520,8 @@ describe('the field', () => {
     await pump();
     expect(env.prompts()).toEqual([]);
     expect(env.transport.sent('open')).toEqual([]);
-    expect(field().props.value).toBe('For the notes only');
+    expect(field().props.value).toBe('');
+    expect(within(screen.getByTestId('draft-offer')).getByText('For the notes only')).toBeTruthy();
   });
 
   it('keeps what is written with each recipient, also after leaving the screen', async () => {
@@ -704,7 +718,7 @@ describe('in Spanish', () => {
     setLanguageForTest('es');
     await center();
     expect(home().props.accessibilityLabel).toBe('Command center');
-    if (WIDE) expect(within(home()).getByTestId('center-totals')).toHaveTextContent('2 para ti · 1 con error · 1 trabajando · 1 sin actividad · 1 en reposo');
+    if (WIDE) expect(within(home()).getByTestId('center-totals')).toHaveTextContent('2 te necesitan · 1 con error · 1 trabajando · 1 sin actividad · 1 en reposo');
     if (WIDE) expect(within(home()).getByText('2 sesiones te necesitan')).toBeTruthy();
     expect(field().props.placeholder).toBe('Dale un objetivo o pregunta qué está pasando');
     await press(within(home()).getAllByTestId('center-asks')[0]);

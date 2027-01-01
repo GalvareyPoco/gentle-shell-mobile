@@ -1,6 +1,7 @@
 import { busyText } from '../controls/controls';
 import { linkFailure, LinkNotLiveError, WRITE_LIVE_LIMIT_MS, WriteCancelledError, type DesktopLink, type WriteCancel } from '../controls/desktopLink';
 import { t } from '../i18n';
+import { AGENT_NAMES, agentOf } from '../relay/agents';
 import { errorText, readConfig, StoreWriter, writeOutcome, writeRevisionOf, type ConfigState, type StoreOperation, type Unwritten, type WriteKind, type WriteTarget } from '../settings/desktopConfig';
 import {
   changeCount,
@@ -299,10 +300,13 @@ export class ProfilesWork {
     } catch (error) {
       if (!live()) return false;
       const failure = linkFailure(error, this.link);
+      const agent = agentOf(this.link.relay, this.link.session);
       this.update({
         loadError:
           failure.kind === 'unserved'
-            ? t('profiles.error.remote_unserved', { machine })
+            ? agent
+              ? t('native.agent.no_profiles', { agent: AGENT_NAMES[agent] })
+              : t('profiles.error.remote_unserved', { machine })
             : failure.kind === 'down'
               ? t('profiles.error.remote_down', { machine })
               : `${t('profiles.error.cannot_open_prefix')} ${failure.message}`,

@@ -20,6 +20,7 @@ export interface Flow {
   device: { code: string; uri: string } | null;
   prompt: { id: number; prompt: AuthPrompt } | null;
   finished: { ok: true } | { ok: false; error: string } | null;
+  install?: true;
 }
 
 export interface LoginState {
@@ -214,7 +215,17 @@ export class LoginSession {
   begin(provider: ProviderInfo, oauth: boolean): void {
     if (this.state.stopping || this.state.flow) return;
     if (!this.input({ type: 'login', provider: provider.id, authType: oauth ? 'oauth' : 'api_key' })) return;
-    this.set({ flow: { seq: ++this.flows, providerId: provider.id, provider: provider.name, log: [], authUrl: null, device: null, prompt: null, finished: null } });
+    this.set({ flow: this.newFlow(provider) });
+  }
+
+  install(provider: ProviderInfo): void {
+    if (this.state.stopping || this.state.flow || !this.state.providers.some((p) => p.id === provider.id && p.install)) return;
+    if (!this.input({ type: 'install', provider: provider.id })) return;
+    this.set({ flow: { ...this.newFlow(provider), install: true } });
+  }
+
+  private newFlow(provider: ProviderInfo): Flow {
+    return { seq: ++this.flows, providerId: provider.id, provider: provider.name, log: [], authUrl: null, device: null, prompt: null, finished: null };
   }
 
   answer(flow: number, prompt: number, value: string): void {

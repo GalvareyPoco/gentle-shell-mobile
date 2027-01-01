@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740" role="img" aria-labelledby="title desc">
   <title id="title">gentle-shell-mobile: voice dictation</title>
-  <desc id="desc">Two lanes inside a boundary marked on this phone. Get a model: the Voice models page downloads a file from huggingface.co, the only network step, on a tap; the file goes to the private cache, its exact size and SHA-256 are checked, and it moves to a folder kept out of backups. Dictate: the microphone feeds gentle-recorder, which writes a temporary WAV and drives the live waveform; whisper.rn turns it into text with Whisper or Parakeet; the text goes into the draft in the composer. The recording is deleted, and nothing goes to your machine until you press Send.</desc>
+  <desc id="desc">Two lanes inside a boundary marked on this phone. Get a model: the Voice models page downloads a file from huggingface.co, the only network step, on a tap; the file goes to the private cache, its exact size and SHA-256 are checked, a compressed one is unpacked and checked again, and it moves to a folder kept out of backups. Dictate: the microphone feeds gentle-recorder, which writes a temporary WAV and drives the live waveform; the voice engine turns it into text: whisper.rn with Whisper or Parakeet, gentle-tinyasr with TinyASR; the text goes into the draft in the composer. The recording is deleted, and nothing goes to your machine until you press Send.</desc>
   <defs>
     <style>
       .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
@@ -58,9 +58,10 @@
   <text x="714" y="362" class="t s">holds the file</text>
   <text x="714" y="381" class="t s">while it downloads</text>
   <path d="M 700 360 L 676 360" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
-  <rect x="490" y="316" width="180" height="88" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
-  <text x="504" y="341" class="t h3">Check</text>
-  <text x="504" y="362" class="t s">exact size and SHA-256</text>
+  <rect x="490" y="297" width="180" height="107" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
+  <text x="504" y="322" class="t h3">Check</text>
+  <text x="504" y="343" class="t s">exact size and SHA-256</text>
+  <text x="504" y="362" class="t s">TinyASR: unpack, recheck</text>
   <text x="504" y="381" class="t s">no match: file deleted</text>
   <path d="M 490 360 L 466 360" fill="none" stroke="#A9C7EE" stroke-width="2.2" marker-end="url(#aA9C7EE)"/>
   <rect x="280" y="316" width="180" height="88" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
@@ -78,9 +79,10 @@
   <text x="294" y="542" class="t s">temporary WAV file</text>
   <text x="294" y="561" class="t s">live waveform</text>
   <rect x="490" y="496" width="180" height="96" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
-  <text x="504" y="521" class="t h3">whisper.rn</text>
-  <text x="504" y="542" class="t s">Whisper or Parakeet</text>
-  <text x="504" y="561" class="t s">after you stop speaking</text>
+  <text x="504" y="521" class="t h3">Voice engine</text>
+  <text x="504" y="542" class="t s">whisper.rn or</text>
+  <text x="504" y="561" class="t s">gentle-tinyasr, after</text>
+  <text x="504" y="580" class="t s">you stop speaking</text>
   <rect x="700" y="496" width="180" height="96" rx="12" fill="#1D2A24" stroke="#B4E7C7" stroke-width="1.5"/>
   <text x="714" y="521" class="t h3">Draft</text>
   <text x="714" y="542" class="t s">text in the composer</text>

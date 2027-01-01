@@ -15,7 +15,7 @@ import { colors } from './colors';
 import { motion, springCurve } from './motion';
 import { useTheme } from './store';
 
-export function PopIn({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function PopIn({ children, style, testID }: { children: ReactNode; style?: StyleProp<ViewStyle>; testID?: string }) {
   useTheme();
   const reduced = useReducedMotion();
   const [still] = useState(reduced);
@@ -27,7 +27,11 @@ export function PopIn({ children, style }: { children: ReactNode; style?: StyleP
     const s = springCurve(t.value);
     return { opacity: Math.min(1, s), transform: [{ translateY: (1 - s) * motion.popIn.rise }] };
   });
-  return <Animated.View style={[style, still ? null : animated]}>{children}</Animated.View>;
+  return (
+    <Animated.View testID={testID} style={[style, still ? null : animated]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 export function PetalPulse({ size = 15, color = colors.petal, style }: { size?: number; color?: string; style?: StyleProp<TextStyle> }) {

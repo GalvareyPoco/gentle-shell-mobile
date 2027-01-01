@@ -177,6 +177,7 @@ Dictation needs one voice model on the phone:
 
 | Model | Download | Languages | Made by | License |
 | --- | --- | --- | --- | --- |
+| TinyASR | 32 MB (37 MB once unpacked) | Spanish, English, Italian and Portuguese | Dmytro Karaush / Telegram | Apache-2.0 |
 | Whisper Tiny | 44 MB | 99 | OpenAI | MIT |
 | Whisper Base | 60 MB | 99 | OpenAI | MIT |
 | Whisper Small | 190 MB | 99 | OpenAI | MIT |
@@ -187,6 +188,10 @@ Dictation needs one voice model on the phone:
   memory and cores, then its processor type, free space and your dictation
   language. It does not measure speed, so try another model if yours feels
   slow.
+- **TinyASR is the lightest and fastest.** It is weaker with technical words
+  in English inside Spanish; there, Parakeet does better. Where the app would
+  recommend a Whisper model and TinyASR speaks your language, it recommends
+  TinyASR.
 - **Small models make more mistakes outside English.** If yours does, try a
   larger one.
 - **You can check where a model comes from.** Its information button shows
@@ -225,18 +230,18 @@ When you dictate, your voice never leaves the phone. The network is used only
 to download a model.
 
 <p align="center">
-  <img src="docs/images/voice-dictation.svg" alt="Dictation on the phone. Get a model: the Voice models page downloads it from huggingface.co on a tap, the app checks its size and SHA-256 and keeps it out of backups. Dictate: the microphone, gentle-recorder, whisper.rn and the draft in the composer all work on the phone; the recording is deleted and nothing is sent until you press Send" width="100%">
+  <img src="docs/images/voice-dictation.svg" alt="Dictation on the phone. Get a model: the Voice models page downloads it from huggingface.co on a tap, the app checks its size and SHA-256, unpacks it if it comes compressed, and keeps it out of backups. Dictate: the microphone, gentle-recorder, the voice engine (whisper.rn or gentle-tinyasr) and the draft in the composer all work on the phone; the recording is deleted and nothing is sent until you press Send" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/images/app-modules.svg" alt="Inside the app: screens and shell, features, machines and the relay client over a transport seam, and the native modules, including the Rust relay core and the two modules the Voice feature uses" width="100%">
+  <img src="docs/images/app-modules.svg" alt="Inside the app: screens and shell, features, machines and the relay client over a transport seam, and the native modules, including the Rust relay core and the three modules the Voice feature uses" width="100%">
 </p>
 
 | Path | What it is |
 | --- | --- |
 | `src/` | The app: shell, screens, features, the relay client ([architecture](docs/architecture.md)). |
 | `modules/gentle-shell-mobile-relay/` | The Rust core as a Turbo Module; its Cargo workspace is in `rust/` (`ffi`, `core`). |
-| `modules/gentle-*` | Other native modules: UnifiedPush and live updates, the Android widget, the iOS Live Activity, the dictation recorder, icons per theme, hardware keys. |
+| `modules/gentle-*` | Other native modules: UnifiedPush and live updates, the Android widget, the iOS Live Activity, the dictation recorder, the TinyASR voice engine, icons per theme, hardware keys. |
 | `plugins/`, `patches/` | Expo config plugins and the `react-native-webview` security patch. |
 | `docs/` | Architecture, development, security and design ([index](docs/README.md)). |
 
@@ -328,6 +333,12 @@ a client on another relay protocol version.
   by NVIDIA ([CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/)),
   converted and quantized for phones, and `whisper.rn` (MIT), which runs
   them on whisper.cpp.
+- **[TinyASR](https://github.com/dkaraush/tinyasr)** by Dmytro Karaush /
+  Telegram (Apache-2.0, model and engine), trained on
+  [YODAS v3](https://huggingface.co/datasets/espnet/yodas3) by ESPnet
+  ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)), with
+  [Silero VAD](https://github.com/snakers4/silero-vad) (MIT) to find the
+  speech.
 
 ## License
 

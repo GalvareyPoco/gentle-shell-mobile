@@ -7,8 +7,10 @@ import { Markdown } from '../../markdown/Markdown';
 import { card, codeSize, colors, motion, type, well, withAlpha } from '../../theme';
 import { Glyph, type GlyphName } from '../../theme/Glyph';
 import { Copyable, HeldText } from '../../ui/Copyable';
+import { Reading } from '../../ui/Reading';
+import { stoppedColor, stoppedTitle, stoppedWord } from '../../ui/states';
 import { formatDuration } from '../display';
-import { stepOpenByDefault, type StepKind } from '../steps';
+import { endedEarly, stepOpenByDefault, type StepKind } from '../steps';
 import type { CustomItem, ShellItem, ToolItem, ToolStatus, TranscriptImage } from '../types';
 import { cardHead, commandLanguage } from '../tools';
 import { customLook, firstLine, type Tone } from './format';
@@ -98,7 +100,7 @@ function specOf(item: ToolItem | ShellItem, t: Translate): Spec {
           : diff
             ? { text: diff, diff: true }
             : null;
-  const output = (item.name === 'edit' || item.name === 'write') && input && item.status !== 'failed' ? '' : item.output;
+  const output = (item.name === 'edit' || item.name === 'write') && input && !endedEarly(item.status) ? '' : item.output;
   return { glyph: toolGlyph(item.name), title, subject, chip, added, removed, input: input || null, output, status: item.status };
 }
 
@@ -171,11 +173,11 @@ export function StepRow({ item }: { item: ToolItem | ShellItem }) {
   const t = useT();
   const [toggled, toggle] = useExpanded(item.key);
   const spec = specOf(item, t);
-  const label = [spec.title, spec.subject, item.status].filter(Boolean).join(', ');
+  const label = [spec.title, spec.subject, item.status === 'stopped' ? stoppedWord(t) : item.status].filter(Boolean).join(', ');
   const duration = item.kind === 'tool' ? item.durationMs : null;
   const byDefault = stepOpenByDefault(item);
   const open = byDefault === null ? true : byDefault !== toggled;
-  if (!open) return <StepLine spec={spec} label={label} duration={duration} fold={{ open: false, toggle }} />;
+  if (!open) return <Reading><StepLine spec={spec} label={label} duration={duration} fold={{ open: false, toggle }} /></Reading>;
   return (
     <View style={styles.card}>
       <StepLine
@@ -262,8 +264,12 @@ function FoldToggle({ label, up, open, onPress }: { label: string; up: boolean; 
 function Footer({ status, duration }: { status: ToolStatus; duration: number | null }) {
   useTheme();
   const t = useT();
-  const [glyph, label, color] =
-    status === 'running' ? [null, t('session.view.running'), colors.info] : status === 'done' ? (['check', t('session.view.done'), colors.success] as const) : (['x', t('session.view.failed'), colors.danger] as const);
+  const [glyph, label, color] = {
+    running: [null, t('session.view.running'), colors.info] as const,
+    done: ['check', t('session.view.done'), colors.success] as const,
+    failed: ['x', t('session.view.failed'), colors.danger] as const,
+    stopped: [null, stoppedTitle(t), stoppedColor()] as const,
+  }[status];
   return (
     <View style={styles.footer}>
       {glyph ? <Glyph name={glyph} color={color} size={12} /> : null}

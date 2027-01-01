@@ -179,13 +179,13 @@ describe('noticeOf', () => {
     });
   });
 
-  it('needs you: ongoing, chip "Review"', () => {
-    expect(noticeOf(entry({ state: 'needs' }), 1, [])).toMatchObject({ chip: 'Review', text: 'Needs you · mac', ongoing: true });
+  it('needs you: ongoing, chip "Needs you"', () => {
+    expect(noticeOf(entry({ state: 'needs' }), 1, [])).toMatchObject({ chip: 'Needs you', text: 'Needs you · mac', ongoing: true });
   });
 
   it('done and failed: not ongoing, kept what is left of 15 minutes', () => {
-    expect(noticeOf(entry({ state: 'done', since: 100 }), 100 + 60_000, [])).toMatchObject({ chip: 'Done', text: 'Finished · mac', ongoing: false, keepMs: KEEP_MS - 60_000 });
-    expect(noticeOf(entry({ state: 'failed', since: 0 }), KEEP_MS + 5, [])).toMatchObject({ chip: 'Failed', text: 'Stopped with an error · mac', ongoing: false, keepMs: 0 });
+    expect(noticeOf(entry({ state: 'done', since: 100 }), 100 + 60_000, [])).toMatchObject({ chip: 'Done', text: 'Done · mac', ongoing: false, keepMs: KEEP_MS - 60_000 });
+    expect(noticeOf(entry({ state: 'failed', since: 0 }), KEEP_MS + 5, [])).toMatchObject({ chip: 'Failed', text: 'Failed · mac', ongoing: false, keepMs: 0 });
   });
 
   it('with a plan: "3/9" in its text and the bar', () => {

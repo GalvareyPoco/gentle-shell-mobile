@@ -2,8 +2,8 @@ import { NavigationContext } from '@react-navigation/native';
 import { useContext, useEffect, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { parseModels, type ModelOption } from '../controls/controls';
 import type { DesktopLink } from '../controls/desktopLink';
+import { useModelList } from '../controls/useModelList';
 import { useWriteCancel } from '../controls/useWriteCancel';
 import { t as tNow, useT } from '../i18n';
 import { errorText, readConfig, storeProblem, writeProblem } from '../settings/desktopConfig';
@@ -34,7 +34,7 @@ import {
 import { EffortSheet, ModelSheet, NameSheet } from './EditSheets';
 import { isOrchestrator, JobModels, type RouteTarget } from './JobModels';
 import { LeaveHostContext } from './leaveHost';
-import { inUse, libraryListWidth, modelEfforts, revealFolds, rowLevels, setFast, setModel, setThinking, type Folds, type NamedRouting, type Routing } from './library';
+import { canReview, inUse, isReview, libraryListWidth, revealFolds, rowLevels, setFast, setModel, setThinking, type Folds, type NamedRouting, type Routing } from './library';
 import { Tag } from './listParts';
 import { ProfileList } from './ProfileList';
 import { ScopeCard } from './ScopeCard';
@@ -58,14 +58,14 @@ export interface ProfilesEditorProps {
   folder: string | null;
   onLeaveGuard?(guard: LeaveGuard | null, unsaved?: () => number): void;
   offline?: boolean;
+  onSignIn?(provider: string): void;
 }
 
-export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, offline = false }: ProfilesEditorProps) {
+export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, offline = false, onSignIn }: ProfilesEditorProps) {
   useTheme();
   const t = useT();
   const [agents, setAgents] = useState<string[]>([]);
-  const [models, setModels] = useState<ModelOption[]>([]);
-  const [efforts, setEfforts] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
+  const { controls: modelList, state: listed } = useModelList(link);
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [query, setQuery] = useState('');
   const [folds, setFolds] = useState<Folds>(NO_FOLDS);
@@ -93,20 +93,13 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
         },
         () => undefined,
       );
-      await link.command({ type: 'get_available_models' }).then(
-        (record) => {
-          if (!live) return;
-          setModels(parseModels((record.data ?? {}) as Rec));
-          setEfforts(modelEfforts(record.data));
-        },
-        () => undefined,
-      );
+      await modelList.listModels().catch(() => undefined);
     });
     return () => {
       live = false;
       opening.stop();
     };
-  }, [work, link, machine, session]);
+  }, [work, link, modelList, machine, session]);
 
   const profilesStatus = stores.profiles?.status ?? null;
   useEffect(() => {
@@ -238,7 +231,7 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
   const profile = selected ? profileOf(doc, selected) : {};
   const rowAgents = [...agents, ...Object.keys(profile).filter((k) => k !== ORCHESTRATOR && !agents.includes(k))];
 
-  const levels = (model: string | null) => (model === null ? null : (efforts.get(model) ?? null));
+  const levels = (model: string | null) => (model === null ? null : (listed.efforts.get(model) ?? null));
   const edit = (target: RouteTarget, change: (routing: Routing) => Routing) => {
     setSheet(null);
     if (!selected) return;
@@ -246,6 +239,15 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
       const now = draftRouting(doc, selected, d);
       return draftWith(d, now, change(now), target.agents);
     });
+  };
+  const pickModel = (target: RouteTarget, model: string | null) => {
+    const takes = target.agents.filter((agent) => model === null || canReview(model) || !isReview(agent));
+    edit(target, (now) => setModel(now, takes, model, levels));
+    if (takes.length < target.agents.length) work.say(t('profiles.say.reviews_keep_note').trim(), 'warn');
+  };
+  const offered = (target: RouteTarget) => {
+    const takes = (provider: string) => canReview(`${provider}/`) || !target.agents.every(isReview);
+    return { models: (listed.models ?? []).filter((m) => takes(m.provider)), missing: listed.missing.filter((m) => takes(m.provider)) };
   };
   const fast = (target: RouteTarget, on: boolean) => {
     edit(target, (now) => setFast(now, draftRouting(doc, selected!, EMPTY_DRAFT), target.agents, on, supportsFast));
@@ -480,8 +482,16 @@ export function ProfilesEditor({ link, machine, session, folder, onLeaveGuard, o
           title={t('native.profiles.model_for', { agent: sheet.target.label })}
           inherit={t(isOrchestrator(sheet.target) ? 'profiles.cell.leave_untouched' : 'profiles.cell.inherit')}
           inheritDetail={isOrchestrator(sheet.target) ? undefined : t('profiles.cell.pi_persisted_model')}
-          models={models}
-          onPick={(model) => edit(sheet.target, (now) => setModel(now, sheet.target.agents, model, levels))}
+          {...offered(sheet.target)}
+          loading={listed.modelsLoading}
+          onSignIn={
+            onSignIn &&
+            ((provider) => {
+              setSheet(null);
+              onSignIn(provider);
+            })
+          }
+          onPick={(model) => pickModel(sheet.target, model)}
           onClose={() => setSheet(null)}
         />
       ) : null}

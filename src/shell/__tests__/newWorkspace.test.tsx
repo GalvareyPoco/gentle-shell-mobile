@@ -148,6 +148,7 @@ async function startsInAnyFolder(env: Awaited<ReturnType<typeof shell>>, machine
   expect(screen.queryByLabelText('Palette')).toBeNull();
   expect(screen.queryByTestId('workspace-menu')).toBeNull();
   expect(screen.getByRole('radio', { name: machine, checked: true })).toBeTruthy();
+  if (!screen.queryByLabelText(/^untouched/)) await press(screen.getByLabelText('Up one folder'));
   await press(within(screen.getByTestId('folder-list')).getByLabelText(/^untouched/));
   expect(env.transport.sent('open')).toEqual([]);
   await press(screen.getByLabelText(t('native.folder.open_session_in', { name: 'untouched' })));

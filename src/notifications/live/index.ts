@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { loadLiveModule } from '../../../modules/gentle-unifiedpush';
 import { loadWidgetModule } from '../../../modules/gentle-widget';
 import { briefsNow, subscribeBriefs } from '../../conversation/ui/todoBriefs';
+import { appClock } from '../../relay/wakingClock';
 import { getPhonePush } from '../push';
 import { launchLinks } from '../launchLinks';
 import type { PhoneNotifications } from '../service';
@@ -40,6 +41,17 @@ export function startLiveUpdates(service: PhoneNotifications): LiveUpdates | nul
     permission: async () => {
       await notifier.prepare();
       return (await notifier.request()) === 'granted';
+    },
+    clock: appClock,
+    background: {
+      waking: appClock,
+      app: {
+        front: () => AppState.currentState === 'active',
+        subscribe: (listener) => {
+          const watch = AppState.addEventListener('change', (state) => listener(state === 'active'));
+          return () => watch.remove();
+        },
+      },
     },
     linking: launchLinks,
     onTap: (target) => service.tap(target),

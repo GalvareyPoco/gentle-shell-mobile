@@ -27,6 +27,7 @@ describe('the dictation language', () => {
     expect(languages()).toEqual(['Same as the app', 'English', 'Español']);
     expect(screen.getByLabelText('Same as the app').props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByText(/Whisper models use it as a hint; Parakeet detects the language by itself/)).toBeTruthy();
+    expect(screen.getByText(/TinyASR tries it first, then its other languages/)).toBeTruthy();
   });
 
   it('saves a choice with the voice settings', async () => {

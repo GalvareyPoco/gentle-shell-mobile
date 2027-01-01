@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../../i18n';
+import { useScreenFocused } from '../../conversation/ui/hooks';
 import { useMachine } from '../../machines/useMachine';
 import { createBot } from '../../relay/bots';
 import type { RelayClient } from '../../relay/client';
@@ -10,6 +11,7 @@ import { colors, radius, space, touch, type } from '../../theme';
 import { Button, styles as common } from '../../ui/common';
 import { FormScrollView } from '../../ui/FormScrollView';
 import { FolderChoice } from '../../ui/FolderChoice';
+import { useBackFolds } from '../../ui/useBackClose';
 import { botFormProblem, recentFolders } from '../model';
 import { themed, useTheme } from '../../theme/store';
 
@@ -33,6 +35,7 @@ export function NewBotForm({ machineId, botFolders, client, machineName, onCreat
   const [browsing, setBrowsing] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  useBackFolds(() => (browsing ? setBrowsing(false) : onCancel()), useScreenFocused());
   const problem = botFormProblem({ name, instructions, cwd });
 
   if (browsing) {

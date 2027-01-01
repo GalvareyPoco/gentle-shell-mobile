@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { useT } from '../i18n';
 import { colors, radius, space, touch, type } from '../theme';
@@ -13,6 +13,8 @@ import type { Note, SessionRef, Talk } from './talk';
 import { countWords } from './words';
 
 const SENT_MS = 8000;
+const NOTE_LINES = 2;
+const noteLine = () => type.tab * 1.45;
 
 const sentence = (text: string): string => (/[.!?…]”?$/.test(text) ? text : `${text}.`);
 
@@ -83,12 +85,22 @@ export interface TalkLineProps {
   sending: boolean;
   counts?: readonly [CenterSessionState, number][];
   asking: readonly CenterSession[];
+  here?: CenterSession;
   onOpen(session: SessionRef): void;
   onUndo(sessionKey: string): void;
   onOver(): void;
 }
 
-export function TalkLine({ note, sending, counts = [], asking, onOpen, onUndo, onOver }: TalkLineProps) {
+export function TalkPlace(props: TalkLineProps) {
+  const { fontScale } = useWindowDimensions();
+  return (
+    <ScrollView testID="center-note-place" keyboardShouldPersistTaps="handled" style={[styles.place, { height: Math.max(32, Math.ceil(NOTE_LINES * noteLine() * fontScale)) }]}>
+      <TalkLine {...props} inPlace />
+    </ScrollView>
+  );
+}
+
+export function TalkLine({ note, sending, counts = [], asking, here, inPlace = false, onOpen, onUndo, onOver }: TalkLineProps & { inPlace?: boolean }) {
   useTheme();
   const t = useT();
   const sent = note?.kind === 'sent';
@@ -101,16 +113,17 @@ export function TalkLine({ note, sending, counts = [], asking, onOpen, onUndo, o
     const open = note?.open;
     const undo = note?.undo;
     const waits = sent && !!open && asking.some((s) => s.machineId === open.machineId && s.sessionId === open.sessionId);
+    const elsewhere = !!open && !(here?.machineId === open.machineId && here.sessionId === open.sessionId);
     const said = note?.text ?? t('native.center.sending');
     const says = waits ? `${sentence(said)} ${t('command_center.still_waits')}` : said;
     return (
       <Appear key={note?.text ?? 'sending'}>
-        <View testID="center-note" style={styles.note}>
+        <View testID="center-note" style={[styles.note, inPlace && styles.inPlace]}>
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.noteText, sent && { color: colors.success }, note?.kind === 'refused' && { color: colors.warning }]}>
             {says}
           </Text>
           {undo ? <Button small kind="ghost" label={t('command_center.undo')} onPress={() => onUndo(undo)} /> : null}
-          {open ? <Button small kind="ghost" label={t('command_center.open')} onPress={() => onOpen(open)} /> : null}
+          {open && elsewhere ? <Button small kind="ghost" label={t('command_center.open')} onPress={() => onOpen(open)} /> : null}
         </View>
       </Appear>
     );
@@ -140,7 +153,9 @@ const styles = themed(() =>
     targetText: { flexShrink: 1, color: colors.fg, fontSize: type.tab, fontWeight: '500' },
     pressed: { backgroundColor: colors.surfaceHover },
     note: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gutter, minHeight: 32 },
-    noteText: { flexShrink: 1, color: colors.muted, fontSize: type.tab, lineHeight: type.tab * 1.45 },
+    place: { flexGrow: 0, flexShrink: 0 },
+    inPlace: { flexWrap: 'nowrap' },
+    noteText: { flexShrink: 1, color: colors.muted, fontSize: type.tab, lineHeight: noteLine() },
     counts: { color: colors.muted, fontSize: type.body, lineHeight: type.body * 1.55, minHeight: 32, paddingVertical: 5 },
     count: { color: colors.fg, fontWeight: '600' },
   }),

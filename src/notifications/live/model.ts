@@ -3,6 +3,7 @@ import { folderName, normalizeFolder } from '../../shell/sidebar';
 import type { Machine } from '../../machines/store';
 import type { MachineView } from '../../machines/fleet';
 import type { LiveNotice } from '../../../modules/gentle-unifiedpush';
+import { workTitleIn, workWordIn } from '../../ui/states';
 import { statesOf } from '../transitions';
 import { linksOf } from './link';
 
@@ -17,6 +18,10 @@ export interface OpenAsk {
 }
 
 export const KEEP_MS = 15 * 60 * 1000;
+export const BACK_MS = 60 * 1000;
+const LATE_MS = 5 * 1000;
+
+export const awayFrom = (since: number, now: number): number => (now - since - KEEP_MS > LATE_MS ? now - KEEP_MS + BACK_MS : since);
 export const REPOST_MS = 60 * 60 * 1000;
 export const ANSWER_TTL_MS = 5 * 60 * 1000;
 export const SUMMARY_ROWS = 5;
@@ -113,7 +118,7 @@ export function stepLive(prev: LiveMap, machines: readonly MachineView[], progre
   for (const [key, was] of prev) {
     if (next.has(key) || !known.has(was.machineId)) continue;
     if (!ongoing(was.state)) next.set(key, was);
-    else if (!listed.has(was.machineId)) next.set(key, { ...was, awaySince: was.awaySince ?? now });
+    else if (!listed.has(was.machineId)) next.set(key, { ...was, awaySince: awayFrom(was.awaySince ?? now, now) });
   }
   for (const [key, entry] of next) if (expired(entry, now)) next.delete(key);
   return next;
@@ -136,15 +141,9 @@ export function actionsOf(state: LiveState, question: string | null, ask: AskKin
   return ['open', 'answer'];
 }
 
-export function chipOf(state: LiveState, language: Language = getLanguage()): string {
-  return translate(language, state === 'working' ? 'native.live.chip.working' : state === 'needs' ? 'native.live.chip.needs' : state === 'done' ? 'native.live.chip.done' : 'native.live.chip.failed');
-}
+export const chipOf = (state: LiveState, language: Language = getLanguage()): string => workTitleIn(language, state);
 
-export function stateLineOf(state: LiveState): string {
-  if (state === 'working') return t('native.live.chip.working');
-  if (state === 'needs') return t('settings.notifications.alert_needs_you');
-  return state === 'done' ? t('native.notify.finished') : t('native.notify.failed');
-}
+export const stateLineOf = (state: LiveState): string => chipOf(state);
 
 export function rankOf(state: LiveState): number {
   return state === 'needs' ? 0 : state === 'working' ? 1 : state === 'failed' ? 2 : 3;
@@ -170,13 +169,14 @@ export function countsOf(entries: Iterable<Pick<LiveEntry, 'state'>>): LiveCount
 
 const count = (language: Language, key: Parameters<typeof translate>[1], n: number) => translate(language, key).replace('{count}', String(n));
 
+export const countIn = (language: Language, state: LiveState, n: number): string => `${n} ${workWordIn(language, state, n)}`;
+
+const SAID: readonly LiveState[] = ['needs', 'working', 'failed', 'done'];
+
 export function countsTextOf(counts: LiveCounts, language: Language = getLanguage()): string {
-  const parts: string[] = [];
-  if (counts.needs > 0) parts.push(counts.needs === 1 ? translate(language, 'native.live.summary.needs_one') : count(language, 'native.live.summary.needs_many', counts.needs));
-  if (counts.working > 0) parts.push(count(language, 'native.live.summary.working', counts.working));
-  if (counts.failed > 0) parts.push(count(language, 'native.live.summary.failed', counts.failed));
-  if (counts.done > 0) parts.push(counts.done === 1 ? translate(language, 'native.live.summary.done_one') : count(language, 'native.live.summary.done_many', counts.done));
-  return parts.join(' · ');
+  return SAID.filter((state) => counts[state] > 0)
+    .map((state) => countIn(language, state, counts[state]))
+    .join(' · ');
 }
 
 export function summaryTitleOf(counts: LiveCounts, language: Language = getLanguage()): string {
@@ -298,13 +298,13 @@ function cardOf(lead: LiveEntry, counts: LiveCounts, language: Language): LiveCa
   const others = countsTextOf({ ...counts, [lead.state]: 0 }, language);
   const join = (...parts: string[]) => parts.filter((part) => part !== '').join(' · ');
   if (lead.state === 'needs') {
-    const chip = counts.needs > 1 ? count(language, 'native.live.summary.needs_many', counts.needs) : chipOf('needs', language);
+    const chip = counts.needs > 1 ? countIn(language, 'needs', counts.needs) : chipOf('needs', language);
     return { title: lead.title, text: join(project, chip, others), chip };
   }
   const { progress } = lead;
   return {
     title: lead.title,
-    text: join(count(language, 'native.live.summary.working', counts.working), project, others),
+    text: join(countIn(language, 'working', counts.working), project, others),
     chip: progress ? `${progress.done}/${progress.total}` : chipOf('working', language),
   };
 }
@@ -314,7 +314,7 @@ function compactProjectOf(group: readonly LiveEntry[], language: Language): stri
   const needs = group.filter((e) => e.state === 'needs').length;
   const named = (rest: string) => (name ? `${name} ${rest}` : rest);
   if (needs === 0) return named(String(group.length));
-  const words = needs === 1 ? translate(language, 'native.live.summary.needs_one') : count(language, 'native.live.summary.needs_many', needs);
+  const words = countIn(language, 'needs', needs);
   const others = group.length - needs;
   return named(words) + (others > 0 ? ` +${others}` : '');
 }

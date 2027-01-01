@@ -3,6 +3,8 @@
        notification to a Live Update. A normal permission, granted at
        install; the person can still turn Live Updates off per app. -->
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <!-- The distributors (the ntfy app, for one) this app may see and register with. -->
   <queries>
     <intent>
@@ -28,5 +30,13 @@
     <receiver
       android:name="com.gentlemobile.unifiedpush.LiveSweepReceiver"
       android:exported="false" />
+    <service
+      android:name="com.gentlemobile.unifiedpush.LiveService"
+      android:exported="false"
+      android:foregroundServiceType="specialUse">
+      <property
+        android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+        android:value="Keeps the connection to the person's own computers while a coding agent works there, so the ongoing notification about it stays current. Runs only while an agent works or waits for an answer, and up to 15 minutes after the last one, in case it goes on." />
+    </service>
   </application>
 </manifest>

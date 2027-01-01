@@ -383,3 +383,57 @@ describe('in Spanish', () => {
     expect(within(panel()).getByText('Espera: the signing key')).toBeTruthy();
   });
 });
+
+describe('Retry on a failed session', () => {
+  const asks = (text: string, ...more: RelayMessage[]): RelayMessage => ({ role: 'user', content: [{ type: 'text', text }, ...more] });
+  const retry = () => inPanel('Retry');
+
+  it('shows the last message and sends it again once, on the tap only', async () => {
+    const env = await setup();
+    env.host.conversation('done').messages.push(asks('First one'), asks('Fix the total'));
+    await press(card('Broke the build'));
+    expect(within(panel()).getByText('Fix the total')).toBeTruthy();
+    expect(env.prompts()).toEqual([]);
+    const button = retry()!;
+    await act(async () => {
+      fireEvent.press(button);
+      fireEvent.press(button);
+    });
+    await pump();
+    expect(env.prompts()).toEqual(['Fix the total']);
+    expect(within(home()).getByTestId('center-note')).toHaveTextContent(/^Sent to “Broke the build”/);
+  });
+
+  it('says why it was not sent, and can be tapped again', async () => {
+    const env = await setup();
+    env.host.conversation('done').messages.push(asks('Fix the total'));
+    await press(card('Broke the build'));
+    const deliver = jest.spyOn(env.center.talk, 'sendAgain').mockRejectedValueOnce(new Error('It was not sent: no room'));
+    await press(retry()!);
+    expect(within(panel()).getByRole('alert')).toHaveTextContent('It was not sent: no room');
+    deliver.mockRestore();
+    await press(retry()!);
+    expect(env.prompts()).toEqual(['Fix the total']);
+  });
+
+  it.each([
+    ['nothing was said', []],
+    ['the last message had pictures', [asks('Look', { type: 'image', data: 'aGk=', mimeType: 'image/png' })]],
+  ])('is not offered when %s', async (_when, messages) => {
+    const env = await setup();
+    env.host.conversation('done').messages.push(...messages);
+    await press(card('Broke the build'));
+    expect(within(panel()).getByText('npm test failed')).toBeTruthy();
+    expect(retry()).toBeNull();
+  });
+
+  it('is not offered on one asleep, whose conversation is not read', async () => {
+    const env = await setup();
+    env.host.conversation('done').messages.push(asks('Fix the total'));
+    await env.change('done', { hibernated: true });
+    await press(card('Broke the build'));
+    expect(within(panel()).getByText('npm test failed')).toBeTruthy();
+    expect(retry()).toBeNull();
+    expect(env.attached()).not.toContain('done');
+  });
+});

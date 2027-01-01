@@ -442,14 +442,17 @@ describe('the activity rail at the far right', () => {
     expect(within(screen.getByTestId('docked-right')).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
   });
 
-  it('opens the right drawer from the rail on a medium window, without the drawer’s own icon row', async () => {
+  it('opens the right drawer from the rail on a medium window, with its own row of tools over the rail it covers', async () => {
     await framedAt(700);
     const rail = screen.getByTestId('activity-rail');
     await fireEvent.press(within(rail).getByRole('tab', { name: 'Git' }));
     expect(screen.getByTestId('drawer-scrim-right')).toBeTruthy();
     const drawer = screen.getByLabelText('Files sidebar');
-    expect(within(drawer).queryByLabelText('Activity rail')).toBeNull();
+    expect(within(drawer).getByLabelText('Activity rail')).toBeTruthy();
     expect(within(drawer).getByRole('tab', { name: 'Changes, 3', selected: true })).toBeTruthy();
+    await fireEvent.press(within(drawer).getByRole('tab', { name: 'Agents' }));
+    expect(screen.getByTestId('drawer-scrim-right')).toBeTruthy();
+    expect(within(screen.getByLabelText('Files sidebar')).getByRole('tab', { name: 'Agents', selected: true })).toBeTruthy();
     await act(async () => expect(back.press()).toBe(true));
     expect(screen.queryByTestId('drawer-scrim-right')).toBeNull();
   });
@@ -660,5 +663,32 @@ describe('a phone (412 dp) keeps its layout', () => {
     expect(screen.getByTestId('drawer-scrim-left')).toBeTruthy();
     expect(within(drawer).queryByLabelText('Compact workspace sidebar')).toBeNull();
     expect(within(drawer).getByLabelText('Search tabs')).toBeTruthy();
+  });
+});
+
+describe('the Git panel beside its session', () => {
+  it('reads again when that session’s turn ends, not when another’s does, and not under a full screen', async () => {
+    const { env } = await liveShell(1200);
+    const reads = () => env.sent('exec').filter((m) => (m.argv as string[]).includes('status')).length;
+    const list = async (shown: string, other: string) => {
+      const [first, second] = env.host.sessions;
+      await act(async () => env.host.setSessions([{ ...first, state: shown }, { ...second, state: other }]));
+      await pump();
+    };
+    await fireEvent.press(within(screen.getByTestId('activity-rail')).getByRole('tab', { name: 'Git' }));
+    await pump();
+    const before = reads();
+    await list('working', 'working');
+    await list('waiting', 'idle');
+    expect(reads()).toBe(before);
+    await list('idle', 'idle');
+    expect(reads()).toBe(before + 1);
+    await list('working', 'idle');
+    await fireEvent.press(within(screen.getByTestId('activity-rail')).getByRole('tab', { name: 'Configuration' }));
+    await list('idle', 'idle');
+    expect(reads()).toBe(before + 1);
+    await act(async () => expect(back.press()).toBe(true));
+    await pump();
+    expect(reads()).toBe(before + 2);
   });
 });

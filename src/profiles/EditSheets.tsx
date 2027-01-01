@@ -1,20 +1,34 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { ModelOption } from '../controls/controls';
+import type { MissingProvider, ModelOption } from '../controls/controls';
+import { MissingModels } from '../controls/sheets/MissingModels';
 import { useT } from '../i18n';
+import { routeName, subscriptionName } from '../providers/names';
 import { colors, field, space, touch, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { BottomSheet } from '../ui/BottomSheet';
 import { Button } from '../ui/common';
 import { OptionRow } from '../ui/OptionRow';
 
-export function ModelSheet({ title, inherit, inheritDetail, models, onPick, onClose }: { title: string; inherit: string; inheritDetail?: string; models: readonly ModelOption[]; onPick(model: string | null): void; onClose(): void }) {
+export interface ModelSheetProps {
+  title: string;
+  inherit: string;
+  inheritDetail?: string;
+  models: readonly ModelOption[];
+  missing: readonly MissingProvider[];
+  loading: boolean;
+  onSignIn?(provider: string): void;
+  onPick(model: string | null): void;
+  onClose(): void;
+}
+
+export function ModelSheet({ title, inherit, inheritDetail, models, missing, loading, onSignIn, onPick, onClose }: ModelSheetProps) {
   useTheme();
   const t = useT();
   const [query, setQuery] = useState('');
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = models.filter((m) => words.every((w) => `${m.name} ${m.id} ${m.provider}`.toLowerCase().includes(w)));
+  const shown = models.filter((m) => words.every((w) => `${m.name} ${m.id} ${m.provider} ${subscriptionName(m.provider) ?? ''}`.toLowerCase().includes(w)));
   return (
     <BottomSheet title={title} onClose={onClose}>
       <TextInput
@@ -30,9 +44,10 @@ export function ModelSheet({ title, inherit, inheritDetail, models, onPick, onCl
       />
       <OptionRow icon="chevron-right" label={inherit} detail={inheritDetail} onPress={() => onPick(null)} />
       {shown.map((m) => (
-        <OptionRow key={`${m.provider}/${m.id}`} icon="cpu" label={`${m.provider}/${m.id}`} detail={m.name} onPress={() => onPick(`${m.provider}/${m.id}`)} />
+        <OptionRow key={`${m.provider}/${m.id}`} icon="cpu" label={routeName(`${m.provider}/${m.id}`)} detail={m.name} onPress={() => onPick(`${m.provider}/${m.id}`)} />
       ))}
-      {!shown.length ? <Text style={styles.muted}>{t('native.profiles.no_model')}</Text> : null}
+      {!shown.length && !loading && !missing.length ? <Text style={styles.muted}>{t('native.profiles.no_model')}</Text> : null}
+      <MissingModels missing={missing} loading={loading} onSignIn={onSignIn} />
     </BottomSheet>
   );
 }

@@ -14,6 +14,12 @@ class LiveStore(context: Context) {
       prefs.edit().putBoolean("enabled", value).commit()
     }
 
+  var background: Boolean
+    get() = prefs.getBoolean("background", true)
+    set(value) {
+      prefs.edit().putBoolean("background", value).commit()
+    }
+
   var combined: Boolean
     get() = prefs.getBoolean("combined", false)
     set(value) {

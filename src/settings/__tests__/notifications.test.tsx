@@ -65,14 +65,14 @@ describe('this phone', () => {
 
   it('each kind is turned on and off on its own, once notifications are on; it says what this governs', async () => {
     const env = await setup();
-    const kinds = ['Needs you', 'Stopped with an error', 'Turn finished'];
+    const kinds = ['Needs you', 'Failed', 'Done'];
     expect(kinds.map((name) => screen.queryByRole('switch', { name }))).toEqual([null, null, null]);
     await fireEvent.press(phoneSwitch());
     await pump();
     const checked = () => kinds.map((name) => screen.getByRole('switch', { name }).props.accessibilityState.checked);
     expect(checked()).toEqual([true, true, true]);
     expect(screen.getByText(/Push from the machine, its ntfy channel and the live notification aren’t affected/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('switch', { name: 'Turn finished' }));
+    await fireEvent.press(screen.getByRole('switch', { name: 'Done' }));
     await pump();
     expect(checked()).toEqual([true, true, false]);
     await env.stop();

@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { ConversationView } from '../conversation/ui/ConversationView';
 import { titleOf } from '../inbox/grouping';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
+import { failureReason } from '../shell/sidebar';
 import { tabKey } from '../state/tabs';
 import { EmptyState } from '../ui/common';
 import { surface } from './sessionSurface';
@@ -34,6 +35,7 @@ export function SessionScreen({ machineId, sessionId, title, onBack, onCloseTab,
     );
   }
   const session = view.sessions.find((s) => s.id === sessionId);
+  const why = session && failureReason(session);
   return (
     <ConversationView
       key={`${machineId}/${sessionId}`}
@@ -46,7 +48,7 @@ export function SessionScreen({ machineId, sessionId, title, onBack, onCloseTab,
       title={session ? titleOf(session) : title}
       machineName={view.machine.name}
       cwd={session?.cwd}
-      sessionError={session?.state === 'error' ? session.error || t('native.session.stopped_error') : undefined}
+      sessionError={why === undefined ? undefined : why || t('native.session.stopped_error')}
       onBack={onBack}
       underTabStrip
       tabKey={tabKey(machineId, sessionId)}

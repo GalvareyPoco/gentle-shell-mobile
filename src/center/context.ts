@@ -2,6 +2,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useState, useSyncE
 
 import { appChats } from '../conversation/ui/appChats';
 import { MemoryStorage, type KeyValueStorage } from '../machines/store';
+import { DestinationStore } from '../state/destination';
 import { AttentionStore } from './attention';
 import { Letters } from './live/letters';
 import type { Scene } from './live/traffic';
@@ -12,13 +13,16 @@ export interface Center {
   attention: AttentionStore;
   talk: Talk;
   letters: Letters;
+  destination: DestinationStore;
 }
 
 export function createCenter(storage: KeyValueStorage): Center {
   const attention = new AttentionStore(storage);
   void attention.load();
+  const destination = new DestinationStore(storage);
+  void destination.load();
   const letters = new Letters();
-  return { attention, letters, talk: new Talk({ chats: appChats(), onSent: (to, text, sent) => letters.wrote(to, text, sent) }) };
+  return { attention, destination, letters, talk: new Talk({ chats: appChats(), onSent: (to, text, sent) => letters.wrote(to, text, sent) }) };
 }
 
 let app: Center | null = null;

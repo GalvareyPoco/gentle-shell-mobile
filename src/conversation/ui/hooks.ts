@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import type { ConnectionState } from '../../relay/client';
 import type { SessionEntry } from '../../relay/protocol';
 import type { ChatWork, ChatWorks } from '../chatWork';
+import { whileInFront } from '../../state/inFront';
 import type { ConversationRelay } from '../relayPort';
 import { retainConversation, sharedConversation } from '../follow';
 import { PromptQueue, type PutBack, type QueueState } from '../queue';
@@ -68,13 +69,18 @@ export function useRelayState(relay: ConversationRelay): ConnectionState {
 }
 
 export function useLiveSession(relay: ConversationRelay, sessionId: string): SessionEntry | null {
+  const subscribe = useMemo(
+    () =>
+      whileInFront((onChange) => {
+        const off = relay.subscribe((message) => {
+          if (message.type === 'sessions') onChange();
+        });
+        return () => void off();
+      }),
+    [relay],
+  );
   return useSyncExternalStore(
-    (onChange) => {
-      const off = relay.subscribe((message) => {
-        if (message.type === 'sessions') onChange();
-      });
-      return () => void off();
-    },
+    subscribe,
     () => relay.sessions?.find((s) => s.id === sessionId) ?? null,
   );
 }
@@ -211,7 +217,7 @@ export function useThoughtTimes(items: readonly Item[]): void {
   }, [clock, items]);
 }
 
-export const TurnContext = createContext<{ startedAt: number | null }>({ startedAt: null });
+export const TurnContext = createContext<{ startedAt: number | null; waits: boolean }>({ startedAt: null, waits: false });
 
 export const ThinkingContext = createContext(true);
 

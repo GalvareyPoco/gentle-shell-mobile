@@ -30,6 +30,7 @@ entitlement or receiver is built in (`plugins/withoutRemotePush.js`).
 | Record audio (`RECORD_AUDIO`, `NSMicrophoneUsageDescription`) | Android, iOS | On the first dictation with a voice model | Dictation only (see below). |
 | Notifications (`POST_NOTIFICATIONS` on Android 13+, the iOS notification prompt) | Android, iOS | When the person turns on notifications or live updates | Local notifications from session state, push messages over UnifiedPush, the Android live updates. |
 | Promoted notifications (`POST_PROMOTED_NOTIFICATIONS`) | Android 16+ | Never: a normal permission, granted at install | Lets the one live update for the working agents show as a promoted Live Update with its status chip. |
+| Foreground service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`) | Android | Never: normal permissions, granted at install | Keeps the connection to the person's machines while an agent is active there, and for up to 15 minutes after the last one finishes, so the live notification stays current with the app in the background. Its notification is in sight while it runs; once the last one has finished, dismissing it ends the service within a minute. Settings › Notifications turns it off. |
 | Install packages (`REQUEST_INSTALL_PACKAGES`) | Android | When the person taps Install on an update the first time: the app explains it, then opens Android's setting for this app | Installing the app's own update (see The app's own updates). Android still asks before each installation. |
 | Photos (`NSPhotoLibraryUsageDescription`) | iOS | When the person picks images to attach | Attaching images to a message; Android's picker needs no permission. |
 
@@ -64,7 +65,7 @@ a LAN host on a device.
 
 `src/voice`, only on a voice model the person downloaded in Settings ›
 General › Voice models (`modules/gentle-recorder` records, `whisper.rn`
-transcribes on the phone). The app uses no speech service of the phone.
+or `modules/gentle-tinyasr` transcribes on the phone). The app uses no speech service of the phone.
 
 | Topic | Rule |
 | --- | --- |
@@ -72,7 +73,7 @@ transcribes on the phone). The app uses no speech service of the phone.
 | Leaving the phone | Never. Recording and transcription both happen on the phone; no audio goes to a speech service, to the machine or anywhere else. |
 | To the machine | Nothing while dictating: the text is written into the draft and goes to the agent only when the person sends it. |
 | Recording | One temporary WAV file in the app's private cache, at most 5 minutes long, deleted when it is transcribed, when dictation is cancelled and when it fails. Going to another chat or screen stops the microphone at once and keeps the file only until it is transcribed into the draft of the session where it was dictated. Two sessions can have one each. Leaving the app stops the microphone at once and keeps the file only until the person comes back, when it is transcribed into the draft and deleted. One left by a crash or a killed app is deleted when the app starts, and in any case before the first recording; a recording in use is never deleted by that. The text is a draft like typed text. |
-| Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. |
+| Model downloads | Only on a tap on Download or Retry, over HTTPS from huggingface.co (which may redirect to its own file hosts), at a pinned revision (`src/voice/models/catalog.ts`). The request carries no audio and no text. A file is installed only when its size and SHA-256 match the catalogue; otherwise it is deleted. TinyASR comes compressed (gzip, from `TelegramMessenger/TinyASR`): after that check it is unpacked on the phone, and the unpacked file is installed only when its own size and SHA-256 match the catalogue too. The compressed file is deleted in every case. |
 | Model storage | The app's private storage, out of device backups (Android `no_backup`, iOS excluded from backup). Deleting a model in Settings removes its file. |
 
 ## Attached files

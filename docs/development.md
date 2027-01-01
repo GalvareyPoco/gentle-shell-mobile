@@ -28,7 +28,7 @@ Then check your change: `pnpm test`, `pnpm typecheck`, `pnpm lint`, and the
 | Android SDK | in `$ANDROID_HOME` (default `~/Android/Sdk`) | Gradle, adb, the emulator. |
 | Android NDK | 27.1.12297006 | Builds the Rust library for Android. |
 | JDK | 17 or 21 | What Gradle 9.4 accepts for its daemon. |
-| `cargo-ndk` | installed by the build script into `.tools/` (git-ignored) | Cross-compiles the bridge. |
+| `cargo-ndk` | installed by the build script into `.tools/` (git-ignored) | Cross-compiles the relay bridge. |
 | Xcode, CocoaPods | iOS only, on a Mac | The iOS build. |
 
 ### pnpm
@@ -49,6 +49,14 @@ UniFFI bridge that `ubrn` builds) and `core/` (crate
 `gentle-shell-mobile-core`, a relay client and the `gsm-probe` binary). Run
 cargo from that folder.
 
+The TinyASR voice engine is a second, separate Cargo package:
+`modules/gentle-tinyasr/rust/` (crate `gentle-tinyasr`) is our C interface
+over `rust/tinyasr/`, the vendored engine, which is never edited
+([its origin](../modules/gentle-tinyasr/rust/tinyasr/README.md)). Nothing it
+builds is committed, so a clean clone needs `pnpm rust:android` or
+`pnpm rust:ios` before the native build: without them Gradle stops and names
+the missing library, and Xcode fails to link.
+
 ## Scripts
 
 | Script | Does |
@@ -56,9 +64,9 @@ cargo from that folder.
 | `pnpm android` | `pnpm rust:android`, then `expo run:android` (builds for the connected device's ABI). |
 | `pnpm ios` | `pnpm rust:ios`, then `expo run:ios`. |
 | `pnpm start` | Metro alone (for a dev client already installed, or Expo Go on the demo relay). |
-| `pnpm rust:android` | `scripts/rust-android.sh`: the Rust targets, `cargo-ndk` into `.tools/`, then `ubrn build android --and-generate` in the module. |
-| `pnpm rust:ios` | `ubrn build ios --release --and-generate` in the module (a Mac). |
-| `pnpm rust:check` | `cargo check --workspace` in `modules/gentle-shell-mobile-relay/rust`. |
+| `pnpm rust:android` | `scripts/rust-android.sh`: the Rust targets, `cargo-ndk` into `.tools/`, then `ubrn build android --and-generate` in the relay module; and `modules/gentle-tinyasr/scripts/rust-android.sh`: the TinyASR static library for both ABIs, in its `rust/target/`. |
+| `pnpm rust:ios` | `ubrn build ios --release --and-generate` in the relay module, then `modules/gentle-tinyasr/scripts/rust-ios.sh`: `ios/GentleTinyasrFramework.xcframework` for devices and the simulator (a Mac). |
+| `pnpm rust:check` | `cargo check` in `modules/gentle-shell-mobile-relay/rust` and in `modules/gentle-tinyasr/rust`. |
 | `pnpm test` | Jest (jest-expo), against the in-memory demo relay. |
 | `pnpm test:probes` | The mutation probes (`jest.probes.config.js`). |
 | `pnpm typecheck` | `tsc --noEmit`. |
@@ -80,9 +88,9 @@ One APK carries both ABIs the Rust library is built for:
 | `x86_64` | The Android emulator on a PC |
 
 The script adds the Rust targets `aarch64-linux-android` and
-`x86_64-linux-android`, runs `pnpm install`, builds the bridge and its
-Turbo Module bindings (`scripts/rust-android.sh`: `pnpm ubrn:android` in
-`modules/gentle-shell-mobile-relay`), runs `expo prebuild` and then
+`x86_64-linux-android`, runs `pnpm install`, builds the Rust libraries
+(`pnpm rust:android`: the relay bridge with its Turbo Module bindings, and
+TinyASR), runs `expo prebuild` and then
 `./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64`. The
 ABI list matters: the Rust library is not built for `armeabi-v7a` or `x86`.
 `pnpm android` (`expo run:android`) builds for the connected device's ABI
@@ -227,7 +235,8 @@ pnpm lint                               # expo lint
 | --- | --- |
 | `pnpm test` | The relay client, the conversation model, rules and screens, against the in-memory demo relay (`src/relay/fakeTransport.ts`). Nothing needs a server or a device. |
 | `pnpm test:probes` | Mutation checks (`*.probes.test.ts(x)`) that prove a guard test catches the faults it is meant to. Kept out of the default run; run them before a release or after touching a guarded area. |
-| Kotlin unit tests | Web Push decryption, the live update and widget models, the dictation recorder, the app's own update (below). |
+| Kotlin unit tests | Web Push decryption, the live update and widget models, the dictation recorder, the app's own update, the TinyASR module's unpacking and results (below). |
+| Rust tests | The relay bridge and the TinyASR interface ([below](#rust-checks)). |
 
 A helper that only tests use goes in `src/testing`, never beside the code it
 helps to test; lint and a test check it
@@ -244,6 +253,7 @@ cd android
 ./gradlew :gentle-unifiedpush:testDebugUnitTest :gentle-widget:testDebugUnitTest
 ./gradlew :gentle-recorder:testDebugUnitTest
 ./gradlew :gentle-update:testDebugUnitTest
+./gradlew :gentle-tinyasr:testDebugUnitTest      # after pnpm rust:android
 ```
 
 Run the recorder's tests on their own, not together with the first C++ build
@@ -270,8 +280,23 @@ mise exec -- cargo clippy --workspace --all-targets -- -D warnings
 mise exec -- cargo test --workspace        # the bridge against a loopback fake relay
 ```
 
-From the repository root, `pnpm rust:check` runs `cargo check --workspace`
-there. After changing the exported Rust API, regenerate the bindings
+In `modules/gentle-tinyasr/rust` (plain `cargo fmt`: `--all` would also
+rewrite the vendored engine):
+
+```bash
+mise exec -- cargo fmt
+mise exec -- cargo clippy --all-targets -- -D warnings
+TINYASR_MODEL=<en-es-it-pt.tzf> TINYASR_SPANISH_WAV=<clip.wav> TINYASR_ENGLISH_WAV=<clip.wav> \
+  mise exec -- cargo test --release
+```
+
+The model and the clips (16 kHz, mono, 16-bit, one spoken sentence) stay
+outside the repository. Without those variables the tests that need them
+print `SKIPPED` and pass. The Kotlin test that unpacks the real model reads
+`TINYASR_MODEL_GZ` in the same way.
+
+From the repository root, `pnpm rust:check` runs `cargo check` in both.
+After changing the relay's exported Rust API, regenerate the bindings
 (`pnpm rust:android`, and `pnpm rust:ios` on a Mac) and commit them.
 
 `gsm-probe` checks the connection against a real server from a computer on
@@ -311,7 +336,7 @@ same test without speaking.
    Without `-grpc-use-token` or `-grpc-use-jwt`, calls to that port need no
    authorization. Use it only on a computer and network you trust.
 2. In the app, download a model in Settings › General › Voice models.
-   Whisper Tiny is the smallest.
+   TinyASR is the smallest.
 3. Generate a client from
    `$ANDROID_HOME/emulator/lib/emulator_controller.proto`.
 4. Prepare raw PCM: 16 kHz, mono, signed 16-bit little endian, without the

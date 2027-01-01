@@ -33,7 +33,7 @@ describe('assignmentStatus (the desktop’s Doing)', () => {
     ['unconfirmed', { ...live, state: 'unconfirmed' }, undefined, true, 'unconfirmed', 'open', null],
     ['its session works', live, 'working', true, 'working', 'working', null],
     ['its session waits', live, 'waiting', true, 'needs you', 'need', null],
-    ['its session failed', live, 'error', true, 'stopped', 'error', null],
+    ['its session failed', live, 'error', true, 'failed', 'error', null],
     ['its session rests', live, 'idle', true, 'idle', 'open', null],
     ['not in the list', { ...live, activity: 'working' }, undefined, true, 'idle', 'open', null],
     ['its session is gone', { ...live, sessionAvailable: false, unavailableReason: 'it was closed' }, undefined, true, 'ended', 'offline', 'it was closed'],

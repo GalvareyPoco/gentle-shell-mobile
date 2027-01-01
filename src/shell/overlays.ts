@@ -25,7 +25,7 @@ export type Overlay =
 export function configPage(route: ScreenRoute): ConfigPage | null {
   if (route.name === 'SettingsPage') return { kind: 'page', page: route.page };
   if (route.name === 'Profiles') return { kind: 'profiles', machineId: route.machineId, sessionId: route.sessionId };
-  if (route.name === 'Providers') return { kind: 'providers', machineId: route.machineId };
+  if (route.name === 'Providers') return { kind: 'providers', machineId: route.machineId, provider: route.provider };
   return null;
 }
 

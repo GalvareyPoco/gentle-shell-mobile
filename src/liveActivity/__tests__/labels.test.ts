@@ -2,11 +2,6 @@ import { lookup } from '../../i18n';
 import { detailOf, labelsFor } from '../labels';
 
 const KEYS = [
-  'native.live.state.working',
-  'native.live.state.needs_approval',
-  'native.live.state.needs_input',
-  'native.live.state.done',
-  'native.live.state.failed',
   'native.live.stale',
   'native.live.open',
   'native.live.tasks',
@@ -35,8 +30,8 @@ describe('Live Activity words', () => {
   it('gives the card its words with the placeholders kept, and the detail line per state', () => {
     expect(labelsFor('en')).toEqual({
       working: 'Working',
-      needsApproval: 'Needs approval',
-      needsInput: 'Needs your answer',
+      needsApproval: 'Needs you',
+      needsInput: 'Needs you',
       done: 'Done',
       failed: 'Failed',
       stale: 'Not updated: open Gentle Shell',

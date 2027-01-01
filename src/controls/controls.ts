@@ -1,12 +1,14 @@
 import { t } from '../i18n';
 import { formatDuration } from '../conversation/display';
-import { LinkDownError, type WriteCancel } from '../conversation/liveWait';
+import { LinkDownError, WriteCancelledError, type WriteCancel } from '../conversation/liveWait';
 import { takesImages } from '../conversation/transcript';
 import { RelayRequestError } from '../relay/client';
 import { systemClock, type Clock, type TimerHandle } from '../relay/clock';
 import { DesktopMethodRefused, DesktopRequestError, type DesktopMethod, type DesktopWriteMethod } from '../relay/desktop';
 import type { RelayMessage } from '../relay/protocol';
 import { profileRoutings, type Route } from '../profiles/document';
+import { modelEfforts } from '../profiles/library';
+import { providerName, routeName, subscriptionName } from '../providers/names';
 import { parseCommands, type SlashCommand } from './slash';
 import { isActiveStatus } from '../agents/activity';
 
@@ -70,6 +72,13 @@ export interface ModelOption {
   contextWindow: number | null;
   reasoning: boolean;
   images: boolean | null;
+}
+
+export interface MissingProvider {
+  provider: string;
+  why: string;
+  signIn: boolean;
+  command: string | null;
 }
 
 export interface SessionStats {
@@ -185,6 +194,12 @@ export interface ControlsState {
   model: { id: string; name: string; provider: string; contextWindow?: number | null } | null;
   thinking: string | null;
   models: ModelOption[] | null;
+  modelsLoading: boolean;
+  missing: readonly MissingProvider[];
+  efforts: ReadonlyMap<string, readonly string[]>;
+  changingModel: ModelOption | null;
+  modelError: string | null;
+  modelsError: string | null;
   modelRefused: boolean;
   effortRefused: boolean;
   stats: Read<SessionStats>;
@@ -201,16 +216,6 @@ export interface ControlsState {
   reviewChanging: boolean;
   reviewError: string | null;
 }
-
-export const PROVIDER_NAMES: Record<string, string> = {
-  anthropic: 'Claude',
-  openai: 'OpenAI',
-  'openai-codex': 'ChatGPT (Codex)',
-  google: 'Gemini',
-  'google-gemini-cli': 'Gemini CLI',
-  'github-copilot': 'GitHub Copilot',
-  xai: 'Grok',
-};
 
 export const DEFAULT_LEVELS = ['off', 'minimal', 'low', 'medium', 'high'];
 
@@ -243,7 +248,8 @@ export function jobRows(jobs: readonly Job[]): Job[] {
 
 export function modelEffort(model: string | null, effort: string | null): string | null {
   if (!model) return null;
-  return effort ? `${model} · ${effort}` : model;
+  const name = routeName(model);
+  return effort ? `${name} · ${effort}` : name;
 }
 
 export const isRefusal = (error: unknown): boolean => error instanceof RelayRequestError && error.kind === 'host' && !busyText(error);
@@ -281,11 +287,22 @@ export function parseModels(data: Rec): ModelOption[] {
       id: m.id as string,
       name: str(m.name) || (m.id as string),
       provider: m.provider as string,
-      providerName: PROVIDER_NAMES[m.provider as string] ?? (str(m.providerName) || (m.provider as string)),
+      providerName: providerName(m.provider as string, str(m.providerName)),
       contextWindow: num(m.contextWindow),
       reasoning: m.reasoning === true,
       images: takesImages(m.input),
     }));
+}
+
+const MISSING_MOST = 20;
+const MISSING_LETTERS = 600;
+
+export function parseMissing(data: Rec): MissingProvider[] {
+  const text = (value: unknown) => str(value).trim().slice(0, MISSING_LETTERS);
+  return recs(data.unavailable)
+    .slice(0, MISSING_MOST)
+    .map((m) => ({ provider: text(m.provider), why: text(m.why), signIn: m.signIn === true, command: text(m.command) || null }))
+    .filter((m, at, all) => m.provider && m.why && all.findIndex((other) => other.provider === m.provider) === at);
 }
 
 export function modelWithoutImages(models: readonly (Pick<ModelOption, 'id' | 'name' | 'provider'> & { images?: boolean | null })[] | null, model: { id: string; name: string; provider: string } | null): string | null {
@@ -385,7 +402,7 @@ export function parseProfiles(answer: unknown): ProfileList {
     const p = profiles[name] ?? {};
     const agents = Object.keys(p).length;
     const o = p.orchestrator as Rec | undefined;
-    const main = o && typeof o === 'object' ? [str(o.model), str(o.thinking)].filter(Boolean).join(' · ') : t('native.profile.keeps_model');
+    const main = o && typeof o === 'object' ? [routeName(str(o.model)), str(o.thinking)].filter(Boolean).join(' · ') : t('native.profile.keeps_model');
     summary[name] = [main, agents ? t.n('native.profile.agents', agents) : ''].filter(Boolean).join(' · ');
   }
   return { names, active: typeof doc.active === 'string' ? doc.active : null, summary, profiles: profileRoutings(doc), unavailable: null };
@@ -413,7 +430,7 @@ export function orderModels(models: readonly ModelOption[], current: { provider:
     else groups.push([m]);
   }
   const q = query.trim().toLowerCase();
-  return groups.flat().filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q));
+  return groups.flat().filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q) || !!subscriptionName(m.provider)?.toLowerCase().includes(q));
 }
 
 export const count = (n: number | null): string => (n == null ? '—' : n.toLocaleString('en-US'));
@@ -455,6 +472,7 @@ export function reviewFailure(error: unknown): string {
   return `${t('session.state.review.failed_prefix')} (${error instanceof Error ? error.message : String(error)}).`;
 }
 
+const REPLACED = 'Another model was chosen instead';
 const MODELS_RETRY_MS = [5_000, 20_000, 60_000];
 
 export class SessionControls {
@@ -462,6 +480,12 @@ export class SessionControls {
     model: null,
     thinking: null,
     models: null,
+    modelsLoading: false,
+    missing: [],
+    efforts: new Map(),
+    changingModel: null,
+    modelError: null,
+    modelsError: null,
     modelRefused: false,
     effortRefused: false,
     stats: { status: 'unknown' },
@@ -480,6 +504,7 @@ export class SessionControls {
   };
   private readonly listeners = new Set<() => void>();
   private desktopBusy = false;
+  private desktopAgain = false;
   private levels = DEFAULT_LEVELS;
   private commandsAsked = false;
   private modelsWanted = false;
@@ -487,6 +512,11 @@ export class SessionControls {
   private modelsRetries = 0;
   private modelsTimer: TimerHandle | null = null;
   private listing: Promise<ModelOption[]> | null = null;
+  private listAgain = false;
+  private listPartial = false;
+  private modelsLeft = false;
+  private modelAsks = 0;
+  private unsureModel: ModelOption | null = null;
   private readonly clock: Clock;
 
   constructor(private readonly port: ControlsPort) {
@@ -508,6 +538,16 @@ export class SessionControls {
     return this.readState().then(() => Promise.all([this.readStats(), this.refreshDesktop()])).then(() => undefined);
   }
 
+  refreshAgain(): Promise<void> {
+    this.desktopAgain = this.desktopBusy;
+    return this.refreshAll();
+  }
+
+  forgetCommands(): void {
+    this.commandsAsked = false;
+    this.update({ commands: null });
+  }
+
   async readState(): Promise<void> {
     let data: Rec;
     try {
@@ -523,6 +563,11 @@ export class SessionControls {
       patch.model = { id: m.id, name: listed?.name ?? (str(m.name) || m.id), provider, contextWindow: num(m.contextWindow) ?? listed?.contextWindow ?? null };
     }
     if (typeof data.thinkingLevel === 'string' && data.thinkingLevel) patch.thinking = data.thinkingLevel;
+    const unsure = this.unsureModel;
+    if (unsure && patch.model?.id === unsure.id && patch.model.provider === unsure.provider) {
+      this.unsureModel = null;
+      patch.modelError = null;
+    }
     this.update(patch);
   }
 
@@ -552,12 +597,15 @@ export class SessionControls {
     if (this.desktopBusy) return;
     this.desktopBusy = true;
     try {
-      await this.readAgents();
-      await this.readJobs();
-      await this.readChanges();
-      await this.readProfiles();
-      await this.readPermission();
-      await this.readReview();
+      do {
+        this.desktopAgain = false;
+        await this.readAgents();
+        await this.readJobs();
+        await this.readChanges();
+        await this.readProfiles();
+        await this.readPermission();
+        await this.readReview();
+      } while (this.desktopAgain);
     } finally {
       this.desktopBusy = false;
     }
@@ -630,20 +678,33 @@ export class SessionControls {
   }
 
   listModels(): Promise<ModelOption[]> {
+    this.modelsLeft = false;
     this.listing ??= this.readModels().finally(() => {
       this.listing = null;
+      if (!this.listAgain) return;
+      this.listAgain = false;
+      this.modelsChanged();
     });
     return this.listing;
   }
 
   private async readModels(): Promise<ModelOption[]> {
     try {
-      const models = parseModels(dataOf(await this.port.command({ type: 'get_available_models' })));
-      this.update({ models });
+      const data = dataOf(await this.port.command({ type: 'get_available_models' }));
+      const models = parseModels(data);
+      const missing = parseMissing(data);
+      const modelsLoading = data.loading === true;
+      this.listPartial = modelsLoading || missing.length > 0;
+      this.modelsRetries = 0;
+      this.update({ models, missing, modelsLoading, modelsError: null, efforts: modelEfforts(data) });
       return models;
     } catch (error) {
-      if (!isRefusal(error)) throw error;
-      this.update({ modelRefused: true });
+      if (!isRefusal(error)) {
+        this.listPartial ||= this._state.models !== null || !this.modelsLeft;
+        this.update({ modelsLoading: false, modelsError: reason(error) });
+        throw error;
+      }
+      this.update({ modelRefused: true, modelsLoading: false, modelsError: null });
       return [];
     }
   }
@@ -653,13 +714,22 @@ export class SessionControls {
     this.askModels();
     return () => {
       this.modelsWanted = false;
-      this.stopModelsTimer();
+      this.stopModels();
     };
   }
 
   reconnected(): void {
     this.modelsRetries = 0;
-    this.askModels();
+    if (this.listPartial) this.modelsChanged();
+    else this.askModels();
+  }
+
+  modelsChanged(): void {
+    if (this.listing) this.listAgain = true;
+    else if (this._state.models || this.listPartial) {
+      this.stopModelsTimer();
+      this.listModels().catch(() => this.modelsLater(() => this.modelsChanged()));
+    }
   }
 
   private askModels(): void {
@@ -678,11 +748,22 @@ export class SessionControls {
   }
 
   private retryModels(): void {
-    if (!this.modelsWanted || this.modelsRetries >= MODELS_RETRY_MS.length) return;
+    if (this.modelsWanted) this.modelsLater(() => this.askModels());
+  }
+
+  private modelsLater(read: () => void): void {
+    if (this.modelsLeft || this.modelsRetries >= MODELS_RETRY_MS.length) return;
     this.modelsTimer = this.clock.setTimeout(() => {
       this.modelsTimer = null;
-      this.askModels();
+      read();
     }, MODELS_RETRY_MS[this.modelsRetries++]);
+  }
+
+  stopModels(): void {
+    this.modelsLeft = true;
+    this.listAgain = false;
+    this.listPartial &&= this._state.models !== null;
+    this.stopModelsTimer();
   }
 
   private stopModelsTimer(): void {
@@ -690,14 +771,32 @@ export class SessionControls {
     this.modelsTimer = null;
   }
 
-  async setModel(model: ModelOption, cancel?: WriteCancel): Promise<void> {
+  async setModel(model: ModelOption, cancel?: WriteCancel): Promise<boolean> {
+    const ask = ++this.modelAsks;
+    const isLast = () => ask === this.modelAsks;
+    this.unsureModel = null;
+    this.update({ changingModel: model, modelError: null });
     try {
-      await this.port.commandWrite({ type: 'set_model', provider: model.provider, modelId: model.id }, { cancel });
+      await this.port.commandWrite({ type: 'set_model', provider: model.provider, modelId: model.id }, { cancel, timeout: false });
     } catch (error) {
-      throw writeError(error, t('native.controls.what.model'), reason, () => this.readState());
+      if (!isLast()) return false;
+      this.update({ changingModel: null });
+      if (reason(error) === REPLACED) {
+        void this.readState();
+        return false;
+      }
+      const failure = writeError(error, t('native.controls.what.model'), reason, () => this.readState());
+      if (failure.failure === 'unknown') this.unsureModel = model;
+      if (!(error instanceof WriteCancelledError)) this.update({ modelError: failure.message });
+      throw failure;
     }
-    this.update({ model: { id: model.id, name: model.name, provider: model.provider, contextWindow: model.contextWindow } });
+    this.update({ model: { id: model.id, name: model.name, provider: model.provider, contextWindow: model.contextWindow }, ...(isLast() ? { changingModel: null } : {}) });
     void this.readStats();
+    return isLast();
+  }
+
+  dismissModelError(): void {
+    if (this._state.modelError !== null) this.update({ modelError: null });
   }
 
   async listLevels(): Promise<string[]> {

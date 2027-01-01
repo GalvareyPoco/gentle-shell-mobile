@@ -4,6 +4,7 @@ import { chatKey } from '../conversation/chatWork';
 import { appChats } from '../conversation/ui/appChats';
 import { useT } from '../i18n';
 import type { RelayClient } from '../relay/client';
+import type { DestinationStore } from '../state/destination';
 import { keyOf, type TabStore } from '../state/tabs';
 import type { Overlays } from './overlays';
 import { folderName, type WorkspaceData } from './sidebar';
@@ -15,13 +16,14 @@ export interface SessionHosts {
 export interface SessionOpeningInput {
   source: SessionHosts;
   tabs: TabStore;
+  destination: Pick<DestinationStore, 'choose'>;
   shown: boolean;
   overlays: Pick<Overlays, 'leave' | 'close' | 'replace'>;
   closeDrawer(): void;
 }
 
 export interface SessionOpening {
-  form: { key: string; machineId?: string; cwd?: string } | null;
+  form: { key: string } | null;
   error: string;
   info: string;
   open(machineId: string, sessionId: string, title: string, cwd?: string): void;
@@ -35,12 +37,14 @@ export interface SessionOpening {
   say(info: string): void;
 }
 
+const HOME = '~';
+
 const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }: SessionOpeningInput): SessionOpening {
+export function useSessionOpening({ source, tabs, destination, shown, overlays, closeDrawer }: SessionOpeningInput): SessionOpening {
   const t = useT();
   const { leave, close, replace } = overlays;
-  const [asked, setAsked] = useState<{ machineId?: string; cwd?: string; times: number }>({ times: 0 });
+  const [asked, setAsked] = useState<{ machineId?: string; times: number }>({ times: 0 });
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -60,8 +64,9 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
 
   const compose = (machineId?: string, cwd?: string) =>
     leave(() => {
+      if (machineId) destination.choose({ machineId, root: cwd ?? HOME, name: cwd ? folderName(cwd) : HOME });
       const keepsForm = !machineId && composing && !shown;
-      if (!keepsForm) setAsked((last) => ({ machineId, cwd, times: machineId ? last.times + 1 : last.times }));
+      if (!keepsForm) setAsked((last) => ({ machineId, times: machineId ? last.times + 1 : last.times }));
       setComposing(true);
       tabs.activate(null);
       closeDrawer();
@@ -69,7 +74,7 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
     });
 
   return {
-    form: composing && !shown ? { key: asked.machineId ? `${asked.machineId}:${asked.times}` : 'new', machineId: asked.machineId, cwd: asked.cwd } : null,
+    form: composing && !shown ? { key: asked.machineId ? `${asked.machineId}:${asked.times}` : 'new' } : null,
     error,
     info,
     open,
@@ -85,6 +90,7 @@ export function useSessionOpening({ source, tabs, shown, overlays, closeDrawer }
         replace(null);
       }),
     started: (machineId, sessionId, cwd, draft) => {
+      destination.choose({ machineId, root: cwd, name: folderName(cwd) });
       const client = source.client(machineId);
       if (draft && client) appChats().chat(chatKey(client, sessionId)).write(draft);
       open(machineId, sessionId, folderName(cwd), cwd);

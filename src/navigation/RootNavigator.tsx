@@ -24,6 +24,7 @@ import { colors, type } from '../theme';
 import { current, statusBarStyle } from '../theme/appearance';
 import { opaque } from '../theme/colors';
 import { useTheme } from '../theme/store';
+import { AboveBar } from '../ui/AboveBar';
 import { SheetHost } from '../ui/SheetHost';
 
 export type RootParams = {
@@ -39,7 +40,7 @@ export type RootParams = {
   SettingsPage: { page: SettingsPageId };
   ScanMachine: undefined;
   Profiles: { machineId?: string; sessionId?: string } | undefined;
-  Providers: { machineId?: string } | undefined;
+  Providers: { machineId?: string; provider?: string } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootParams>();
@@ -144,10 +145,18 @@ export function RootNavigator({ demo }: { demo: boolean }) {
             )}
           </Stack.Screen>
           <Stack.Screen name="Profiles" options={{ title: t('settings.models.profiles') }}>
-            {({ route }) => <ProfilesScreen machineId={route.params?.machineId} sessionId={route.params?.sessionId} />}
+            {({ route }) => (
+              <AboveBar>
+                <ProfilesScreen machineId={route.params?.machineId} sessionId={route.params?.sessionId} />
+              </AboveBar>
+            )}
           </Stack.Screen>
           <Stack.Screen name="Providers" options={{ title: t('providers.title') }}>
-            {({ route }) => <ProvidersScreen machineId={route.params?.machineId} />}
+            {({ route }) => (
+              <AboveBar>
+                <ProvidersScreen machineId={route.params?.machineId} signIn={route.params?.provider} />
+              </AboveBar>
+            )}
           </Stack.Screen>
           <Stack.Screen name="ScanMachine" options={{ headerShown: false }}>
             {({ navigation }) => <AddMachineScanner onClose={() => navigation.goBack()} />}
@@ -161,5 +170,10 @@ export function RootNavigator({ demo }: { demo: boolean }) {
 
 function SettingsPage({ page, onOpen, onBack }: { page: SettingsPageId; onOpen: OpenScreen; onBack(): void }) {
   useTheme();
-  return <SettingsPageScreen page={page} demo={useContext(DemoContext)} onOpen={onOpen} onBack={onBack} />;
+  const demo = useContext(DemoContext);
+  return (
+    <AboveBar>
+      <SettingsPageScreen page={page} demo={demo} onOpen={onOpen} onBack={onBack} />
+    </AboveBar>
+  );
 }

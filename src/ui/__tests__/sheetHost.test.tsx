@@ -10,6 +10,8 @@ import { BottomSheet, type BottomSheetProps } from '../BottomSheet';
 import { ConfirmSheet } from '../ConfirmSheet';
 import { useCovered } from '../covers';
 import { SheetHost } from '../SheetHost';
+import { SHEET_MAX } from '../../shell/layout';
+import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { boxesInWindow, fakeKeyboard } from '../../testing/ui/testKeyboard';
 
 let back: ReturnType<typeof fakeBack>;
@@ -226,6 +228,55 @@ describe('a hosted sheet', () => {
       await act(async () => applyAppearance(DEFAULT_APPEARANCE));
     }
     expect(fill()).toEqual(dark);
+  });
+});
+
+describe('a sheet without a foot', () => {
+  it('keeps its last button off the gesture bar, and only its usual room over the keyboard', async () => {
+    const keyboard = fakeKeyboard('ios');
+    const placed = boxesInWindow(0, Dimensions.get('window').height);
+    await render(
+      <SafeAreaInsetsContext.Provider value={{ top: 0, right: 0, bottom: 30, left: 0 }}>
+        <BottomSheet title="Menu" onClose={() => undefined}>
+          <Text testID="last">Last</Text>
+        </BottomSheet>
+      </SafeAreaInsetsContext.Provider>,
+    );
+    const under = () => {
+      let view = screen.getByTestId('last').parent;
+      const drawn = () => StyleSheet.flatten((view!.props.contentContainerStyle ?? view!.props.style) as object) as { paddingBottom?: number } | undefined;
+      while (view?.parent && drawn()?.paddingBottom === undefined) view = view.parent;
+      return drawn()?.paddingBottom;
+    };
+    expect(under()).toBe(space.section + 30);
+    await keyboard.show(300);
+    expect(under()).toBe(space.section);
+    placed();
+    keyboard.restore();
+  });
+});
+
+describe('the width of a sheet', () => {
+  afterEach(restoreWindow);
+  const width = () => {
+    const { maxWidth, alignSelf } = StyleSheet.flatten(screen.getByTestId('sheet-frame').props.style as object) as { maxWidth?: number; alignSelf?: string };
+    return { maxWidth, alignSelf };
+  };
+
+  it.each([
+    ['a phone', 412, {}],
+    ['just under', 599, {}],
+    ['from 600 on', 600, { maxWidth: SHEET_MAX, alignSelf: 'center' }],
+    ['a tablet', 1180, { maxWidth: SHEET_MAX, alignSelf: 'center' }],
+  ] as const)('%s', async (_, window, expected) => {
+    expect(SHEET_MAX).toBe(560);
+    await setWindow(window);
+    await render(
+      <BottomSheet title="Menu" onClose={() => undefined}>
+        <Text>Body</Text>
+      </BottomSheet>,
+    );
+    expect(width()).toEqual({ maxWidth: undefined, alignSelf: undefined, ...expected });
   });
 });
 

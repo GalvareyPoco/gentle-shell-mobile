@@ -1,9 +1,15 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
+import type { GentleTinyAsrModule } from '../../../modules/gentle-tinyasr';
+import { plainPath } from '../plainPath';
+import type { ModelFile } from './catalog';
+
 export interface ModelInstaller {
   modelsDirectory(): string;
   installModel(fromUri: string, name: string): Promise<string>;
 }
+
+export type ModelUnpacker = Pick<GentleTinyAsrModule, 'unpack'>;
 
 export interface DownloadOptions {
   signal: AbortSignal;
@@ -20,6 +26,7 @@ export interface ModelFiles {
   download(url: string, partUri: string, options: DownloadOptions): Promise<void>;
   sha256(uri: string): Promise<string>;
   install(partUri: string, name: string): Promise<void>;
+  unpack(partUri: string, expected: ModelFile): Promise<boolean>;
 }
 
 const PARTS = 'voice-models';
@@ -58,14 +65,19 @@ function download(url: string, partUri: string, { signal, onProgress }: Download
   });
 }
 
-export function expoModelFiles(installer: ModelInstaller): ModelFiles {
+function isDamagedGzip(error: unknown): boolean {
+  return !!error && typeof error === 'object' && 'code' in error && error.code === 'ERR_GZIP';
+}
+
+export function expoModelFiles(installer: ModelInstaller, unpacker: ModelUnpacker | null = null): ModelFiles {
+  const installedUri = (name: string) => {
+    const directory = installer.modelsDirectory();
+    return new File(directory.startsWith('/') ? `file://${directory}` : directory, name).uri;
+  };
   return {
     freeBytes: () => Paths.availableDiskSpace ?? null,
     partUri: (name) => new File(partsDirectory(), name).uri,
-    installedUri: (name) => {
-      const directory = installer.modelsDirectory();
-      return new File(directory.startsWith('/') ? `file://${directory}` : directory, name).uri;
-    },
+    installedUri,
     size: (uri) => {
       const file = new File(uri);
       return file.exists ? file.size : null;
@@ -79,6 +91,16 @@ export function expoModelFiles(installer: ModelInstaller): ModelFiles {
     sha256: (uri) => new File(uri).digest('SHA-256'),
     install: async (partUri, name) => {
       await installer.installModel(partUri, name);
+    },
+    unpack: async (partUri, { file, bytes, sha256 }) => {
+      if (!unpacker) throw new Error('no-unpacker');
+      try {
+        const { outcome } = await unpacker.unpack(plainPath(partUri), plainPath(installedUri(file)), { bytes, sha256 });
+        return outcome === 'installed';
+      } catch (error) {
+        if (isDamagedGzip(error)) return false;
+        throw error;
+      }
     },
   };
 }

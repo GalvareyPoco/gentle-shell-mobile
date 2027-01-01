@@ -14,16 +14,21 @@ import { modelWithoutImages } from '../../controls/controls';
 import { useSessionControls } from '../../controls/useSessionControls';
 import { card, colors, radius, space, type } from '../../theme';
 import { Notice } from '../../ui/common';
+import { ConfirmSheet } from '../../ui/ConfirmSheet';
 import { Copyable, HeldText } from '../../ui/Copyable';
+import { SignInContext } from '../../shell/SignInContext';
 import { useCovered } from '../../ui/covers';
+import { useBackFolds } from '../../ui/useBackClose';
 import { useKeyboardLift } from '../../ui/keyboard';
 import { Spinner } from '../../ui/motion';
+import { useFramedColumn } from '../../ui/Reading';
 import { activityOf } from '../activity';
 import { chatKey, type ChatWorks, type Visit } from '../chatWork';
 import { saveIn, sendWithFiles, type AttachedFile } from '../files';
 import { retainConversation } from '../follow';
 import { systemClock } from '../../relay/clock';
 import type { ConversationRelay } from '../relayPort';
+import { retryOf } from '../retries';
 import { planProgress, selectPlan } from '../plan';
 import { liveRun, liveTitle } from '../steps';
 import { selectSurfaces, SurfaceSends } from '../surfaces';
@@ -32,6 +37,7 @@ import { ActivityLine, QueueRows, TINY } from './ActivityLine';
 import { appChats } from './appChats';
 import { Composer, type ComposerInput, type Taken } from './Composer';
 import type { ComposerDraft } from './composer/draft';
+import { FailureNotice, messageToRetry } from './FailureNotice';
 import { Header, type ConversationState } from './Header';
 import { Expanded, ExpandedContext, HidesChatContext, ThoughtClock, ThoughtClockContext, TurnContext, useConversation, useDraftsLoaded, useLiveSession, usePromptQueue, useRelayState, useScreenFocused } from './hooks';
 import type { PickedImage } from './images';
@@ -40,7 +46,7 @@ import { ImageFetchContext, ImageFetches } from './RefImage';
 import { SurfaceBoard, SurfacesContext } from './SurfaceStep';
 import { TranscriptList } from './TranscriptList';
 import { useStyle } from '../../theme/appearance';
-import { LINE_ROOM, TodoAbove, TodoChip, TodoDrawer, TodoNotices, TodoOver, TodoRing } from './TodoViews';
+import { LINE_ROOM, TodoAbove, TodoChip, TodoDrawer, todoFolds, TodoNotices, TodoOver, TodoRing } from './TodoViews';
 import { setBrief } from './todoBriefs';
 import { themed, useTheme } from '../../theme/store';
 
@@ -85,14 +91,18 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   }, []);
   const shown = focused && !covered && hiders === 0;
   const sheetOver = useCovered();
+  const inFront = shown && !obscured && !sheetOver;
   const [expanded] = useState(() => new Expanded());
   const [thoughts] = useState(() => new ThoughtClock());
   const { transcript, status } = view;
   const { agent, questions } = transcript;
-  const { controls, state: controlsState } = useSessionControls(session, view);
+  const { controls, state: controlsState } = useSessionControls(session, view, live);
+  const openSignIn = useContext(SignInContext);
+  const signIn = openSignIn && machineId && relay.capabilities?.login ? (provider: string) => openSignIn(machineId, provider) : undefined;
   const loadModels = useCallback(() => controls.loadModels(), [controls]);
+  const nextModel = useMemo(() => ({ route: live?.nextModel, working: agent.working || live?.state === 'working' }), [live?.nextModel, live?.state, agent.working]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bar = useMemo(() => composerBar(controlsState, agent), [controlsState, agent, t]);
+  const bar = useMemo(() => composerBar(controlsState, agent, nextModel), [controlsState, agent, nextModel, t]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const icons = useMemo(() => statusIcons(controlsState), [controlsState, t]);
   const [sheet, setSheet] = useState<ChipKind | null>(null);
@@ -158,7 +168,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     };
   }, [session, sends]);
 
-  const turn = useMemo(() => ({ startedAt: agent.startedAt }), [agent.startedAt]);
+  const turn = useMemo(() => ({ startedAt: agent.startedAt, waits }), [agent.startedAt, waits]);
   const { todoStyle, hideThinking } = useStyle();
   const activity = useMemo(() => {
     const run = liveRun(transcript.items, !hideThinking, working);
@@ -170,6 +180,9 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const look = todoStyle === 'panel' ? 'island' : todoStyle;
   const [todoOpen, setTodoOpen] = useState(false);
   const toggleTodo = useCallback(() => setTodoOpen((now) => !now), []);
+  const foldable = useMemo(() => todoFolds(look, transcript.items), [look, transcript.items]);
+  useBackFolds(() => setTodoOpen(false), inFront && !ended && todoOpen && foldable);
+  useBackFolds(() => controls.dismissReview(), inFront && !ended && !!controlsState.reviewConfirm);
   useEffect(() => {
     if (!tabKey) return;
     if (!plan?.length) return setBrief(tabKey, null);
@@ -177,7 +190,12 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     setBrief(tabKey, { done, total, blocked });
   }, [tabKey, plan]);
   const pendingFor = useMemo(() => (machineId ? { machineId, sessionId } : undefined), [machineId, sessionId]);
+  const retryable = useMemo(() => messageToRetry(transcript.items), [transcript.items]);
   const queue = usePromptQueue(session, work, draftsLoaded);
+
+  const [asksSendNow, setAsksSendNow] = useState(false);
+  const cancelsQuestion = waits && working && !queue.stopping && queue.rows.length > 0;
+  if (asksSendNow && !cancelsQuestion) setAsksSendNow(false);
 
   const post = async (message: string, images: readonly PickedImage[]): Promise<Taken> => {
     const release = retainConversation(relay, session);
@@ -213,6 +231,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     session.answer(id, payload).catch(() => undefined);
   };
 
+  const reading = useFramedColumn();
   const windowSize = useWindowDimensions();
   const [paneWidth, setPaneWidth] = useState<number | null>(null);
   const collapse = (paneWidth ?? windowSize.width) < TINY;
@@ -228,15 +247,20 @@ export function ConversationView({ relay, sessionId, title, machineName, session
             <Animated.View testID="conversation-column" style={[styles.screen, lift]}>
               {underTabStrip ? null : <Header title={title} machineName={machineName} state={state} onBack={onBack} />}
               {status === 'reconnecting' && !ended ? (
-                <View style={styles.banner}>
+                <View style={[styles.banner, reading]}>
                   <Notice bad icon="off">{t('native.conversation.reconnecting', { machine: machineName })}</Notice>
                 </View>
               ) : null}
               {sessionError && !ended ? (
-                <View style={styles.banner}>
-                  <Notice bad icon="error">
-                    {sessionError}
-                  </Notice>
+                <View style={[styles.banner, reading]}>
+                  <FailureNotice
+                    key={`${sessionError}/${retryable?.key ?? ''}`}
+                    why={sessionError}
+                    message={working || waits ? null : (retryable?.text ?? null)}
+                    once={retryOf(relay, sessionId)}
+                    disabled={offline || !transcript.loaded || view.restarting}
+                    onRetry={async (message) => void (await post(message, []))}
+                  />
                 </View>
               ) : null}
               <View style={styles.body}>
@@ -255,19 +279,23 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     </ImageFetchContext.Provider>
                   </HidesChatContext.Provider>
                 ) : ended ? null : (
-                  <Loading />
+                  <View style={reading}>
+                    <Loading />
+                  </View>
                 )}
-                {!ended && look === 'island' ? <TodoIsland items={transcript.items} /> : null}
+                {!ended && look === 'island' ? <TodoIsland items={transcript.items} inFront={inFront} /> : null}
                 {!ended ? <TodoOver look={look} items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : null}
                 {!ended ? <TodoNotices items={transcript.items} /> : null}
               </View>
               {ended ? (
-                <Ended reason={view.endedReason} log={view.endedLog} />
+                <View style={reading}>
+                  <Ended reason={view.endedReason} log={view.endedLog} />
+                </View>
               ) : (
-                <View testID="composer-column" style={styles.column}>
+                <View testID="composer-column" style={[styles.column, reading]}>
                   {waits ? (
                     <View testID="question-place" style={[styles.dialog, styles.give]}>
-                      <QuestionDialog questions={questions} onAnswer={answer} pendingFor={pendingFor} />
+                      <QuestionDialog questions={questions} onAnswer={answer} pendingFor={pendingFor} inFront={inFront} />
                     </View>
                   ) : null}
                   {controlsState.reviewConfirm ? (
@@ -288,6 +316,13 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                       </Notice>
                     </Pressable>
                   ) : null}
+                  {controlsState.modelError && shownSheet !== 'model' ? (
+                    <Pressable accessibilityRole="alert" accessibilityHint={t('native.conversation.tap_dismiss')} onPress={() => controls.dismissModelError()} style={styles.dialog}>
+                      <Notice bad icon="error">
+                        {controlsState.modelError}
+                      </Notice>
+                    </Pressable>
+                  ) : null}
                   <TodoAbove look={look} items={transcript.items} open={todoOpen} onToggle={toggleTodo} working={working} />
                   {queue.gone ? (
                     <Pressable accessibilityHint={t('native.conversation.tap_dismiss')} onPress={queue.dismissGone} style={styles.dialog}>
@@ -298,6 +333,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     <QueueRows queue={queue.rows} disabled={queue.stopping || offline || queue.editing} collapse={collapse} onEdit={(i) => void queue.edit(i).then((back) => back && input.current?.focus())} />
                     <ActivityLine
                       working={working}
+                      waits={waits}
                       stopping={queue.stopping}
                       startedAt={agent.startedAt}
                       phase={activity.phase}
@@ -314,7 +350,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                           <StatusIcons icons={icons} onOpen={openSheet} />
                         )
                       }
-                      onSendNow={() => void queue.sendNow()}
+                      onSendNow={() => (waits ? setAsksSendNow(true) : void queue.sendNow())}
                     />
                   </View>
                   {view.restarting ? (
@@ -342,14 +378,26 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     inputRef={input}
                     draftRef={composerDraft}
                     shown={shown}
-                    inSight={shown && !obscured && !sheetOver}
+                    inSight={inFront}
                     dictationHome={work}
                     todoChip={look === 'chip' ? <TodoChip items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : undefined}
                     behind={look === 'drawer' ? <TodoDrawer items={transcript.items} open={todoOpen} onToggle={toggleTodo} /> : undefined}
                   />
                 </View>
               )}
-              {shownSheet && !ended ? <ControlSheet kind={shownSheet} controls={controls} state={controlsState} agent={agent} lastUsage={transcript.lastUsage} onClose={closeSheet} /> : null}
+              {asksSendNow ? (
+                <ConfirmSheet
+                  title={t('native.conversation.send_now_title')}
+                  body={t('native.conversation.send_now_cancels')}
+                  confirm={t('session.activity.send_now')}
+                  onConfirm={() => {
+                    setAsksSendNow(false);
+                    void queue.sendNow();
+                  }}
+                  onCancel={() => setAsksSendNow(false)}
+                />
+              ) : null}
+              {shownSheet && !ended ? <ControlSheet kind={shownSheet} controls={controls} state={controlsState} agent={agent} lastUsage={transcript.lastUsage} next={nextModel} runsOn={live?.agent} onSignIn={signIn} onClose={closeSheet} /> : null}
             </Animated.View>
             </View>
           </SurfacesContext.Provider>
@@ -399,7 +447,7 @@ const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.panel },
   banner: { paddingTop: space.gap },
   body: { flex: 1, flexDirection: 'column' },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   column: { gap: 6, flexShrink: 1 },
   dialog: { paddingHorizontal: 12, paddingTop: 6 },
   give: { flexShrink: 1, minHeight: 0 },

@@ -5,6 +5,7 @@ import type { SessionEntry } from '../../../relay/protocol';
 import { liveLabels } from '../controller';
 import { noticeOf, stepLive, SUMMARY_CHARS, SUMMARY_LINES, summaryOf, type LiveEntry, type LiveState } from '../model';
 import fixture from './fixtures/summary.json';
+import { workTitleIn } from '../../../ui/states';
 
 afterEach(() => resetLanguageForTest());
 
@@ -38,6 +39,9 @@ function entryOf(e: FixtureEntry): LiveEntry {
     projectName: e.projectName,
   };
 }
+
+const NATIVE_NEEDS = 'Review';
+const inAppWords = <T,>(expected: T): T => JSON.parse(JSON.stringify(expected).replaceAll(NATIVE_NEEDS, workTitleIn('en', 'needs'))) as T;
 
 describe('the combined summary by project (shared fixture)', () => {
   it('the budget is the one the fixture was written for', () => {
@@ -81,7 +85,7 @@ describe('the combined summary by project (shared fixture)', () => {
         progress: s!.progress?.key ?? null,
         target: s!.target?.key ?? null,
         card: s!.card,
-      }).toEqual(c.expected);
+      }).toEqual(inAppWords(c.expected));
       const ids = (c.entries as FixtureEntry[]).map((e) => e.machineId);
       for (const line of [s!.title, s!.text, ...s!.lines]) for (const id of ids) expect(line).not.toContain(id);
     });
@@ -95,13 +99,13 @@ describe('the combined summary by project (shared fixture)', () => {
   it('in Spanish too: the title, the headers and what was cut', () => {
     setLanguageForTest('es');
     const s = summaryOf((fixture.cases[1].entries as FixtureEntry[]).map(entryOf))!;
-    expect(s.title).toBe('11 agentes · 1 te necesita · 7 trabajando · 1 con error · 2 terminados');
+    expect(s.title).toBe('11 agentes · 1 te necesita · 7 trabajando · 1 con error · 2 terminaron');
     expect(s.lines[0]).toBe('p1 · 1 te necesita · 2 trabajando');
-    expect(s.lines[1]).toBe('• Revisar · Ask');
-    expect(s.lines[6]).toBe('p4 · 1 trabajando · 1 con error · 2 terminados');
+    expect(s.lines[1]).toBe('• Te necesita · Ask');
+    expect(s.lines[6]).toBe('p4 · 1 trabajando · 1 con error · 2 terminaron');
     expect(s.lines[8]).toBe('+6 más');
     const one = summaryOf([entryOf({ ...fixture.cases[0].entries[3], state: 'done' }), entryOf(fixture.cases[0].entries[0]), entryOf(fixture.cases[0].entries[1])])!;
-    expect(one.title).toBe('3 agentes · 1 te necesita · 1 trabajando · 1 terminado');
+    expect(one.title).toBe('3 agentes · 1 te necesita · 1 trabajando · 1 terminó');
   });
 
   it('an entry without a project is its machine`s', () => {

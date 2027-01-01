@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { routeName } from '../providers/names';
 import { isIndexKey, PROTO_KEY } from '../settings/jsonSafety';
 
 type Rec = Record<string, unknown>;
@@ -378,5 +379,5 @@ export function supportsFast(model: string | null): boolean {
 
 export function formatSelection(route: Route): string {
   if (!route.model) return route.thinking ? `inherit · ${route.thinking}` : 'inherit';
-  return [route.model, route.thinking, route.tier === 'fast' ? 'Fast' : route.tier === 'standard' ? 'Standard' : null].filter(Boolean).join(' · ');
+  return [routeName(route.model), route.thinking, route.tier === 'fast' ? 'Fast' : route.tier === 'standard' ? 'Standard' : null].filter(Boolean).join(' · ');
 }

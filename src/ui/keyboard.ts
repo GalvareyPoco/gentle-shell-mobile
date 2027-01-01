@@ -4,7 +4,7 @@ import { KeyboardState, makeMutable, useAnimatedKeyboard, useAnimatedReaction, u
 
 import { after, firstDrawn, madeAgain, movesViews, noKeyboards, takesFrame, topOf, worthHearing, type Happening, type Remembered, type SeenKeyboard } from './keyboardModel';
 
-export type LiftShape = { padding: number } | { ride: { edge: number; room: number; share: number } };
+export type LiftShape = { padding: number } | { ride: { edge: number; room: number; share: number; rest: number } };
 
 interface Measured<T> {
   ref: RefObject<T | null>;
@@ -138,17 +138,18 @@ function useMeasuredLift<T>(): MeasuredLift<T> {
   return { keyboard, overlap, below, ref, onLayout: measure };
 }
 
-function shaped(lift: number, height: number, rides: boolean, padding: number, edge: number, room: number, share: number) {
+function shaped(lifted: number, height: number, rides: boolean, padding: number, edge: number, room: number, share: number) {
   'worklet';
+  const lift = Math.max(padding, lifted);
   if (rides) return { bottom: edge + lift, maxHeight: Math.max(MIN_RIDE, Math.min(height * share, height - lift - room - edge)) };
-  return { paddingBottom: Math.max(padding, lift) };
+  return { paddingBottom: lift };
 }
 
 function useAnimatedLift<T>({ keyboard: { is }, overlap, below }: MeasuredLift<T>, shape: LiftShape): LiftStyle {
   const reanimated = useAnimatedKeyboard();
   const { height } = useWindowDimensions();
   const ride = 'ride' in shape ? shape.ride : null;
-  const padding = 'padding' in shape ? shape.padding : 0;
+  const padding = 'padding' in shape ? shape.padding : shape.ride.rest;
   const edge = ride?.edge ?? 0;
   const room = ride?.room ?? 0;
   const share = ride?.share ?? 0;

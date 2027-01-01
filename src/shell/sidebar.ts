@@ -13,6 +13,11 @@ export type SessionMark = 'working' | 'needs' | 'failed' | 'finished' | 'detache
 
 export const hasFailed = (entry: Pick<SessionEntry, 'state' | 'failed'>): boolean => entry.state === 'error' || entry.failed !== undefined;
 
+export function failureReason(entry: Pick<SessionEntry, 'state' | 'failed' | 'error'>): string | undefined {
+  if (!hasFailed(entry) || entry.state === 'working' || entry.state === 'waiting') return undefined;
+  return entry.error?.trim() || entry.failed || '';
+}
+
 export function sessionMark(machineState: ConnectionState | undefined, entry: SessionEntry | undefined, finished = false): SessionMark {
   if (machineState !== 'connected' || !entry) return 'detached';
   const listed = listedMark(entry);

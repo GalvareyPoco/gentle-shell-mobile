@@ -1,52 +1,34 @@
 import type { TextKey, Translate } from '../i18n';
 import { colors } from '../theme';
+import { workColor, workCount, workWord, type WorkState } from '../ui/states';
 import type { Group } from './map/groups';
 import type { CenterSession, CenterSessionState, Place } from './rules';
 
-const STATE_WORDS = {
-  needs: 'command_center.state.needs_you',
-  failed: 'command_center.state.failed',
-  working: 'command_center.state.working',
-  finished: 'command_center.state.done',
+type Still = 'idle' | 'asleep' | 'away';
+
+const WORK = { needs: 'needs', failed: 'failed', working: 'working', finished: 'done' } as const satisfies Record<Exclude<CenterSessionState, Still>, WorkState>;
+
+const STILL_WORDS = {
   idle: 'command_center.state.idle',
   asleep: 'command_center.state.asleep',
   away: 'command_center.state.unreached',
-} as const satisfies Record<CenterSessionState, TextKey>;
+} as const satisfies Record<Still, TextKey>;
 
-export const stateWord = (t: Translate, state: CenterSessionState): string => t(STATE_WORDS[state]);
+const atWork = (state: CenterSessionState): state is keyof typeof WORK => state in WORK;
+
+export const stateWord = (t: Translate, state: CenterSessionState): string => (atWork(state) ? workWord(t, WORK[state]) : t(STILL_WORDS[state]));
 
 export function countWords(t: Translate, state: CenterSessionState, count: number): string {
-  return `${count} ${state === 'needs' && count !== 1 ? t('command_center.state.need_you') : stateWord(t, state)}`;
+  return atWork(state) ? workCount(t, WORK[state], count) : `${count} ${stateWord(t, state)}`;
 }
 
-export function stateColor(state: CenterSessionState): string {
-  switch (state) {
-    case 'needs':
-      return colors.warning;
-    case 'failed':
-      return colors.danger;
-    case 'working':
-      return colors.accent;
-    case 'finished':
-      return colors.success;
-    default:
-      return colors.muted;
-  }
-}
+export const stateColor = (state: CenterSessionState): string => (atWork(state) ? workColor(WORK[state]) : colors.muted);
+
+export const groupWork = (group: Group): WorkState | null => (group === 'paused' ? null : group === 'review' ? 'done' : group);
 
 export function groupColor(group: Group): string {
-  switch (group) {
-    case 'needs':
-      return colors.warning;
-    case 'failed':
-      return colors.danger;
-    case 'working':
-      return colors.accent;
-    case 'review':
-      return colors.success;
-    default:
-      return colors.faint;
-  }
+  const state = groupWork(group);
+  return state ? workColor(state) : colors.faint;
 }
 
 export function fillEach(text: string, ...values: (string | number)[]): string {

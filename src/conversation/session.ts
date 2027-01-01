@@ -16,6 +16,7 @@ import {
   addNotice,
   applyRecord,
   emptyTranscript,
+  endSteps,
   finishShell,
   loadSnapshot,
   rejectShell,
@@ -24,6 +25,7 @@ import {
   startShell,
   userOf,
 } from './transcript';
+import { turnBegan, turnKeeperOf } from './turns';
 import type { AnswerPayload, CommandOutputItem, NoticeTone, OutgoingImage, QueuedMessage, TranscriptState } from './types';
 
 export type ConversationStatus = 'idle' | 'attaching' | 'live' | 'reconnecting' | 'ended';
@@ -56,8 +58,10 @@ const IMAGE_GONE = 'that image is no longer here';
 export const OUTPUT_GRACE_MS = 1500;
 export const SHELL_ATTACHMENTS = 'Shell commands cannot carry attachments. Remove them or drop the leading !.';
 const SHELL_FAILED: RelayMessage = Object.freeze({ type: 'response', command: 'bash', success: false });
+const MODELS_CHANGED = 'available_models_changed';
 const NO_LOG: readonly string[] = Object.freeze([]);
 const AGENT_STOPPED = "the session's agent stopped";
+const AGENT_FAILED = "session's agent stopped";
 const RESTART_CHANGED = 'folder or conversation changed';
 export const STDERR_MAX_LINES = 12;
 export const STDERR_MAX_LINE_CHARS = 240;
@@ -79,6 +83,7 @@ export class ConversationSession {
   private _view: ConversationView = { status: 'idle', endedReason: null, endedLog: NO_LOG, transcript: emptyTranscript(), history: NO_HISTORY, restarting: false };
   private readonly listeners = new Set<(view: ConversationView) => void>();
   private readonly outcomeListeners = new Set<(outcome: SurfaceOutcome) => void>();
+  private readonly modelsListeners = new Set<() => void>();
   private unsubscribe: (() => void)[] = [];
   private started = false;
   private suspended = false;
@@ -94,6 +99,7 @@ export class ConversationSession {
   private sessionFile: string | null = null;
   private restarted: { settled: boolean } | null = null;
   private endStop: (() => void) | null = null;
+  private stopping = false;
 
   constructor(options: ConversationSessionOptions) {
     this.relay = options.relay;
@@ -133,6 +139,11 @@ export class ConversationSession {
     return () => void this.outcomeListeners.delete(listener);
   }
 
+  onModelsChanged(listener: () => void): () => void {
+    this.modelsListeners.add(listener);
+    return () => void this.modelsListeners.delete(listener);
+  }
+
   start(): void {
     if (this.started) return;
     this.started = true;
@@ -162,6 +173,7 @@ export class ConversationSession {
     if (!this.started) return;
     this.started = false;
     this.awayAt ??= this.clock.now();
+    this.keepTurn(this.awayAt);
     const suspended = this.suspended;
     this.suspended = false;
     this.attachment++;
@@ -208,9 +220,9 @@ export class ConversationSession {
     sent.then(
       (record) => {
         if (this.activeShell === key) this.activeShell = null;
-        const data = (record.data ?? {}) as { exitCode?: unknown; output?: unknown };
+        const data = (record.data ?? {}) as { exitCode?: unknown; output?: unknown; cancelled?: unknown };
         const code = typeof data.exitCode === 'number' ? data.exitCode : null;
-        this.setTranscript(finishShell(this._view.transcript, key, code, typeof data.output === 'string' ? data.output : null));
+        this.setTranscript(finishShell(this._view.transcript, key, code, typeof data.output === 'string' ? data.output : null, data.cancelled === true));
       },
       (error: unknown) => {
         if (this.activeShell === key) this.activeShell = null;
@@ -257,6 +269,7 @@ export class ConversationSession {
 
   abort(): Promise<RelayMessage> {
     const sent = this.command({ type: 'abort' });
+    this.stopping = this._view.transcript.agent.working;
     this.endStop?.();
     const cancelled = new Set<string>();
     const off = this.subscribe(() => cancel());
@@ -272,7 +285,11 @@ export class ConversationSession {
     };
     this.endStop = end;
     cancel();
-    sent.then(end, (error: unknown) => void (notDone(error) && end()));
+    sent.then(end, (error: unknown) => {
+      if (!notDone(error)) return;
+      this.stopping = false;
+      end();
+    });
     return sent;
   }
 
@@ -424,18 +441,30 @@ export class ConversationSession {
           this.attach();
           return;
         }
-        this.end(refusal(error.message), stopDetails(error.reply ?? {}).stderr);
+        this.refused(error.message, error.reply ?? {});
       },
     );
   }
 
-  private turnSince(): number | null {
+  private keepTurn(awayAt: number): void {
+    const { loaded, agent } = this._view.transcript;
+    if (!loaded) return;
+    const keeper = turnKeeperOf(this.relay, this.session);
+    if (agent.working && agent.startedAt !== null && this._view.status !== 'ended') keeper.keep(this.relay, this.session, agent.startedAt, awayAt);
+    else keeper.forget();
+  }
+
+  private turnSince(messages: unknown): number | null {
     const { working, startedAt } = this._view.transcript.agent;
+    const left = working && startedAt !== null ? { startedAt, awayAt: this.awayAt, watched: false } : turnKeeperOf(this.relay, this.session).kept;
     const entry = this.relay.sessions?.find(({ id }) => id === this.session);
-    const since = entry?.state === 'working' ? Number(entry.since) : NaN;
-    const listed = since > 0 && since <= this.clock.now() ? since : null;
-    const sameTurn = working && startedAt !== null && (this.awayAt === null || listed === null || listed <= this.awayAt);
-    return sameTurn ? startedAt : listed;
+    const past = (at: number | null): number | null => (at !== null && at > 0 && at <= this.clock.now() ? at : null);
+    const listed = past(entry?.state === 'waiting' || entry?.state === 'working' ? Number(entry.since) : null);
+    if (left === null) return listed;
+    if (left.watched || left.awayAt === null) return left.startedAt;
+    const began = past(turnBegan(messages));
+    const first = began ?? listed;
+    return first === null || first <= left.awayAt ? left.startedAt : first;
   }
 
   private detachNow(): void {
@@ -457,11 +486,16 @@ export class ConversationSession {
     this.attach();
   }
 
-  private end(reason: string, log: readonly string[] = NO_LOG): void {
+  private refused(why: string, message: Record<string, unknown>): void {
+    const { exitCode, stderr } = stopDetails(message);
+    this.end(refusal(why), stderr, exitCode !== null || why.includes(AGENT_FAILED));
+  }
+
+  private end(reason: string, log: readonly string[], failed: boolean): void {
     this.attachment++;
     this.haveSnapshot = false;
     this.restarted = null;
-    this.update({ status: 'ended', endedReason: reason, endedLog: log.length ? log : NO_LOG, restarting: false });
+    this.update({ status: 'ended', transcript: endSteps(this._view.transcript, !failed), endedReason: reason, endedLog: log.length ? log : NO_LOG, restarting: false });
   }
 
   private connection(state: string): void {
@@ -485,8 +519,10 @@ export class ConversationSession {
         this.haveSnapshot = true;
         this.snapshotted = true;
         this.requests.forgetRun();
-        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince() });
+        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince(message.messages), queue: this.photos.listed });
+        turnKeeperOf(this.relay, this.session).forget();
         this.awayAt = null;
+        this.stopping &&= transcript.agent.working;
         if (this.dropped) {
           this.dropped = false;
           transcript = addNotice(transcript, 'warn', t('session.events.record_dropped'));
@@ -507,15 +543,22 @@ export class ConversationSession {
           for (const listener of [...this.outcomeListeners]) listener(outcome);
           return;
         }
-        if (!this.haveSnapshot) return;
         const record = (message.record ?? {}) as Record<string, unknown>;
+        if (record.type === MODELS_CHANGED) {
+          for (const listener of [...this.modelsListeners]) listener();
+          return;
+        }
+        if (!this.haveSnapshot) return;
         if (record.type === 'extension_ui_request' && record.method === 'notify') this.notify(record);
         else if (record.type === 'bash_execution_update') {
           if (this.activeShell && typeof record.delta === 'string') this.setTranscript(shellOutput(this._view.transcript, this.activeShell, record.delta));
         } else {
           this.trackPhotos(record);
           if (record.type === 'agent_start') this.requests.runBegan();
-          this.setTranscript(applyRecord(this._view.transcript, record, this.clock.now()));
+          const settles = record.type === 'agent_settled';
+          const ends = settles || record.type === 'tool_execution_end';
+          this.setTranscript(applyRecord(this._view.transcript, ends && this.stopping ? { ...record, aborted: true } : record, this.clock.now()));
+          if (settles) this.stopping = false;
           this.paging.settled();
         }
         return;
@@ -523,13 +566,13 @@ export class ConversationSession {
       case 'detached':
         if (!this.haveSnapshot && !this.snapshotted && message.reason === AGENT_STOPPED) {
           const { exitCode, stderr } = stopDetails(message);
-          this.end(exitCode == null ? t('native.session.agent_stopped') : t('native.session.agent_exited', { code: exitCode }), stderr);
+          this.end(exitCode == null ? t('native.session.agent_stopped') : t('native.session.agent_exited', { code: exitCode }), stderr, exitCode != null);
         } else if (this.haveSnapshot) this.attach();
         return;
       case 'error': {
         const text = String(message.message ?? 'refused');
         if (text === RECORD_TOO_LARGE) this.resync();
-        else this.end(refusal(text), stopDetails(message).stderr);
+        else this.refused(text, message);
         return;
       }
       default:
@@ -564,6 +607,7 @@ export class ConversationSession {
       next.restarting === this._view.restarting
     )
       return;
+    if (next.transcript.agent.queue !== this._view.transcript.agent.queue) this.photos.listed = next.transcript.agent.queue;
     this._view = next;
     for (const listener of [...this.listeners]) listener(next);
   }

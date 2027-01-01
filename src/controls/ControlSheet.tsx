@@ -1,5 +1,6 @@
 import type { ModelInfo, Usage } from '../conversation/types';
-import type { ChipKind } from './chips';
+import type { SessionAgent } from '../relay/protocol';
+import { modelChange, type ChipKind, type NextModel } from './chips';
 import type { ControlsState, SessionControls } from './controls';
 import { ChangesSheet } from './sheets/ChangesSheet';
 import { ContextSheet } from './sheets/ContextSheet';
@@ -18,17 +19,20 @@ export interface ControlSheetProps {
   state: ControlsState;
   agent: { model: ModelInfo | null; thinkingLevel: string | null };
   lastUsage?: Usage | null;
+  next: NextModel;
+  runsOn?: SessionAgent;
+  onSignIn?(provider: string): void;
   onClose(): void;
 }
 
-export function ControlSheet({ kind, controls, state, agent, lastUsage = null, onClose }: ControlSheetProps) {
+export function ControlSheet({ kind, controls, state, agent, lastUsage = null, next, runsOn, onSignIn, onClose }: ControlSheetProps) {
   switch (kind) {
     case 'model':
-      return <ModelSheet controls={controls} current={state.model ?? agent.model} onClose={onClose} />;
+      return <ModelSheet controls={controls} state={state} current={state.model ?? agent.model} change={modelChange(state, next)?.text ?? null} onSignIn={onSignIn} onClose={onClose} />;
     case 'effort':
       return <EffortSheet controls={controls} current={state.thinking ?? agent.thinkingLevel} onClose={onClose} />;
     case 'context':
-      return state.stats.status === 'ok' ? <ContextSheet controls={controls} stats={state.stats.data} autoCompaction={state.autoCompaction} onClose={onClose} /> : null;
+      return state.stats.status === 'ok' ? <ContextSheet controls={controls} stats={state.stats.data} autoCompaction={state.autoCompaction} runsOn={runsOn} onClose={onClose} /> : null;
     case 'usage':
       return <UsageSheet usage={lastUsage} cost={state.stats.status === 'ok' ? state.stats.data.cost : null} onClose={onClose} />;
     case 'profile':

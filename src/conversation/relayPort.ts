@@ -6,7 +6,7 @@ export interface ConversationRelay {
   readonly sessions?: readonly SessionEntry[] | null;
   readonly host?: string;
   readonly port?: number;
-  readonly capabilities?: { readonly restartIfIdle: boolean };
+  readonly capabilities?: { readonly restartIfIdle: boolean; readonly login?: boolean };
   reconnectNow?(): void;
   onState(listener: (state: ConnectionState) => void): () => void;
   subscribe(listener: (message: RelayMessage) => void): () => void;
