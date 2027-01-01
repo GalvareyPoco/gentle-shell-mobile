@@ -11,7 +11,7 @@ import { FakeClock } from '../../testing/fakeClock';
 import { flush } from '../../testing/relayHarness';
 import { Talk } from '../talk';
 
-const CLOSED = 'This session closed.';
+const CLOSED = 'The session “a” closed.';
 const key = (id: string, subagent?: string) => chatKey('box:47471', id, subagent);
 
 const machine = (ids: string[], over: Partial<MachineView> = {}): MachineView => ({
@@ -70,7 +70,7 @@ describe('a draft left for a session before the app restarted', () => {
     third.lists(['b']);
     expect(third.field()).toEqual({ text: 'Mine now', note: null });
     third.lists([]);
-    expect(third.field()).toEqual({ text: 'Mine now', note: CLOSED });
+    expect(third.field()).toEqual({ text: 'Mine now', note: 'The session “b” closed.' });
     expect([third.apart('a'), third.apart('b')]).toEqual(['for a', 'for b']);
   });
 
@@ -144,7 +144,7 @@ describe('a draft left for a session before the app restarted', () => {
     const again = await run(storage);
     again.lists([]);
     expect([again.apart('a'), again.apart('b'), again.apart('a', 'helper')]).toEqual(['for a', 'for b', 'for the helper']);
-    expect(again.field()).toEqual({ text: '', note: CLOSED });
+    expect(again.field()).toEqual({ text: '', note: 'These sessions closed: “a”, “b”.' });
   });
 
   it('says that its files were not kept, also with no text', async () => {
@@ -154,7 +154,7 @@ describe('a draft left for a session before the app restarted', () => {
     await before.chats.flush();
     const again = await run(storage);
     again.lists([]);
-    expect(again.field()).toEqual({ text: '', note: `${CLOSED} Its images and files weren’t kept.` });
+    expect(again.field()).toEqual({ text: '', note: 'This session closed. Its images and files weren’t kept.' });
     expect(again.chats.chat(key('a')).draft).toBeNull();
   });
 
@@ -171,7 +171,7 @@ describe('a draft left for a session before the app restarted', () => {
     );
     const again = await run(storage);
     again.lists([]);
-    expect(again.field()).toEqual({ text: 'Already here', note: CLOSED });
+    expect(again.field()).toEqual({ text: 'Already here', note: 'This session closed.' });
     expect(again.apart('a')).toBe('on its way\n\nfor a');
     expect(again.talk.why(closedKey(key('a')))).toMatch(/the app closed.*Check the conversation before sending it again/);
   });

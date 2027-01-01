@@ -408,7 +408,7 @@ describe('a session closed anywhere', () => {
     expect(target().props.accessibilityLabel).toMatch(/^New session/);
     expect(field().props.value).toBe('');
     expect(within(screen.getByTestId('draft-offer')).getByText('Half a thought')).toBeTruthy();
-    expect(note()).toHaveTextContent('This session closed.');
+    expect(note()).toHaveTextContent('The session “Write the notes” closed.');
     expect(names('center-asks')).toHaveLength(2);
   });
 });

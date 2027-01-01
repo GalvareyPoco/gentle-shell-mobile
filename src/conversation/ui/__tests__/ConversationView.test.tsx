@@ -361,6 +361,29 @@ describe('ConversationView', () => {
       expect(screen.getAllByText(word).length).toBeGreaterThan(0);
     });
 
+    it('whose question Send now cancelled says Stopped, never Failed, now and read again', async () => {
+      const relay = await open();
+      const agent = relay.host.conversation('s-1');
+      await type('Please confirm');
+      await fireEvent.press(screen.getByLabelText('Send'));
+      await pump();
+      await act(() => agent.playUntil('extension_ui_request'));
+      await act(async () => agent.command({ type: 'steer', message: 'Do this' }));
+      await pump();
+      await fireEvent.press(screen.getByLabelText('Send now'));
+      await pump();
+      await fireEvent.press(within(screen.getByLabelText('Send now? sheet')).getByRole('button', { name: 'Send now' }));
+      await pump();
+      await act(() => agent.playAll());
+      await pump();
+      expect(screen.queryByText('Failed')).toBeNull();
+      await screen.unmount();
+      await render(<ConversationView relay={relay.client} sessionId="s-1" title="T" machineName="W" onBack={() => undefined} />);
+      await pump();
+      expect(screen.queryByText('Failed')).toBeNull();
+      expect(footer('Stopped')).toBe(colors.muted);
+    });
+
     it('that failed by itself still says Failed, in red, also in a turn stopped later', async () => {
       const relay = await running();
       await act(async () =>

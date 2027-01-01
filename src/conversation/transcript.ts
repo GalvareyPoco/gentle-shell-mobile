@@ -292,7 +292,7 @@ export function windowOf(
             callId,
             name: str(block.name),
             args: rec(block.arguments),
-            status: result ? endedAs(result.isError === true, textOf(result.content), stopped[i]) : i === open ? 'running' : stopped[i] ? 'stopped' : 'failed',
+            status: result ? endedAs(result.isError === true, textOf(result.content), stopped[i]) : i === open ? 'running' : m.stopReason === 'error' ? 'failed' : 'stopped',
             output: result ? textOf(result.content) : '',
             images: result ? imagesOf(result.content) : [],
             details: result?.details ?? null,
@@ -555,7 +555,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         const result = rec(r.result);
         d.replace(ix, {
           ...tool,
-          status: r.isError === true ? 'failed' : 'done',
+          status: r.isError !== true ? 'done' : r.aborted === true ? 'stopped' : 'failed',
           output: textOf(result.content),
           images: imagesOf(result.content),
           details: result.details ?? null,
@@ -606,6 +606,13 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
   }
 
   return { ...state, items: d.items, seq: d.seq, streamKey: d.streamKey, agent, questions, diagnostics, lastUsage };
+}
+
+export function endSteps(state: TranscriptState, stopped: boolean): TranscriptState {
+  const d = new Draft(state);
+  d.closeStream();
+  d.settleTools(stopped);
+  return { ...state, items: d.items, streamKey: d.streamKey };
 }
 
 export function addNotice(state: TranscriptState, tone: NoticeTone, text: string): TranscriptState {

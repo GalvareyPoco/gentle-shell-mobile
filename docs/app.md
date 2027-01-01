@@ -424,7 +424,9 @@ counts as finished unseen until it is shown.
 - A draft whose session disappears is kept apart (`closedKey` in
   `chatWork.ts`) and offered over the new session's field and in New session
   ("Draft of <title>", `DraftOffer.tsx`), one at a time, until Restore or
-  Discard. It restores only into an empty field with no message on its way
+  Discard. It names the folder it comes from and, when the field is for
+  another one, says where Restore would put it; the destination never changes
+  by itself. It restores only into an empty field with no message on its way
   (`free`): two texts are never joined. Only text is offered: what had only
   images or files is said once to be lost, where the person writes. A session
   has ended when its machine, connected and with its list received, doesn't
@@ -449,8 +451,9 @@ counts as finished unseen until it is shown.
 - A session that waits for the person says "needs you" over the composer, and
   its turn's clock keeps its start also after a visit to the Center
   (`conversation/turns.ts`); a turn that began while the machine was out of
-  reach has its own. A step, a command or a reply the person stopped
-  says "Stopped", in grey; the agent's own failure stays "Failed".
+  reach has its own. What the person ends (Stop, Send now, ending the session)
+  says "Stopped", in grey, as does a call read back with no result unless its
+  message ended in an error; the agent's own failure stays "Failed".
 - The field dictates and attaches with the composer's own pieces
   (`extras.tsx`, over `useAttaching`, `useComposerDraft` and `useDictation`).
   What is attached or dictated is for who the field names when it is asked for
@@ -660,7 +663,7 @@ bottom.
   and it closes when none is left. Closing it gives the field at the bottom
   back to who it wrote to, with what was written there; what was written in the
   sheet is there when it opens again, and when its session closes meanwhile it
-  is offered apart, and a line says that the session closed and
+  is offered apart, and a line says which session closed and
   whether what was attached was lost. What was added while its message was on
   its way (a photo, a dictation) goes there when that send ends. Going to a conversation with it open
   closes it in the same way. It is still open, with what was written, when
@@ -2081,7 +2084,7 @@ reference, for looks and behavior. What stays different, and why:
   Submission ids follow the desktop: `desktop-<16 hex>-bot-<n>`. On the
   desktop a click on a queued assignment's row starts it; here the card only
   opens a delivered session, and Start now starts it (`bot_assignment_start`,
-  "starting" until the run comes back).
+  "starting" until the run comes back, and its place stays empty after).
 - Not yet re-checked rule by rule against the desktop: the markdown parser
   (`src/markdown`), the generative UI kinds'
   drawings (`src/genui`, see its README), and the Changes sheet's layout

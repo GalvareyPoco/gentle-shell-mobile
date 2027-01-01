@@ -8,7 +8,7 @@ import { FakeClock } from '../../testing/fakeClock';
 import { connectedRelay, flush } from '../../testing/relayHarness';
 import { Talk } from '../talk';
 
-const CLOSED = 'This session closed.';
+const CLOSED = 'The session “a” closed.';
 const NOT_KEPT = `${CLOSED} Its images and files weren’t kept.`;
 const PHOTO = { uri: 'file:///p.png' } as PickedImage;
 const A = chatKey('box:47471', 'a');

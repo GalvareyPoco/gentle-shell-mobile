@@ -447,7 +447,7 @@ const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.panel },
   banner: { paddingTop: space.gap },
   body: { flex: 1, flexDirection: 'column' },
-  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   column: { gap: 6, flexShrink: 1 },
   dialog: { paddingHorizontal: 12, paddingTop: 6 },
   give: { flexShrink: 1, minHeight: 0 },

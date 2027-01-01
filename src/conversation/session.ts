@@ -16,6 +16,7 @@ import {
   addNotice,
   applyRecord,
   emptyTranscript,
+  endSteps,
   finishShell,
   loadSnapshot,
   rejectShell,
@@ -60,6 +61,7 @@ const SHELL_FAILED: RelayMessage = Object.freeze({ type: 'response', command: 'b
 const MODELS_CHANGED = 'available_models_changed';
 const NO_LOG: readonly string[] = Object.freeze([]);
 const AGENT_STOPPED = "the session's agent stopped";
+const AGENT_FAILED = "session's agent stopped";
 const RESTART_CHANGED = 'folder or conversation changed';
 export const STDERR_MAX_LINES = 12;
 export const STDERR_MAX_LINE_CHARS = 240;
@@ -439,7 +441,7 @@ export class ConversationSession {
           this.attach();
           return;
         }
-        this.end(refusal(error.message), stopDetails(error.reply ?? {}).stderr);
+        this.refused(error.message, error.reply ?? {});
       },
     );
   }
@@ -484,11 +486,16 @@ export class ConversationSession {
     this.attach();
   }
 
-  private end(reason: string, log: readonly string[] = NO_LOG): void {
+  private refused(why: string, message: Record<string, unknown>): void {
+    const { exitCode, stderr } = stopDetails(message);
+    this.end(refusal(why), stderr, exitCode !== null || why.includes(AGENT_FAILED));
+  }
+
+  private end(reason: string, log: readonly string[], failed: boolean): void {
     this.attachment++;
     this.haveSnapshot = false;
     this.restarted = null;
-    this.update({ status: 'ended', endedReason: reason, endedLog: log.length ? log : NO_LOG, restarting: false });
+    this.update({ status: 'ended', transcript: endSteps(this._view.transcript, !failed), endedReason: reason, endedLog: log.length ? log : NO_LOG, restarting: false });
   }
 
   private connection(state: string): void {
@@ -549,7 +556,8 @@ export class ConversationSession {
           this.trackPhotos(record);
           if (record.type === 'agent_start') this.requests.runBegan();
           const settles = record.type === 'agent_settled';
-          this.setTranscript(applyRecord(this._view.transcript, settles && this.stopping ? { ...record, aborted: true } : record, this.clock.now()));
+          const ends = settles || record.type === 'tool_execution_end';
+          this.setTranscript(applyRecord(this._view.transcript, ends && this.stopping ? { ...record, aborted: true } : record, this.clock.now()));
           if (settles) this.stopping = false;
           this.paging.settled();
         }
@@ -558,13 +566,13 @@ export class ConversationSession {
       case 'detached':
         if (!this.haveSnapshot && !this.snapshotted && message.reason === AGENT_STOPPED) {
           const { exitCode, stderr } = stopDetails(message);
-          this.end(exitCode == null ? t('native.session.agent_stopped') : t('native.session.agent_exited', { code: exitCode }), stderr);
+          this.end(exitCode == null ? t('native.session.agent_stopped') : t('native.session.agent_exited', { code: exitCode }), stderr, exitCode != null);
         } else if (this.haveSnapshot) this.attach();
         return;
       case 'error': {
         const text = String(message.message ?? 'refused');
         if (text === RECORD_TOO_LARGE) this.resync();
-        else this.end(refusal(text), stopDetails(message).stderr);
+        else this.refused(text, message);
         return;
       }
       default:

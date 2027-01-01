@@ -343,7 +343,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           <Button small label={t('native.folder.choose_another')} onPress={askWho} />
         </View>
       )}
-      <DraftOffer chats={talk.chats} />
+      <DraftOffer chats={talk.chats} to={place} machines={view.machines} />
     </>
   );
   const talkPart = (

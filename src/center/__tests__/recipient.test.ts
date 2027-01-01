@@ -281,7 +281,7 @@ describe('when a session is closed', () => {
     const env = await sheetOnB();
     await env.closes('b');
     expect(env.shows()).toEqual(ON_A);
-    expect(says(env)).toMatch(/^This session closed/);
+    expect(says(env)).toMatch(/^The session “Session b” closed/);
     expect(await env.send()).toEqual(['a: for a']);
   });
 
@@ -292,7 +292,7 @@ describe('when a session is closed', () => {
     env.talk.choose(null);
     expect(env.shows()).toEqual(NOBODY);
     expect(env.apart('a')).toBe('for a');
-    expect(says(env)).toMatch(/^This session closed/);
+    expect(says(env)).toMatch(/^The session “Session a” closed/);
     expect(await env.send()).toEqual([]);
   });
 
@@ -495,7 +495,7 @@ describe('leaving the Center', () => {
     env.talk.follow(env.machines(), false);
     expect(env.shows()).toEqual(NOBODY);
     expect(env.apart('a')).toBe('for a');
-    expect(env.talk.snapshot().note?.text).toMatch(/^This session closed/);
+    expect(env.talk.snapshot().note?.text).toMatch(/^The session “Session a” closed/);
   });
 
   it('with no sheet changes nothing', async () => {
@@ -545,16 +545,16 @@ describe('while the Center is hidden', () => {
     env.drawnAgain('phone');
     expect(env.shows()).toEqual(NOBODY);
     expect(env.apart('a')).toBe('for a');
-    expect(env.talk.snapshot().note?.text).toBe('This session closed.');
+    expect(env.talk.snapshot().note?.text).toBe('The session “Session a” closed.');
   });
 });
 
 describe('who the field had closes while the window is wide over them', () => {
   it.each([
-    ['choosing nobody', async (env: Env) => env.talk.choose(null)],
-    ['pressing the same card', async (env: Env) => env.talk.open(env.session('b'))],
-    ['the panel’s session closing too', async (env: Env) => env.closes('b')],
-  ])('and the panel is left by %s: the field is nobody’s, and that is said', async (_, leaves) => {
+    ['choosing nobody', async (env: Env) => env.talk.choose(null), /^The session “Session a” closed/],
+    ['pressing the same card', async (env: Env) => env.talk.open(env.session('b')), /^The session “Session a” closed/],
+    ['the panel’s session closing too', async (env: Env) => env.closes('b'), /^These sessions closed: “Session b”, “Session a”\./],
+  ])('and the panel is left by %s: the field is nobody’s, and that is said', async (_, leaves, says) => {
     const env = await sheetOnB();
     env.draws('wide');
     await env.closes('a');
@@ -562,7 +562,7 @@ describe('who the field had closes while the window is wide over them', () => {
     await leaves(env);
     expect(env.shows()).toMatchObject({ sheet: false, names: 'new' });
     expect([env.talk.text(NEW_CHAT), env.apart('a')]).toEqual(['', 'for a']);
-    expect(env.talk.snapshot().note?.text).toMatch(/^This session closed/);
+    expect(env.talk.snapshot().note?.text).toMatch(says);
   });
 });
 
@@ -573,7 +573,7 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     env.write('for b');
     return env;
   };
-  const CLOSED = 'This session closed.';
+  const CLOSED = 'The session “Session b” closed.';
   const PHOTO = { uri: 'file:///p.png' } as PickedImage;
 
   it.each([

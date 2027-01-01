@@ -55,6 +55,7 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
   const [dailyOpen, setDailyOpen] = useState(false);
   const [confirmed, setConfirmed] = useState<Record<string, AssignmentRun>>({});
   const [local, setLocal] = useState<Record<string, LocalRun>>({});
+  const [tapped, setTapped] = useState<ReadonlySet<string>>(new Set());
   const launch = useRef<string | null>(null);
   const asked = useRef(new Set<string>());
   const runsOnline = capabilities.botAssignmentRuns;
@@ -76,6 +77,11 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
       const reason = error instanceof Error && 'kind' in error && error.kind === 'host' ? error.message : null;
       setLocal((now) => ({ ...now, [assignmentId]: { kind: 'unconfirmed', reason } }));
     }
+  };
+
+  const startNow = (assignmentId: string) => {
+    setTapped((now) => new Set(now).add(assignmentId));
+    void start(assignmentId);
   };
 
   const historyData = history.data;
@@ -215,8 +221,12 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
                   </View>
                 )}
                 {!local[a.id] && startable(run, runsOnline) ? (
-                  <Button small label={t('native.bots.start_now')} accessibilityLabel={`${t('native.bots.start_now')}: ${a.text}`} onPress={() => void start(a.id)} style={styles.start} />
-                ) : null}
+                  <Button small label={t('native.bots.start_now')} accessibilityLabel={`${t('native.bots.start_now')}: ${a.text}`} onPress={() => startNow(a.id)} style={styles.start} />
+                ) : !tapped.has(a.id) ? null : local[a.id]?.kind === 'pending' ? (
+                  <Button small disabled label={t('phone.bots.starting')} accessibilityLabel={`${t('phone.bots.starting')} ${a.text}`} onPress={() => undefined} style={styles.start} />
+                ) : (
+                  <View testID="start-place" style={styles.startPlace} />
+                )}
                 {capabilities.botAssignmentReplies ? <Replies client={client} botId={botId} assignment={a} /> : null}
               </View>
             );
@@ -301,6 +311,7 @@ const styles = themed(() => StyleSheet.create({
   cardHead: { gap: space.gutter, alignItems: 'flex-start' },
   text: { color: colors.fg, fontSize: type.body },
   start: { alignSelf: 'flex-start' },
+  startPlace: { height: 32 },
   muted: { color: colors.muted, fontSize: type.tab },
   error: { color: colors.danger, fontSize: type.tab },
   composer: { gap: space.gutter, padding: space.gap, backgroundColor: colors.window, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

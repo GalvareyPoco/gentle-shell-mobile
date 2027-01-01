@@ -193,7 +193,7 @@ describe('a message on its way', () => {
     await arrives();
     expect(draft(DOCS)).toBeNull();
     await act(async () => env.center.talk.say(null));
-    expect(note()).toHaveTextContent('This session closed. Its images and files weren’t kept.');
+    expect(note()).toHaveTextContent('The session “Write the docs” closed. Its images and files weren’t kept.');
   });
 
   it('gets words dictated in its own chat: when that closed, they are offered apart from the field', async () => {

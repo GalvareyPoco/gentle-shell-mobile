@@ -117,6 +117,13 @@ export function fieldsOf({ chosen, sheet }: TalkState, sessions: readonly Center
   return drawn ? { dock: sheet.under, over: chosen } : { dock: chosen, over: null };
 }
 
+interface Closed {
+  lost: boolean;
+  titles: readonly (string | undefined)[];
+}
+
+const NONE_CLOSED: Closed = { lost: false, titles: [] };
+
 const NOT_IN_WORDS: ReadonlySet<Standing> = new Set(['answered', 'next', 'passing']);
 
 function standingOf({ answered, replying, passing }: TalkState, to: Recipient, reading: SessionQuestion, session: CenterSession | undefined): Standing {
@@ -172,7 +179,7 @@ export class Talk {
 
   reach(hosts: TalkHosts): () => void {
     this.hosts = hosts;
-    return this.chats.onCame(() => this.giveBackLeft(false));
+    return this.chats.onCame(() => this.giveBackLeft());
   }
 
   snapshot = (): TalkState => this.state;
@@ -316,7 +323,7 @@ export class Talk {
 
   follow(machines: readonly MachineView[], shown = true): void {
     this.machines = machines;
-    for (const { machine, sessions } of machines) for (const entry of sessions) this.chats.titled(chatKey(machine, entry.id), sessionTitle(entry));
+    for (const { machine, sessions } of machines) for (const entry of sessions) this.chats.from(chatKey(machine, entry.id), { title: sessionTitle(entry), cwd: entry.cwd });
     this.set({ ...(!shown && this.state.sheet ? this.under() : {}), hidden: !shown });
     for (const { ref, stop } of [...this.passing.values()]) if (isGone(machines, ref.machineId, ref.sessionId)) stop('lost');
     this.giveBackReturned();
@@ -327,20 +334,22 @@ export class Talk {
     for (const view of this.machines ?? []) this.chats.cameBack(view.machine, openIn(view));
   }
 
-  private leaveGone(lostBefore = false): void {
+  private leaveGone(before: Closed = NONE_CLOSED): void {
     const { chosen } = this.state;
-    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return this.giveBackLeft(lostBefore);
+    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return this.giveBackLeft(before);
     const ended = hasEnded(this.machines, chosen.machineId, chosen.sessionId);
-    const lost = (ended && this.chats.chat(chosen.draft).close(closedKey(chosen.draft)).lost) || lostBefore;
-    this.set({ ...this.under(), note: { kind: 'info', text: closedWords(lost) } });
-    this.leaveGone(lost);
+    const lost = (ended && this.chats.chat(chosen.draft).close(closedKey(chosen.draft)).lost) || before.lost;
+    const closed = { lost, titles: [...before.titles, chosen.title] };
+    this.set({ ...this.under(), note: { kind: 'info', text: closedWords(closed) } });
+    this.leaveGone(closed);
   }
 
-  private giveBackLeft(lostBefore: boolean, saysLater = false): void {
+  private giveBackLeft(before: Closed = NONE_CLOSED, saysLater = false): void {
     const { chosen, sheet, panelOver } = this.state;
     const inUse = [chosen, sheet?.under, panelOver?.under].map((to) => to?.draft);
     let gaveBack = false;
-    let lost = lostBefore;
+    let { lost } = before;
+    const titles = [...before.titles];
     let onlyLost = false;
     for (const draft of this.closed()) {
       const work = this.chats.chat(draft);
@@ -348,12 +357,14 @@ export class Talk {
       const hadText = this.text(draft) !== '' && !work.onItsWay;
       const closed = work.close(closedKey(draft));
       gaveBack = gaveBack || hadText || closed.lost;
+      if (hadText || closed.lost) titles.push(this.chats.sourceOf(draft).title);
       lost = lost || closed.lost;
       onlyLost = onlyLost || (closed.lost && !hadText);
     }
     if (!gaveBack) return;
-    if (chosen === null && !saysLater) this.set({ note: { kind: 'info', text: closedWords(lost) } });
-    else if (onlyLost) this.chats.chat(NEW_CHAT).notAttached(closedWords(lost));
+    const text = closedWords({ lost, titles });
+    if (chosen === null && !saysLater) this.set({ note: { kind: 'info', text } });
+    else if (onlyLost) this.chats.chat(NEW_CHAT).notAttached(text);
   }
 
   private closed(): Set<string> {
@@ -566,7 +577,7 @@ export class Talk {
     const closed = gone && hasEnded(this.machines!, session.machineId, session.sessionId) ? closedKey(from) : undefined;
     this.out.delete(from);
     const back = held.comesBack(why, gone && from === NEW_CHAT ? NEW_CHAT : closed);
-    this.giveBackLeft(false, true);
+    this.giveBackLeft(undefined, true);
     const says = gone ? this.why(back) || why : why;
     const nobody = this.state.chosen === null;
     const chosen = nobody && session && !gone && from === NEW_CHAT && !this.holds(NEW_CHAT) ? this.recipient(session, client) : this.state.chosen;
@@ -578,7 +589,7 @@ export class Talk {
   private arrived(from: string): void {
     this.out.get(from)?.arrived();
     this.out.delete(from);
-    this.giveBackLeft(false, true);
+    this.giveBackLeft(undefined, true);
   }
 
   private over(from: string, note: Note): void {
@@ -610,8 +621,9 @@ export class Talk {
 
 const notArrived = (kind: Exclude<Delivery['kind'], 'sent'>) => (kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent');
 
-function closedWords(lost: boolean): string {
-  const closed = t('command_center.closed');
+function closedWords({ lost, titles }: Closed): string {
+  const named = [...new Set(titles)];
+  const closed = named.length > 1 ? t('native.center.closed_several', { titles: named.map((title) => `“${title ?? t('native.session.untitled')}”`).join(', ') }) : named[0] ? t('native.center.closed', { title: named[0] }) : t('command_center.closed');
   return lost ? `${closed} ${t('native.center.attached_lost')}` : closed;
 }
 

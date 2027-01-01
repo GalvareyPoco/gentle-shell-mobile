@@ -111,7 +111,7 @@ export function NewSessionScreen({ onOpened, onAddMachine, onHome }: NewSessionS
           </>
         )}
 
-        {chosen && client ? <DraftOffer chats={appChats()} /> : null}
+        {chosen && client ? <DraftOffer chats={appChats()} to={place ?? null} machines={machines} /> : null}
         {chosen && client ? (
           <View style={styles.composer}>
             <TextInput

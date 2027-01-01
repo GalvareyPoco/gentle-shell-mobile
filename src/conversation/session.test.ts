@@ -867,6 +867,46 @@ describe('abort while the agent asks: Pi answers it only once its dialogs are ov
   });
 });
 
+describe('the open steps of a turn that ends', () => {
+  const running = () => {
+    const env = live({ messages: [], state: { ...STATE, isStreaming: true } });
+    for (const id of ['c1', 'c2']) env.relay.deliver(event({ type: 'tool_execution_start', toolCallId: id, toolName: 'bash', args: {} }));
+    return env;
+  };
+  const fails = (id: string, text: string) => event({ type: 'tool_execution_end', toolCallId: id, toolName: 'bash', result: { content: [{ type: 'text', text }] }, isError: true });
+  const statuses = (conv: ConversationSession) => conv.view.transcript.items.flatMap((item) => (item.kind === 'tool' ? [item.status] : []));
+
+  it('are stopped when the person stops it, whatever their result says; one that failed before stays failed', () => {
+    const { relay, conv } = running();
+    relay.deliver(fails('c1', 'exit 1'));
+    void conv.abort();
+    relay.deliver(fails('c2', 'The user didn’t allow bash.'));
+    expect(statuses(conv)).toEqual(['failed', 'stopped']);
+    relay.deliver(event({ type: 'agent_settled' }));
+    expect(statuses(conv)).toEqual(['failed', 'stopped']);
+  });
+
+  it('fail as always when the stop was refused', async () => {
+    const { relay, conv } = running();
+    const stopping = conv.abort();
+    respond(relay, 0, { command: 'abort', success: false, error: 'busy' });
+    await expect(stopping).rejects.toThrow('busy');
+    relay.deliver(fails('c1', 'exit 1'));
+    expect(statuses(conv)).toEqual(['failed', 'running']);
+  });
+
+  it.each([
+    ['are stopped when the session was ended', { message: 'there is no such session' }, 'stopped'],
+    ['failed when its agent did', { message: "that session's agent stopped: the agent exited with code 3", exitCode: 3 }, 'failed'],
+  ])('%s', (_, refused, status) => {
+    const { relay, conv } = running();
+    relay.deliver({ type: 'detached', session: SESSION, reason: "the session's agent stopped" });
+    relay.deliver({ type: 'error', session: SESSION, ...refused });
+    expect(conv.view.status).toBe('ended');
+    expect(statuses(conv)).toEqual([status, status]);
+  });
+});
+
 describe('extension commands (rpc.rs run_extension_command 1963-1988)', () => {
   it('sends a plain prompt, gathers nothing, and resolves only when Pi says handled', async () => {
     const { relay, conv } = live({ messages: [] });

@@ -172,7 +172,7 @@ describe('what 0.1.5 left stored', () => {
     await type('To be stored');
     await env.show(env.docs);
     const saved = JSON.parse(mockStored.get(DRAFTS)!) as { key: string }[];
-    expect(saved.find(({ key }) => key === box(env.first))).toEqual({ key: box(env.first), text: 'To be stored', title: `The ${env.first}`, editedAt: expect.any(Number) });
+    expect(saved.find(({ key }) => key === box(env.first))).toEqual({ key: box(env.first), text: 'To be stored', title: `The ${env.first}`, cwd: '/home/me/shop', editedAt: expect.any(Number) });
   });
 
   it('keeps aside what the Command center has on its way, until it is taken', async () => {
@@ -182,7 +182,7 @@ describe('what 0.1.5 left stored', () => {
     await type('Carry on', field());
     await press('Send');
     const aside = () => (JSON.parse(mockStored.get(DRAFTS)!) as { key: string; text: string }[]).find(({ key }) => key === JSON.stringify(['center', 'out']));
-    expect(JSON.parse(aside()!.text)).toEqual([{ text: 'Carry on', draft: box(env.first), title: `The ${env.first}` }]);
+    expect(JSON.parse(aside()!.text)).toEqual([{ text: 'Carry on', draft: box(env.first), title: `The ${env.first}`, cwd: '/home/me/shop' }]);
     await answer(true);
     expect(aside()).toBeUndefined();
   });
@@ -474,7 +474,7 @@ describe('a session that closes', () => {
     await pump();
     expect(field().props.value).toBe('');
     expect(appChats().chat(closedKey(box(env.first))).draft?.text).toBe('Keep me');
-    expect(screen.getByTestId('center-note')).toHaveTextContent(/This session closed/);
+    expect(screen.getByTestId('center-note')).toHaveTextContent(`The session “The ${env.first}” closed.`);
     expect(env.sent()).toEqual([]);
   });
 

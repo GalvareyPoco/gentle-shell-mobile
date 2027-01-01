@@ -5,6 +5,7 @@ import { DRAFTS_KEY } from '../../conversation/drafts';
 import type { PickedImage } from '../../conversation/ui/images';
 import { MemoryStorage } from '../../machines/store';
 import { bench, card, field, home, press, s } from '../../testing/center/testBench';
+import { pump } from '../../testing/relayHarness';
 import { mountShell } from '../../testing/shell/testShell';
 import { restoreWindow, setWindow } from '../../testing/shell/testWindow';
 import { createCenter } from '../context';
@@ -58,6 +59,54 @@ describe('the draft of a session that disappears', () => {
     expect(inOffer().getByText('For the form')).toBeTruthy();
     await press(within(home()).getByRole('button', { name: 'Send' }));
     expect(env.prompts()).toEqual(['Mine']);
+  });
+
+  describe('says where it comes from, and where it would go when that is another place', () => {
+    const inDocs = () => [s('form', 'Fix the form', 'idle', { cwd: '/home/me/docs' }), s('calm', 'Quiet one', 'idle')];
+    const GOES = 'If you restore it, it goes to a new session in shop.';
+    const target = () => within(home()).getByTestId('center-target').props.accessibilityLabel as string;
+
+    it('a draft of docs over a field for shop, whose destination stays', async () => {
+      const env = await app(new MemoryStorage(), inDocs());
+      await press(within(home()).getByTestId('center-target'));
+      await press(screen.getByLabelText('New session in shop'));
+      await wrote('form', 'For the form');
+      await env.change('form', null);
+      expect(inOffer().getByText('From docs')).toBeTruthy();
+      expect(inOffer().getByText(GOES)).toBeTruthy();
+      await press(inOffer().getByRole('button', { name: 'Restore' }));
+      expect(target()).toBe('New session in shop');
+      expect(field().props.value).toBe('For the form');
+    });
+
+    it('a draft of shop over a field for shop says only where it is from', async () => {
+      const env = await app();
+      await wrote('form', 'For the form');
+      await env.change('form', null);
+      expect(inOffer().getByText('From shop')).toBeTruthy();
+      expect(inOffer().queryByText(GOES)).toBeNull();
+    });
+
+    it('also after a restart, and in New session', async () => {
+      const first = await app(new MemoryStorage(), inDocs());
+      await wrote('form', 'For the form');
+      await first.ends();
+      await app(first.storage, goneBut('calm'));
+      expect(inOffer().getByText('From docs')).toBeTruthy();
+      await press(within(home()).getByTestId('center-target'));
+      await press(screen.getByRole('button', { name: 'Choose a folder' }));
+      expect(inOffer().getByText('From docs')).toBeTruthy();
+      expect(inOffer().getByText(GOES)).toBeTruthy();
+    });
+  });
+
+  it('closed with another one: the line names both', async () => {
+    const env = await app();
+    await wrote('form', 'For the form');
+    await wrote('docs', 'For the docs');
+    await act(async () => env.host.setSessions(env.host.sessions.filter(({ id }) => id === 'calm')));
+    await pump();
+    expect(within(home()).getByTestId('center-note')).toHaveTextContent('These sessions closed: “Fix the form”, “Write the docs”.');
   });
 
   it('goes to the empty field when it is restored, once', async () => {
@@ -147,7 +196,7 @@ describe('the draft of a session that disappears', () => {
     await fireEvent.changeText(field(), 'For the form');
     await env.change('form', null);
     expect(field().props.value).toBe('');
-    expect(within(home()).getByTestId('center-note')).toHaveTextContent('This session closed.');
+    expect(within(home()).getByTestId('center-note')).toHaveTextContent('The session “Fix the form” closed.');
     expect(inOffer().getByText('For the form')).toBeTruthy();
   });
 

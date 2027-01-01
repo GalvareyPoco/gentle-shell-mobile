@@ -35,10 +35,14 @@ interface Outgoing {
   arrived: boolean;
 }
 
-export interface Aside {
+export interface Source {
+  title?: string;
+  cwd?: string;
+}
+
+export interface Aside extends Source {
   text: string;
   draft: string;
-  title?: string;
   files?: string[];
   notes?: string[];
 }
@@ -76,15 +80,16 @@ export interface DraftStoreOptions {
   isClosed?: (key: string) => boolean;
 }
 
-interface Saved {
+interface Saved extends Source {
   key: string;
   text: string;
   editedAt: number;
-  title?: string;
   files?: string[];
   maybeSent?: boolean;
   notes?: string[];
 }
+
+const sourceIn = ({ title, cwd }: Source): Source => ({ ...(typeof title === 'string' && title ? { title } : {}), ...(typeof cwd === 'string' && cwd ? { cwd } : {}) });
 
 const fileNames = (draft: Pick<Draft<unknown>, 'files' | 'lost'> | undefined): string[] => [...(draft?.lost ?? []), ...(draft?.files ?? []).map((file) => file.name)];
 
@@ -95,10 +100,10 @@ function readSaved(raw: string | null): Saved[] {
     if (!Array.isArray(value)) return [];
     return value
       .filter((d): d is Saved => !!d && typeof d.key === 'string' && typeof d.text === 'string' && typeof d.editedAt === 'number')
-      .map(({ key, text, editedAt, title, files, maybeSent, notes }) => {
+      .map(({ key, text, editedAt, title, cwd, files, maybeSent, notes }) => {
         const names = textsIn(files);
         const why = textsIn(notes);
-        return { key, text, editedAt, ...(typeof title === 'string' && title ? { title } : {}), ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}), ...(why.length ? { notes: why } : {}) };
+        return { key, text, editedAt, ...sourceIn({ title, cwd }), ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}), ...(why.length ? { notes: why } : {}) };
       })
       .filter((d) => d.text !== '' || 'files' in d || 'notes' in d);
   } catch {
@@ -119,7 +124,7 @@ export class DraftStore<I = unknown> {
   private readonly heirs = new Map<string, string>();
   private readonly watchers = new Map<string, Set<() => void>>();
   private readonly everyone = new Set<() => void>();
-  private readonly titles = new Map<string, string>();
+  private readonly sources = new Map<string, Source>();
   private readonly subjectOf: (key: string) => string;
   private readonly isClosed: (key: string) => boolean;
   private loading: Promise<void> | null = null;
@@ -150,7 +155,7 @@ export class DraftStore<I = unknown> {
       .then(readSaved, () => [])
       .then((saved) => {
         for (const d of saved) {
-          this.remember(d.key, d.title);
+          this.remember(d.key, d);
           if (d.key === ASIDE_KEY || this.touched.has(d.key)) continue;
           const came = this.drafts.get(d.key);
           const text = came ? joinTexts(came.text, d.text) : d.text;
@@ -179,19 +184,21 @@ export class DraftStore<I = unknown> {
     return [...this.drafts.keys()];
   }
 
-  titled(subject: string, title: string): void {
-    if (this.titles.get(subject) === title) return;
-    this.titles.set(subject, title);
+  from(subject: string, source: Source): void {
+    const known = this.sources.get(subject);
+    if (known && known.title === source.title && known.cwd === source.cwd) return;
+    this.sources.set(subject, sourceIn(source));
     if (this.keys().some((key) => this.subjectOf(key) === subject)) this.schedule();
   }
 
-  titleOf(key: string): string | undefined {
-    return this.titles.get(this.subjectOf(key));
+  sourceOf(key: string): Source | undefined {
+    return this.sources.get(this.subjectOf(key));
   }
 
-  private remember(key: string, title: string | undefined): void {
+  private remember(key: string, saved: Source): void {
     const subject = this.subjectOf(key);
-    if (title && !this.titles.has(subject)) this.titles.set(subject, title);
+    const source = sourceIn(saved);
+    if (source.title && !this.sources.has(subject)) this.sources.set(subject, source);
   }
 
   subscribeAll(watcher: () => void): () => void {
@@ -219,8 +226,8 @@ export class DraftStore<I = unknown> {
   }
 
   private recover(asides: readonly Aside[]): void {
-    for (const { draft, title, text, files, notes } of asides) {
-      this.remember(draft, title);
+    for (const { draft, title, cwd, text, files, notes } of asides) {
+      this.remember(draft, { title, cwd });
       this.giveBack(draft, { text, images: [], notes: textsIn(notes) });
       this.change(draft, { maybeSent: true, lost: [...(this.drafts.get(draft)?.lost ?? []), ...textsIn(files)] });
     }
@@ -437,10 +444,6 @@ export class DraftStore<I = unknown> {
 
   private saved(): Saved[] {
     const out: Saved[] = [];
-    const titleOf = (key: string) => {
-      const title = this.titleOf(key);
-      return title ? { title } : {};
-    };
     const asides = [...this.asides.keys()];
     for (const [key, d] of this.drafts) {
       const files = fileNames(d);
@@ -452,9 +455,9 @@ export class DraftStore<I = unknown> {
         continue;
       }
       const maybeSent = d.maybeSent || this.inFlight(key);
-      if (d.text || files.length || notes.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...titleOf(key), ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}), ...(notes.length ? { notes: [...notes] } : {}) });
+      if (d.text || files.length || notes.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...this.sourceOf(key), ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}), ...(notes.length ? { notes: [...notes] } : {}) });
     }
-    if (asides.length) out.push({ key: ASIDE_KEY, text: JSON.stringify(asides.map((aside) => ({ ...aside, ...titleOf(aside.draft) }))), editedAt: this.now() });
+    if (asides.length) out.push({ key: ASIDE_KEY, text: JSON.stringify(asides.map((aside) => ({ ...aside, ...this.sourceOf(aside.draft) }))), editedAt: this.now() });
     return out;
   }
 

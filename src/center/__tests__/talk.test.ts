@@ -246,7 +246,7 @@ describe('a message to a session that isn’t open', () => {
       env.write('a', 'Look at this');
       env.talk.follow(env.machines(['b']));
       expect([NEW_CHAT, closedKey(A)].map(env.talk.text)).toEqual(['', 'Look at this']);
-      expect(env.talk.snapshot().note).toEqual({ kind: 'info', text: 'This session closed. Its images and files weren’t kept.' });
+      expect(env.talk.snapshot().note).toEqual({ kind: 'info', text: 'The session “Fix the form” closed. Its images and files weren’t kept.' });
       expect(env.drafts.chat(A).draft).toBeNull();
       expect(release).toHaveBeenCalledTimes(1);
     });
@@ -263,7 +263,7 @@ describe('a message to a session that isn’t open', () => {
       const reading = env.drafts.chat(A).attach(() => new Promise((resolve) => (finish = () => resolve({ images: [], files: [late], errors: [] }))));
       env.talk.follow(env.machines(['b']));
       expect([NEW_CHAT, closedKey(A)].map(env.talk.text)).toEqual(['', text]);
-      expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'This session closed. Its images and files weren’t kept.' } });
+      expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'The session “Fix the form” closed. Its images and files weren’t kept.' } });
       expect(env.drafts.chat(A).attaching).toBe(false);
       finish();
       await reading;
@@ -308,7 +308,7 @@ describe('a message to a session that isn’t open', () => {
       const env = await again();
       env.talk.follow(env.machines(['b']));
       expect([NEW_CHAT, closedKey(A)].map(env.talk.text)).toEqual(['', 'See the report']);
-      expect(env.talk.snapshot().note?.text).toBe('This session closed. Its images and files weren’t kept.');
+      expect(env.talk.snapshot().note?.text).toBe('The session “Fix the form” closed. Its images and files weren’t kept.');
     });
   });
 });
@@ -473,7 +473,7 @@ describe('a message that went out and whose end isn’t known', () => {
     await reconnects(env);
     isUnsure(env, 'Run the tests');
     env.talk.follow(env.machines(['b']));
-    expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'This session closed.' } });
+    expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'The session “Fix the form” closed.' } });
     expect([A, NEW_CHAT, closedKey(A)].map(env.talk.text)).toEqual(['', '', 'Run the tests']);
     expect(env.talk.why(closedKey(A))).toMatch(UNSURE);
     expect(env.prompts()).toEqual(['Run the tests']);
@@ -671,7 +671,7 @@ describe('a session that closes', () => {
     env.write(null, 'Already here');
     env.write('a', 'For the form');
     env.talk.follow(env.machines(['b']));
-    expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'This session closed.' } });
+    expect(env.talk.snapshot()).toMatchObject({ chosen: null, note: { kind: 'info', text: 'The session “Fix the form” closed.' } });
     expect([NEW_CHAT, closedKey(A)].map(env.talk.text)).toEqual(['Already here', 'For the form']);
     expect(env.talk.text(A)).toBe('');
   });

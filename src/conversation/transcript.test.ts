@@ -83,9 +83,9 @@ describe('snapshot', () => {
     expect(load().items.map((i) => i.key)).toEqual(load().items.map((i) => i.key));
   });
 
-  it('marks a call without a result failed when the session is not working (a finished turn)', () => {
+  it('marks a call nobody answered stopped when the session is not working: its turn was ended, the call didn’t fail', () => {
     const messages = [userMessage('go'), assistantMessage([toolCall('call_9', 'read', { path: 'a.ts' })], { stopReason: 'toolUse' })];
-    expect(last(load({ messages }), 'tool').status).toBe('failed');
+    expect(last(load({ messages }), 'tool').status).toBe('stopped');
   });
 
   it('draws the open step (no result yet, in the newest assistant message) running while the session works, as a live one', () => {
@@ -97,7 +97,7 @@ describe('snapshot', () => {
     expect(last(apply(t, [{ type: 'agent_settled' }]), 'tool').status).toBe('failed');
   });
 
-  it('only the open turn’s steps run: an earlier turn’s call without a result stays failed; a sibling with its result is done', () => {
+  it('only the open turn’s steps run: an earlier turn’s call without a result is stopped; a sibling with its result is done', () => {
     const messages = [
       userMessage('first'),
       assistantMessage([toolCall('old', 'bash', { command: 'sleep 9' })], { stopReason: 'toolUse' }),
@@ -107,17 +107,17 @@ describe('snapshot', () => {
     ];
     const t = load({ messages, state: { ...STATE, isStreaming: true } });
     expect(t.items.filter((i) => i.kind === 'tool').map((i) => [(i as ToolItem).callId, (i as ToolItem).status])).toEqual([
-      ['old', 'failed'],
+      ['old', 'stopped'],
       ['c2', 'done'],
       ['c3', 'running'],
     ]);
   });
 
-  it('a call without a result stays failed while working when a user message follows it or its message ended in an error, and stopped when it was aborted', () => {
+  it('a call without a result is stopped while working when a user message follows it or it was aborted, and failed when its message ended in an error', () => {
     const call = toolCall('c1', 'bash', { command: 'x' });
     const working = { ...STATE, isStreaming: true };
     const followed = load({ messages: [assistantMessage([call], { stopReason: 'toolUse' }), userMessage('next')], state: working });
-    expect(last(followed, 'tool').status).toBe('failed');
+    expect(last(followed, 'tool').status).toBe('stopped');
     const aborted = load({ messages: [assistantMessage([call], { stopReason: 'aborted' })], state: working });
     expect(last(aborted, 'tool').status).toBe('stopped');
     const errored = load({ messages: [assistantMessage([call], { stopReason: 'error', errorMessage: 'boom' })], state: working });
@@ -390,10 +390,10 @@ describe('tools', () => {
     let t = load({ messages });
     t = apply(t, [{ type: 'tool_execution_start', toolCallId: 'call_9', toolName: 'read', args: { path: 'a.ts' } }]);
     const steps = t.items.filter((i): i is ToolItem => i.kind === 'tool');
-    expect(steps.map((s) => s.status)).toEqual(['failed', 'running']);
+    expect(steps.map((s) => s.status)).toEqual(['stopped', 'running']);
     expect(new Set(t.items.map((i) => i.key)).size).toBe(t.items.length);
     t = apply(t, [{ type: 'tool_execution_end', toolCallId: 'call_9', toolName: 'read', result: { content: [{ type: 'text', text: 'x' }] }, isError: false }]);
-    expect(t.items.filter((i): i is ToolItem => i.kind === 'tool').map((s) => s.status)).toEqual(['failed', 'done']);
+    expect(t.items.filter((i): i is ToolItem => i.kind === 'tool').map((s) => s.status)).toEqual(['stopped', 'done']);
   });
 
   it('a waiting gentle_ui call shows its partial details; other tools keep theirs for the end', () => {

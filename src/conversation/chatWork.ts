@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { dictated, type Selection } from './caret';
-import { DraftStore, photosLost, type Aside, type Draft, type DraftStoreOptions, type Returned } from './drafts';
+import { DraftStore, photosLost, type Aside, type Draft, type DraftStoreOptions, type Returned, type Source } from './drafts';
 import { fitting, type AttachedFile } from './files';
 import { Picks, type Picked, type ReadPicked } from './picks';
 
@@ -29,6 +29,8 @@ export const closedKey = (draft: string): string => chatKey(CLOSED, draft);
 const isClosed = (key: string): boolean => key.startsWith(CLOSED_START);
 
 const placeFor = (text: string, to: string): string => (text || !isClosed(to) ? to : NEW_CHAT);
+
+const closedOf = (key: string): string => (isClosed(key) ? (JSON.parse(key) as [string, string])[1] : key);
 
 function subjectOf(key: string): string {
   try {
@@ -357,7 +359,7 @@ export class ChatWorks<I = unknown> {
   keptFor({ host, port }: Place): readonly Kept[] {
     return this.store.written().flatMap((key) => {
       const of = sessionOf(key);
-      return of?.machine === `${host}:${port}` && (this.before.has(key) || this.store.titleOf(key) !== undefined) ? [{ key, sessionId: of.sessionId }] : [];
+      return of?.machine === `${host}:${port}` && (this.before.has(key) || this.store.sourceOf(key) !== undefined) ? [{ key, sessionId: of.sessionId }] : [];
     });
   }
 
@@ -370,12 +372,12 @@ export class ChatWorks<I = unknown> {
 
   firstClosed = (): string | null => this.store.keys().find(isClosed) ?? null;
 
-  titled(session: string, title: string): void {
-    this.store.titled(session, title);
+  from(session: string, source: Source): void {
+    this.store.from(session, source);
   }
 
-  titleOf(draft: string): string | undefined {
-    return this.store.titleOf(draft);
+  sourceOf(draft: string): Source & { machine?: string } {
+    return { ...this.store.sourceOf(draft), machine: sessionOf(closedOf(draft))?.machine };
   }
 
   restore(closed: string): void {
@@ -384,7 +386,7 @@ export class ChatWorks<I = unknown> {
 
   cameBack({ host, port }: Place, sessions: ReadonlySet<string>): void {
     for (const key of this.store.keys().filter(isClosed)) {
-      const own = (JSON.parse(key) as [string, string])[1];
+      const own = closedOf(key);
       const of = sessionOf(own);
       if (of?.machine === `${host}:${port}` && sessions.has(of.sessionId) && this.chat(own).free) this.chat(key).close(own);
     }

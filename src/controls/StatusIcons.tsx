@@ -36,7 +36,7 @@ export function StatusIcons({ icons, onOpen }: { icons: readonly StatusIcon[]; o
 }
 
 const styles = themed(() => StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 2, flexShrink: 1, minWidth: 0, height: 24, overflow: 'hidden' },
   button: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 24, paddingHorizontal: 4, borderRadius: 6 },
   pressed: { backgroundColor: colors.surfaceHover },
   text: { fontFamily: type.monoFamily, fontSize: 10.5 },

@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { StyleSheet } from 'react-native';
+
 import { FleetProvider } from '../../state/FleetContext';
 import { pump } from '../../testing/relayHarness';
 import { fakeBack } from '../../testing/shell/testBack';
@@ -152,6 +154,19 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
     await pump();
     expect(env.sent('bot_assignment_start')).toEqual([]);
     expect(env.opened).toEqual(['00000000000000aa']);
+  });
+
+  it('keeps its button’s place after the tap, so a second one reaches nothing else', async () => {
+    const env = await bot({}, (e) => (e.host.tools.bots.holdStarts = true));
+    await start();
+    const starting = screen.getByRole('button', { name: 'Starting… Tag the release' });
+    expect(starting.props.accessibilityState).toMatchObject({ disabled: true });
+    const { height } = StyleSheet.flatten(starting.props.style);
+    await act(async () => env.bots.releaseStarts());
+    await pump();
+    expect(screen.queryByText('Starting…')).toBeNull();
+    expect(StyleSheet.flatten(screen.getByTestId('start-place').props.style)).toMatchObject({ height });
+    expect(env.sent('bot_assignment_start')).toHaveLength(1);
   });
 
   it('a refused start leaves it unconfirmed, with the server’s reason', async () => {
