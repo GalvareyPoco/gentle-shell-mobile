@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { subscriptionName } from './names';
 
 type Rec = Record<string, unknown>;
 
@@ -10,7 +11,18 @@ export interface ProviderInfo {
   source: string | null;
   oauth: { label: string; subscription: boolean } | null;
   apiKey: { interactive: boolean } | null;
+  install?: true;
+  checking?: true;
 }
+
+const PROGRAMS = new Map([
+  ['claude-code', 'Claude Code'],
+  ['antigravity', 'Antigravity'],
+]);
+
+export const programOf = (p: Pick<ProviderInfo, 'id' | 'name'>): string => PROGRAMS.get(p.id) ?? p.name;
+
+export const shownName = (p: Pick<ProviderInfo, 'id' | 'name'>): string => subscriptionName(p.id) ?? p.name;
 
 export type AuthPrompt =
   | { type: 'text' | 'secret' | 'manual_code'; message: string; placeholder: string | null }
@@ -49,6 +61,8 @@ function provider(raw: unknown): ProviderInfo | null {
     source: str(p.source),
     oauth: oauth ? { label: oauth.label as string, subscription: oauth.subscription as boolean } : null,
     apiKey: apiKey ? { interactive: apiKey.interactive as boolean } : null,
+    ...(p.install === true ? { install: true as const } : {}),
+    ...(p.checking === true ? { checking: true as const } : {}),
   };
 }
 
@@ -129,16 +143,18 @@ export interface ProviderGroup {
 
 export function groupProviders(providers: readonly ProviderInfo[], query: string): ProviderGroup[] {
   const q = query.trim().toLowerCase();
+  const isAccount = (p: ProviderInfo) => !!(p.oauth || p.install || p.checking);
+  const isSubscription = (p: ProviderInfo) => (p.oauth ? p.oauth.subscription : true);
   const groups: ProviderGroup[] = [
     { id: 'signed_in', providers: [] },
     { id: 'subscriptions', providers: [] },
     { id: 'api_keys', providers: [] },
   ];
   for (const p of providers) {
-    if (q && !p.name.toLowerCase().includes(q) && !p.id.includes(q)) continue;
-    groups[p.configured ? 0 : p.oauth ? 1 : 2].providers.push(p);
+    if (q && !shownName(p).toLowerCase().includes(q) && !p.id.includes(q)) continue;
+    groups[p.configured ? 0 : isAccount(p) ? 1 : 2].providers.push(p);
   }
-  groups[1].providers = [...groups[1].providers.filter((p) => p.oauth?.subscription), ...groups[1].providers.filter((p) => !p.oauth?.subscription)];
+  groups[1].providers = [...groups[1].providers.filter(isSubscription), ...groups[1].providers.filter((p) => !isSubscription(p))];
   return groups.filter((g) => g.providers.length > 0);
 }
 

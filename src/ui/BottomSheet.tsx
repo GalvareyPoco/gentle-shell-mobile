@@ -10,6 +10,7 @@ import { Icon } from './Icon';
 import { useKeyboardLift } from './keyboard';
 import { Scrim } from './Scrim';
 import { useHostedSheet } from './SheetHost';
+import { useSheetWidth } from './sheetWidth';
 import { useBackClose } from './useBackClose';
 import { themed, useTheme } from '../theme/store';
 
@@ -41,6 +42,8 @@ function SheetFrame({ title, label, closeLabel, testID, mark, detail, footer, sc
   const { lift: overlap, ref, onLayout } = useKeyboardLift();
   const { height } = useWindowDimensions();
   const bottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const width = useSheetWidth();
+  const under = overlap > 0 ? 0 : bottom;
   const heading = useRef<ComponentRef<typeof Text>>(null);
   useEffect(() => {
     if (heading.current) AccessibilityInfo.sendAccessibilityEvent(heading.current, 'focus');
@@ -50,7 +53,7 @@ function SheetFrame({ title, label, closeLabel, testID, mark, detail, footer, sc
     <View ref={ref} onLayout={onLayout} style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Scrim onPress={onClose} />
       <View testID="sheet-place" pointerEvents="box-none" style={[styles.sheet, lift]}>
-      <PopIn style={styles.fill}>
+      <PopIn testID="sheet-frame" style={[styles.fill, width]}>
         <View testID={testID} accessibilityViewIsModal accessibilityLabel={label ?? t('native.ui.sheet_named', { title })} style={styles.inner} {...touches}>
           <View style={styles.grab} />
           <View style={styles.header}>
@@ -65,10 +68,10 @@ function SheetFrame({ title, label, closeLabel, testID, mark, detail, footer, sc
               <Icon name="x" color={colors.muted} size={18} />
             </Pressable>
           </View>
-          <FormScrollView scrollViewRef={scrollViewRef} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <FormScrollView scrollViewRef={scrollViewRef} contentContainerStyle={[styles.body, footer ? null : { paddingBottom: space.section + under }]} keyboardShouldPersistTaps="handled">
             {children}
           </FormScrollView>
-          {footer ? <View style={[styles.footer, { paddingBottom: space.gap + (overlap > 0 ? 0 : bottom) }]}>{footer}</View> : null}
+          {footer ? <View style={[styles.footer, { paddingBottom: space.gap + under }]}>{footer}</View> : null}
         </View>
       </PopIn>
       </View>

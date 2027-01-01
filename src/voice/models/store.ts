@@ -1,5 +1,5 @@
 import type { KeyValueStorage } from '../../machines/store';
-import { SPEECH_MODELS, type SpeechModel } from './catalog';
+import { installedFile, SPEECH_MODELS, type SpeechModel } from './catalog';
 import type { ModelFiles } from './files';
 import { requiredBytes } from './recommend';
 
@@ -11,6 +11,7 @@ export type ModelStatus =
   | { state: 'absent' }
   | { state: 'downloading'; received: number; total: number }
   | { state: 'verifying' }
+  | { state: 'unpacking' }
   | { state: 'installed' }
   | { state: 'failed'; reason: FailureReason };
 
@@ -38,6 +39,10 @@ export interface ModelStoreOptions {
 const PROGRESS_INTERVAL_MS = 200;
 
 const ABSENT: ModelStatus = { state: 'absent' };
+
+export function isUnderWay(status: ModelStatus | undefined): boolean {
+  return status?.state === 'downloading' || status?.state === 'verifying' || status?.state === 'unpacking';
+}
 
 interface Job {
   model: SpeechModel;
@@ -67,7 +72,7 @@ function readSelected(raw: string | null): string | null {
 export class ModelStore {
   private readonly storage: KeyValueStorage;
   private readonly files: ModelFiles;
-  private readonly catalog: readonly SpeechModel[];
+  readonly catalog: readonly SpeechModel[];
   private readonly now: () => number;
   private readonly listeners = new Set<() => void>();
   private snapshot: ModelsSnapshot;
@@ -120,8 +125,7 @@ export class ModelStore {
     if (job?.model.id !== id) return;
     this.active = null;
     job.controller.abort();
-    const state = this.snapshot.models[id]?.state;
-    if (state === 'downloading' || state === 'verifying') this.setStatus(id, ABSENT);
+    if (isUnderWay(this.snapshot.models[id])) this.setStatus(id, ABSENT);
     await job.done;
   }
 
@@ -131,7 +135,7 @@ export class ModelStore {
     await this.load();
     await this.cancel(id);
     if (this.active?.model.id === id) return;
-    this.files.remove(this.files.installedUri(model.file));
+    this.files.remove(this.installedUri(model));
     this.setStatus(id, ABSENT);
     if (this.snapshot.selected === id || this.snapshot.missing === id) await this.saveSelected(null);
   }
@@ -154,7 +158,7 @@ export class ModelStore {
     await this.load();
     const model = this.find(this.snapshot.selected);
     if (!model) return this.snapshot.missing ? 'missing' : null;
-    if (this.onDisk(model)) return { model, path: this.files.installedUri(model.file) };
+    if (this.onDisk(model)) return { model, path: this.installedUri(model) };
     this.apply({ ...this.snapshot, selected: null, missing: model.id, models: { ...this.snapshot.models, [model.id]: ABSENT } });
     return 'missing';
   }
@@ -163,9 +167,13 @@ export class ModelStore {
     return this.catalog.find((model) => model.id === id);
   }
 
+  private installedUri(model: SpeechModel): string {
+    return this.files.installedUri(installedFile(model).file);
+  }
+
   private onDisk(model: SpeechModel): boolean {
     try {
-      return this.files.size(this.files.installedUri(model.file)) === model.bytes;
+      return this.files.size(this.installedUri(model)) === installedFile(model).bytes;
     } catch {
       return false;
     }
@@ -177,6 +185,7 @@ export class ModelStore {
       this.files.clearParts();
     } catch {
     }
+    for (const model of this.catalog) if (model.unpacked) this.discard(() => `${this.installedUri(model)}.part`);
     const models = Object.fromEntries(
       this.catalog.map((model): [string, ModelStatus] => [model.id, this.onDisk(model) ? { state: 'installed' } : ABSENT]),
     );
@@ -202,7 +211,7 @@ export class ModelStore {
     const part = this.files.partUri(`${model.file}.${++this.attempts}.part`);
     const failure = await this.fetchAndInstall(job, part);
     this.discard(() => part);
-    if (signal.aborted || failure) this.discard(() => this.files.installedUri(model.file));
+    if (signal.aborted || failure) this.discard(() => this.installedUri(model));
     if (signal.aborted) return 'cancelled';
     this.active = null;
     this.setStatus(model.id, failure ? { state: 'failed', reason: failure } : { state: 'installed' });
@@ -234,11 +243,25 @@ export class ModelStore {
       if (this.files.size(part) !== model.bytes) return 'checksum';
       if ((await untilAborted(this.files.sha256(part), signal)) !== model.sha256) return 'checksum';
       if (signal.aborted) return null;
-      await this.files.install(part, model.file);
+      if (!(await this.putInPlace(model, part))) return 'checksum';
       return this.onDisk(model) ? null : 'storage';
     } catch {
-      return 'storage';
+      return this.lacksRoomToUnpack(model) ? 'space' : 'storage';
     }
+  }
+
+  private async putInPlace(model: SpeechModel, part: string): Promise<boolean> {
+    if (model.unpacked) {
+      this.setStatus(model.id, { state: 'unpacking' });
+      return this.files.unpack(part, model.unpacked);
+    }
+    await this.files.install(part, model.file);
+    return true;
+  }
+
+  private lacksRoomToUnpack({ unpacked }: SpeechModel): boolean {
+    const free = this.freeBytes();
+    return !!unpacked && free !== null && free < unpacked.bytes;
   }
 
   private freeBytes(): number | null {

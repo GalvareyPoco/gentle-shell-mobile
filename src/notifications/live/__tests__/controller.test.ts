@@ -10,7 +10,7 @@ import { PhoneNotifications } from '../../service';
 import { LiveUpdates } from '../controller';
 import type { OpenAsk } from '../asks';
 import type { LiveStored } from '../../../../modules/gentle-unifiedpush';
-import { KEEP_MS, REPOST_MS } from '../model';
+import { BACK_MS, KEEP_MS, REPOST_MS } from '../model';
 import { FakeLive } from '../../../testing/notifications/live/fakes';
 import { flush } from '../../../testing/relayHarness';
 import { themeChanged, themeNow } from '../../../theme/store';
@@ -81,7 +81,7 @@ it('posts one ongoing notice for a working session at start, with the labels in 
   const { native, live } = await setup();
   expect(native.short()).toEqual(['m1/s1:working']);
   expect(native.posted[0]).toMatchObject({ title: 'Fix login', text: 'Working · m1', chip: 'Working', ongoing: true, actions: ['open'], aliases: ['tailscale://box.tail1.ts.net:47471'] });
-  expect(native.labels).toMatchObject({ working: 'Working', needs: 'Review', done: 'Done', failed: 'Failed', open: 'Open', approve: 'Approve', deny: 'Deny', channel: 'Agent activity' });
+  expect(native.labels).toMatchObject({ working: 'Working', needs: 'Needs you', done: 'Done', failed: 'Failed', open: 'Open', approve: 'Approve', deny: 'Deny', channel: 'Agent activity' });
   expect(live.state()).toEqual({ supported: true, enabled: true, canPromote: true, promoted: true, busy: false, denied: false });
 });
 
@@ -109,7 +109,7 @@ it('updates the same notice in place as the session changes, never stacking anot
   expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs', 'm1/s1:working', 'm1/s1:done']);
   expect(new Set(native.posted.map((n) => n.key)).size).toBe(1);
   expect(native.ended).toEqual([]);
-  expect(native.posted[1]).toMatchObject({ chip: 'Review', ongoing: true });
+  expect(native.posted[1]).toMatchObject({ chip: 'Needs you', ongoing: true });
   expect(native.posted[3]).toMatchObject({ chip: 'Done', ongoing: false, keepMs: KEEP_MS });
 });
 
@@ -182,7 +182,7 @@ describe('when an agent needs you', () => {
   it('the open conversation`s question makes it need you and names it: a choice offers Answer', async () => {
     const { native, asks } = await setup();
     asks.set(new Map([['m1/s1', { questionId: 'q1', kind: 'choice' }]]));
-    expect(native.posted.at(-1)).toMatchObject({ key: 'm1/s1', state: 'needs', chip: 'Review', question: 'q1', ask: 'choice', actions: ['open', 'answer'] });
+    expect(native.posted.at(-1)).toMatchObject({ key: 'm1/s1', state: 'needs', chip: 'Needs you', question: 'q1', ask: 'choice', actions: ['open', 'answer'] });
     expect(native.labels).toMatchObject({ answer: 'Answer', replyHint: 'Your answer', summaryAgents: '{count} agents', summaryNeedsOne: '1 needs you', summaryNeedsMany: '{count} need you' });
   });
 
@@ -365,6 +365,23 @@ it('ends an ongoing one 15 minutes after its machine went out of reach, and post
   expect(native.ended).toEqual(['m1/s1']);
   set('waiting');
   expect(native.short()).toEqual(['m1/s1:working', 'm1/s1:needs']);
+});
+
+it('after the phone slept past those 15 minutes, gives its machine a minute to answer before it ends', async () => {
+  const { native, fleet, clock, set } = await setup();
+  fleet.set([m1([], { state: 'unreachable', listed: false })]);
+  const awake = clock.now.bind(clock);
+  clock.now = () => awake() + 8 * 60 * 60 * 1000;
+  fleet.set([m1([], { state: 'connecting', listed: false })]);
+  expect(native.ended).toEqual([]);
+  clock.advance(BACK_MS - 1);
+  expect(native.ended).toEqual([]);
+  set('working');
+  clock.advance(KEEP_MS);
+  expect(native.ended).toEqual([]);
+  fleet.set([m1([], { state: 'unreachable', listed: false })]);
+  clock.advance(KEEP_MS);
+  expect(native.ended).toEqual(['m1/s1']);
 });
 
 it('posts a long-running one again before the phone would drop it', async () => {

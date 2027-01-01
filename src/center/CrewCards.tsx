@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { useT, type TextKey } from '../i18n';
+import { useT } from '../i18n';
 import type { SessionSubagent, SubagentState } from '../relay/protocol';
 import { card, colors, radius, space, touch, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Button } from '../ui/common';
 import { Ico } from '../ui/Lucide';
+import { helperColor, helperWord } from '../ui/states';
 import { crewOf, type Crew } from './crew';
 import { Fold } from './motion';
 import { Heading } from './parts';
@@ -14,32 +15,11 @@ import type { CenterSession } from './rules';
 
 const FIRST = 5;
 
-export const STATES = {
-  running: 'command_center.subagent.running',
-  waiting: 'command_center.subagent.waiting',
-  finished: 'command_center.subagent.finished',
-  failed: 'command_center.subagent.failed',
-  stopped: 'command_center.subagent.stopped',
-} as const satisfies Record<SubagentState, TextKey>;
-
-export function crewColor(state: SubagentState): string {
-  switch (state) {
-    case 'running':
-      return colors.petal;
-    case 'waiting':
-      return colors.info;
-    case 'finished':
-      return colors.success;
-    case 'failed':
-      return colors.danger;
-    default:
-      return colors.muted;
-  }
-}
+export const crewColor = (state: SubagentState): string => helperColor(state);
 
 export function SubagentWord({ state }: { state: SubagentState }) {
   const t = useT();
-  return <Text style={[styles.state, { color: crewColor(state) }]}>{t(STATES[state])}</Text>;
+  return <Text style={[styles.state, { color: crewColor(state) }]}>{helperWord(t, state)}</Text>;
 }
 
 export function moreWords(t: ReturnType<typeof useT>, more: number): string {
@@ -54,7 +34,7 @@ function SubagentCard({ subagent, chosen, onPress }: { subagent: SessionSubagent
     <Pressable
       testID="center-agent"
       accessibilityRole="button"
-      accessibilityLabel={[name, task, t(STATES[state])].filter(Boolean).join(', ')}
+      accessibilityLabel={[name, task, helperWord(t, state)].filter(Boolean).join(', ')}
       accessibilityState={{ selected: chosen }}
       onPress={onPress}
       style={({ pressed }) => [styles.card, chosen && styles.chosen, pressed && styles.pressed]}

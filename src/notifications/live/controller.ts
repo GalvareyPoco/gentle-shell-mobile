@@ -1,13 +1,16 @@
 import type { GentleLiveModule, LiveLabels, LiveStored } from '../../../modules/gentle-unifiedpush';
 import { t } from '../../i18n';
+import { stateTitle, workCount, workWordIn, type WorkState } from '../../ui/states';
 import type { FleetSnapshot, MachineView } from '../../machines/fleet';
 import { systemClock, type Clock, type TimerHandle } from '../../relay/clock';
 import { subscribeTheme, themeNow } from '../../theme/store';
 import { liveColors } from '../look';
 import type { TapTarget } from '../notifier';
 import type { PushLinking } from '../push/controller';
+import { LiveBackground, type LiveBackgroundOptions } from './background';
+import { knownFromLists } from './listed';
 import { replyOfLiveLink, tapOfLiveLink } from './link';
-import { aliasesOf, ANSWER_TTL_MS, endsAt, KEEP_MS, noticeOf, ongoing, reached, REPOST_MS, stepLive, SUMMARY_LINES, type LiveEntry, type LiveMap, type LiveProgress, type OpenAsk } from './model';
+import { aliasesOf, ANSWER_TTL_MS, awayFrom, endsAt, KEEP_MS, noticeOf, ongoing, reached, REPOST_MS, stepLive, SUMMARY_LINES, type LiveEntry, type LiveMap, type LiveProgress, type OpenAsk } from './model';
 
 export interface LiveState {
   supported: boolean;
@@ -16,6 +19,7 @@ export interface LiveState {
   promoted: boolean;
   busy: boolean;
   denied: boolean;
+  background?: boolean;
 }
 
 export interface LiveOptions {
@@ -28,6 +32,7 @@ export interface LiveOptions {
   linking?: PushLinking;
   onTap?(target: TapTarget): void;
   labels?(): LiveLabels;
+  background?: LiveBackgroundOptions;
   clock?: Clock;
 }
 
@@ -41,27 +46,30 @@ const NO_PROGRESS: ReadonlyMap<string, LiveProgress> = new Map();
 const NO_ASKS: ReadonlyMap<string, OpenAsk> = new Map();
 
 export function liveLabels(): LiveLabels {
+  const [working, needs, done, failed] = (['working', 'needs', 'done', 'failed'] as const).map((state) => stateTitle(t, state));
+  const many = (state: WorkState) => `{count} ${workWordIn(t.language, state, 2)}`;
   return {
-    working: t('native.live.chip.working'),
-    needs: t('native.live.chip.needs'),
-    done: t('native.live.chip.done'),
-    failed: t('native.live.chip.failed'),
-    needsLine: t('settings.notifications.alert_needs_you'),
-    doneLine: t('native.notify.finished'),
-    failedLine: t('native.notify.failed'),
+    working,
+    needs,
+    done,
+    failed,
+    needsLine: needs,
+    doneLine: done,
+    failedLine: failed,
     open: t('native.live.action.open'),
     approve: t('native.live.action.approve'),
     deny: t('native.live.action.deny'),
     answer: t('native.live.action.answer'),
     replyHint: t('native.live.reply_hint'),
     summaryAgents: t('native.live.summary.agents'),
-    summaryNeedsOne: t('native.live.summary.needs_one'),
-    summaryNeedsMany: t('native.live.summary.needs_many'),
-    summaryWorking: t('native.live.summary.working'),
-    summaryFailed: t('native.live.summary.failed'),
-    summaryDoneOne: t('native.live.summary.done_one'),
-    summaryDoneMany: t('native.live.summary.done_many'),
+    summaryNeedsOne: workCount(t, 'needs', 1),
+    summaryNeedsMany: many('needs'),
+    summaryWorking: many('working'),
+    summaryFailed: many('failed'),
+    summaryDoneOne: workCount(t, 'done', 1),
+    summaryDoneMany: many('done'),
     summaryMore: t('native.live.summary.more'),
+    resting: t('native.live.resting'),
     channel: t('native.live.channel'),
     channelDescription: t('native.live.channel_description'),
     keepMs: KEEP_MS,
@@ -90,6 +98,7 @@ export class LiveUpdates {
   private readonly unsettled = new Map<string, Unsettled>();
   private timer: TimerHandle | null = null;
   private stopped = false;
+  private background: LiveBackground | null = null;
   private readonly clock: Clock;
 
   constructor(private readonly options: LiveOptions) {
@@ -109,6 +118,7 @@ export class LiveUpdates {
     if (linking) this.listenLinks(linking);
     if (!native) return;
     this.stopped = false;
+    if (native.liveHold && this.options.background) this.background = new LiveBackground(native, this.options.background, () => this.repost());
     this.stops.push(subscribeTheme(() => void this.label()));
     await this.read();
     await this.label();
@@ -131,6 +141,8 @@ export class LiveUpdates {
   stop(): void {
     this.stopped = true;
     for (const stop of this.stops.splice(0)) stop();
+    this.background?.stop();
+    this.background = null;
     if (this.timer !== null) this.clock.clearTimeout(this.timer);
     this.timer = null;
   }
@@ -149,7 +161,20 @@ export class LiveUpdates {
       if (on) {
         this.posted.clear();
         this.sync();
-      }
+      } else this.keepAwake();
+    } catch {
+      this.set({ busy: false });
+    }
+  }
+
+  async setBackground(on: boolean): Promise<void> {
+    const { native } = this.options;
+    if (!native?.liveSetBackground || this.current.busy) return;
+    this.set({ busy: true });
+    try {
+      await native.liveSetBackground(on);
+      this.set({ busy: false, background: on });
+      this.keepAwake();
     } catch {
       this.set({ busy: false });
     }
@@ -164,7 +189,8 @@ export class LiveUpdates {
     if (!native) return;
     try {
       const s = await native.liveState();
-      this.set({ enabled: s.enabled, canPromote: s.canPromote, promoted: s.promoted });
+      this.set({ enabled: s.enabled, canPromote: s.canPromote, promoted: s.promoted, background: s.background });
+      this.keepAwake();
     } catch {
     }
   }
@@ -196,14 +222,14 @@ export class LiveUpdates {
     this.sync();
   }
 
-  private settle(machines: readonly MachineView[], now: number): string[] {
-    const ended: string[] = [];
+  private settle(machines: readonly MachineView[], now: number): Map<string, boolean> {
+    const ended = new Map<string, boolean>();
     for (const [key, item] of this.unsettled) {
       const { stored } = item;
       const machine = machineOf(stored, machines);
       const entry = this.entries.get(key);
       if (machine && !reached(machine)) {
-        item.awaySince ??= now;
+        item.awaySince = awayFrom(item.awaySince ?? now, now);
         if (entry || now < item.awaySince + KEEP_MS) continue;
       } else if (machine && machine.sessions === item.before) {
         delete item.awaySince;
@@ -211,10 +237,15 @@ export class LiveUpdates {
       }
       this.unsettled.delete(key);
       if (!entry) {
-        if (ongoing(stored.state)) ended.push(key);
+        if (ongoing(stored.state)) ended.set(key, !!machine && !reached(machine));
       } else if (entry.state !== stored.state) this.posted.delete(key);
     }
     return ended;
+  }
+
+  private repost(): void {
+    for (const [key, entry] of this.entries) if (ongoing(entry.state)) this.posted.delete(key);
+    this.sync();
   }
 
   private sync(): void {
@@ -222,13 +253,17 @@ export class LiveUpdates {
     if (!native) return;
     const now = this.clock.now();
     const machines = fleet.snapshot().machines;
-    this.entries = stepLive(this.entries, machines, progress?.snapshot() ?? NO_PROGRESS, now, asks?.snapshot() ?? NO_ASKS);
+    const open = { progress: progress?.snapshot() ?? NO_PROGRESS, asks: asks?.snapshot() ?? NO_ASKS };
+    const known = this.background?.away ? knownFromLists(machines, open) : open;
+    const before = this.entries;
+    this.entries = stepLive(this.entries, machines, known.progress, now, known.asks);
     const via = this.options.pushVia?.() ?? null;
-    const gone = new Set([...this.posted.keys()].filter((key) => !this.entries.has(key)));
-    for (const key of this.settle(machines, now)) gone.add(key);
-    for (const key of gone) {
+    const away = new Set(machines.filter((m) => !reached(m)).map((m) => m.machine.id));
+    const gone = new Map([...this.posted.keys()].filter((key) => !this.entries.has(key)).map((key) => [key, away.has(before.get(key)?.machineId ?? '')]));
+    for (const [key, lapsed] of this.settle(machines, now)) gone.set(key, lapsed);
+    for (const [key, lapsed] of gone) {
       this.posted.delete(key);
-      native.liveEnd(key).catch(() => undefined);
+      native.liveEnd(key, lapsed).catch(() => undefined);
     }
     for (const [key, entry] of this.entries) {
       const machine = machines.find((m) => m.machine.id === entry.machineId)?.machine;
@@ -240,6 +275,12 @@ export class LiveUpdates {
       native.liveUpdate(notice).catch(() => undefined);
     }
     this.schedule(now);
+    this.keepAwake();
+  }
+
+  private keepAwake(): void {
+    const { enabled, background } = this.current;
+    this.background?.need({ allowed: enabled && background === true, active: [...this.entries.values()].some((entry) => ongoing(entry.state)) });
   }
 
   private schedule(now: number): void {

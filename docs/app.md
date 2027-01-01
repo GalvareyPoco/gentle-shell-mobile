@@ -156,7 +156,7 @@ xcrun simctl launch booted com.gentlemobile.app
   `gentle-unifiedpush` (Android: UnifiedPush, Web Push decryption, the
   live updates and their actions), `gentle-widget` (Android home-screen
   widget), `gentle-recorder` (dictation's microphone and the voice models'
-  folder), `gentle-update` (Android: the app's own update, from the
+  folder), `gentle-tinyasr` (the TinyASR voice engine), `gentle-update` (Android: the app's own update, from the
   download to Android's installer) and `gentle-live-activity` (iOS Live Activity; see its README).
 - `plugins/`: config plugins: `withoutRemotePush`, `withCleartextPages`,
   `withAppIcons`, `withLiveActivity` (only with `GENTLE_LIVE_ACTIVITY=1`).
@@ -171,7 +171,13 @@ xcrun simctl launch booted com.gentlemobile.app
   (see "Command center" below). `src/home/` frames it: the Terminal tile, and
   Add a machine when there is none.
 - `src/ui/`: shared parts: `SheetHost.tsx` (every `BottomSheet` drawn at
-  the app root, full width, above drawers, newest on top),
+  the app root, above drawers, newest on top; from 600 dp of window a sheet is
+  at most 560 wide and centred, `sheetWidth.ts`, the composer's `IslandSheet`
+  too),
+  `states.ts` (one word and one colour for working, needs you, failed and
+  done, for the Center, the sidebar, the tabs, the notices, the helpers and
+  the notifications), `AboveBar.tsx` (keeps a machine's tools, the drawers and
+  the docked panels off the gesture bar), `Reading.tsx` (the reading column),
   `Copyable.tsx` (a long press on text: see "Copying text" below),
   `keyboard.ts` (`useKeyboardLift`: how much of a view the soft keyboard
   covers), `SandboxedHtml.tsx`, confirmations, sliders.
@@ -213,20 +219,33 @@ xcrun simctl launch booted com.gentlemobile.app
   (`MachineStore`, add/rename/remove, saved in AsyncStorage), and `Fleet`, one
   relay client per machine with its connection state and last sessions.
 - `src/inbox/grouping.ts`: helpers the screens share: a session's status
-  words as the desktop reads them (`remote_machines.rs` `session_status`:
-  "working", "waiting for you", "stopped", "restored", "asleep", "last seen
-  4:12 p.m."), its title, its folder's name, "5m ago".
+  words (`remote_machines.rs` `session_status`, with the words of
+  `src/ui/states.ts`: "working", "needs you", "failed", "restored", "asleep",
+  "last seen 4:12 p.m."), its title, its folder's name, "5m ago".
 - `src/theme/`: the colors (the desktop's palette roles), type, spacing,
   radii and motion tokens, the seven bundled themes and the animated
   examples (`themes/`), the theme's backdrop and the appearance the person
   chose (see "Themes" below).
+- While the agent works and something is written or attached, the composer's
+  button is Steer and a Stop of its own stands before the microphone
+  (`stop-beside`); the cost gives it its place.
+- A failed session says why over its conversation (`failureReason` in
+  `shell/sidebar.ts`, `FailureNotice.tsx`), with Retry beside the person's
+  last message: it is sent again on the tap only, once per failure
+  (`conversation/retries.ts`): it stays off wherever that failure shows until
+  the list says that the session failed again after it. There is no Retry
+  while the agent works or asks, nor when that message had pictures or isn't
+  known.
 - `src/conversation/`: a session's conversation: the transcript model and
   `ConversationSession` (pure TypeScript), and the screen in `ui/`
   (transcript, composer, questions, folder picker); see its README. Edit,
-  Stop and Send now keep the photos of a queued message
+  Stop and Send now keep the photos of a queued message; with a question open
+  Send now asks first, as it cancels it
   (`queuedPhotos.ts`, in memory only: Pi lists its queue as text), and the
   composer says so when a message came from another device or before the
-  app restarted. A queued message whose answer is lost is not put back if
+  app restarted. The server tells its queue only when it changes, so the
+  last one listed is kept there too, by machine and session, and shown again
+  when the conversation is opened again. A queued message whose answer is lost is not put back if
   the queue or the conversation shows it; otherwise it comes back saying
   it may have been sent. What comes back after the conversation is left
   waits in its draft. Any file can be attached (`files.ts`), `/reload`
@@ -244,6 +263,18 @@ xcrun simctl launch booted com.gentlemobile.app
   the `/` commands menu, the unified diff view, and Usage & stats' readers
   and chart. `controls.ts` holds the reads and commands; see "Session
   controls" below.
+- Models by subscription (`claude-code`, `antigravity`) are named in one place,
+  `src/providers/names.ts`; the route sent never changes. While the machine
+  still looks for models the picker and Profiles say so, list what is missing
+  with its reason, its command and Sign in (`MissingModels.tsx`), and read the
+  list again on `available_models_changed`, never by polling. `set_model` has
+  no limit of the app's own: the model chip shows the change under way, or
+  that it waits for the end of the work (`nextModel` of the session's entry).
+- In a session Claude or Antigravity runs (`agent` of its entry) the jobs, the
+  changes, the review and the profile aren't offered, and Usage, a subagent's
+  activity and Profiles say they aren't available with it. What is read of a
+  machine goes through a session of Gentle Shell when there is one
+  (`pickSession`).
 - `src/relay/client.ts` also carries the remote tools: typed methods for
   `terminal_*`, `exec`, `fs_list`/`fs_read`, `engram`, `bot_*` and
   `machines`, each answered by id (`machines` by type) and refused
@@ -381,8 +412,30 @@ counts as finished unseen until it is shown.
   starts a session in that folder and sends the text as its first message;
   with a session chosen it writes there without opening it. The chip's sheet
   has the sessions within reach, the known workspaces and "Choose a folder"
-  (the New session form, with the same text). Choosing the same session again
+  (the New session form, with the same text and folder; its "Open here" stays in view
+  under the folders while the rest scrolls). Choosing the same session again
   leaves nobody chosen.
+- Where the next session goes has one owner (`state/destination.ts`, stored),
+  for this field and for New session. What the person chose holds through
+  folding, leaving and a restart until they choose another, also after a
+  session starts there. Before any choice it is the folder of the latest
+  session, held from the first time it is shown. Only a removed machine gives
+  way to that default. When its machine can't read it, the field and New
+  session both keep its name, say why and offer "Choose another folder";
+  nothing starts until one that can be read is chosen.
+- A draft whose session disappears is kept apart (`closedKey` in
+  `chatWork.ts`) and offered over the new session's field and in New session
+  ("Draft of <title>", `DraftOffer.tsx`), one at a time, until Restore or
+  Discard. It names the folder it comes from and, when the field is for
+  another one, says where Restore would put it; the destination never changes
+  by itself. It restores only into an empty field with no message on its way
+  (`free`): two texts are never joined. Only text is offered: what had only
+  images or files is said once to be lost, where the person writes. A session
+  has ended when its machine, connected and with its list received, doesn't
+  list it or lists it closed (`hasEnded`); while the machine connects, or isn't
+  among the machines, its drafts stay. If the session is listed again, its
+  draft goes back to its own field. Up to 20 are kept (`MAX_CLOSED`), apart
+  from the live drafts' limit; past that the oldest goes.
 - What is written stays with each recipient, in the conversation's drafts
   (`conversation/chatWork.ts`), so a session's own composer has the same text.
   It leaves the field when the machine confirms. The host takes a message
@@ -397,6 +450,12 @@ counts as finished unseen until it is shown.
   that session's, so sending it again starts no other), or its machine was lost
   before it said. Lines that start with `!` are left to the
   session's own screen.
+- A session that waits for the person says "needs you" over the composer, and
+  its turn's clock keeps its start also after a visit to the Center
+  (`conversation/turns.ts`); a turn that began while the machine was out of
+  reach has its own. What the person ends (Stop, Send now, ending the session)
+  says "Stopped", in grey, as does a call read back with no result unless its
+  message ended in an error; the agent's own failure stays "Failed".
 - The field dictates and attaches with the composer's own pieces
   (`extras.tsx`, over `useAttaching`, `useComposerDraft` and `useDictation`).
   What is attached or dictated is for who the field names when it is asked for
@@ -509,10 +568,13 @@ counts as finished unseen until it is shown.
   drawer, closes the keyboard.
 - A card with a to-do has a bar with a part per task (one bar past 12), the
   task under way and "2 of 5". A failed session says why.
+- Under why it failed, the panel and the sheet offer the conversation's Retry
+  (`RetryLast`, `talk.sendAgain`) with the last message of the conversation
+  they follow. One asleep isn't followed, so it has none.
 - States (`rules.ts`, the first that holds): needs you, failed, working,
-  finished, idle, asleep; on a machine out of reach, only that. Finished is a
+  done, idle, asleep; on a machine out of reach, only that. Done is a
   session that worked while its conversation wasn't on screen and hasn't been
-  opened since. Finished and Later live on this phone
+  opened since. Done and Later live on this phone
   (`gentle-shell-mobile/attention/v1`), in `attention.ts`, the one source for
   any other mark; the shell feeds it while any screen shows.
 - A box says its machine's name, sessions and connection. Out of reach, it has
@@ -537,8 +599,8 @@ Center's own width. What the rest of this section says of what is known, sent
 and answered holds here too; the panel is a sheet and the field is at the
 bottom.
 
-- **Counts** (`Counts.tsx`, `map/groups.ts`), fixed at the top: for you, failed,
-  working, review and paused (idle or asleep), always five. A tap dims the
+- **Counts** (`Counts.tsx`, `map/groups.ts`), fixed at the top: needs you, failed,
+  working, done and paused (idle or asleep), always five. A tap dims the
   other cards and goes to the first one; another tap undoes it. One at zero
   does nothing. What is on a machine out of reach is in none: its box says it.
 - **Who needs you** (`Asks.tsx`): a row each with the question in two lines
@@ -599,11 +661,13 @@ bottom.
   session wrote or got.
 - **The sheet** (`CenterSheet.tsx`, the shared `BottomSheet`): a row or a card
   opens it over the map, which stays where it was. It has its own field, Open
-  session and Later at its bottom. The next question comes in the same sheet,
+  session and Later at its bottom. What came of the last action has a place of
+  its own there, two lines high also when empty (`TalkPlace`, in the panel of
+  wide windows too; a longer one scrolls), so the answers never move. The next question comes in the same sheet,
   and it closes when none is left. Closing it gives the field at the bottom
   back to who it wrote to, with what was written there; what was written in the
   sheet is there when it opens again, and when its session closes meanwhile it
-  goes to the field of a new session, which says that the session closed and
+  is offered apart, and a line says which session closed and
   whether what was attached was lost. What was added while its message was on
   its way (a photo, a dictation) goes there when that send ends. Going to a conversation with it open
   closes it in the same way. It is still open, with what was written, when
@@ -622,7 +686,7 @@ arrows, lights, last message and "What they said". The five counts at the top
 and the sheet of a session are only the phone's: here the panel does that.
 
 - `layoutMap` gets how many cards go side by side (`columns` in `rules.ts`: up
-  to three, 176 dp at least and 54 between them, where the arrows go). The
+  to three, 240 dp at least and 54 between them, where the arrows go). The
   cards of a row are as tall as the tallest, and the next row starts under all
   that hangs from it. A card that changes place goes to its column and its row
   together. Why one failed is in the panel, not on its card.
@@ -712,11 +776,11 @@ bottom tab bar.
   - The shown tab: the session's conversation (`src/screens/
     SessionScreen.tsx`), or the new tab (`src/screens/NewSessionScreen.tsx`:
     the title on one line, the machine, a first message that waits in the
-    new session's composer, the folder). Asked for beside a shown session
+    new session's composer, the folder, which is the Center's own). Asked for beside a shown session
     ("+", Agent at the wide sidebar's foot, New agent tab) it starts on
     that session's machine and folder, and for a remembered workspace with
-    no sessions in its folder; a folder that can't be read, another machine
-    picked, a machine's own "+" and the home's "Choose a folder" start at
+    no sessions in its folder; another machine
+    picked and a machine's own "+" start at
     `~`. Its text is the one written in the Command center for a new session.
   - `Drawer.tsx`: both drawers open by a swipe in from the screen's edge
     or a sideways swipe on the title bar (rightward: the left drawer,
@@ -763,7 +827,8 @@ bottom tab bar.
     `LayoutTool` and workspace/right_sidebar.rs): Files, Git, Git History,
     Engram, Agents, Usage & Stats, Sessions, Profiles, Providers and
     Configuration, in the
-    desktop's order, as a row (a phone's drawer is narrow). The docked
+    desktop's order, as a row whenever the panel is a drawer, beside a docked
+    left sidebar too. The docked
     tools switch the drawer: `FilesSidebar.tsx`, the desktop's right
     sidebar for the shown session's folder, read-only (see "The right
     sidebar" below: Files, Changes ±N, Branches and History, and the
@@ -790,7 +855,8 @@ bottom tab bar.
     connected one) and adds the recent folders (a new session there);
     Tabs, Files and Branches list theirs alone. Slash commands belong to
     the composer and are not in the palette.
-  - `NoticesSheet.tsx`: the sessions that need you, then the failed ones.
+  - `NoticesSheet.tsx`: the sessions that need you, then the failed ones,
+    those whose last turn failed included, each with why.
 - Pure rules, each tested: `src/state/tabs.ts` (the open tabs and the shown
   one, saved under `gentle-shell-mobile/tabs/v1`, scoped like the machine list on
   the demo relay), `src/shell/sidebar.ts` (Workspaces, Other folders,
@@ -966,7 +1032,9 @@ which borrows a session there.
   one the model takes, and clears its Fast; the efforts offered are the
   ones the model takes (its `thinkingLevelMap`; every one for a model the
   machine doesn't list). The orchestrator without a model of its own is
-  left untouched and follows its model's effort.
+  left untouched and follows its model's effort. Antigravity's models aren't
+  offered to a `review-*` agent, which can't run on them; one already in the
+  file is told and left as it is.
 - `document.ts`: the document read stays as the JSON value it came as;
   a Save sends one `set_config` `{store: "profiles", data,
   expectedRevision}` (the global target's `writeRevision`) whose data is
@@ -1131,6 +1199,12 @@ machine's name and sends nothing.
   Back. The desktop opens the browser and copies a device code at once;
   the phone waits for a tap. A page's full address shows under its host
   before it opens.
+- A row with `install` offers Install, which asks first, naming the program
+  and the machine, and runs as one more flow (`install` in `login_input`):
+  its progress, its error, Cancel, then the list again. It is never tried
+  again by itself. `checking` shows as "checking…". Sign in from the model
+  picker or Profiles opens this screen and starts that sign-in once
+  (`src/shell/SignInContext.ts`).
 - The machine: the one asked for (the shown tab's, or Settings') and no
   other; not connected, it is named and nothing is offered. Only without
   one asked for is a connected machine shown (a picker when several); the
@@ -1213,6 +1287,11 @@ files, memories and the Center's last answer have it too; background jobs'
 output and the log of an ended session as well. A diagram keeps its own long
 press, which drags; its code is copied from its header or its source.
 
+The long press belongs to the gesture library, not to a `Pressable`: on
+Android a `Pressable` around a table or a block of code claims the touch, and
+a slow sideways drag then moves nothing. Never wrap what scrolls sideways in
+one.
+
 The lint rule in `eslint.config.js` refuses `selectable` elsewhere, except in
 the files that show a short value on its own (an address, a path, an exported
 text).
@@ -1231,6 +1310,13 @@ none is left). When the app started on the
 Command center, that is where Back ends, from the first tab too. Only from
 there, or from the first tab, or the new tab with no tab open, with nothing
 open, does Back leave the app.
+Before all that, what is unfolded in the shown conversation closes, the last
+opened first, only while nothing is over it (`useBackFolds`, which doesn't
+cover, so dictation goes on): the to-do in any style, the review
+confirmation, the `/` menu (the text stays, and the menu comes back when it
+changes) and a question, which folds to a line with its title and is never
+answered by Back. In Bots it closes the folder picker, then the new bot's
+form.
 `app.json` keeps `android.predictiveBackGestureEnabled: false`, so the
 back swipe arrives as Back on every Android version the app runs on.
 
@@ -1242,7 +1328,7 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   token and no push server. While the app is connected, the sessions'
   states of every connected machine are compared as the server's
   `push.rs` `changes()` does: → `waiting` is "Needs you", → `error` is
-  "Stopped with an error", `working` → `idle` is "Finished"; a session
+  "Failed", `working` → `idle` is "Done"; a session
   first seen says nothing, and what changed while its machine was out of
   reach is said once when it is back. Each kind can be turned off on its own
   (`kinds`); that doesn't govern push, ntfy or the live notification. The
@@ -1258,13 +1344,17 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   `aps-environment`), `RECEIVE_BOOT_COMPLETED` and C2DM's `RECEIVE`
   blocked, and `plugins/withoutRemotePush.js` removes Firebase Messaging's
   receiver and both messaging services from the merged manifest. Only
-  while the app runs: Android may stop it in the background.
+  while the app runs: Android may stop it in the background, unless the live
+  updates keep it awake (below).
 - **Push (Android)** (`src/notifications/push`, module
   `gentle-unifiedpush`): Web Push from the machine over UnifiedPush. The
   phone's subscription is its UnifiedPush endpoint (from a distributor
   app, ntfy for one) with its own keys, given to the machine's
   `/api/push`; the module decrypts each message (RFC 8291) and shows it
-  with the app closed. iOS keeps local notifications and ntfy.
+  with the app closed. The page says what is missing (`push/readiness.ts`):
+  no distributor, one never opened or force-stopped, this phone not
+  registered, or a connected machine that neither has this phone nor came
+  from the list of the one that has. iOS keeps local notifications and ntfy.
 - **Live updates (Android)** (`src/notifications/live`): one ongoing
   notification for the working agents, a line per session with the one
   needing you first and the plan's progress; updated by the running app
@@ -1291,6 +1381,25 @@ Settings › Notifications (`src/settings/NotificationsPage.tsx`):
   machine is removed or has been out of reach for 15 minutes, or 3 hours
   after its last update (app closed). The home-screen widget
   (`gentle-widget`) shows the same agents.
+  "Keep up to date in the background" (on by default) keeps the app awake with
+  a foreground service while a session works or needs you, so the card goes on
+  changing; that card is the service's own notification. After the last one it
+  stays 15 minutes more, as an agent often rests between turns and Android
+  doesn't let the service start again from the background: the card shows the
+  one that finished last, without a second notification of its own, or "No
+  active agents in sight" when no finished one is left. A machine out of reach
+  has already had its 15 minutes: the service ends with its card, unless a
+  finished one still has time. A finished card you dismiss doesn't come back.
+  An agent
+  that works again in that time takes the card back. It uses some battery
+  while agents work and in those minutes; then nothing runs. It starts only
+  with the app open: an agent that starts working after that, with the app in
+  the background, is followed once you open the app. The card then takes the plan
+  and the question from the machine's session list, as conversations are
+  suspended. Swiping the app away ends the service: with push registered
+  the card stays and push updates it; without push it goes, and only finished
+  cards stay. Off, Android stops the app in the background and the card changes
+  only by push or on opening the app.
 - **Live Activity (iOS)** (`src/liveActivity`, module
   `gentle-live-activity`): a Lock Screen and Dynamic Island card per
   working session, one combined card for two or more, updated while the
@@ -1483,14 +1592,14 @@ through `exec`):
 | Desktop | Source | On the phone |
 | --- | --- | --- |
 | Files: tree, lazy folders | files/tree.rs 857-997, 1764-1918 | built |
-| Files: "Search files" | tree.rs 1737 (en.json), 1938-2062 | built (filters what is read) |
+| Files: "Search files" | tree.rs 1737 (en.json), 1938-2062 | built (what the tree shows, then every file under the folder, found as the palette finds them: `walkFiles`, `rankFiles`; says so when nothing matches) |
 | Files: another machine's entry menu: Open, Insert Path, Copy Path, Copy Relative Path, read-only | tree.rs `read_only_menu` 2176-2210 | built (long press), but Insert Path (the composer's) |
 | Files: ⋯ Refresh, Collapse All, Show Ignored Files | tree.rs `more_menu` 2212-2287 | built |
 | Files: header tools (Terminal, Git, Memory there) | tree.rs 2315-2440 | built ("Terminal here" also per entry) |
 | Files: new, rename, duplicate, cut/copy/paste, trash, reveal, open in an IDE | tree.rs 1333-1508, 2063-2175 | not built: writes or local only |
 | Viewer: text, markdown, highlighting | files/viewer.rs | built read-only (src/files/ui/FileViewer: the app's highlighter, lines, size, Copy Path); the editor is not |
 | Changes: Staged / Unstaged / Untracked with counts, fold | files/changes.rs `render_section_header` 1075-1170 | built |
-| Changes: row (name, folder, status), per-file diff | changes.rs `render_entry` 1305-1560, `open_entry` 581 | built (the diff inline) |
+| Changes: row (name, folder, status), per-file diff | changes.rs `render_entry` 1305-1560, `open_entry` 581 | built (the diff inline). Git reads again when a turn of the shown session ends, when it comes back on screen and with Refresh in its header; never by a timer nor while hidden, and what it showed stays until the answer |
 | Changes: stage, unstage, discard, stash, commit, push | changes.rs 540-1000, 1176-1196, 1670-1860 | not built (writes; argv below) |
 | Branches: local, remotes, tags, ahead/behind, gone | files/refs.rs `render_branch` 1102-1177, `ahead_behind` 1472-1489; git/refs.rs 32-60 | built (`src/git/ui/refs.ts`: one `for-each-ref`, its argv in `src/git/commands.ts` `refsArgv`; the local list when the machine can't) |
 | Branches: stashes, worktrees, submodules, filter | files/refs.rs | not built |
@@ -1542,6 +1651,16 @@ the alternative, and the page says so.
   reason (`src/voice/models/recommend.ts`). The others follow with their
   size, languages, license and whether they are heavy for the phone or do
   not fit.
+- Where that would be a Whisper model and TinyASR speaks the dictation
+  language and fits, TinyASR is recommended instead. Parakeet stays where
+  it is recommended, and the model in use never changes by itself.
+- TinyASR (Dmytro Karaush / Telegram, Apache-2.0) is the lightest and
+  fastest, for Spanish, English, Italian and Portuguese, and weaker with
+  technical words in English inside Spanish; its card says so. It
+  downloads compressed: once checked it is unpacked, and the result has to
+  match its own size and SHA-256. The free space asked for covers both
+  files; the compressed one is deleted at the end, and cancelling leaves
+  nothing.
 - Whisper Tiny, Base, Small and Large v3 Turbo (OpenAI, MIT) and Parakeet
   TDT 0.6B v3 (NVIDIA, CC-BY-4.0), converted and quantized. They download
   from huggingface.co on a tap, one at a time, and can be used once their
@@ -1561,7 +1680,9 @@ the alternative, and the page says so.
   the background does not cancel a start then; if the app is still in the
   background once it is answered, nothing records.
 - The dictation language (Settings › General › Voice) is a hint for the
-  Whisper models; Parakeet detects the language by itself.
+  Whisper models; Parakeet detects the language by itself. TinyASR takes one
+  language at a time: the dictation language first, and the others it speaks
+  only while no text comes out.
 - The text appears after speaking, not live: tap the mic,
   speak (up to 5 minutes), tap again; "Transcribing…" shows until the text
   is in the draft. Send waits until then. Cancel and Esc discard it, and
@@ -1598,8 +1719,12 @@ the alternative, and the page says so.
 - The model loads while the person speaks and leaves memory after 60
   seconds without use, in the background, when another is selected and
   before its file is deleted (`src/voice/local/transcriber.ts`).
-- It needs the native modules `gentle-recorder` and `whisper.rn`; a build
-  without them shows no mic, and the page says so.
+- It needs the native module `gentle-recorder` and an engine: `whisper.rn`
+  (Whisper, Parakeet) or `gentle-tinyasr` (TinyASR). The page offers only
+  the models whose engine is in the build (`src/voice/local/engines.ts`); a
+  build without the recorder or any engine shows no mic, and the page says
+  so. A selected model without its engine counts as none, and is in use
+  again in a build that has it, unless another was chosen meanwhile.
 
 ## The app's own updates
 
@@ -1646,7 +1771,8 @@ What is asked and accepted is in
 Settings › About lists the notices of what the app bundles in full
 (xterm.js, its fit addon, Symbols Nerd Font Mono with its icon sets'
 licenses, the backdrop scenes' MIT notice) and the direct dependencies' licenses, from
-`src/screens/licenses.generated.ts`, and credits the voice models
+`src/screens/licenses.generated.ts`, and credits the voice models,
+TinyASR's training data and its voice detector
 (`src/voice/models/credits.ts`). Regenerate it after changing
 `package.json` or `assets/terminal/`: from the repository root, run
 `node src/screens/licenses.generate.mjs` (it reads
@@ -1726,7 +1852,9 @@ the relay:
   blocked, else the next pending).
 - The `/` menu follows the desktop's `slash_menu.rs` (a bare `/name` being
   typed, names containing the text, a pick fills in `/name `): the exact
-  name first, then the names that start with the text, then the rest.
+  name first, then the names that start with the text, then the rest. Its
+  list takes the height free over the field, 256 at most, and gives up its
+  own before the field loses any.
 - The clip offers Take a photo, Attach images and Attach files. Take a photo
   opens the system's camera (`expo-image-picker`'s `launchCameraAsync`) and
   isn't offered where there is none: on iOS that is asked of `expo-camera`
@@ -1900,6 +2028,9 @@ Settings › About shows which one runs: **Native relay** or **Demo data**.
   asks for reduced motion.
 - Icons: the desktop's Lucide names, drawn with react-native-svg
   (`src/theme/Glyph.tsx`, `src/ui/Lucide.tsx`).
+- On a window over 760 dp the text and the composer keep a centred column of
+  760 (`READING_MAX`); code, tables, diffs, unfolded steps and drawn surfaces
+  take the whole width. The list and its rows keep their full width.
 - Transcript: the core `FlatList`, inverted (its end is offset 0, so it stays
   pinned while the last row grows), rather than a list library.
 - Keyboard: Reanimated's `useAnimatedKeyboard` (already a dependency) rather
@@ -1954,10 +2085,10 @@ reference, for looks and behavior. What stays different, and why:
   its chip.
 - Bots: replies (`bot_assignment_reply_append`) have no desktop counterpart
   (the desktop never sends one; their ids stay 32 random hex digits).
-  Submission ids follow the desktop: `desktop-<16 hex>-bot-<n>`. A tap on
-  an assignment starts it (`bot_assignment_start`, "starting" until the run
-  comes back) or opens its delivered session when the screen is given
-  `onOpenSession`.
+  Submission ids follow the desktop: `desktop-<16 hex>-bot-<n>`. On the
+  desktop a click on a queued assignment's row starts it; here the card only
+  opens a delivered session, and Start now starts it (`bot_assignment_start`,
+  "starting" until the run comes back, and its place stays empty after).
 - Not yet re-checked rule by rule against the desktop: the markdown parser
   (`src/markdown`), the generative UI kinds'
   drawings (`src/genui`, see its README), and the Changes sheet's layout

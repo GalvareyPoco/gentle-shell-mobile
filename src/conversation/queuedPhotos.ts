@@ -15,6 +15,7 @@ export function deliveredAs(item: Pick<UserItem, 'text' | 'images'>, { text, ima
 }
 
 export class QueuedPhotos {
+  listed: QueuedMessage[] = [];
   private sent: Sent[] = [];
   private settled = false;
 
@@ -68,11 +69,21 @@ export class QueuedPhotos {
   }
 }
 
-const bySession = new WeakMap<ConversationRelay, Map<string, QueuedPhotos>>();
+const byRelay = new WeakMap<ConversationRelay, Map<string, QueuedPhotos>>();
+const byPlace = new Map<string, Map<string, QueuedPhotos>>();
+
+function sessionsOf(relay: ConversationRelay): Map<string, QueuedPhotos> {
+  const place = relay.host === undefined ? null : `${relay.host}:${relay.port}`;
+  const known = place === null ? byRelay.get(relay) : byPlace.get(place);
+  if (known) return known;
+  const map = new Map<string, QueuedPhotos>();
+  if (place === null) byRelay.set(relay, map);
+  else byPlace.set(place, map);
+  return map;
+}
 
 export function queuedPhotosOf(relay: ConversationRelay, session: string): QueuedPhotos {
-  let map = bySession.get(relay);
-  if (!map) bySession.set(relay, (map = new Map()));
+  const map = sessionsOf(relay);
   let photos = map.get(session);
   if (!photos) map.set(session, (photos = new QueuedPhotos()));
   return photos;

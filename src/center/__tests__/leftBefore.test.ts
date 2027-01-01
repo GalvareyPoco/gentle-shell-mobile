@@ -1,4 +1,4 @@
-import { chatKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
+import { chatKey, closedKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
 import { DRAFTS_KEY } from '../../conversation/drafts';
 import { AttachedFile } from '../../conversation/files';
 import type { PickedImage } from '../../conversation/ui/images';
@@ -11,7 +11,7 @@ import { FakeClock } from '../../testing/fakeClock';
 import { flush } from '../../testing/relayHarness';
 import { Talk } from '../talk';
 
-const CLOSED = 'This session closed.';
+const CLOSED = 'The session “a” closed.';
 const key = (id: string, subagent?: string) => chatKey('box:47471', id, subagent);
 
 const machine = (ids: string[], over: Partial<MachineView> = {}): MachineView => ({
@@ -37,7 +37,8 @@ async function run(storage: MemoryStorage) {
   const lists = (ids: string[], over?: Partial<MachineView>) => talk.follow([machine(ids, over)]);
   const open = (id: string) => talk.choose({ machineId: 'm1', sessionId: id, title: id });
   const field = () => ({ text: talk.text(NEW_CHAT), note: talk.snapshot().note?.text ?? null });
-  return { chats, talk, lists, open, field };
+  const apart = (id: string, subagent?: string) => talk.text(closedKey(key(id, subagent)));
+  return { chats, talk, lists, open, field, apart };
 }
 
 async function left(...ids: string[]) {
@@ -54,11 +55,12 @@ async function left(...ids: string[]) {
 }
 
 describe('a draft left for a session before the app restarted', () => {
-  it('goes to the new session’s field with why once its machine says that it closed, and only once', async () => {
+  it('is kept apart from the new session’s field, with why, once its machine says that it closed, and only once', async () => {
     const storage = await left('a', 'b');
     const again = await run(storage);
     again.lists(['b']);
-    expect(again.field()).toEqual({ text: 'for a', note: CLOSED });
+    expect(again.field()).toEqual({ text: '', note: CLOSED });
+    expect(again.apart('a')).toBe('for a');
     expect(again.chats.chat(key('a')).draft).toBeNull();
     again.talk.write(NEW_CHAT, 'Mine now');
     again.lists(['b']);
@@ -68,17 +70,18 @@ describe('a draft left for a session before the app restarted', () => {
     third.lists(['b']);
     expect(third.field()).toEqual({ text: 'Mine now', note: null });
     third.lists([]);
-    expect(third.field()).toEqual({ text: 'for b\n\nMine now', note: CLOSED });
+    expect(third.field()).toEqual({ text: 'Mine now', note: 'The session “b” closed.' });
+    expect([third.apart('a'), third.apart('b')]).toEqual(['for a', 'for b']);
   });
 
-  it('goes also when the list came before what was stored was read', async () => {
+  it('is so also when the list came before what was stored was read', async () => {
     const storage = await left('a');
     const clock = new FakeClock();
     const talk = new Talk({ chats: new ChatWorks<PickedImage>({ storage, clock }), clock });
     talk.follow([machine([])]);
-    expect(talk.text(NEW_CHAT)).toBe('');
+    expect(talk.text(closedKey(key('a')))).toBe('');
     await flush();
-    expect(talk.text(NEW_CHAT)).toBe('for a');
+    expect([talk.text(NEW_CHAT), talk.text(closedKey(key('a')))]).toEqual(['', 'for a']);
     expect(talk.snapshot().note?.text).toBe(CLOSED);
   });
 
@@ -94,26 +97,54 @@ describe('a draft left for a session before the app restarted', () => {
     expect(again.field()).toEqual({ text: '', note: null });
     expect(again.talk.text(key('a'))).toBe('for a');
     again.lists([]);
-    expect(again.field()).toEqual({ text: 'for a', note: CLOSED });
+    expect(again.field()).toEqual({ text: '', note: CLOSED });
+    expect(again.apart('a')).toBe('for a');
   });
 
-  it('waits there with why while the field is someone else’s', async () => {
+  it.each([false, true])('stays while its machine is missing from the list for a moment (chosen: %s)', async (chosen) => {
+    const { talk, lists, open, apart } = await run(new MemoryStorage());
+    lists(['a']);
+    open('a');
+    talk.write(key('a'), 'for a');
+    if (!chosen) talk.choose(null);
+    talk.follow([]);
+    expect([talk.text(key('a')), apart('a'), talk.text(NEW_CHAT), talk.snapshot().chosen]).toEqual(['for a', '', '', null]);
+    lists(['a']);
+    expect(talk.text(key('a'))).toBe('for a');
+    lists([]);
+    expect([talk.text(key('a')), apart('a')]).toEqual(['', 'for a']);
+  });
+
+  it('goes back to its session, closed in an earlier start, once that one is listed', async () => {
+    const storage = await left('a');
+    const before = await run(storage);
+    before.lists([]);
+    await before.chats.flush();
+    const again = await run(storage);
+    again.lists([], { listed: false });
+    again.lists(['a'], { state: 'connecting' });
+    expect(again.apart('a')).toBe('for a');
+    again.lists(['a']);
+    expect([again.apart('a'), again.talk.text(key('a'))]).toEqual(['', 'for a']);
+  });
+
+  it('waits apart while the field is someone else’s', async () => {
     const again = await run(await left('a', 'b'));
     again.open('b');
     again.lists(['b']);
     expect(again.talk.snapshot()).toMatchObject({ chosen: { sessionId: 'b' }, note: null });
-    expect([again.talk.text(NEW_CHAT), again.talk.why(NEW_CHAT)]).toEqual(['for a', CLOSED]);
+    expect([again.talk.text(NEW_CHAT), again.talk.why(NEW_CHAT), again.apart('a')]).toEqual(['', '', 'for a']);
   });
 
-  it('goes as those of two sessions and of a subagent do, all of them', async () => {
+  it('is apart from those of another session and of a subagent, each its own', async () => {
     const storage = await left('a', 'b');
     const before = await run(storage);
     before.chats.chat(key('a', 'helper')).write('for the helper');
     await before.chats.flush();
     const again = await run(storage);
     again.lists([]);
-    expect(again.field().text.split('\n\n').sort()).toEqual(['for a', 'for b', 'for the helper']);
-    expect(again.field().note).toBe(CLOSED);
+    expect([again.apart('a'), again.apart('b'), again.apart('a', 'helper')]).toEqual(['for a', 'for b', 'for the helper']);
+    expect(again.field()).toEqual({ text: '', note: 'These sessions closed: “a”, “b”.' });
   });
 
   it('says that its files were not kept, also with no text', async () => {
@@ -123,7 +154,7 @@ describe('a draft left for a session before the app restarted', () => {
     await before.chats.flush();
     const again = await run(storage);
     again.lists([]);
-    expect(again.field()).toEqual({ text: '', note: `${CLOSED} Its images and files weren’t kept.` });
+    expect(again.field()).toEqual({ text: '', note: 'This session closed. Its images and files weren’t kept.' });
     expect(again.chats.chat(key('a')).draft).toBeNull();
   });
 
@@ -140,8 +171,9 @@ describe('a draft left for a session before the app restarted', () => {
     );
     const again = await run(storage);
     again.lists([]);
-    expect(again.field()).toEqual({ text: 'on its way\n\nfor a\n\nAlready here', note: CLOSED });
-    expect(again.talk.why(NEW_CHAT)).toMatch(/the app closed.*Check the conversation before sending it again/);
+    expect(again.field()).toEqual({ text: 'Already here', note: 'This session closed.' });
+    expect(again.apart('a')).toBe('on its way\n\nfor a');
+    expect(again.talk.why(closedKey(key('a')))).toMatch(/the app closed.*Check the conversation before sending it again/);
   });
 });
 
@@ -165,6 +197,7 @@ describe('what a conversation’s own composer wrote before the app restarted', 
     expect(again.field()).toEqual({ text: '', note: null });
     visit.leave();
     again.lists([]);
-    expect(again.field()).toEqual({ text: 'for a', note: CLOSED });
+    expect(again.field()).toEqual({ text: '', note: CLOSED });
+    expect(again.apart('a')).toBe('for a');
   });
 });

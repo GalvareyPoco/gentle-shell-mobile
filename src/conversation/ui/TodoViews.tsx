@@ -187,6 +187,13 @@ function useToggleLabel(open: boolean) {
   return open ? t('session.todo.hide') : t('session.todo.show');
 }
 
+export function todoFolds(look: TodoStyle, items: readonly Item[]): boolean {
+  const tasks = selectPlan(items)?.length ?? 0;
+  if (look === 'island' || look === 'panel') return false;
+  if (look === 'card') return tasks > CARD_ROWS;
+  return tasks > 0 || (look === 'board' && runSteps(items).length > 0);
+}
+
 export function TodoChip({ items, open, onToggle }: Props) {
   useTheme();
   const plan = usePlan(items);

@@ -6,13 +6,14 @@ import { takePendingAnswerFor } from '../../notifications/answers';
 import { askKindOf, setOpenAsk } from '../../notifications/live/asks';
 import type { TapAnswer } from '../../notifications/notifier';
 import { tabKey } from '../../state/tabs';
-import { colors, radius, type, withAlpha } from '../../theme';
+import { colors, radius, touch, type, withAlpha } from '../../theme';
 import { Glyph, type GlyphName } from '../../theme/Glyph';
 import { PopIn } from '../../theme/live';
 import { checkboxOption } from '../checkboxOption';
 import type { AnswerPayload, Question, QuestionKind } from '../types';
 import { Checkbox } from './Checkbox';
 import { themed, useTheme } from '../../theme/store';
+import { useBackFolds } from '../../ui/useBackClose';
 
 const WORDS = {
   yes: 'session.dialogs.yes',
@@ -41,17 +42,21 @@ export interface QuestionDialogProps {
   questions: readonly Question[];
   onAnswer(id: string, payload: AnswerPayload): void;
   pendingFor?: { machineId: string; sessionId: string };
+  inFront?: boolean;
 }
 
-export function QuestionDialog({ questions, onAnswer, pendingFor }: QuestionDialogProps) {
+export function QuestionDialog({ questions, onAnswer, pendingFor, inFront = false }: QuestionDialogProps) {
   useTheme();
   const waiting = questions.filter((q) => q.state !== 'answered');
   const front = waiting[0];
   useReportAsk(front, pendingFor);
+  const [foldedId, setFoldedId] = useState<string | null>(null);
+  const folded = !!front && foldedId === front.id;
+  useBackFolds(() => setFoldedId(front?.id ?? null), inFront && !!front && !folded);
   if (!front) return null;
   return (
     <PopIn key={front.id} style={styles.shrinks}>
-      <Dialog question={front} more={waiting.length - 1} pendingFor={pendingFor} onAnswer={(payload) => onAnswer(front.id, payload)} />
+      <Dialog question={front} more={waiting.length - 1} pendingFor={pendingFor} folded={folded} onUnfold={() => setFoldedId(null)} onAnswer={(payload) => onAnswer(front.id, payload)} />
     </PopIn>
   );
 }
@@ -75,7 +80,16 @@ function usePendingAnswer(q: Question, pendingFor: QuestionDialogProps['pendingF
   return answer;
 }
 
-function Dialog({ question: q, more, pendingFor, onAnswer }: { question: Question; more: number; pendingFor: QuestionDialogProps['pendingFor']; onAnswer(payload: AnswerPayload): void }) {
+interface DialogProps {
+  question: Question;
+  more: number;
+  pendingFor: QuestionDialogProps['pendingFor'];
+  folded: boolean;
+  onUnfold(): void;
+  onAnswer(payload: AnswerPayload): void;
+}
+
+function Dialog({ question: q, more, pendingFor, folded, onUnfold, onAnswer }: DialogProps) {
   useTheme();
   const t = useT();
   const pending = usePendingAnswer(q, pendingFor);
@@ -84,6 +98,25 @@ function Dialog({ question: q, more, pendingFor, onAnswer }: { question: Questio
   const [draft, setDraft] = useState(replied ?? (q.kind === 'editor' ? q.prefill : ''));
   const disabled = q.state !== 'open';
   const [title, current] = splitCurrent(q.title);
+  if (folded) {
+    const line = title || t(WORDS.choose);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={line}
+        accessibilityHint={t('native.question.unfold_hint')}
+        accessibilityState={{ expanded: false }}
+        onPress={onUnfold}
+        style={({ pressed }) => [styles.folded, pressed && styles.pressed]}
+      >
+        <Glyph name={ICON[q.kind]} color={colors.accent} size={14} />
+        <Text numberOfLines={1} style={styles.title}>
+          {line}
+        </Text>
+        <Glyph name="chevron-up" color={colors.faint} size={12} />
+      </Pressable>
+    );
+  }
   let body;
   let field = null;
   if (q.kind === 'confirm') {
@@ -239,6 +272,17 @@ const styles = themed(() => StyleSheet.create({
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 8 },
     elevation: 8,
+  },
+  folded: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: touch,
+    paddingHorizontal: 16,
+    borderRadius: radius.card,
+    borderWidth: 1,
+    borderColor: withAlpha(colors.accent, 0.45),
+    backgroundColor: colors.surface,
   },
   shrinks: { flexShrink: 1, minHeight: 0 },
   scroll: { flexGrow: 0, flexShrink: 1 },

@@ -72,8 +72,8 @@ describe('the notification (push.rs `message`)', () => {
 
   it('carries the session’s title and “<state> · <machine>”, and its route, nothing else', () => {
     expect(one('waiting', 'Fix the build')).toEqual({ id: 'm1/a', title: 'Fix the build', body: 'Needs you · mac', machineId: 'm1', sessionId: 'a' });
-    expect(one('error', 'Fix the build').body).toBe('Stopped with an error · mac');
-    expect(one('idle', 'Fix the build').body).toBe('Finished · mac');
+    expect(one('error', 'Fix the build').body).toBe('Failed · mac');
+    expect(one('idle', 'Fix the build').body).toBe('Done · mac');
   });
 
   it('names an untitled session by its folder, else “Session”', () => {
@@ -85,7 +85,7 @@ describe('the notification (push.rs `message`)', () => {
   it('speaks the interface language', () => {
     setLanguageForTest('es');
     expect(one('waiting', 'Arreglar').body).toBe('Te necesita · mac');
-    expect(one('error', 'Arreglar').body).toBe('Se detuvo con un error · mac');
+    expect(one('error', 'Arreglar').body).toBe('Con error · mac');
     expect(one('idle', 'Arreglar').body).toBe('Terminó · mac');
     expect(one('idle', '').title).toBe('Sesión');
   });

@@ -3,7 +3,7 @@ import { BackHandler } from 'react-native';
 
 import { cover } from './covers';
 
-export function useBackClose(onClose: () => void, active = true): void {
+export function useBackFolds(onClose: () => void, active = true): void {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -14,10 +14,11 @@ export function useBackClose(onClose: () => void, active = true): void {
       close.current();
       return true;
     });
-    const uncover = cover();
-    return () => {
-      sub.remove();
-      uncover();
-    };
+    return () => sub.remove();
   }, [active]);
+}
+
+export function useBackClose(onClose: () => void, active = true): void {
+  useBackFolds(onClose, active);
+  useEffect(() => (active ? cover() : undefined), [active]);
 }

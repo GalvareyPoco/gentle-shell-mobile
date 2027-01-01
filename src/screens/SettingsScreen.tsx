@@ -247,10 +247,10 @@ function ThirdParty() {
         </View>
       ))}
       <Text style={[common.eyebrow, styles.subhead]}>{t('native.settings.voice_models.credits')}</Text>
-      {MODEL_CREDITS.map(({ name, author, license, source }) => (
+      {MODEL_CREDITS.map(({ name, author, license, source, detail }) => (
         <View key={name} style={styles.credit}>
           <Text style={styles.row}>{t('native.settings.voice_models.credit', { name, author })}</Text>
-          <Text style={styles.detail}>{t('native.settings.voice_models.credit_detail', { license, source })}</Text>
+          <Text style={styles.detail}>{t(detail, { license, source })}</Text>
         </View>
       ))}
       <Text style={[common.eyebrow, styles.subhead]}>{t('native.settings.nerd_font_sets')}</Text>

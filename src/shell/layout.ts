@@ -9,6 +9,8 @@ export const COMPACT_SIDEBAR_WIDTH = 42;
 export const MEDIUM_MIN = 600;
 export const EXPANDED_MIN = 840;
 export const CONVERSATION_MIN = 360;
+export const READING_MAX = 760;
+export const SHEET_MAX = 560;
 
 export type WindowClass = 'compact' | 'medium' | 'expanded';
 

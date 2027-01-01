@@ -34,7 +34,7 @@ import {
   type WorkspaceData,
 } from './sidebar';
 import { MachineAddMenu, TOOL_ICON, WorkspaceAddMenu } from './SidebarMenus';
-import { markValue, RowMark } from './StateMark';
+import { markColor, markValue, RowMark } from './StateMark';
 import { useSteady } from './steady';
 import { themed, useTheme } from '../theme/store';
 import { useRememberedHere } from '../state/workspaces';
@@ -70,7 +70,6 @@ export interface SidebarProps {
     onTabMenu(key: string): void;
     onAgent(): void;
     onTerminal: (() => void) | null;
-    bottom: number;
     tabs: boolean;
     onCompact: (() => void) | null;
   };
@@ -255,7 +254,7 @@ export function Sidebar(props: SidebarProps) {
         ))}
       </ScrollView>
       {docked ? (
-        <View style={[styles.foot, { paddingBottom: space.gap + Math.max(0, docked.bottom - 6) }]}>
+        <View style={styles.foot}>
           <Tile icon="bot" label={t('workspace.pane_kind.agent')} hint={t('workspace.menu.new_agent_tab')} onPress={docked.onAgent} />
           <Tile icon="square-terminal" label={t('workspace.pane_kind.terminal')} hint={t('workspace.menu.new_terminal_tab')} onPress={docked.onTerminal} />
         </View>
@@ -463,7 +462,7 @@ function SessionLine({ row, machine, onOpen, onCloseTab, onTabMenu }: SessionRow
   useTheme();
   const t = useT();
   const title = sessionTitle(row.session);
-  const tone = row.mark === 'needs' ? colors.warning : row.mark === 'working' ? colors.accent : row.mark === 'detached' ? colors.faint : row.active ? colors.fg : colors.muted;
+  const tone = markColor(row.mark) ?? (row.active ? colors.fg : colors.muted);
   return (
     <Appear>
       <Row
@@ -673,5 +672,5 @@ const styles = themed(() => StyleSheet.create({
   link: { minHeight: 36, paddingHorizontal: space.gap, justifyContent: 'center', borderRadius: 6 },
   linkText: { color: colors.muted, fontSize: type.tab },
   cardBody: { backgroundColor: 'transparent' },
-  foot: { flexDirection: 'row', gap: 6, paddingHorizontal: space.gap, paddingTop: space.gap },
+  foot: { flexDirection: 'row', gap: 6, padding: space.gap },
 }));

@@ -1,11 +1,12 @@
 import type { DeviceHardware } from '../../../modules/gentle-recorder';
-import { SPEECH_MODELS, speaks, type SpeechModel } from './catalog';
+import { speaks, type SpeechModel } from './catalog';
 
 export type Hardware = DeviceHardware;
 
 export type ModelFit = 'good' | 'heavy' | 'unsupported' | 'no-space';
 
 export type RecommendationReason =
+  | 'light'
   | 'low-memory'
   | 'modest-memory'
   | 'medium-memory'
@@ -34,6 +35,7 @@ const HEURISTICS = {
   turboFromGib: 7,
 } as const;
 
+const TINYASR = 'tinyasr';
 const TINY = 'whisper-tiny';
 const BASE = 'whisper-base';
 const SMALL = 'whisper-small';
@@ -41,7 +43,7 @@ const PARAKEET = 'parakeet-tdt-v3';
 const TURBO = 'whisper-large-v3-turbo';
 
 export function requiredBytes(model: SpeechModel): number {
-  return model.bytes + HEURISTICS.spareBytes;
+  return model.bytes + (model.unpacked?.bytes ?? 0) + HEURISTICS.spareBytes;
 }
 
 function hasSpace(model: SpeechModel, freeBytes: number | null, installedIds: readonly string[]): boolean {
@@ -49,7 +51,7 @@ function hasSpace(model: SpeechModel, freeBytes: number | null, installedIds: re
 }
 
 function runsWell({ id }: SpeechModel, { totalMemory, cores, arch, lowRam }: Hardware): boolean {
-  if (id === TINY) return true;
+  if (id === TINY || id === TINYASR) return true;
   if (lowRam) return false;
   if (id === BASE) return totalMemory === null || totalMemory >= HEURISTICS.baseFromGib * GIB;
   if (totalMemory === null || arch !== 'arm64') return false;
@@ -84,22 +86,41 @@ function pickForHardware(
   return { id: PARAKEET, reason: 'fast-phone' };
 }
 
+function recommendHeavier(
+  models: readonly SpeechModel[],
+  hardware: Hardware,
+  language: string,
+  fitsSpace: (model: SpeechModel) => boolean,
+): Omit<Recommendation, 'fits'> {
+  const parakeet = models.find((model) => model.id === PARAKEET);
+  const { id, reason } = pickForHardware(hardware, !!parakeet && speaks(parakeet, language));
+  const wanted = models.find((model) => model.id === id);
+  if (wanted && fitsSpace(wanted)) return { model: wanted, reason };
+  const [smaller] = models
+    .filter((model) => !!wanted && model.bytes < wanted.bytes && speaks(model, language) && fitsSpace(model))
+    .sort((a, b) => b.bytes - a.bytes);
+  return smaller ? { model: smaller, reason: 'limited-space' } : { model: null, reason: 'no-space' };
+}
+
 export function recommendModel(
   hardware: Hardware,
   language: string,
   freeBytes: number | null,
   installedIds: readonly string[],
+  offered: readonly SpeechModel[],
 ): Recommendation {
   const fits = Object.fromEntries(
-    SPEECH_MODELS.map((model) => [model.id, modelFit(model, hardware, language, freeBytes, installedIds)]),
+    offered.map((model) => [model.id, modelFit(model, hardware, language, freeBytes, installedIds)]),
   );
-  const parakeet = SPEECH_MODELS.find((model) => model.id === PARAKEET);
-  const { id, reason } = pickForHardware(hardware, !!parakeet && speaks(parakeet, language));
-  const wanted = SPEECH_MODELS.find((model) => model.id === id);
-  if (wanted && hasSpace(wanted, freeBytes, installedIds)) return { model: wanted, reason, fits };
-  const [smaller] = SPEECH_MODELS.filter(
-    (model) =>
-      !!wanted && model.bytes < wanted.bytes && speaks(model, language) && hasSpace(model, freeBytes, installedIds),
-  ).sort((a, b) => b.bytes - a.bytes);
-  return smaller ? { model: smaller, reason: 'limited-space', fits } : { model: null, reason: 'no-space', fits };
+  const heavier = recommendHeavier(
+    offered.filter((model) => model.id !== TINYASR),
+    hardware,
+    language,
+    (model) => hasSpace(model, freeBytes, installedIds),
+  );
+  const light = offered.find((model) => model.id === TINYASR);
+  if (light && fits[light.id] === 'good' && heavier.model?.id !== PARAKEET) {
+    return { model: light, reason: heavier.reason === 'limited-space' ? 'limited-space' : 'light', fits };
+  }
+  return { ...heavier, fits };
 }

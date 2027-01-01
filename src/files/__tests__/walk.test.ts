@@ -29,6 +29,12 @@ describe('walkFiles', () => {
   });
 });
 
+it('walkFiles asks for no more folders once nobody wants the list', async () => {
+  const asked: string[] = [];
+  await walkFiles(async (path) => (asked.push(path), TREE[path]), '/r', { wanted: () => asked.length < 2 });
+  expect(asked).toEqual(['/r', '/r/src']);
+});
+
 describe('rankFiles (fuzzy.rs rank_files)', () => {
   const files = ['src/ui/Button.tsx', 'README.md', 'docs/guide.md', 'src/index.ts', 'docs/readme-old.md'];
 

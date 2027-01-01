@@ -83,6 +83,30 @@ describe('the to-do, the failure and the subagents of a listed session', () => {
   });
 });
 
+describe('what runs a listed session, and the model it goes on with', () => {
+  it('come as the server says them', () => {
+    expect(only({ agent: 'claude', nextModel: 'antigravity/gemini-3-pro' })).toEqual({ ...BARE, agent: 'claude', nextModel: 'antigravity/gemini-3-pro' });
+    expect(only({ agent: 'antigravity' })).toEqual({ ...BARE, agent: 'antigravity' });
+    expect(only({ nextModel: `a/${'m'.repeat(510)}` }).nextModel).toHaveLength(512);
+  });
+
+  it.each([
+    ['an agent nobody knows', { agent: 'newer' }],
+    ['an agent that is not text', { agent: 1 }],
+    ['a name every object has', { agent: 'constructor' }],
+    ['a model with no provider', { nextModel: 'opus' }],
+    ['a provider with no model', { nextModel: 'claude-code/' }],
+    ['a model past 512 bytes', { nextModel: `a/${'ñ'.repeat(256)}` }],
+    ['a model that is not text', { nextModel: { id: 'opus' } }],
+  ])('%s is dropped alone', (_, extra) => {
+    expect(only({ ...extra, todo: TODO })).toEqual({ ...BARE, todo: TODO });
+  });
+
+  it('a server from before says neither', () => {
+    expect(only({})).toEqual(BARE);
+  });
+});
+
 describe('what the agent said of its question', () => {
   const answer = (question: unknown, over = {}) => ({ type: 'response', id: 'r', record: { type: 'response', success: true, data: { question }, ...over } });
   const SAID = { id: 'q1', number: 2, of: 3, descriptions: { Red: ' Warm ', constructor: 'Odd', Blue: '' }, context: { happening: 'It builds', risk: 4, other: 'x' } };

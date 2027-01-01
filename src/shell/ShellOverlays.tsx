@@ -51,7 +51,7 @@ export type ConfigPage =
   | { kind: 'list' }
   | { kind: 'page'; page: SettingsPageId }
   | { kind: 'profiles'; machineId?: string; sessionId?: string }
-  | { kind: 'providers'; machineId?: string };
+  | { kind: 'providers'; machineId?: string; provider?: string };
 
 const ICONS: Record<ConfigPage['kind'], IcoName> = { list: 'settings', page: 'settings', profiles: 'layers', providers: 'key-round' };
 
@@ -95,7 +95,7 @@ export function ConfigOverlay({ pages, demo, top, bottom, onClose, onBack, onLin
       ) : shown.kind === 'profiles' ? (
         <ProfilesScreen key={pages.length} machineId={shown.machineId} sessionId={shown.sessionId} />
       ) : (
-        <ProvidersScreen key={pages.length} machineId={shown.machineId} />
+        <ProvidersScreen key={pages.length} machineId={shown.machineId} signIn={shown.provider} />
       )}
     </OverlayScreen>
   );

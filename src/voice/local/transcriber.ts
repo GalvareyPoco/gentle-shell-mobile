@@ -1,4 +1,5 @@
 import type { SpeechEngine } from '../models/catalog';
+import { ENGINES } from './engines';
 import { transcriptText } from './transcript';
 
 export interface TranscriptResult {
@@ -145,9 +146,7 @@ export class Transcriber {
   }
 
   private async run(context: SpeechContext, engine: SpeechEngine, audioUri: string, language: string, signal: AbortSignal): Promise<string | null> {
-    const job = context.transcribe(audioUri, {
-      ...(engine === 'whisper' ? { language: primaryLanguage(language) } : {}),
-    });
+    const job = context.transcribe(audioUri, ENGINES[engine].optionsFor(primaryLanguage(language)));
     const stop = () => void job.stop().catch(ignore);
     let again: ReturnType<typeof setInterval> | undefined;
     const onAbort = () => {

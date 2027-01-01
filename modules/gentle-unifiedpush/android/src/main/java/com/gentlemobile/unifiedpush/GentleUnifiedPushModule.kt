@@ -1,6 +1,7 @@
 package com.gentlemobile.unifiedpush
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
@@ -14,7 +15,7 @@ class GentleUnifiedPushModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GentleUnifiedPush")
 
-    Events("onEndpoint", "onUnregistered", "onFailed", "onLivePush")
+    Events("onEndpoint", "onUnregistered", "onFailed", "onLivePush", "onLiveHold", "onLiveWake")
 
     OnCreate {
       current = this@GentleUnifiedPushModule
@@ -38,14 +39,18 @@ class GentleUnifiedPushModule : Module() {
       UnifiedPush.getDistributors(context)
         .filter { it != context.packageName }
         .map { id ->
-          val label =
+          val app =
             try {
               @Suppress("DEPRECATION")
-              pm.getApplicationLabel(pm.getApplicationInfo(id, 0)).toString()
+              pm.getApplicationInfo(id, 0)
             } catch (_: PackageManager.NameNotFoundException) {
-              id
+              null
             }
-          mapOf("id" to id, "label" to label)
+          mapOf(
+            "id" to id,
+            "label" to (app?.let { pm.getApplicationLabel(it).toString() } ?: id),
+            "stopped" to (app != null && (app.flags and ApplicationInfo.FLAG_STOPPED) != 0),
+          )
         }
     }
 
@@ -99,7 +104,20 @@ class GentleUnifiedPushModule : Module() {
         "enabled" to LiveStore(context).enabled,
         "canPromote" to LiveNotifier.canPromote(),
         "promoted" to LiveNotifier.promoted(context),
+        "background" to LiveStore(context).background,
       )
+    }
+
+    AsyncFunction("liveSetBackground") { on: Boolean ->
+      LiveNotifier.setBackground(context, on)
+    }
+
+    AsyncFunction("liveHold") { on: Boolean ->
+      LiveNotifier.hold(context, on)
+    }
+
+    AsyncFunction("liveWake") { ms: Double ->
+      LiveWaker.wakeIn(ms)
     }
 
     AsyncFunction("liveSetEnabled") { on: Boolean ->
@@ -115,8 +133,8 @@ class GentleUnifiedPushModule : Module() {
       LiveNotifier.update(context, entry)
     }
 
-    AsyncFunction("liveEnd") { key: String ->
-      LiveNotifier.end(context, key)
+    AsyncFunction("liveEnd") { key: String, lapsed: Boolean? ->
+      LiveNotifier.end(context, key, lapsed == true)
     }
 
     AsyncFunction("liveEntries") { ->
@@ -129,12 +147,13 @@ class GentleUnifiedPushModule : Module() {
     }
 
     AsyncFunction("liveOpenSettings") { ->
-      val intent = LiveNotifier.settingsIntent(context)
       val activity = appContext.currentActivity
-      if (activity != null) {
-        activity.startActivity(intent)
-      } else {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      LivePages.open(LiveNotifier.settingsIntents(context)) { intent ->
+        if (activity != null) {
+          activity.startActivity(intent)
+        } else {
+          context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
       }
     }
   }

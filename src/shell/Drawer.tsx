@@ -3,6 +3,7 @@ import { Keyboard, PanResponder, StyleSheet, useWindowDimensions, View } from 'r
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { colors, motion, springCurve } from '../theme';
+import { AboveBar } from '../ui/AboveBar';
 import { Scrim } from '../ui/Scrim';
 import { themed, useTheme } from '../theme/store';
 
@@ -72,7 +73,7 @@ export function Drawer({ side, open, onOpen, onClose, label, top, enabled = true
           <Scrim testID={`drawer-scrim-${side}`} onPress={onClose} />
           <Panel side={side} width={panel}>
             <View accessibilityLabel={label} style={styles.fill} {...back.panHandlers}>
-              {children}
+              <AboveBar>{children}</AboveBar>
             </View>
           </Panel>
         </View>

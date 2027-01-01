@@ -3,6 +3,7 @@ import { loadOptionalNative } from '../optionalNative';
 export interface PushDistributor {
   id: string;
   label: string;
+  stopped?: boolean;
 }
 
 export interface PushNativeState {
@@ -78,6 +79,7 @@ export interface LiveNativeState {
   enabled: boolean;
   canPromote: boolean;
   promoted: boolean;
+  background?: boolean;
 }
 
 export interface LiveColors {
@@ -109,6 +111,7 @@ export interface LiveLabels extends LiveColors {
   summaryDoneOne: string;
   summaryDoneMany: string;
   summaryMore: string;
+  resting: string;
   channel: string;
   channelDescription: string;
   keepMs: number;
@@ -116,14 +119,23 @@ export interface LiveLabels extends LiveColors {
   summaryLines: number;
 }
 
+export interface LiveEvents {
+  onLivePush: { key: string };
+  onLiveHold: { on: boolean; cleared?: boolean };
+  onLiveWake: Record<string, never>;
+}
+
 export interface GentleLiveModule {
   liveState(): Promise<LiveNativeState>;
   liveSetEnabled(on: boolean): Promise<void>;
   liveSetLabels(labels: LiveLabels): Promise<void>;
   liveUpdate(notice: LiveNotice): Promise<void>;
-  liveEnd(key: string): Promise<void>;
+  liveEnd(key: string, lapsed?: boolean): Promise<void>;
   liveEntries?(): Promise<LiveStored[]>;
-  addListener?(event: 'onLivePush', listener: (event: { key: string }) => void): PushSubscriptionRemove;
+  liveSetBackground?(on: boolean): Promise<void>;
+  liveHold?(on: boolean): Promise<boolean>;
+  liveWake?(ms: number): Promise<void>;
+  addListener?<Event extends keyof LiveEvents>(event: Event, listener: (event: LiveEvents[Event]) => void): PushSubscriptionRemove;
   liveTakeReply(questionId: string): Promise<string | null>;
   liveOpenSettings(): Promise<void>;
 }

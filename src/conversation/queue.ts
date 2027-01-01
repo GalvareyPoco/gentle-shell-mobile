@@ -18,8 +18,18 @@ export function queueOn(queue: QueuedMessage[], record: Readonly<Record<string, 
   return queue;
 }
 
-export function queueOnSnapshot(queue: QueuedMessage[], streaming: boolean): QueuedMessage[] {
-  return streaming ? queue : [];
+function deliveredSince(queue: readonly QueuedMessage[], items: readonly Item[]): number {
+  const users = items.filter((item): item is UserItem => item.kind === 'user');
+  for (let count = Math.min(queue.length, users.length); count > 0; count--) {
+    if (users.slice(-count).every((item, i) => deliveredAs(item, queue[i]))) return count;
+  }
+  return 0;
+}
+
+export function queueOnSnapshot(queue: QueuedMessage[], streaming: boolean, items: readonly Item[] = [], pending: number | null = null): QueuedMessage[] {
+  if (!streaming) return [];
+  const delivered = pending === null ? deliveredSince(queue, items) : queue.length - pending;
+  return delivered > 0 ? queue.slice(delivered) : queue;
 }
 
 export function oneLine(text: string): string {

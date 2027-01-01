@@ -13,7 +13,7 @@ import { CenterEntry } from './CenterEntry';
 import { initials, markHue } from './mark';
 import { lastUnopened, sameRow, sessionTitle, sidebarWorkspaces, type SessionRowData, type WorkspaceData } from './sidebar';
 import { WorkspaceAddMenu } from './SidebarMenus';
-import { markValue, RowMark } from './StateMark';
+import { markColor, markValue, RowMark } from './StateMark';
 import { useSteady } from './steady';
 import { deletable } from './WorkspaceMenu';
 import { useWorkspaceNamesHere } from './workspaceNames';
@@ -38,14 +38,7 @@ export interface CompactSidebarProps {
   onDeleteWorkspace?(workspace: WorkspaceData): void;
 }
 
-function tone(row: SessionRowData): string {
-  if (row.mark === 'needs') return colors.warning;
-  if (row.mark === 'working') return colors.accent;
-  if (row.mark === 'failed') return colors.danger;
-  if (row.mark === 'finished') return colors.success;
-  if (row.mark === 'detached') return colors.faint;
-  return row.active ? colors.fg : colors.muted;
-}
+const tone = (row: SessionRowData): string => markColor(row.mark) ?? (row.active ? colors.fg : colors.muted);
 
 export function CompactSidebar({ center, onExpand, onSwitch, onOpen, onTabMenu, onNewIn, onTerminalIn, onNotice, onNewWorkspace, onDeleteWorkspace }: CompactSidebarProps) {
   useTheme();

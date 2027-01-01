@@ -2,6 +2,7 @@ import { t, type TextKey } from '../i18n';
 import { utf8Encode } from '../relay/bytes';
 import type { AssignmentRun, BotSpec, DailyRule } from '../relay/tools';
 import type { Tone } from '../ui/StatePill';
+import { workWord, type WorkState } from '../ui/states';
 
 const bytes = (text: string) => utf8Encode(text).length;
 
@@ -49,9 +50,10 @@ export function assignmentStatus(run: AssignmentRun | undefined, sessionState: s
       return is('bots.state.unconfirmed', 'open', reason);
   }
   if (!run.sessionAvailable) return is('bots.state.ended', 'offline', reason);
-  if (sessionState === 'working') return is('bots.state.working', 'working', reason);
-  if (sessionState === 'waiting') return is('bots.state.needs_you', 'need', reason);
-  if (sessionState === 'error') return is('bots.state.failed', 'error', reason);
+  const works = (state: WorkState, tone: Tone): AssignmentStatus => ({ label: workWord(t, state), tone, reason });
+  if (sessionState === 'working') return works('working', 'working');
+  if (sessionState === 'waiting') return works('needs', 'need');
+  if (sessionState === 'error') return works('failed', 'error');
   return is('bots.state.idle', 'open', reason);
 }
 

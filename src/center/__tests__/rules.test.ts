@@ -291,7 +291,7 @@ describe('the layout', () => {
   });
 
   it('shows as many cards side by side as fit, three at most', () => {
-    expect([0, 356, 405, 406, 635, 636, 2000].map(columns)).toEqual([1, 1, 1, 2, 2, 3, 3]);
+    expect([0, 356, 533, 534, 827, 828, 2000].map(columns)).toEqual([1, 1, 1, 2, 2, 3, 3]);
   });
 });
 
@@ -355,5 +355,13 @@ describe('how a question is answered here', () => {
     expect(ownWords(asks('q', { options: ['Type your answer', 'Red'] }))).toBe('Type your answer');
     expect(ownWords(asks('q'))).toBeNull();
     expect(ownWords(asks('q', { cut: true, options: ['Type something.'] }))).toBeNull();
+  });
+});
+
+describe('the cards of the map on a wide window', () => {
+  const GAP = 54;
+  it.each([[240, 1], [451, 1], [2 * 240 + GAP - 1, 1], [2 * 240 + GAP, 2], [646, 2], [3 * 240 + 2 * GAP, 3], [2000, 3]])('in %d there are %d, none under 240', (width, count) => {
+    expect(columns(width)).toBe(count);
+    if (width >= 240) expect((width - GAP * (count - 1)) / count).toBeGreaterThanOrEqual(240);
   });
 });

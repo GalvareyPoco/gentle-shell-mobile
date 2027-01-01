@@ -35,6 +35,9 @@ export class FakeAgentControls {
   thinkingLevel = 'medium';
   contextTokens = 128000;
   autoCompaction = true;
+  loading = false;
+  unavailable: Rec[] = [];
+  cannotCompact: string | null = null;
 
   get state(): Rec {
     const { id, name, provider, contextWindow, input } = this.model;
@@ -49,7 +52,7 @@ export class FakeAgentControls {
         this.autoCompaction = command.enabled === true;
         return { data: {} };
       case 'get_available_models':
-        return { data: { models: this.models } };
+        return { data: { models: this.models, ...(this.unavailable.length ? { unavailable: this.unavailable } : {}), ...(this.loading ? { loading: true } : {}) } };
       case 'set_model': {
         const model = this.models.find((m) => m.provider === command.provider && m.id === command.modelId);
         if (!model) return { error: `Model not found: ${String(command.provider)}/${String(command.modelId)}` };

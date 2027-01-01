@@ -44,7 +44,10 @@ export async function mountShell(fleet: Fleet, tabs?: TabStore, layout?: LayoutS
   const store = tabs ?? (await TabStore.load(new MemoryStorage()));
   const sidebars = layout ?? (await LayoutStore.load(new MemoryStorage()));
   const screens: ScreenRoute[] = [];
-  if (!kept) appChats().chat(NEW_CHAT).clear();
+  if (!kept) {
+    appChats().chat(NEW_CHAT).clear();
+    for (let closed = appChats().firstClosed(); closed !== null; closed = appChats().firstClosed()) appChats().chat(closed).clear();
+  }
   const center = kept ?? createCenter(new MemoryStorage());
   const shell = <Shell onScreen={(route) => screens.push(route)} layout={sidebars} browser={browser} center={center} />;
   const { unmount } = await render(

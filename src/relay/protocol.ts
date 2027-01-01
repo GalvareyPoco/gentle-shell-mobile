@@ -39,6 +39,8 @@ export interface SessionSubagents {
   rev: number;
 }
 
+export type SessionAgent = 'claude' | 'antigravity';
+
 export interface SessionEntry {
   id: string;
   title: string;
@@ -54,6 +56,8 @@ export interface SessionEntry {
   failed?: string;
   subagents?: SessionSubagents;
   piId?: string;
+  agent?: SessionAgent;
+  nextModel?: string;
 }
 
 const LETTER_KINDS = ['task', 'message', 'reply', 'question', 'result', 'failure'] as const;
@@ -103,6 +107,8 @@ function said(value: unknown, most: number): string | undefined {
 }
 
 const ID_BYTES = 256;
+const MODEL_BYTES = 512;
+const AGENTS: readonly SessionAgent[] = ['claude', 'antigravity'];
 const QUESTION_LETTERS = 1200;
 const OPTIONS_MOST = 40;
 const COUNT_MOST = 10_000;
@@ -118,6 +124,11 @@ const AGENT_STATES: ReadonlySet<string> = new Set<SubagentState>(['running', 'wa
 function idOf(value: unknown): string | null {
   const id = str(value);
   return id && id.length <= ID_BYTES && utf8Encode(id).length <= ID_BYTES ? id : null;
+}
+
+function modelOf(value: unknown): string | undefined {
+  const model = str(value);
+  return model && /^[^/]+\/./.test(model) && model.length <= MODEL_BYTES && utf8Encode(model).length <= MODEL_BYTES ? model : undefined;
 }
 
 function parseQuestion(value: unknown): SessionQuestion | undefined {
@@ -208,6 +219,10 @@ export function parseSessions(message: RelayMessage): SessionEntry[] {
     if (subagents) session.subagents = subagents;
     const piId = piIdOf(entry.sessionFile);
     if (piId) session.piId = piId;
+    const agent = AGENTS.find((known) => known === entry.agent);
+    if (agent) session.agent = agent;
+    const nextModel = modelOf(entry.nextModel);
+    if (nextModel) session.nextModel = nextModel;
     out.push(session);
   }
   return out;

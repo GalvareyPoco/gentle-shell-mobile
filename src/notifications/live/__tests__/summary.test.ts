@@ -56,8 +56,8 @@ describe('summaryOf', () => {
 
   it('a row as text is its chip, its title and its plan, the same one the notice carries', () => {
     const e = entry('m1/a', 'needs', 0, { title: 'Fix login', progress: { done: 1, total: 8 } });
-    expect(lineOf(e)).toBe('Review · Fix login · 1/8');
-    expect(noticeOf(e, 1, []).line).toBe('Review · Fix login · 1/8');
+    expect(lineOf(e)).toBe('Needs you · Fix login · 1/8');
+    expect(noticeOf(e, 1, []).line).toBe('Needs you · Fix login · 1/8');
     expect(lineOf(entry('m1/b', 'done', 0, { title: 'Deploy' }))).toBe('Done · Deploy');
   });
 

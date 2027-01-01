@@ -1,4 +1,4 @@
-import { chatKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
+import { chatKey, closedKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
 import type { PickedImage } from '../../conversation/ui/images';
 import type { MachineView } from '../../machines/fleet';
 import { MemoryStorage } from '../../machines/store';
@@ -480,7 +480,7 @@ describe('one’s own words for a list', () => {
     expect(env.note()?.text).toBe("Your words weren't sent. They are here to edit.");
   });
 
-  it('come back to nobody’s field when that session closes', async () => {
+  it('are kept apart from the field when that session closes', async () => {
     const env = await setup({ 'm1/a': [NEVER_ASKS] });
     env.choose('m1/a');
     const going = env.words('Dark green');
@@ -489,7 +489,7 @@ describe('one’s own words for a list', () => {
     await env.settle();
     await going;
     expect(env.chosen()).toBeNull();
-    expect(env.talk.text(NEW_CHAT)).toBe('Dark green');
+    expect([env.talk.text(NEW_CHAT), env.talk.text(closedKey(chatKey('box:47471', 'a')))]).toEqual(['', 'Dark green']);
   });
 });
 

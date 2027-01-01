@@ -55,6 +55,28 @@ it('switches the live updates off and on, apart from the alerts', async () => {
   await env.stop();
 });
 
+it('keeps up to date in the background unless switched off, and says it uses battery', async () => {
+  const native = FakeLive.withBackground();
+  const env = await setup({ native });
+  const row = () => screen.getByRole('switch', { name: 'Keep up to date in the background' });
+  expect(row().props.accessibilityState).toMatchObject({ checked: true, disabled: false });
+  expect(screen.getByText(/some battery while agents work/)).toBeTruthy();
+  await fireEvent.press(row());
+  await pump();
+  expect(native.calls).toEqual(['background false']);
+  expect(row().props.accessibilityState).toMatchObject({ checked: false });
+  await fireEvent.press(liveSwitch());
+  await pump();
+  expect(row().props.accessibilityState).toMatchObject({ disabled: true });
+  await env.stop();
+});
+
+it('a build that cannot stay awake has no such switch', async () => {
+  const env = await setup();
+  expect(screen.queryByRole('switch', { name: 'Keep up to date in the background' })).toBeNull();
+  await env.stop();
+});
+
 it('on Android 16, links to the system`s Live Update settings and says when they are not allowed', async () => {
   const native = new FakeLive();
   native.current = { enabled: true, canPromote: true, promoted: false };

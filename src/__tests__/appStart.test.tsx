@@ -8,6 +8,14 @@ import { MachineStore } from '../machines/store';
 import { pump } from '../testing/relayHarness';
 import { setAppLocalVoice } from '../voice/local/app';
 
+const mockUnderRoot = jest.fn();
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: () => {
+    jest.requireActual('react-native-gesture-handler/lib/module/v3/detectors/useEnsureGestureHandlerRootView').useEnsureGestureHandlerRootView();
+    mockUnderRoot();
+    return null;
+  },
+}));
 jest.mock('../navigation/RootNavigator', () => ({ RootNavigator: () => null }));
 jest.mock('../discovery/DeepLinkAdd', () => ({ DeepLinkAdd: () => null }));
 jest.mock('../ui/SandboxedHtml', () => ({ appHtmlRenderer: null }));
@@ -56,5 +64,11 @@ it('looks once for a photo the app was closed on, knowing the machines of this p
   expect(recover).toHaveBeenCalledTimes(1);
   const [known] = recover.mock.calls[0];
   expect([known('box:47471'), known('other:47471')]).toEqual([true, false]);
+  await app.unmount();
+});
+
+it('draws the app inside the root the gesture library needs, which jest.setup.ts spares a component drawn alone', async () => {
+  const app = await render(<AppRoot />);
+  expect(mockUnderRoot).toHaveBeenCalled();
   await app.unmount();
 });

@@ -341,7 +341,7 @@ class LiveModelTest {
     assertEquals(listOf("m1/a", "m1/b"), plan.cancel)
     assertEquals(emptyList<LiveEntry>(), plan.post)
     assertNotNull(plan.summary)
-    assertFalse(plan.cancelSummary)
+    assertEquals(LiveSlot.POST, plan.slot)
   }
 
   @Test fun whileCombinedAChangeOnlyUpdatesTheSummary() {
@@ -357,7 +357,7 @@ class LiveModelTest {
     val left = listOf(entry("m1/a", LiveState.WORKING, 1), entry("m1/b", LiveState.DONE, 4))
     val plan = LiveModel.plan(true, left, "m1/b", emptyList(), labels)
     assertFalse(plan.combined)
-    assertTrue(plan.cancelSummary)
+    assertEquals(LiveSlot.POST, plan.slot)
     assertNull(plan.summary)
     assertEquals(listOf("m1/a", "m1/b"), plan.post.map { it.key })
     val gone = LiveModel.plan(true, listOf(entry("m1/a", LiveState.WORKING, 1)), null, listOf("m1/b"), labels)
@@ -369,12 +369,12 @@ class LiveModelTest {
     val one = listOf(entry("m1/a", LiveState.WORKING, 1), entry("m1/b", LiveState.DONE, 2))
     val plan = LiveModel.plan(false, one, "m1/a", listOf("push:this/a"), labels)
     assertFalse(plan.combined)
-    assertFalse(plan.cancelSummary)
+    assertEquals(LiveSlot.POST, plan.slot)
     assertEquals(listOf("push:this/a"), plan.cancel)
     assertEquals(listOf("m1/a"), plan.post.map { it.key })
     val all = LiveModel.plan(false, one, null, emptyList(), labels, everything = true)
     assertEquals(listOf("m1/a", "m1/b"), all.post.map { it.key })
-    assertTrue(all.cancelSummary)
+    assertEquals(LiveSlot.POST, all.slot)
   }
 
   @Test fun aPushLandsInTheCombinedNotification() {
@@ -476,14 +476,14 @@ class LiveModelTest {
     val one = entry("m1/a", LiveState.WORKING, 10)
     val dismissed = entry("m1/b", LiveState.DONE, 20)
     val own = LiveModel.repaint(false, listOf(one, dismissed), setOf("m1/a", "m1/gone"), labels)
-    assertEquals(LivePlan(combined = false, cancel = emptyList(), post = listOf(one), summary = null, cancelSummary = false), own)
+    assertEquals(LivePlan(combined = false, cancel = emptyList(), post = listOf(one), summary = null, slot = LiveSlot.POST), own)
 
     val both = listOf(one, entry("m1/c", LiveState.NEEDS, 30))
     val combined = LiveModel.repaint(true, both, setOf(LiveModel.SUMMARY_KEY), labels)
-    assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = LiveModel.summary(both, labels), cancelSummary = false), combined)
+    assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = LiveModel.summary(both, labels), slot = LiveSlot.POST), combined)
 
     val swiped = LiveModel.repaint(true, both, emptySet(), labels)
-    assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = null, cancelSummary = false), swiped)
+    assertEquals(LivePlan(combined = true, cancel = emptyList(), post = emptyList(), summary = null, slot = LiveSlot.KEEP), swiped)
   }
 
   @Test fun anOngoingEntryNotRefreshedForThreeHoursIsGone() {

@@ -40,9 +40,21 @@ describe('the module’s manifest', () => {
     expect(manifest).toMatch(/android:name="com\.gentlemobile\.unifiedpush\.LiveSweepReceiver"\s+android:exported="false"/);
   });
 
-  it('asks only for the Live Update promotion (a normal permission) and runs nothing at boot', () => {
-    expect(manifest.match(/<uses-permission[^>]*>/g)).toEqual(['<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />']);
-    expect(manifest).not.toMatch(/BOOT_COMPLETED/);
+  it('asks only for the Live Update promotion and the foreground service (normal permissions), and runs nothing at boot', () => {
+    expect(manifest.match(/<uses-permission[^>]*>/g)).toEqual([
+      '<uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />',
+      '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
+      '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />',
+    ]);
+    expect(manifest).not.toMatch(/BOOT_COMPLETED|WAKE_LOCK/);
+  });
+
+  it('keeps the service that holds the live card to this app, of the type without a daily limit, saying what for', () => {
+    const service = /<service\b[\s\S]*?<\/service>/.exec(manifest)?.[0] ?? '';
+    expect(service).toContain('android:name="com.gentlemobile.unifiedpush.LiveService"');
+    expect(service).toContain('android:exported="false"');
+    expect(service).toContain('android:foregroundServiceType="specialUse"');
+    expect(service).toMatch(/<property\s+android:name="android\.app\.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\s+android:value="[^"]{20,}"/);
   });
 });
 

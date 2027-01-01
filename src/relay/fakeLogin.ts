@@ -8,9 +8,22 @@ export interface FakeProvider {
   name: string;
   baseUrl?: string | null;
   configured: boolean;
-  source: string | null;
+  source?: string | null;
   oauth: { label: string; subscription: boolean } | null;
-  apiKey: { interactive: boolean } | null;
+  apiKey?: { interactive: boolean } | null;
+  install?: boolean;
+  checking?: boolean;
+}
+
+const OFFICIAL = {
+  'claude-code': { name: 'Anthropic · subscription', label: 'Claude Code', program: 'claude' },
+  antigravity: { name: 'Gemini · subscription', label: 'Antigravity', program: 'agy' },
+} as const;
+
+export function officialProvider(id: keyof typeof OFFICIAL, state: 'missing' | 'checking' | 'signedOut' | 'signedIn'): FakeProvider {
+  const { name, label } = OFFICIAL[id];
+  const there = state === 'signedOut' || state === 'signedIn';
+  return { id, name, configured: state === 'signedIn', oauth: there ? { label, subscription: true } : null, install: state === 'missing', checking: state === 'checking' };
 }
 
 export function fakeProviders(): FakeProvider[] {
@@ -28,6 +41,7 @@ interface Helper {
   id: string;
   prompt: { id: number; provider: string; kind: 'code' | 'key' } | null;
   device: string | null;
+  installing: keyof typeof OFFICIAL | null;
 }
 
 export class FakeLogin {
@@ -55,7 +69,7 @@ export class FakeLogin {
         if (this.refuseOpen) return this.refuse(conn, id, this.refuseOpen);
         if (this.helpers.has(key)) return this.refuse(conn, id, 'that sign-in helper is already open');
         this.opened.push(id);
-        this.helpers.set(key, { conn, id, prompt: null, device: null });
+        this.helpers.set(key, { conn, id, prompt: null, device: null, installing: null });
         if (this.ignoreOpen) return true;
         conn.deliver({ type: 'login_opened', id });
         this.say(conn, id, { type: 'ready' });
@@ -87,6 +101,17 @@ export class FakeLogin {
       if (helper.id !== id || !helper.device) continue;
       this.signIn(helper, helper.device, 'oauth');
       helper.device = null;
+    }
+  }
+
+  finishInstall(id: string, onPath = true): void {
+    for (const helper of this.helpers.values()) {
+      const provider = helper.installing;
+      if (helper.id !== id || !provider) continue;
+      helper.installing = null;
+      if (!onPath) return this.say(helper.conn, id, { type: 'error', message: `${OFFICIAL[provider].program} was installed, but it isn't on your PATH.` });
+      this.providers = this.providers.map((p) => (p.id === provider ? officialProvider(provider, 'signedOut') : p));
+      this.say(helper.conn, id, { type: 'done', provider });
     }
   }
 
@@ -142,6 +167,11 @@ export class FakeLogin {
         this.say(conn, id, { type: 'prompt', id: helper.prompt.id, prompt: { type: 'secret', message: `Enter your ${provider.name} API key`, placeholder: 'sk-…' } });
         return;
       }
+      case 'install': {
+        if (request.provider !== 'claude-code' && request.provider !== 'antigravity') return this.say(conn, id, { type: 'error', message: 'only Claude and Antigravity can be installed' });
+        helper.installing = request.provider;
+        return this.say(conn, id, { type: 'event', event: { type: 'progress', message: `Downloading ${OFFICIAL[request.provider].program}…` } });
+      }
       case 'response': {
         const prompt = helper.prompt;
         if (!prompt || prompt.id !== request.id) return this.say(conn, id, { type: 'error', message: 'No such prompt' });
@@ -164,6 +194,7 @@ export class FakeLogin {
       case 'cancel':
         helper.prompt = null;
         helper.device = null;
+        if (helper.installing) return void (helper.installing = null);
         if (this.ignoreCancel) return;
         return this.say(conn, id, { type: 'error', message: 'Login cancelled' });
       default:

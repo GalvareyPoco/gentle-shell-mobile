@@ -1,3 +1,4 @@
+import { stoppedTitle } from '../ui/states';
 import { t, type TextKey } from '../i18n';
 import { eventPrompt, type GenUiEvent } from '../genui/events';
 import { parseSurface } from '../genui/types';
@@ -57,7 +58,7 @@ const KIND_TITLES = new Set(['table', 'form', 'checklist', 'kanban', 'chart', 'r
 const kindTitle = (kind: string): string => (KIND_TITLES.has(kind) ? t(`genui.panel.title.${kind}` as TextKey) : '');
 
 export interface GenUiRow {
-  kind: 'drawing' | 'failed' | 'closed' | 'superseded';
+  kind: 'drawing' | 'failed' | 'closed' | 'stopped' | 'superseded';
   title: string;
   text: string;
 }
@@ -69,6 +70,7 @@ export function genuiRow(item: ToolItem, entries: readonly SurfaceEntry[]): GenU
   const title = pick(details?.title) || pick(args.title) || kindTitle(pick(args.kind)) || t('genui.panel.title.diagram');
   if (item.status === 'running' && !details) return { kind: 'drawing', title, text: t('genui.surface.drawing') };
   if (item.status === 'failed') return { kind: 'failed', title, text: item.output };
+  if (item.status === 'stopped') return { kind: 'stopped', title, text: stoppedTitle(t) };
   if (details?.closed === true) return { kind: 'closed', title, text: t('genui.surface.closed') };
   const home = entries.find((e) => e.anchor === item.key);
   if (home && !home.closed) return null;

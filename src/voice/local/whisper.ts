@@ -1,6 +1,7 @@
 import { TurboModuleRegistry } from 'react-native';
 
-import type { LoadableModel, SpeechContext } from './transcriber';
+import { plainPath } from '../plainPath';
+import type { SpeechContext } from './transcriber';
 
 interface WhisperRn {
   initWhisper(options: { filePath: string }): Promise<SpeechContext>;
@@ -15,17 +16,16 @@ export function hasWhisper(): boolean {
   }
 }
 
-function plainPath(uri: string): string {
-  return uri.startsWith('file://') ? decodeURIComponent(uri.slice('file://'.length)) : uri;
-}
-
-export async function loadSpeechContext({ engine, path }: LoadableModel): Promise<SpeechContext> {
+async function loadWith(init: keyof WhisperRn, path: string): Promise<SpeechContext> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { initWhisper, initParakeet } = require('whisper.rn/index') as WhisperRn;
-  const filePath = plainPath(path);
-  const context = await (engine === 'parakeet' ? initParakeet({ filePath }) : initWhisper({ filePath }));
+  const whisperRn = require('whisper.rn/index') as WhisperRn;
+  const context = await whisperRn[init]({ filePath: plainPath(path) });
   return {
     transcribe: (audioUri, options) => context.transcribe(plainPath(audioUri), options),
     release: () => context.release(),
   };
 }
+
+export const loadWhisper = (path: string): Promise<SpeechContext> => loadWith('initWhisper', path);
+
+export const loadParakeet = (path: string): Promise<SpeechContext> => loadWith('initParakeet', path);

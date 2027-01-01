@@ -38,12 +38,13 @@ describe('where a new session starts', () => {
   });
 
   it('stays as offered when a better one comes', () => {
-    expect(placeFor(null, DOCS, [SHOP, DOCS], [machine('m1')])).toBe(DOCS);
+    expect(placeFor(null, DOCS, [SHOP, DOCS], [machine('m1')])).toEqual(DOCS);
   });
 
-  it('is kept while its machine is only out of reach, and another once the folder or the machine is gone', () => {
-    expect(placeFor(SHOP, null, [], [machine('m1', 'connecting')])).toBe(SHOP);
-    expect(placeFor(SHOP, null, [DOCS], [machine('m1')])).toBe(DOCS);
+  it('is kept out of reach and when no session has that folder any more, and another once its machine is gone', () => {
+    expect(placeFor(SHOP, null, [], [machine('m1', 'connecting')])).toMatchObject({ machineId: 'm1', root: '/shop' });
+    expect(placeFor(SHOP, null, [DOCS], [machine('m1')])).toMatchObject({ machineId: 'm1', root: '/shop' });
+    expect(placeFor(SHOP, at('m2', '/docs'), [], [machine('m2')])).toMatchObject({ machineId: 'm2', root: '/docs' });
     expect(placeFor(SHOP, null, [], [])).toBeNull();
   });
 });

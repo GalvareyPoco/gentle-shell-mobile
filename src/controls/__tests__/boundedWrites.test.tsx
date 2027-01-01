@@ -124,6 +124,19 @@ describe('long-running commands: no request timer once sent, a bounded wait befo
     env.session.stop();
   });
 
+  it('a change of model has no limit of ours either; the other writes keep theirs', async () => {
+    const env = await setup();
+    await env.goLive();
+    const request = jest.spyOn(env.relay.client, 'request');
+    await env.controls.setModel(MODEL);
+    await env.controls.setLevel('high');
+    await env.controls.setAutoCompaction(false);
+    const options = (type: string) => request.mock.calls.find(([, c]) => (c as { type: string }).type === type)?.[2];
+    expect(options('set_model')).toEqual({ timeout: false });
+    expect([options('set_thinking_level'), options('set_auto_compaction')]).toEqual([undefined, undefined]);
+    env.session.stop();
+  });
+
   it('a `!` line waits at most the limit for the session, then shows why and sends nothing; once live it has no request timer', async () => {
     const env = await setup();
     const sent = env.session.send('!ls');

@@ -5,6 +5,7 @@ import { useT } from '../i18n';
 import { providerTone } from '../conversation/display';
 import { colors, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
+import { Spinner } from '../ui/motion';
 import type { ChipKind, ComposerBar } from './chips';
 import { themed, useTheme } from '../theme/store';
 
@@ -17,9 +18,9 @@ export function ModelChip({ model, onPress }: { model: NonNullable<ComposerBar['
   useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={model.label} onPress={onPress} hitSlop={HIT} style={({ pressed }) => [styles.chip, styles.shrink, pressed && styles.pressed]}>
-      <View testID="model-dot" style={[styles.dot, { backgroundColor: PROVIDER[providerTone(model.provider)] }]} />
-      <Text numberOfLines={1} style={styles.model}>
-        {model.name}
+      {model.next ? <Spinner color={colors.info} size={10} /> : <View testID="model-dot" style={[styles.dot, { backgroundColor: PROVIDER[providerTone(model.provider)] }]} />}
+      <Text numberOfLines={1} style={[styles.model, model.next ? styles.changing : null]}>
+        {model.next ? `${model.name} → ${model.next}` : model.name}
       </Text>
       <Glyph name="chevron-down" color={colors.info} size={10} />
     </Pressable>
@@ -87,6 +88,7 @@ const styles = themed(() => StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceHover },
   dot: { width: 7, height: 7, borderRadius: 4 },
   model: { flexShrink: 1, maxWidth: 120, color: colors.info, fontSize: 12 },
+  changing: { maxWidth: 200, color: colors.muted },
   effort: { color: colors.muted, fontSize: 12 },
   ring: { width: 25, height: 25, alignItems: 'center', justifyContent: 'center', borderRadius: 13, flexShrink: 0 },
   cost: { color: colors.faint, fontFamily: type.monoFamily, fontSize: 11.5 },

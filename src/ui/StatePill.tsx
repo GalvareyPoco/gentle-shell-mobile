@@ -2,13 +2,14 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { alpha, colors, mix, radius, space, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
+import { workColor } from './states';
 
 export type Tone = 'need' | 'error' | 'working' | 'offline' | 'open' | 'on' | 'muted';
 
 const TONES: Record<Tone, string> = themed(() => ({
-  need: colors.warning,
-  error: colors.danger,
-  working: colors.accent,
+  need: workColor('needs'),
+  error: workColor('failed'),
+  working: workColor('working'),
   offline: colors.muted,
   open: colors.info,
   on: colors.success,

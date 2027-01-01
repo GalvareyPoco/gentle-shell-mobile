@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../i18n';
 import type { DesktopLink } from '../controls/desktopLink';
+import { subscriptionName } from '../providers/names';
 import { colors, space } from '../theme';
 import { Button } from '../ui/common';
 import { Section } from '../screens/SettingsParts';
@@ -51,7 +52,7 @@ export function ProvidersSummary({ link, machine, onProfiles, onProviders }: { l
     };
   }, [link]);
 
-  const signIns = Array.isArray(auth) ? auth.filter((p) => p.configured).map((p) => `${p.provider} (${p.type})`) : [];
+  const signIns = Array.isArray(auth) ? auth.filter((p) => p.configured).map((p) => `${subscriptionName(p.provider) ?? p.provider} (${p.type})`) : [];
   return (
     <Section icon="bot" title={t('settings.models.providers.section')} description={t('native.settings.shell_on', { machine })}>
       {profiles === 'unserved' ? <Text style={styles.quiet}>{t('native.settings.profiles_unserved', { machine })}</Text> : null}

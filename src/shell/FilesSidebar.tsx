@@ -1,10 +1,11 @@
 import * as Clipboard from 'expo-clipboard';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { DiffView } from '../controls/DiffView';
 import { formatCount, useT, type TextKey } from '../i18n';
 import { childPath, sortEntries } from '../files/view';
+import { rankFiles, walkFiles } from '../files/walk';
 import type { ChangeGroup } from '../git/commands';
 import { relativeTime, type FileChange, type GitStatus } from '../git/parse';
 import { GitReader } from '../git/repo';
@@ -38,6 +39,8 @@ export interface FilesSidebarProps {
   onTab?(tab: FilesTab): void;
   rail?: ReactNode;
   docked?: boolean;
+  turning?: boolean;
+  seen?: boolean;
 }
 
 const CODE_WORDS: Record<string, TextKey> = {
@@ -56,15 +59,16 @@ export function changeCount(status: GitStatus | null): number {
   return new Set([...status.staged, ...status.unstaged, ...status.untracked].map((c) => c.path)).size;
 }
 
-export function FilesSidebar({ top, machineId, machineName, client, capabilities, cwd, onScreen, tab: picked, onTab, rail, docked = false }: FilesSidebarProps) {
+export function FilesSidebar({ top, machineId, machineName, client, capabilities, cwd, onScreen, tab: picked, onTab, rail, docked = false, turning = false, seen = true }: FilesSidebarProps) {
   useTheme();
   const t = useT();
   const [own, setOwn] = useState<Tab>(capabilities.files ? 'files' : 'changes');
   const tab = picked ?? own;
   const setTab = (next: Tab) => (onTab ? onTab(next) : setOwn(next));
   const git = useMemo(() => (capabilities.exec ? new GitReader(client, cwd) : null), [client, cwd, capabilities.exec]);
-  const status = useAsync(async () => (git ? git.status() : null), [git]);
-  const branches = useAsync(async () => (git ? git.branches() : null), [git]);
+  const { round, again } = useRounds({ turning, seen, tab });
+  const status = useRead(async () => (git ? git.status() : null), [git, round]);
+  const branches = useRead(async () => (git ? git.branches() : null), [git, round]);
   const count = changeCount(status.data);
   const changed = count > 0 ? `±${count}` : !status.data || status.error ? '—' : t('files.tree.clean');
   const branch = branches.data ? (branches.data.current ?? t('files.tree.detached')) : null;
@@ -85,6 +89,16 @@ export function FilesSidebar({ top, machineId, machineName, client, capabilities
           <Pressable accessibilityRole="button" accessibilityLabel={t('files.tree.more')} onPress={() => setMore(true)} style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
             <Ico name="ellipsis" color={colors.muted} size={14} />
           </Pressable>
+        ) : git ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('files.tree.refresh')}
+            accessibilityState={{ busy: status.loading }}
+            onPress={again}
+            style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
+          >
+            {status.loading ? <Spinner color={colors.muted} size={14} /> : <Ico name="refresh-cw" color={colors.muted} size={14} />}
+          </Pressable>
         ) : null}
       </View>
       {(tab === 'changes' || tab === 'branches') && capabilities.exec ? (
@@ -99,9 +113,9 @@ export function FilesSidebar({ top, machineId, machineName, client, capabilities
       ) : tab === 'changes' && git ? (
         <Changes git={git} status={status.data} error={status.error} loading={status.loading} />
       ) : tab === 'branches' && git ? (
-        <Branches client={client} git={git} local={branches.data} localError={branches.error} />
+        <Branches client={client} git={git} round={round} local={branches.data} localError={branches.error} />
       ) : tab === 'history' && git ? (
-        <History git={git} />
+        <History git={git} round={round} />
       ) : (
         <Text style={styles.quiet}>{t('native.files.unavailable')}</Text>
       )}
@@ -120,6 +134,21 @@ export function FilesSidebar({ top, machineId, machineName, client, capabilities
       ) : null}
     </View>
   );
+}
+
+function useRounds({ turning, seen, tab }: { turning: boolean; seen: boolean; tab: Tab }): { round: number; again(): void } {
+  const [now, setNow] = useState({ turning, seen, tab, round: seen ? 1 : 0 });
+  if (now.turning !== turning || now.seen !== seen || now.tab !== tab) {
+    const ended = now.turning && !turning;
+    const shown = !now.seen || (now.tab !== tab && tab !== 'files');
+    setNow({ turning, seen, tab, round: seen && (ended || shown) ? now.round + 1 : now.round });
+  }
+  const again = useCallback(() => setNow((was) => ({ ...was, round: was.round + 1 })), []);
+  return { round: now.round, again };
+}
+
+function useRead<T>(load: () => Promise<T>, deps: [unknown, number]) {
+  return useAsync(() => (deps[1] === 0 ? new Promise<T>(() => undefined) : load()), deps);
 }
 
 function SectionTab({ icon, label, count, active, onPress }: { icon: IcoName; label: string; count: number; active: boolean; onPress(): void }) {
@@ -150,6 +179,28 @@ function relativeTo(root: string, path: string): string {
   return path.startsWith(base) ? path.slice(base.length) : path;
 }
 
+const FOUND_MOST = 100;
+
+function nodeAt(root: string, relative: string): Node {
+  const name = relative.slice(relative.lastIndexOf('/') + 1);
+  return { path: childPath(root, relative), entry: { name, isDir: false, hidden: name.startsWith('.'), ignored: false }, depth: 0 };
+}
+
+const NO_FILES: string[] = [];
+
+function useWalk(client: RelayClient, root: string, ignored: boolean, wanted: boolean): { files: readonly string[]; looking: boolean; again(): void } {
+  const walk = useRef(0);
+  const read = useAsync(async () => {
+    const mine = ++walk.current;
+    return wanted ? walkFiles((path) => client.fsList(path, ignored), root, { wanted: () => walk.current === mine }) : NO_FILES;
+  }, [client, root, ignored, wanted]);
+  useEffect(() => {
+    const walks = walk;
+    return () => void walks.current++;
+  }, []);
+  return { files: (wanted && read.data) || NO_FILES, looking: wanted && read.loading, again: read.reload };
+}
+
 const parentOf = (path: string) => path.slice(0, Math.max(1, path.lastIndexOf('/')));
 
 function Tree({
@@ -178,6 +229,8 @@ function Tree({
   const [ignored, setIgnored] = useState(false);
   const [menu, setMenu] = useState<Node | null>(null);
   const top = useAsync(() => client.fsList(root, ignored), [client, root, ignored]);
+  const needle = query.trim().toLowerCase();
+  const inside = useWalk(client, root, ignored, needle !== '');
   const read = (path: string) => {
     setOpen((o) => ({ ...o, [path]: 'loading' }));
     client.fsList(path, ignored).then(
@@ -206,8 +259,10 @@ function Tree({
     }
   };
   if (top.data) walk(root, sortEntries(top.data.entries), 0);
-  const needle = query.trim().toLowerCase();
-  const shown = needle ? nodes.filter((n) => n.entry.name.toLowerCase().includes(needle)) : nodes;
+  const found = useMemo(() => (needle ? rankFiles(inside.files, needle, FOUND_MOST) : []), [inside.files, needle]);
+  const listed = needle ? nodes.filter((n) => n.entry.name.toLowerCase().includes(needle)) : nodes;
+  const known = new Set(listed.map((n) => n.path));
+  const shown = [...listed, ...found.map((path) => nodeAt(root, path)).filter((n) => !known.has(n.path))];
   const copy = (text: string) => {
     setMenu(null);
     void Clipboard.setStringAsync(text);
@@ -244,7 +299,8 @@ function Tree({
         ) : (
           shown.map((n) => {
             const state = open[n.path];
-            const label = [n.entry.name, t(n.entry.isDir ? 'native.files.kind.folder' : 'files.changes.file.one'), n.entry.hidden ? t('native.files.hidden') : '', n.entry.ignored ? t('native.files.ignored') : ''].filter(Boolean).join(', ');
+            const within = needle ? relativeTo(root, n.path).split('/').slice(0, -1).join('/') : '';
+            const label = [n.entry.name, t(n.entry.isDir ? 'native.files.kind.folder' : 'files.changes.file.one'), within, n.entry.hidden ? t('native.files.hidden') : '', n.entry.ignored ? t('native.files.ignored') : ''].filter(Boolean).join(', ');
             return (
               <Pressable
                 key={n.path}
@@ -258,14 +314,21 @@ function Tree({
               >
                 {n.entry.isDir ? <Ico name={state ? 'chevron-down' : 'chevron-right'} color={colors.faint} size={12} /> : <View style={styles.chevronSpace} />}
                 <Ico name={n.entry.isDir ? 'folder' : 'file'} color={colors.muted} size={14} />
-                <Text style={styles.treeText} numberOfLines={1}>
+                <Text style={within ? styles.changeName : styles.treeText} numberOfLines={1}>
                   {n.entry.name}
                 </Text>
+                {within ? (
+                  <Text style={styles.changeDir} numberOfLines={1} ellipsizeMode="head">
+                    {within}
+                  </Text>
+                ) : null}
                 {state === 'loading' ? <Spinner color={colors.muted} size={10} /> : null}
               </Pressable>
             );
           })
         )}
+        {needle && top.data && inside.looking ? <Loading text={t('native.files.searching')} /> : null}
+        {needle && top.data && !inside.looking && shown.length === 0 ? <Text style={[styles.quiet, styles.pad]}>{t('native.files.no_match')}</Text> : null}
         {top.data?.truncated ? <Text style={styles.quiet}>{t('native.files.truncated', { n: formatCount(5000) })}</Text> : null}
       </ScrollView>
       {menu ? (
@@ -293,7 +356,7 @@ function Tree({
       ) : null}
       {more ? (
         <BottomSheet title={t('files.tree.more')} label={t('native.files.more_sheet')} onClose={onMoreClose}>
-          <OptionRow icon="refresh-cw" label={t('files.tree.refresh')} onPress={() => (onMoreClose(), setOpen({}), top.reload())} />
+          <OptionRow icon="refresh-cw" label={t('files.tree.refresh')} onPress={() => (onMoreClose(), setOpen({}), top.reload(), inside.again())} />
           <OptionRow icon="chevron-up" label={t('files.tree.collapse_all')} onPress={() => (onMoreClose(), setOpen({}))} />
           <OptionRow
             icon={ignored ? 'check' : 'files'}
@@ -364,21 +427,26 @@ function ChangeRow({ git, group, change }: { git: GitReader; group: ChangeGroup;
   useTheme();
   const t = useT();
   const [open, setOpen] = useState(false);
-  const [diff, setDiff] = useState<{ text: string | null; error: string }>({ text: null, error: '' });
+  const [diff, setDiff] = useState<{ of: FileChange | null; text: string | null; error: string }>({ of: null, text: null, error: '' });
+  useEffect(() => {
+    if (!open || diff.of === change) return;
+    let live = true;
+    git.diff(group, change).then(
+      (text) => live && setDiff({ of: change, text, error: '' }),
+      (e: unknown) => live && setDiff({ of: change, text: null, error: e instanceof Error ? e.message : String(e) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, diff.of, git, group, change]);
+  const toggle = () => {
+    setOpen(!open);
+    if (diff.error) setDiff({ of: null, text: null, error: '' });
+  };
   const word = CODE_WORDS[change.code] ? t(CODE_WORDS[change.code]) : change.code;
   const at = change.path.lastIndexOf('/');
   const name = at < 0 ? change.path : change.path.slice(at + 1);
   const dir = at < 0 ? '' : change.path.slice(0, at);
-  const toggle = async () => {
-    const next = !open;
-    setOpen(next);
-    if (!next || diff.text !== null) return;
-    try {
-      setDiff({ text: await git.diff(group, change), error: '' });
-    } catch (e) {
-      setDiff({ text: null, error: e instanceof Error ? e.message : String(e) });
-    }
-  };
   return (
     <View>
       <Pressable
@@ -386,7 +454,7 @@ function ChangeRow({ git, group, change }: { git: GitReader; group: ChangeGroup;
         accessibilityRole="button"
         accessibilityLabel={[change.path, word, group === 'staged' ? t('native.git.staged') : ''].filter(Boolean).join(', ')}
         accessibilityState={{ expanded: open }}
-        onPress={() => void toggle()}
+        onPress={toggle}
         style={({ pressed }) => [styles.treeRow, { paddingLeft: 22 }, pressed && styles.pressed]}
       >
         <Ico name="file" color={colors.muted} size={13} />
@@ -428,17 +496,19 @@ function AheadBehind({ ahead, behind }: { ahead: number; behind: number }) {
 function Branches({
   client,
   git,
+  round,
   local,
   localError,
 }: {
   client: RelayClient;
   git: GitReader;
+  round: number;
   local: { current: string | null; branches: { name: string; current: boolean; upstream: string | null }[] } | null;
   localError: string;
 }) {
   useTheme();
   const t = useT();
-  const refs = useAsync(() => readRefs(client, git), [client, git]);
+  const refs = useRead(() => readRefs(client, git), [git, round]);
   if (refs.loading && !refs.data && !refs.error) return <Loading text={t('files.refs.reading')} />;
   if (!refs.data) return <LocalBranches data={local} error={localError} />;
   const sections: { title: string; list: RefEntry[]; kind: 'branch' | 'remote' | 'tag' }[] = [
@@ -493,10 +563,10 @@ function LocalBranches({ data, error }: { data: { current: string | null; branch
   );
 }
 
-function History({ git }: { git: GitReader }) {
+function History({ git, round }: { git: GitReader; round: number }) {
   useTheme();
   const t = useT();
-  const log = useAsync(() => git.log(), [git]);
+  const log = useRead(() => git.log(), [git, round]);
   const [now] = useState(() => Date.now());
   if (log.error) return <Text style={[styles.quiet, styles.pad]}>{log.error}</Text>;
   if (!log.data) return <Loading text={t('native.git.reading_history')} />;

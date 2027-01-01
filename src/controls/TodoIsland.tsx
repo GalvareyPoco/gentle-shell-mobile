@@ -9,6 +9,7 @@ import { alpha, colors, motion, springCurve, type } from '../theme';
 import { Glyph } from '../theme/Glyph';
 import { PopIn } from '../theme/live';
 import { themed, useTheme } from '../theme/store';
+import { useBackFolds } from '../ui/useBackClose';
 
 const PILL = 36;
 const PILL_W = 200;
@@ -33,11 +34,12 @@ function contentHeight(tasks: readonly TodoTask[]): number {
   return rows + ROW_GAP * (tasks.length - 1) + 2 * LIST_PAD;
 }
 
-export function TodoIsland({ items }: { items: readonly Item[] }) {
+export function TodoIsland({ items, inFront = false }: { items: readonly Item[]; inFront?: boolean }) {
   useTheme();
   const tr = useT();
   const plan = useMemo(() => selectPlan(items), [items]);
   const [open, setOpen] = useState(false);
+  useBackFolds(() => setOpen(false), inFront && open && !!plan?.length);
   const [pane, setPane] = useState(360);
   const [paneHeight, setPaneHeight] = useState(Infinity);
   const reduced = useReducedMotion();

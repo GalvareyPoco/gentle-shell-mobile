@@ -10,7 +10,6 @@ import { Ico } from '../ui/Lucide';
 import { appLocalVoice } from '../voice/local/app';
 import { useModels } from '../voice/local/useModels';
 import { MicIcon } from '../voice/MicIcon';
-import { SPEECH_MODELS } from '../voice/models/catalog';
 import { appVoiceSettings, useVoicePrefs, type VoiceSettings } from '../voice/settings';
 import { Choice, Note, Setting } from './parts';
 
@@ -33,7 +32,7 @@ export function VoiceSection({ settings: given, onModels }: { settings?: VoiceSe
   const prefs = useVoicePrefs(settings);
   const [voice] = useState(appLocalVoice);
   const models = useModels(voice);
-  const selected = SPEECH_MODELS.find((m) => m.id === models?.selected);
+  const selected = voice?.store.catalog.find((m) => m.id === models?.selected);
   const codes = new Set<string>(LANGUAGES.map((l) => l.code));
   if (prefs.language !== 'app') codes.add(prefs.language);
   const options = [

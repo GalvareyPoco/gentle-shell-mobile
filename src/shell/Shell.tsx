@@ -73,6 +73,7 @@ import { appUpdates } from '../updates/app';
 import { AppUpdateNotice } from '../updates/AppUpdateNotice';
 import { ACTIVITY_BAR_WIDTH, ActivityBar, ActivityRail } from './ActivityRail';
 import { EditProfilesContext } from './EditProfilesContext';
+import { SignInContext } from './SignInContext';
 import { OpenVoiceModelsContext } from './VoiceModelsContext';
 import { railSelected, railTools, type RailTool } from './rail';
 import { themed, useTheme } from '../theme/store';
@@ -196,13 +197,14 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const working = !!shown && sessionMark(shownView?.state, shownView?.sessions.find((s) => s.id === shown.sessionId)) === 'working';
   const { idle, touched } = useIdleRest();
   const { sceneScale } = useStyle();
+  const turning = !!shown && ['working', 'waiting'].includes(shownView?.sessions.find((s) => s.id === shown.sessionId)?.state ?? '');
   const files = !!(shown && shownCwd && shownView?.state === 'connected' && (shownView.capabilities.files || shownView.capabilities.exec));
 
   const layout = shellLayout(windowWidth, prefs, shownLive);
   const docked = layout.left !== null;
   const panels = useSidePanels({ layout, prefs, store: sidebars, engram: shownView ? !!shownView.capabilities.engram : undefined });
   const { drawer, closeDrawer, closeAll, show: showSide } = panels;
-  const sessions = useSessionOpening({ source: fleet, tabs: store, shown: !!shown, overlays, closeDrawer });
+  const sessions = useSessionOpening({ source: fleet, tabs: store, destination: center.destination, shown: !!shown, overlays, closeDrawer });
   const { open: openSession, compose: newSession, startIn } = sessions;
   const {
     browser,
@@ -288,6 +290,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
     openRoute(route);
   };
 
+  const signIn = (machineId: string, provider: string) => configLink({ name: 'Providers', machineId, provider });
+
   const openVoiceModels = () => {
     Keyboard.dismiss();
     openConfig({ kind: 'page', page: 'voice-models' });
@@ -361,7 +365,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   };
   const panel = panels.panel;
   const railPanel = panel ?? (shownView?.capabilities.files ? 'files' : 'changes');
-  const railRow = docked ? null : <ActivityRail tools={rail} selected={railSelected(railPanel)} onPick={pickRail} />;
+  const railRow = layout.right !== null ? null : <ActivityRail tools={rail} selected={railSelected(railPanel)} onPick={pickRail} />;
   const railShown = docked && shownLive && rail.length > 0;
   const rightShown = panels.rightShown;
   const pickBar = (tool: RailTool) => {
@@ -439,7 +443,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
               onTabMenu: (key) => setOverlay({ kind: 'tab', key }),
               onAgent: newHere,
               onTerminal: floating.open,
-              bottom,
               tabs: prefs.tabs === 'vertical',
               onCompact: prefs.tabs === 'vertical' ? () => sidebars.setCompact(true) : null,
             }
@@ -499,6 +502,8 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       <FilesSidebar
         rail={railRow}
         docked={docked}
+        turning={turning}
+        seen={onScreenNow && !contentCovered}
         tab={panel && panel !== 'agents' && panel !== 'memory' ? panel : undefined}
         onTab={panels.pick}
         key={`${shown.machineId}:${shownCwd}`}
@@ -532,14 +537,14 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const shownScreen = shown ? (
     <EditProfilesContext.Provider value={() => openConfig({ kind: 'profiles', machineId: shown.machineId, sessionId: shown.sessionId })}>
       <OpenVoiceModelsContext.Provider value={openVoiceModels}>
-        <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} onCloseTab={() => switchTab(() => store.close(keyOf(shown)))} covered={contentCovered || pageCovers} obscured={covered || floatingCard !== null} />
+        <SignInContext.Provider value={signIn}>
+          <SessionScreen key={keyOf(shown)} machineId={shown.machineId} sessionId={shown.sessionId} title={shown.title} onBack={() => store.activate(null)} onCloseTab={() => switchTab(() => store.close(keyOf(shown)))} covered={contentCovered || pageCovers} obscured={covered || floatingCard !== null} />
+        </SignInContext.Provider>
       </OpenVoiceModelsContext.Provider>
     </EditProfilesContext.Provider>
   ) : sessions.form ? (
     <NewSessionScreen
       key={sessions.form.key}
-      machineId={sessions.form.machineId}
-      cwd={sessions.form.cwd}
       onHome={sessions.leaveForm}
       onAddMachine={() => onScreen({ name: 'SettingsPage', page: 'remote-access' })}
       onOpened={sessions.started}
@@ -824,7 +829,9 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
       {overlay?.kind === 'providers' ? <ProvidersOverlay machineId={shownLive && shown ? shown.machineId : undefined} top={top} bottom={bottom} onClose={close} /> : null}
       {overlay?.kind === 'config' ? (
         <LeaveHostContext.Provider value={registerGuard}>
-          <ConfigOverlay pages={overlay.pages} demo={demo} top={top} bottom={bottom} onClose={close} onBack={runBack} onLink={configLink} />
+          <SignInContext.Provider value={signIn}>
+            <ConfigOverlay pages={overlay.pages} demo={demo} top={top} bottom={bottom} onClose={close} onBack={runBack} onLink={configLink} />
+          </SignInContext.Provider>
         </LeaveHostContext.Provider>
       ) : null}
       {overlay?.kind === 'notices' ? (

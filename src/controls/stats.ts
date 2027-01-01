@@ -1,4 +1,5 @@
 import { formatShortDate, t, t as translate, type TextKey } from '../i18n';
+import { subscriptionName } from '../providers/names';
 import type { SessionEntry } from '../relay/protocol';
 import { colors } from '../theme';
 import { formatTokens } from './controls';
@@ -37,7 +38,9 @@ export const USAGE_TEXT: Readonly<Record<keyof typeof USAGE_KEYS, string>> = Obj
 );
 
 export function pickSession(sessions: readonly SessionEntry[]): SessionEntry | null {
-  return sessions.find((s) => s.state === 'working') ?? sessions[0] ?? null;
+  const ours = sessions.filter((s) => !s.agent);
+  const from = ours.length ? ours : sessions;
+  return from.find((s) => s.state === 'working') ?? from[0] ?? null;
 }
 
 export function resetText(at: unknown, now = Date.now()): string {
@@ -73,7 +76,7 @@ export function providerTitle(id: string): string {
     case 'nan':
       return 'NaN Cloud';
     default:
-      return humanizeProvider(id);
+      return subscriptionName(id) ?? humanizeProvider(id);
   }
 }
 
@@ -234,7 +237,7 @@ export function statsSummary(data: unknown, range: StatsRange, now = Date.now())
       slot.cost += n(day.cost);
     }
   }
-  const providers = Array.isArray(d.byProvider) ? recs(d.byProvider).map((p) => row(p, str(p.provider))) : null;
+  const providers = Array.isArray(d.byProvider) ? recs(d.byProvider).map((p) => row(p, subscriptionName(str(p.provider)) ?? str(p.provider))) : null;
   const truncated = (d.truncated ?? {}) as Rec;
   const notes: string[] = [];
   if (truncated.byModel === true) notes.push(tr('usage.stats.notes.only_models'));
