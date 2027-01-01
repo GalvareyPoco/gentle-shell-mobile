@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import type { RelayClient } from '../../relay/client';
-import { RelayRequestError } from '../../relay/errors';
+import { unanswered } from '../../relay/errors';
 import type { FolderEntry } from '../../relay/protocol';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { Button, styles as common } from '../../ui/common';
@@ -18,6 +18,7 @@ export interface FolderPickerProps {
   machineName: string;
   start?: string;
   onBrowsed?(path: string, asked: string): void;
+  onUnread?(asked: string, why: string): void;
   onOpened(sessionId: string, cwd: string): void;
 }
 
@@ -28,16 +29,23 @@ interface BrowseState {
   error: string;
 }
 
+const HOME = '~';
+
 const byName = (a: FolderEntry, b: FolderEntry) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrowsed, onOpened }: FolderPickerProps) {
+function foldersFirst(all: readonly FolderEntry[]): FolderEntry[] {
+  const visible = all.filter((e) => e.name && !e.name.startsWith('.'));
+  return [...visible.filter((e) => e.dir).sort(byName), ...visible.filter((e) => !e.dir).sort(byName)];
+}
+
+export function FolderPicker({ relay, machineName, start: startsAt = HOME, onBrowsed, onUnread, onOpened }: FolderPickerProps) {
   useTheme();
   const t = useT();
   const [start] = useState(startsAt);
-  const browsed = useRef(onBrowsed);
+  const told = useRef({ onBrowsed, onUnread });
   useEffect(() => {
-    browsed.current = onBrowsed;
-  }, [onBrowsed]);
+    told.current = { onBrowsed, onUnread };
+  }, [onBrowsed, onUnread]);
   const [pick, setPick] = useState<BrowseState>({ path: null, entries: null, loading: true, error: '' });
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
@@ -45,34 +53,38 @@ export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrow
   const crumbs = useRef<ComponentRef<typeof ScrollView>>(null);
   const showCurrent = () => crumbs.current?.scrollToEnd({ animated: false });
 
-  const browse = useCallback(
-    async (path: string, otherwise?: string): Promise<void> => {
+  const read = useCallback(
+    (path: string): void => {
       const mine = ++seq.current;
-      setPick((p) => ({ ...p, loading: true, error: '' }));
-      try {
-        const folder = await relay.browse(path);
-        if (mine !== seq.current) return;
-        setPick({ path: folder.path, entries: folder.entries, loading: false, error: '' });
-        browsed.current?.(folder.path, path);
-      } catch (error) {
-        if (mine !== seq.current) return;
-        const unanswered = error instanceof RelayRequestError && error.kind !== 'host';
-        if (otherwise && !unanswered) return browse(otherwise);
-        setPick((p) => ({ ...p, loading: false, error: error instanceof Error ? error.message : String(error) }));
-      }
+      relay.browse(path).then(
+        (folder) => {
+          if (mine !== seq.current) return;
+          setPick({ path: folder.path, entries: folder.entries, loading: false, error: '' });
+          told.current.onBrowsed?.(folder.path, path);
+        },
+        (error: unknown) => {
+          if (mine !== seq.current) return;
+          const why = error instanceof Error ? error.message : String(error);
+          setPick((p) => ({ ...p, loading: false, error: why }));
+          if (!unanswered(error)) told.current.onUnread?.(path, why);
+        },
+      );
     },
     [relay],
   );
 
-  const begin = useCallback(() => browse(start, start === '~' ? undefined : '~'), [browse, start]);
+  const browse = (path: string) => {
+    setPick((p) => ({ ...p, loading: true, error: '' }));
+    read(path);
+  };
 
   useEffect(() => {
-    void begin();
+    read(start);
     const asked = seq;
     return () => {
       asked.current++;
     };
-  }, [begin]);
+  }, [read, start]);
 
   const open = async () => {
     if (!pick.path || pick.loading || opening) return;
@@ -88,8 +100,7 @@ export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrow
     setOpening(false);
   };
 
-  const visible = (pick.entries ?? []).filter((e) => e.name && !e.name.startsWith('.'));
-  const entries = [...visible.filter((e) => e.dir).sort(byName), ...visible.filter((e) => !e.dir).sort(byName)];
+  const entries = foldersFirst(pick.entries ?? []);
   const parent = parentPath(pick.path);
   const ready = !!pick.path && !pick.loading;
 
@@ -115,7 +126,7 @@ export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrow
                   accessibilityRole="button"
                   accessibilityLabel={t('native.folder.go_to', { name: crumb.label })}
                   disabled={pick.loading || i === all.length - 1}
-                  onPress={() => void browse(crumb.path)}
+                  onPress={() => browse(crumb.path)}
                   hitSlop={6}
                 >
                   <Text style={[styles.crumb, i === all.length - 1 && styles.crumbHere]}>{crumb.label}</Text>
@@ -131,7 +142,7 @@ export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrow
           accessibilityLabel={t('native.folder.up_one')}
           accessibilityState={{ disabled: !parent || pick.loading }}
           disabled={!parent || pick.loading}
-          onPress={() => parent && void browse(parent)}
+          onPress={() => parent && browse(parent)}
           style={({ pressed }) => [styles.up, pressed && { backgroundColor: colors.raised }, (!parent || pick.loading) && styles.off]}
         >
           <Ico name="arrow-up" color={colors.fg} size={14} />
@@ -148,7 +159,8 @@ export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrow
         ) : pick.error ? (
           <View style={styles.errorBox}>
             <Text accessibilityRole="alert" style={styles.error}>{t('native.folder.read_failed', { error: pick.error })}</Text>
-            <Button label={t('session.view.try_again')} onPress={() => void (pick.path ? browse(pick.path) : begin())} />
+            <Button label={t('session.view.try_again')} onPress={() => browse(pick.path ?? start)} />
+            {!pick.path && start !== HOME ? <Button label={t('native.folder.choose_another')} onPress={() => browse(HOME)} /> : null}
           </View>
         ) : entries.length ? (
           entries.map((entry) =>
@@ -158,7 +170,7 @@ export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrow
                 testID="folder-entry"
                 accessibilityRole="button"
                 accessibilityLabel={[entry.name, t('native.files.kind.folder'), entry.repo ? t('native.folder.repository') : ''].filter(Boolean).join(', ')}
-                onPress={() => pick.path && void browse(joinPath(pick.path, entry.name))}
+                onPress={() => pick.path && browse(joinPath(pick.path, entry.name))}
                 style={({ pressed }) => [styles.entry, pressed && { backgroundColor: colors.surfaceHover }]}
               >
                 <Ico name="folder" color={entry.repo ? colors.accent : colors.muted} size={14} />

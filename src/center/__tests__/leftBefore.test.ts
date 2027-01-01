@@ -101,6 +101,33 @@ describe('a draft left for a session before the app restarted', () => {
     expect(again.apart('a')).toBe('for a');
   });
 
+  it.each([false, true])('stays while its machine is missing from the list for a moment (chosen: %s)', async (chosen) => {
+    const { talk, lists, open, apart } = await run(new MemoryStorage());
+    lists(['a']);
+    open('a');
+    talk.write(key('a'), 'for a');
+    if (!chosen) talk.choose(null);
+    talk.follow([]);
+    expect([talk.text(key('a')), apart('a'), talk.text(NEW_CHAT), talk.snapshot().chosen]).toEqual(['for a', '', '', null]);
+    lists(['a']);
+    expect(talk.text(key('a'))).toBe('for a');
+    lists([]);
+    expect([talk.text(key('a')), apart('a')]).toEqual(['', 'for a']);
+  });
+
+  it('goes back to its session, closed in an earlier start, once that one is listed', async () => {
+    const storage = await left('a');
+    const before = await run(storage);
+    before.lists([]);
+    await before.chats.flush();
+    const again = await run(storage);
+    again.lists([], { listed: false });
+    again.lists(['a'], { state: 'connecting' });
+    expect(again.apart('a')).toBe('for a');
+    again.lists(['a']);
+    expect([again.apart('a'), again.talk.text(key('a'))]).toEqual(['', 'for a']);
+  });
+
   it('waits apart while the field is someone else’s', async () => {
     const again = await run(await left('a', 'b'));
     again.open('b');

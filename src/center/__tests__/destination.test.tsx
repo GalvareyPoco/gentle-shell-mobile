@@ -39,7 +39,8 @@ async function shell({ width = FOLDED } = {}) {
   const mounted = await mountShell(env.fleet, undefined, undefined, undefined, { kept: createCenter(storage) });
   await pump();
   const opened = () => env.transport.sent('open').map((m) => m.cwd);
-  return { ...env, ...mounted, storage, opened };
+  const unreadable = (...folders: string[]) => act(async () => void (env.host.unreadable = folders));
+  return { ...env, ...mounted, storage, opened, unreadable };
 }
 
 const target = () => within(home()).getByTestId('center-target').props.accessibilityLabel as string;
@@ -114,6 +115,65 @@ describe('where the next session goes', () => {
     expect(target()).toBe('New session in docs');
     await openForm();
     formIsIn('docs');
+  });
+
+  describe('when its machine can’t read it', () => {
+    const SAYS = "Couldn't read the folder: no such folder";
+    const chosenGone = async () => {
+      const env = await shell();
+      await press(within(home()).getByTestId('center-target'));
+      await press(screen.getByLabelText('New session in docs'));
+      await env.unreadable('/home/me/docs');
+      return env;
+    };
+
+    it('is said in both, with its name, and nothing starts', async () => {
+      const env = await chosenGone();
+      await openForm();
+      expect(screen.getByText(SAYS)).toBeTruthy();
+      expect(screen.getByText('/home/me/docs')).toBeTruthy();
+      await press(screen.getByRole('button', { name: 'Open here' }));
+      await toCenter();
+      expect(target()).toBe('New session in docs');
+      expect(within(home()).getByText(SAYS)).toBeTruthy();
+      await write('Write the guide');
+      expect(env.opened()).toEqual([]);
+      expect(field().props.value).toBe('Write the guide');
+      expect(screen.getByRole('button', { name: 'Choose a folder' })).toBeTruthy();
+    });
+
+    it.each([FOLDED, OPEN])('is known in the Center before New session is opened, and another can be chosen (%s)', async (width) => {
+      const env = await chosenGone();
+      await env.madeAgain({ ...env, center: createCenter(env.storage) });
+      await setWindow(width);
+      await pump();
+      await press(within(home()).getByRole('button', { name: 'Choose another folder' }));
+      await press(screen.getByLabelText('New session in shop'));
+      expect(target()).toBe('New session in shop');
+      expect(screen.queryByText(SAYS)).toBeNull();
+      await write('Fix it');
+      expect(env.opened()).toEqual(['/home/me/shop']);
+    });
+
+    it('another chosen in New session is the Center’s', async () => {
+      await chosenGone();
+      await openForm();
+      await press(screen.getByRole('button', { name: 'Choose another folder' }));
+      formIsIn('me');
+      await toCenter();
+      expect(target()).toBe('New session in me');
+      expect(screen.queryByText(SAYS)).toBeNull();
+    });
+
+    it('is no longer said once it can be read', async () => {
+      const env = await chosenGone();
+      await openForm();
+      await env.unreadable();
+      await toCenter();
+      expect(screen.queryByText(SAYS)).toBeNull();
+      await write('Write the guide');
+      expect(env.opened()).toEqual(['/home/me/docs']);
+    });
   });
 
   it('stays after a session starts there', async () => {

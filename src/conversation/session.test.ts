@@ -943,4 +943,34 @@ describe('the turn’s clock', () => {
     relay.deliver(busy);
     expect(clockOf(conv)).toBe(HOUR + 50_000);
   });
+
+  describe('waiting already as it reconnects', () => {
+    const said = (timestamp: number, message: Record<string, unknown>) => ({ ...message, timestamp });
+    const OLD = [said(HOUR - 1000, userMessage('Go')), said(HOUR + 1000, assistantMessage([toolCall('c1', 'ask', {})], { stopReason: 'toolUse' }))];
+    const ENDED = said(HOUR + 2000, assistantMessage([{ type: 'text', text: 'Done' }]));
+    const back = (messages?: Record<string, unknown>[], since = HOUR + 70_000) => {
+      const { relay, clock, conv } = at(HOUR);
+      clock.advance(30_000);
+      relay.setState('connecting');
+      clock.advance(60_000);
+      listed(relay, since, 'waiting');
+      relay.setState('connected');
+      relay.deliver(messages ? { ...busy, messages } : busy);
+      return clockOf(conv);
+    };
+
+    it('a new turn has its own start, also before the new list comes', () => {
+      const fresh = [...OLD, ENDED, said(HOUR + 50_000, userMessage('And this')), said(HOUR + 60_000, assistantMessage([toolCall('c2', 'ask', {})], { stopReason: 'toolUse' }))];
+      expect(back(fresh)).toBe(HOUR + 50_000);
+      expect(back(fresh, HOUR + 10_000)).toBe(HOUR + 50_000);
+    });
+
+    it('a turn nothing says to be the old one runs since the list says', () => {
+      expect(back()).toBe(HOUR + 70_000);
+    });
+
+    it('the same turn keeps its start', () => {
+      expect(back(OLD)).toBe(HOUR);
+    });
+  });
 });

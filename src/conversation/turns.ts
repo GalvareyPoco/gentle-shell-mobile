@@ -6,6 +6,15 @@ export interface LeftTurn {
   watched: boolean;
 }
 
+export function turnBegan(messages: unknown): number | null {
+  const all = (Array.isArray(messages) ? messages : []) as ({ role?: unknown; stopReason?: unknown; timestamp?: unknown } | null)[];
+  const ends = (at: number) => all[at]?.role === 'assistant' && all[at]?.stopReason !== 'toolUse';
+  let first = all.length - 1;
+  while (first > 0 && !ends(first - 1)) first--;
+  const began = all[first]?.timestamp;
+  return typeof began === 'number' && began > 0 ? began : null;
+}
+
 export class TurnKeeper {
   private left: LeftTurn | null = null;
   private stopWatching: () => void = () => undefined;

@@ -136,7 +136,11 @@ export function NewSessionScreen({ onOpened, onAddMachine, onHome }: NewSessionS
             machineName={chosen.machine.name}
             start={place?.root}
             onBrowsed={(path, asked) => {
-              if (asked !== HOME || place?.root === HOME) goTo(chosen.machine.id, normalizeFolder(path));
+              destination.told({ machineId: chosen.machine.id, root: asked }, null);
+              if (asked !== HOME || place) goTo(chosen.machine.id, normalizeFolder(path));
+            }}
+            onUnread={(asked, why) => {
+              if (asked === place?.root) destination.told(place, why);
             }}
             onOpened={(sessionId, cwd) => {
               work.passAttached(chatKey(client, sessionId));

@@ -15,10 +15,11 @@ import type { SessionSubagent } from '../relay/protocol';
 import { useRememberedHere } from '../state/workspaces';
 import { colors, space, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
+import { Button } from '../ui/common';
 import { FormScrollView } from '../ui/FormScrollView';
 import { useKeyboardLift } from '../ui/keyboard';
 import { useAttention, useCenter, useLetters, useTalk } from './context';
-import { useDestination } from './destination';
+import { useDestination, useUnread } from './destination';
 import { useSessionDetails, useSubagentDetails, type PanelDetails } from './details';
 import { Field, TalkLine } from './Field';
 import { useHeard, type Heard } from './heard';
@@ -154,6 +155,8 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const [saying, setSaying] = useState<{ between: Message | null } | null>(null);
   const whoNames = useNames(view.sessions);
   const lastLine = useRef<Pressed>(null);
+  const placeNear = !!place && view.machines.some(({ machine, state: link }) => machine.id === place.machineId && link === 'connected');
+  const unread = useUnread(destination, place, placeNear && shownHere && !asksWho && !sending.includes(NEW_CHAT) ? fleet.client(place.machineId) : undefined);
   const watched = seen && !inSheet && !asksWho && !saying;
   const underSheet = seen && !watched;
   useEffect(() => letters.watch(watched, underSheet), [letters, watched, underSheet]);
@@ -252,7 +255,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const titleOf = (to: Recipient) => view.sessions.find((other) => other.key === to.key)?.title ?? to.title;
   const send = (to: Recipient | null) => {
     if (to) void talk.send({ ...to, title: titleOf(to) });
-    else if (place) void talk.send(place);
+    else if (place && unread === null) void talk.send(place);
     else askWho();
   };
 
@@ -330,7 +333,19 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   };
 
   const unseenBy = view.heard?.unseenBy ?? null;
-  const offer = <DraftOffer chats={talk.chats} sending={sending.includes(NEW_CHAT)} />;
+  const aboutNew = (
+    <>
+      {unread === null ? null : (
+        <View style={styles.unread}>
+          <Text accessibilityRole="alert" style={styles.unreadWhy}>
+            {t('native.folder.read_failed', { error: unread })}
+          </Text>
+          <Button small label={t('native.folder.choose_another')} onPress={askWho} />
+        </View>
+      )}
+      <DraftOffer chats={talk.chats} />
+    </>
+  );
   const talkPart = (
     <View style={styles.talk}>
       {bare ? (
@@ -339,7 +354,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
         </Text>
       ) : null}
       <Field {...fieldTo(dock, inWords)} target={nameOf(dock)} unseenBy={unseenBy} onTarget={askWho} shown={shownHere} inSight={shownHere && !asksWho && !saying} dictates />
-      {dock ? null : offer}
+      {dock ? null : aboutNew}
       <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );
@@ -427,7 +442,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           dock={
             <>
               {!inSheet && spoken ? talkLine : lastPart}
-              {dock ? null : offer}
+              {dock ? null : aboutNew}
               <WriteCard {...fieldTo(dock, null)} to={{ name: nameOf(dock), onPress: askWho }} unseenBy={null} shown={shownHere && !inSheet} inSight={shownHere && !inSheet && !asksWho && !saying} dictates={!inSheet} />
             </>
           }
@@ -535,6 +550,8 @@ const styles = themed(() =>
     lastAlone: { paddingHorizontal: space.section, maxWidth: COLUMN_MOST, width: '100%', alignSelf: 'center' },
     talk: { gap: space.gap },
     question: { color: colors.fg, fontSize: type.title * 1.25, fontWeight: '600' },
+    unread: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.gap },
+    unreadWhy: { flexShrink: 1, color: colors.danger, fontSize: type.tab },
     quiet: { color: colors.muted, fontSize: type.tab },
     top: { padding: space.section, paddingBottom: space.gap },
     beside: { flex: 1, flexDirection: 'row', gap: space.section, paddingHorizontal: space.section },

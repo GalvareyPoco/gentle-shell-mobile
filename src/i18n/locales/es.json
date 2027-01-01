@@ -761,6 +761,7 @@
   "native.files.up": "Subir una carpeta",
   "native.folder.cancel_choosing": "Cancelar la elección de carpeta",
   "native.folder.choice_hint": "{purpose}: entra en ella y toca Abrir aquí para elegirla.",
+  "native.folder.choose_another": "Elegir otra carpeta",
   "native.folder.go_to": "Ir a {name}",
   "native.folder.no_session": "{machine} no dijo qué sesión inició.",
   "native.folder.open_session_in": "Abrir una sesión en {name}",

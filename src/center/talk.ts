@@ -13,7 +13,7 @@ import { tabKey } from '../state/tabs';
 import { answerInWords, answerQuestion, type WordsReply } from './answer';
 import { deliver, reasonOf, type Delivery } from './deliver';
 import { marksOne, ownWords, saidBy, saidWith, screenOf, takesWords } from './question';
-import { isGone, type CenterSession, type Place } from './rules';
+import { hasEnded, isGone, openIn, type CenterSession, type Place } from './rules';
 import { oneLine } from './text';
 import { fillEach } from './words';
 
@@ -165,6 +165,7 @@ export class Talk {
     this.onSent = options.onSent ?? (() => undefined);
     void this.chats.load().then(() => {
       this.set({});
+      this.giveBackReturned();
       this.leaveGone();
     });
   }
@@ -318,13 +319,19 @@ export class Talk {
     for (const { machine, sessions } of machines) for (const entry of sessions) this.chats.titled(chatKey(machine, entry.id), sessionTitle(entry));
     this.set({ ...(!shown && this.state.sheet ? this.under() : {}), hidden: !shown });
     for (const { ref, stop } of [...this.passing.values()]) if (isGone(machines, ref.machineId, ref.sessionId)) stop('lost');
+    this.giveBackReturned();
     this.leaveGone();
+  }
+
+  private giveBackReturned(): void {
+    for (const view of this.machines ?? []) this.chats.cameBack(view.machine, openIn(view));
   }
 
   private leaveGone(lostBefore = false): void {
     const { chosen } = this.state;
     if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return this.giveBackLeft(lostBefore);
-    const lost = this.chats.chat(chosen.draft).close(closedKey(chosen.draft)).lost || lostBefore;
+    const ended = hasEnded(this.machines, chosen.machineId, chosen.sessionId);
+    const lost = (ended && this.chats.chat(chosen.draft).close(closedKey(chosen.draft)).lost) || lostBefore;
     this.set({ ...this.under(), note: { kind: 'info', text: closedWords(lost) } });
     this.leaveGone(lost);
   }
@@ -351,7 +358,7 @@ export class Talk {
 
   private closed(): Set<string> {
     const machines = this.machines ?? [];
-    const left = this.machines ? [...this.left].filter(([, { machineId, sessionId }]) => isGone(machines, machineId, sessionId)).map(([draft]) => draft) : [];
+    const left = this.machines ? [...this.left].filter(([, { machineId, sessionId }]) => hasEnded(machines, machineId, sessionId)).map(([draft]) => draft) : [];
     const kept = machines.flatMap(({ machine }) => this.chats.keptFor(machine).filter(({ sessionId }) => isGone(machines, machine.id, sessionId)));
     return new Set([...left, ...kept.map(({ key }) => key)]);
   }
@@ -556,13 +563,15 @@ export class Talk {
   private failed(from: string, why: string, session?: SessionRef, client?: RelayClient): void {
     const held = this.out.get(from)!;
     const gone = !!session && !!this.machines && isGone(this.machines, session.machineId, session.sessionId);
+    const closed = gone && hasEnded(this.machines!, session.machineId, session.sessionId) ? closedKey(from) : undefined;
     this.out.delete(from);
-    const back = held.comesBack(why, gone ? (from === NEW_CHAT ? NEW_CHAT : closedKey(from)) : undefined);
+    const back = held.comesBack(why, gone && from === NEW_CHAT ? NEW_CHAT : closed);
     this.giveBackLeft(false, true);
     const says = gone ? this.why(back) || why : why;
     const nobody = this.state.chosen === null;
     const chosen = nobody && session && !gone && from === NEW_CHAT && !this.holds(NEW_CHAT) ? this.recipient(session, client) : this.state.chosen;
     const inField = (chosen?.draft ?? NEW_CHAT) === back;
+    if (!inField && from !== NEW_CHAT && back === NEW_CHAT) this.chats.chat(back).told();
     this.set({ chosen, note: { kind: 'refused', text: inField || !session ? says : `${session.title}: ${says}`, open: gone ? undefined : session } });
   }
 

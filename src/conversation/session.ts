@@ -24,7 +24,7 @@ import {
   startShell,
   userOf,
 } from './transcript';
-import { turnKeeperOf } from './turns';
+import { turnBegan, turnKeeperOf } from './turns';
 import type { AnswerPayload, CommandOutputItem, NoticeTone, OutgoingImage, QueuedMessage, TranscriptState } from './types';
 
 export type ConversationStatus = 'idle' | 'attaching' | 'live' | 'reconnecting' | 'ended';
@@ -452,15 +452,17 @@ export class ConversationSession {
     else keeper.forget();
   }
 
-  private turnSince(): number | null {
+  private turnSince(messages: unknown): number | null {
     const { working, startedAt } = this._view.transcript.agent;
     const left = working && startedAt !== null ? { startedAt, awayAt: this.awayAt, watched: false } : turnKeeperOf(this.relay, this.session).kept;
     const entry = this.relay.sessions?.find(({ id }) => id === this.session);
-    const waits = entry?.state === 'waiting';
-    const since = waits || entry?.state === 'working' ? Number(entry.since) : NaN;
-    const listed = since > 0 && since <= this.clock.now() ? since : null;
-    const sameTurn = left !== null && (waits || left.watched || left.awayAt === null || listed === null || listed <= left.awayAt);
-    return sameTurn ? left.startedAt : listed;
+    const past = (at: number | null): number | null => (at !== null && at > 0 && at <= this.clock.now() ? at : null);
+    const listed = past(entry?.state === 'waiting' || entry?.state === 'working' ? Number(entry.since) : null);
+    if (left === null) return listed;
+    if (left.watched || left.awayAt === null) return left.startedAt;
+    const began = past(turnBegan(messages));
+    const first = began ?? listed;
+    return first === null || first <= left.awayAt ? left.startedAt : first;
   }
 
   private detachNow(): void {
@@ -510,7 +512,7 @@ export class ConversationSession {
         this.haveSnapshot = true;
         this.snapshotted = true;
         this.requests.forgetRun();
-        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince() });
+        let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince(message.messages) });
         turnKeeperOf(this.relay, this.session).forget();
         this.awayAt = null;
         this.stopping &&= transcript.agent.working;

@@ -81,14 +81,21 @@ describe('FolderPicker', () => {
     expect(screen.getByLabelText('Open a session in shop')).toBeTruthy();
   });
 
-  it('falls back to ~ when the folder given can’t be read', async () => {
+  it('says that the folder given can’t be read, opens nothing, and offers to choose another', async () => {
     const browse = jest.fn(async (path: string) => {
       if (path !== '~') throw new Error('no such folder');
       return { path: '/home/me', entries: FOLDERS['/home/me'] };
     });
-    await render(<FolderPicker relay={{ browse, open: async () => 's' }} machineName="Workstation" start="/gone" onOpened={() => undefined} />);
+    const onUnread = jest.fn();
+    await render(<FolderPicker relay={{ browse, open: async () => 's' }} machineName="Workstation" start="/gone" onUnread={onUnread} onOpened={() => undefined} />);
     await pump();
-    expect(browse.mock.calls).toEqual([['/gone'], ['~']]);
+    expect(browse.mock.calls).toEqual([['/gone']]);
+    expect(onUnread.mock.calls).toEqual([['/gone', 'no such folder']]);
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't read the folder: no such folder");
+    expect(screen.getByText('/gone')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open here' }).props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByRole('button', { name: 'Choose another folder' }));
+    await pump();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByLabelText('Open a session in me')).toBeTruthy();
   });

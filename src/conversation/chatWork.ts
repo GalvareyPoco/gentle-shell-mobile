@@ -28,6 +28,8 @@ export const closedKey = (draft: string): string => chatKey(CLOSED, draft);
 
 const isClosed = (key: string): boolean => key.startsWith(CLOSED_START);
 
+const placeFor = (text: string, to: string): string => (text || !isClosed(to) ? to : NEW_CHAT);
+
 function subjectOf(key: string): string {
   try {
     const [of, id] = JSON.parse(key) as string[];
@@ -113,6 +115,10 @@ export class ChatWork<I = unknown> {
 
   get onItsWay(): boolean {
     return this.store.isOnItsWay(this.key);
+  }
+
+  get free(): boolean {
+    return this.heir === null && !this.draft?.text.trim() && !this.attached && !this.store.isHeld(this.key);
   }
 
   get waits(): boolean {
@@ -234,20 +240,21 @@ export class ChatWork<I = unknown> {
     const aside: Aside = { text, draft: this.key, ...(files.length ? { files: files.map((file) => file.name) } : {}), ...(images.length ? { notes: photosLost(images) } : {}) };
     const order = this.store.nextReturn();
     this.store.hold(this.key);
-    void this.store.keepAside(aside);
+    void this.store.keepAside(aside, this.key);
     return {
       text,
       images,
       files,
       goesTo: (chat) => {
         aside.draft = chat;
-        void this.store.keepAside(aside);
+        void this.store.keepAside(aside, this.key);
       },
       arrived: () => {
         for (const file of files) file.release();
         void this.store.dropAside(aside);
       },
-      comesBack: (why, to = aside.draft) => {
+      comesBack: (why, wanted = aside.draft) => {
+        const to = placeFor(text, wanted);
         if (to === aside.draft) this.chat(to).giveBack({ text, images, files, notes: [why], order });
         else {
           for (const file of files) file.remove();
@@ -284,15 +291,17 @@ export class ChatWork<I = unknown> {
   }
 
   private leaveTo(to: string, saysLost = false): { lost: boolean } {
-    const { text = '', files = [], notes = [], maybeSent } = this.draft ?? {};
+    const { text: written = '', files = [], notes = [], maybeSent, lost: names } = this.draft ?? {};
+    const text = written.trim() ? written : '';
     const lost = this.attached || this.filesLost;
     this.stopAttaching();
     this.clear();
     for (const file of files) file.remove();
     if (!text && !(saysLost && lost)) return { lost };
-    const heir = this.chat(text || !isClosed(to) ? to : NEW_CHAT);
+    const heir = this.chat(placeFor(text, to));
     heir.giveBack({ text, images: [], notes: lost && (saysLost || isClosed(to)) ? [...notes, t('native.center.attached_lost')] : notes });
     if (maybeSent) this.store.change(heir.key, { maybeSent });
+    if (names && isClosed(this.key)) this.store.change(heir.key, { lost: names });
     heir.sayWhy();
     return { lost };
   }
@@ -319,7 +328,7 @@ export class ChatWorks<I = unknown> {
   private loading: Promise<void> | null = null;
 
   constructor(options: DraftStoreOptions) {
-    this.store = new DraftStore<I>({ ...options, subjectOf, lasts: isClosed });
+    this.store = new DraftStore<I>({ ...options, subjectOf, isClosed });
   }
 
   get loaded(): boolean {
@@ -329,9 +338,20 @@ export class ChatWorks<I = unknown> {
   load(): Promise<void> {
     this.loading ??= this.store.load().then(() => {
       this.before = new Set(this.store.written());
+      this.sayTextless();
       this.works.forEach((work) => work.sayWhy());
     });
     return this.loading;
+  }
+
+  private sayTextless(): void {
+    for (const key of this.store.keys().filter(isClosed)) {
+      const work = this.chat(key);
+      if (work.draft?.text.trim()) continue;
+      const { why } = work;
+      work.clear();
+      if (why) this.chat(NEW_CHAT).giveBack({ text: '', images: [], notes: [why] });
+    }
   }
 
   keptFor({ host, port }: Place): readonly Kept[] {
@@ -359,8 +379,15 @@ export class ChatWorks<I = unknown> {
   }
 
   restore(closed: string): void {
-    const field = this.chat(NEW_CHAT);
-    if (!field.draft?.text.trim() && !field.attached) this.chat(closed).close(NEW_CHAT);
+    if (this.chat(NEW_CHAT).free) this.chat(closed).close(NEW_CHAT);
+  }
+
+  cameBack({ host, port }: Place, sessions: ReadonlySet<string>): void {
+    for (const key of this.store.keys().filter(isClosed)) {
+      const own = (JSON.parse(key) as [string, string])[1];
+      const of = sessionOf(own);
+      if (of?.machine === `${host}:${port}` && sessions.has(of.sessionId) && this.chat(own).free) this.chat(key).close(own);
+    }
   }
 
   get sending(): boolean {

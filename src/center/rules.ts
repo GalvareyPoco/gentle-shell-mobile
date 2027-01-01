@@ -226,6 +226,14 @@ export function isGone(machines: readonly MachineView[], machineId: string, sess
   return view.state === 'connected' && view.listed !== false && !openSessions(view).some((entry) => entry.id === sessionId);
 }
 
+export function hasEnded(machines: readonly MachineView[], machineId: string, sessionId: string): boolean {
+  return machines.some(({ machine }) => machine.id === machineId) && isGone(machines, machineId, sessionId);
+}
+
+export function openIn(view: MachineView): ReadonlySet<string> {
+  return new Set(view.state === 'connected' && view.listed !== false ? openSessions(view).map(({ id }) => id) : []);
+}
+
 export function places(machines: readonly MachineView[], names?: Names, remembered?: Remembered): Place[] {
   const near = machines.filter((view) => view.state === 'connected');
   return sidebarWorkspaces(near, EMPTY_TABS, names, remembered).workspaces.map(({ machineId, machineName, root, name }) => ({ machineId, machineName, root, name }));

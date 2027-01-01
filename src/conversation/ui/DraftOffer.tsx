@@ -10,12 +10,12 @@ import type { PickedImage } from './images';
 
 const PREVIEW_LINES = 2;
 
-export function DraftOffer({ chats, sending = false }: { chats: ChatWorks<PickedImage>; sending?: boolean }) {
+export function DraftOffer({ chats }: { chats: ChatWorks<PickedImage> }) {
   const key = useSyncExternalStore(chats.onClosed, chats.firstClosed);
-  return key === null ? null : <Offer key={key} chats={chats} draft={key} sending={sending} />;
+  return key === null ? null : <Offer key={key} chats={chats} draft={key} />;
 }
 
-function Offer({ chats, draft, sending }: { chats: ChatWorks<PickedImage>; draft: string; sending: boolean }) {
+function Offer({ chats, draft }: { chats: ChatWorks<PickedImage>; draft: string }) {
   useTheme();
   const t = useT();
   const field = chats.chat(NEW_CHAT);
@@ -26,6 +26,7 @@ function Offer({ chats, draft, sending }: { chats: ChatWorks<PickedImage>; draft
     field.subscribe,
     useCallback(() => !!field.draft?.text.trim() || field.attached, [field]),
   );
+  const free = useSyncExternalStore(field.subscribe, () => field.free);
   const title = chats.titleOf(draft);
   return (
     <View testID="draft-offer" accessibilityLiveRegion="polite" style={styles.offer}>
@@ -38,7 +39,7 @@ function Offer({ chats, draft, sending }: { chats: ChatWorks<PickedImage>; draft
       {why ? <Text style={styles.why}>{why}</Text> : null}
       {taken ? <Text style={styles.why}>{t('native.drafts.taken')}</Text> : null}
       <View style={styles.actions}>
-        <Button small label={t('native.drafts.restore')} disabled={taken || sending} onPress={() => chats.restore(draft)} />
+        <Button small label={t('native.drafts.restore')} disabled={!free} onPress={() => chats.restore(draft)} />
         <Button small kind="ghost" label={t('native.drafts.discard')} onPress={() => orphan.clear()} />
       </View>
     </View>

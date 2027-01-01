@@ -6,6 +6,7 @@ import { joinTexts, type AttachedFile } from './files';
 export const DRAFTS_KEY = 'gentle-shell-mobile/drafts/v1';
 const ASIDE_KEY = JSON.stringify(['center', 'out']);
 export const MAX_DRAFTS = 50;
+export const MAX_CLOSED = 20;
 export const DRAFT_SAVE_DELAY_MS = 600;
 
 interface Back<I> {
@@ -72,7 +73,7 @@ export interface DraftStoreOptions {
   delayMs?: number;
   max?: number;
   subjectOf?: (key: string) => string;
-  lasts?: (key: string) => boolean;
+  isClosed?: (key: string) => boolean;
 }
 
 interface Saved {
@@ -114,13 +115,13 @@ export class DraftStore<I = unknown> {
   private readonly drafts = new Map<string, Draft<I>>();
   private readonly touched = new Set<string>();
   private readonly going = new Map<string, Outgoing[]>();
-  private readonly asides = new Set<Aside>();
+  private readonly asides = new Map<Aside, string>();
   private readonly heirs = new Map<string, string>();
   private readonly watchers = new Map<string, Set<() => void>>();
   private readonly everyone = new Set<() => void>();
   private readonly titles = new Map<string, string>();
   private readonly subjectOf: (key: string) => string;
-  private readonly lasts: (key: string) => boolean;
+  private readonly isClosed: (key: string) => boolean;
   private loading: Promise<void> | null = null;
   private _loaded = false;
   private timer: TimerHandle | null = null;
@@ -136,7 +137,7 @@ export class DraftStore<I = unknown> {
     this.delayMs = options.delayMs ?? DRAFT_SAVE_DELAY_MS;
     this.max = options.max ?? MAX_DRAFTS;
     this.subjectOf = options.subjectOf ?? ((key) => key);
-    this.lasts = options.lasts ?? (() => false);
+    this.isClosed = options.isClosed ?? (() => false);
   }
 
   get loaded(): boolean {
@@ -249,14 +250,21 @@ export class DraftStore<I = unknown> {
     return this.asides.size > 0 || [...this.going.values()].some((all) => all.some((going) => !going.arrived));
   }
 
-  keepAside(aside: Aside): Promise<void> {
-    this.asides.add(aside);
+  isHeld(key: string): boolean {
+    return [...this.asides.values()].includes(key);
+  }
+
+  keepAside(aside: Aside, from: string): Promise<void> {
+    this.asides.set(aside, from);
+    this.changed(from);
     this.dirty = true;
     return this.flush();
   }
 
   dropAside(aside: Aside): Promise<void> {
+    const from = this.asides.get(aside);
     this.asides.delete(aside);
+    if (from !== undefined) this.changed(from);
     this.dirty = true;
     return this.flush();
   }
@@ -433,7 +441,7 @@ export class DraftStore<I = unknown> {
       const title = this.titleOf(key);
       return title ? { title } : {};
     };
-    const asides = [...this.asides];
+    const asides = [...this.asides.keys()];
     for (const [key, d] of this.drafts) {
       const files = fileNames(d);
       const heir = this.heirs.get(key);
@@ -451,11 +459,16 @@ export class DraftStore<I = unknown> {
   }
 
   private prune(): void {
-    if (this.drafts.size <= this.max) return;
-    const oldest = [...this.drafts].filter(([key]) => !this.watchers.has(key) && !this.lasts(key)).sort((a, b) => a[1].editedAt - b[1].editedAt).slice(0, this.drafts.size - this.max);
-    if (!oldest.length) return;
-    for (const [key] of oldest) this.drafts.delete(key);
+    const byAge = [...this.drafts].sort((a, b) => a[1].editedAt - b[1].editedAt).map(([key]) => key);
+    const closed = byAge.filter(this.isClosed);
+    const live = byAge.filter((key) => !this.isClosed(key));
+    const over = [
+      ...closed.slice(0, Math.max(0, closed.length - MAX_CLOSED)),
+      ...live.filter((key) => !this.watchers.has(key)).slice(0, Math.max(0, live.length - this.max)),
+    ];
+    if (!over.length) return;
     this.dirty = true;
+    for (const key of over) this.put(key, null);
   }
 }
 

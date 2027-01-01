@@ -194,6 +194,7 @@ export class FakeHost {
   reachable = true;
   refuseWith: string | null = null;
   browseError: string | null = null;
+  unreadable: readonly string[] = [];
   detachOnAttach: RelayMessage | null = null;
   pairing: FakePairing | null = null;
   readonly desktop: FakeDesktop;
@@ -387,6 +388,7 @@ export class FakeHost {
       case 'browse': {
         if (this.browseError !== null) return conn.deliver({ type: 'error', id, message: this.browseError });
         const path = !message.path || message.path === '~' ? this.home : String(message.path);
+        if (this.unreadable.includes(path)) return conn.deliver({ type: 'error', id, message: 'no such folder' });
         return conn.deliver({ type: 'folder', id, path, entries: this.folders[path] ?? [] });
       }
       case 'attach': {

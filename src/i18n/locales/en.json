@@ -761,6 +761,7 @@
   "native.files.up": "Up one folder",
   "native.folder.cancel_choosing": "Cancel choosing a folder",
   "native.folder.choice_hint": "{purpose}: go into it, then tap Open here to choose it.",
+  "native.folder.choose_another": "Choose another folder",
   "native.folder.go_to": "Go to {name}",
   "native.folder.no_session": "{machine} didn't say which session it started.",
   "native.folder.open_session_in": "Open a session in {name}",

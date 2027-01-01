@@ -790,22 +790,39 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     expect(work.draft).toBeNull();
   });
 
-  it('is not there when the session is listed again, and what is written then goes the same way', async () => {
+  it('is in its own field again when the session is listed again', async () => {
     const env = await left();
     const entry = env.relay.host.sessions.find(({ id }) => id === 'b')!;
     env.talk.close();
     await env.closes('b');
+    expect(env.apart('b')).toBe('for b');
     env.relay.host.setSessions([...env.relay.host.sessions, entry]);
     await env.settle();
     expect(env.shows()).toEqual(NOBODY);
-    expect(env.apart('b')).toBe('for b');
+    expect(env.apart('b')).toBe('');
     env.talk.open(env.session('b'));
-    expect(env.shows()).toEqual({ sheet: true, names: 'b', draft: '' });
-    env.write('for b again');
+    expect(env.shows()).toEqual(ON_B);
     env.talk.close();
     await env.closes('b');
-    expect(env.shows()).toEqual(NOBODY);
-    expect(env.apart('b')).toBe('for b\n\nfor b again');
+    expect(env.apart('b')).toBe('for b');
+  });
+
+  it.each([null, 'a'])('only a photo on its way that did not arrive is said once, with nothing to offer (chosen: %s)', async (chosen) => {
+    const env = await left();
+    env.write('');
+    const b = env.talk.snapshot().chosen!;
+    await env.talk.chat(b.draft).attach(async () => ({ images: [PHOTO], files: [], errors: [] }));
+    const wire = env.holds('request');
+    const going = env.talk.send(b);
+    await env.settle();
+    env.talk.close();
+    if (chosen) env.talk.choose(env.session(chosen));
+    await env.closes('b');
+    await wire.refused();
+    await going;
+    expect(env.talk.chats.firstClosed()).toBeNull();
+    expect(env.talk.snapshot().note?.text).toMatch(/gone.* Its images and files weren’t kept\.$/);
+    if (chosen) expect(env.talk.why(NEW_CHAT)).toBe('');
   });
 });
 

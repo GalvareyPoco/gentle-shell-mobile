@@ -418,11 +418,20 @@ counts as finished unseen until it is shown.
   folding, leaving and a restart until they choose another, also after a
   session starts there. Before any choice it is the folder of the latest
   session, held from the first time it is shown. Only a removed machine gives
-  way to that default.
+  way to that default. When its machine can't read it, the field and New
+  session both keep its name, say why and offer "Choose another folder";
+  nothing starts until one that can be read is chosen.
 - A draft whose session disappears is kept apart (`closedKey` in
   `chatWork.ts`) and offered over the new session's field and in New session
   ("Draft of <title>", `DraftOffer.tsx`), one at a time, until Restore or
-  Discard. It restores only into an empty field: two texts are never joined.
+  Discard. It restores only into an empty field with no message on its way
+  (`free`): two texts are never joined. Only text is offered: what had only
+  images or files is said once to be lost, where the person writes. A session
+  has ended when its machine, connected and with its list received, doesn't
+  list it or lists it closed (`hasEnded`); while the machine connects, or isn't
+  among the machines, its drafts stay. If the session is listed again, its
+  draft goes back to its own field. Up to 20 are kept (`MAX_CLOSED`), apart
+  from the live drafts' limit; past that the oldest goes.
 - What is written stays with each recipient, in the conversation's drafts
   (`conversation/chatWork.ts`), so a session's own composer has the same text.
   It leaves the field when the machine confirms. The host takes a message
@@ -439,7 +448,8 @@ counts as finished unseen until it is shown.
   session's own screen.
 - A session that waits for the person says "needs you" over the composer, and
   its turn's clock keeps its start also after a visit to the Center
-  (`conversation/turns.ts`). A step, a command or a reply the person stopped
+  (`conversation/turns.ts`); a turn that began while the machine was out of
+  reach has its own. A step, a command or a reply the person stopped
   says "Stopped", in grey; the agent's own failure stays "Failed".
 - The field dictates and attaches with the composer's own pieces
   (`extras.tsx`, over `useAttaching`, `useComposerDraft` and `useDictation`).
@@ -762,7 +772,7 @@ bottom tab bar.
     new session's composer, the folder, which is the Center's own). Asked for beside a shown session
     ("+", Agent at the wide sidebar's foot, New agent tab) it starts on
     that session's machine and folder, and for a remembered workspace with
-    no sessions in its folder; a folder its machine can't read, another machine
+    no sessions in its folder; another machine
     picked and a machine's own "+" start at
     `~`. Its text is the one written in the Command center for a new session.
   - `Drawer.tsx`: both drawers open by a swipe in from the screen's edge
