@@ -244,7 +244,8 @@ export class FakeHost {
         relay: (message) => this.toAttached(id, { ...message, session: id }),
         activity: (state, since = Date.now()) => {
           if (!this.sessions.some((s) => s.id === id)) return;
-          this.setSessions(this.sessions.map((s) => (s.id === id ? { ...s, state, since } : s)));
+          const before = ({ error: _error, failed: _failed, ...entry }: FakeEntry): FakeEntry => entry;
+          this.setSessions(this.sessions.map((s) => (s.id === id ? { ...(state === 'working' ? before(s) : s), state, since } : s)));
         },
       });
       this.conversations.set(id, conversation);

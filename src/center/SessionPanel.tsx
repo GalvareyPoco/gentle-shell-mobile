@@ -1,7 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { RetryLast } from '../conversation/ui/FailureNotice';
+import { retryOf } from '../conversation/retries';
 import { useT } from '../i18n';
+import { useFleet } from '../state/FleetContext';
 import { ago } from '../inbox/grouping';
 import type { QuestionDetails, SessionQuestion, SessionSubagent } from '../relay/protocol';
 import { colors, radius, space, touch, type } from '../theme';
@@ -122,11 +124,13 @@ export function SessionPanel(props: SessionPanelProps) {
 }
 
 export function Again({ session, heard, onRetry }: Pick<SessionPanelProps, 'session' | 'heard' | 'onRetry'>) {
+  const client = useFleet().client(session.machineId);
   const again = heard?.again ?? null;
   const retry = async () => {
     if (again) await onRetry(session, again.text);
   };
-  return <RetryLast key={`${session.why}/${again?.key ?? ''}`} message={again && clean(again.text)} disabled={false} onRetry={retry} />;
+  if (!client) return null;
+  return <RetryLast key={`${session.why}/${again?.key ?? ''}`} message={again && clean(again.text)} disabled={false} once={retryOf(client, session.sessionId)} onRetry={retry} />;
 }
 
 export interface GoingOnProps extends Pick<SessionPanelProps, 'session' | 'heard' | 'listening' | 'details' | 'way' | 'onOpen' | 'onSubagent'> {

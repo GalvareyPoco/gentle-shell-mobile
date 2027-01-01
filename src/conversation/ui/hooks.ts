@@ -217,7 +217,7 @@ export function useThoughtTimes(items: readonly Item[]): void {
   }, [clock, items]);
 }
 
-export const TurnContext = createContext<{ startedAt: number | null }>({ startedAt: null });
+export const TurnContext = createContext<{ startedAt: number | null; waits: boolean }>({ startedAt: null, waits: false });
 
 export const ThinkingContext = createContext(true);
 

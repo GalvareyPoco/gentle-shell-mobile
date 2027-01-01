@@ -1,10 +1,12 @@
-import { useRef, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import { colors, space } from '../../theme';
 import { themed, useTheme } from '../../theme/store';
+import { RelayRequestError, notDone } from '../../relay/errors';
 import { Notice } from '../../ui/common';
+import type { RetryOnce } from '../retries';
 import type { Item, UserItem } from '../types';
 
 export function messageToRetry(items: readonly Item[]): UserItem | null {
@@ -15,6 +17,7 @@ export function messageToRetry(items: readonly Item[]): UserItem | null {
 export interface RetryLastProps {
   message: string | null;
   disabled: boolean;
+  once: RetryOnce;
   onRetry(message: string): Promise<void>;
 }
 
@@ -32,23 +35,22 @@ export function FailureNotice({ why, ...retry }: RetryLastProps & { why: string 
   );
 }
 
-export function RetryLast({ message, disabled, onRetry }: RetryLastProps) {
+const mayHaveArrived = (error: unknown): boolean => error instanceof RelayRequestError && !notDone(error);
+
+export function RetryLast({ message, disabled, once, onRetry }: RetryLastProps) {
   useTheme();
   const t = useT();
-  const sent = useRef(false);
-  const [sending, setSending] = useState(false);
+  const spent = useSyncExternalStore(once.subscribe, once.spent);
   const [error, setError] = useState('');
-  const off = disabled || sending;
+  const off = disabled || spent;
   const retry = async () => {
-    if (message === null || sent.current) return;
-    sent.current = true;
-    setSending(true);
+    if (message === null || once.spent()) return;
+    once.spend();
     setError('');
     try {
       await onRetry(message);
     } catch (e) {
-      sent.current = false;
-      setSending(false);
+      if (!mayHaveArrived(e)) once.rearm();
       setError(e instanceof Error ? e.message : String(e));
     }
   };

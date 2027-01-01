@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import type { RelayClient } from '../../relay/client';
+import { RelayRequestError } from '../../relay/errors';
 import type { FolderEntry } from '../../relay/protocol';
 import { alpha, colors, radius, space, touch, type } from '../../theme';
 import { Button, styles as common } from '../../ui/common';
@@ -16,6 +17,7 @@ export interface FolderPickerProps {
   relay: Pick<RelayClient, 'browse' | 'open'>;
   machineName: string;
   start?: string;
+  onBrowsed?(path: string, asked: string): void;
   onOpened(sessionId: string, cwd: string): void;
 }
 
@@ -28,9 +30,14 @@ interface BrowseState {
 
 const byName = (a: FolderEntry, b: FolderEntry) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
-export function FolderPicker({ relay, machineName, start = '~', onOpened }: FolderPickerProps) {
+export function FolderPicker({ relay, machineName, start: startsAt = '~', onBrowsed, onOpened }: FolderPickerProps) {
   useTheme();
   const t = useT();
+  const [start] = useState(startsAt);
+  const browsed = useRef(onBrowsed);
+  useEffect(() => {
+    browsed.current = onBrowsed;
+  }, [onBrowsed]);
   const [pick, setPick] = useState<BrowseState>({ path: null, entries: null, loading: true, error: '' });
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState('');
@@ -46,9 +53,11 @@ export function FolderPicker({ relay, machineName, start = '~', onOpened }: Fold
         const folder = await relay.browse(path);
         if (mine !== seq.current) return;
         setPick({ path: folder.path, entries: folder.entries, loading: false, error: '' });
+        browsed.current?.(folder.path, path);
       } catch (error) {
         if (mine !== seq.current) return;
-        if (otherwise) return browse(otherwise);
+        const unanswered = error instanceof RelayRequestError && error.kind !== 'host';
+        if (otherwise && !unanswered) return browse(otherwise);
         setPick((p) => ({ ...p, loading: false, error: error instanceof Error ? error.message : String(error) }));
       }
     },

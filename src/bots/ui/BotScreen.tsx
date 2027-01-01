@@ -193,21 +193,30 @@ function Bot({ machineId, client, machineName, botId, onDeleted, onOpenSession }
             const run = runOf(a.id);
             const status = assignmentStatus(run, sessionState(run?.sessionId), runsOnline, local[a.id]);
             const session = runsOnline && run?.state === 'delivered' && run.sessionAvailable && run.sessionId ? run.sessionId : null;
-            const activate = () => {
-              if (session) onOpenSession?.(session);
-              else void start(a.id);
-            };
+            const label = `${a.text}, ${status.label}`;
+            const head = (
+              <View style={styles.cardHead}>
+                <Text testID="assignment-text" style={styles.text}>
+                  {a.text}
+                </Text>
+                <Pill tone={status.tone} label={status.label} />
+                {status.reason ? <Text style={styles.muted}>{status.reason}</Text> : null}
+              </View>
+            );
             return (
               <View key={a.id} style={styles.card}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`${a.text}, ${status.label}`} onPress={activate} style={({ pressed }) => [pressed && { opacity: 0.7 }]}>
-                <View style={styles.cardHead}>
-                  <Text testID="assignment-text" style={styles.text}>
-                    {a.text}
-                  </Text>
-                  <Pill tone={status.tone} label={status.label} />
-                  {status.reason ? <Text style={styles.muted}>{status.reason}</Text> : null}
-                </View>
-                </Pressable>
+                {session && onOpenSession ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onOpenSession(session)} style={({ pressed }) => [pressed && { opacity: 0.7 }]}>
+                    {head}
+                  </Pressable>
+                ) : (
+                  <View accessible accessibilityLabel={label}>
+                    {head}
+                  </View>
+                )}
+                {!local[a.id] && startable(run, runsOnline) ? (
+                  <Button small label={t('native.bots.start_now')} accessibilityLabel={`${t('native.bots.start_now')}: ${a.text}`} onPress={() => void start(a.id)} style={styles.start} />
+                ) : null}
                 {capabilities.botAssignmentReplies ? <Replies client={client} botId={botId} assignment={a} /> : null}
               </View>
             );
@@ -291,6 +300,7 @@ const styles = themed(() => StyleSheet.create({
   card: { ...card(), gap: space.gap, padding: space.inset },
   cardHead: { gap: space.gutter, alignItems: 'flex-start' },
   text: { color: colors.fg, fontSize: type.body },
+  start: { alignSelf: 'flex-start' },
   muted: { color: colors.muted, fontSize: type.tab },
   error: { color: colors.danger, fontSize: type.tab },
   composer: { gap: space.gutter, padding: space.gap, backgroundColor: colors.window, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

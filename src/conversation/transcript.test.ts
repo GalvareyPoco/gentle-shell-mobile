@@ -113,13 +113,13 @@ describe('snapshot', () => {
     ]);
   });
 
-  it('a call without a result stays failed while working when a user message follows it, or its message ended in an error or abort', () => {
+  it('a call without a result stays failed while working when a user message follows it or its message ended in an error, and stopped when it was aborted', () => {
     const call = toolCall('c1', 'bash', { command: 'x' });
     const working = { ...STATE, isStreaming: true };
     const followed = load({ messages: [assistantMessage([call], { stopReason: 'toolUse' }), userMessage('next')], state: working });
     expect(last(followed, 'tool').status).toBe('failed');
     const aborted = load({ messages: [assistantMessage([call], { stopReason: 'aborted' })], state: working });
-    expect(last(aborted, 'tool').status).toBe('failed');
+    expect(last(aborted, 'tool').status).toBe('stopped');
     const errored = load({ messages: [assistantMessage([call], { stopReason: 'error', errorMessage: 'boom' })], state: working });
     expect(last(errored, 'tool').status).toBe('failed');
   });
@@ -604,5 +604,24 @@ describe('identity', () => {
 
   it('the empty transcript is not loaded', () => {
     expect(emptyTranscript()).toMatchObject({ loaded: false, items: [], questions: [] });
+  });
+});
+
+describe('what the person stopped', () => {
+  const call = toolCall('c1', 'bash', { command: 'sleep 60' });
+  const cut = toolResult('c1', 'bash', 'half\n\nCommand aborted', true);
+  const ended = assistantMessage([], { stopReason: 'aborted' });
+  const statuses = (...messages: Record<string, unknown>[]) => load({ messages }).items.flatMap((item) => (item.kind === 'tool' || item.kind === 'shell' ? [item.status] : []));
+
+  it('is a step cut by the stop, never one that failed by itself before it nor one of another turn', () => {
+    const own = toolCall('c0', 'bash', { command: 'false' });
+    const turn = [assistantMessage([own], { stopReason: 'toolUse' }), toolResult('c0', 'bash', 'Command exited with code 1', true), assistantMessage([call], { stopReason: 'toolUse' }), cut];
+    expect(statuses(...turn, ended)).toEqual(['failed', 'stopped']);
+    expect(statuses(...turn, userMessage('next'), ended)).toEqual(['failed', 'failed']);
+  });
+
+  it('is a command of ! that was cancelled, and not one that failed', () => {
+    const shell = (over: Record<string, unknown>) => ({ role: 'bashExecution', command: 'sleep 60', output: '', ...over });
+    expect(statuses(shell({ cancelled: true }), shell({ exitCode: 1, cancelled: false }))).toEqual(['stopped', 'failed']);
   });
 });

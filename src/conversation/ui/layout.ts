@@ -39,14 +39,14 @@ export class RowKeeper {
   }
 }
 
-function titleNow(items: readonly Item[], run: Span, thinking: boolean): string {
+function titleNow(items: readonly Item[], run: Span, thinking: boolean, word: string): string {
   const now = liveTitle(items, run, thinking);
-  return (now && ('said' in now ? now.said : stepNow(now.step))) ?? t('session.view.working');
+  return (now && ('said' in now ? now.said : stepNow(now.step))) ?? word;
 }
 
 const nothingYet = (item: Item, thinking: boolean) => item.kind === 'assistant' && item.streaming && !(thinking && item.blocks.some((b) => b.type === 'thinking' && b.text.trim()));
 
-export function layoutRows(items: readonly Item[], isOpen: (key: string) => boolean, thinking = true, running = false): DisplayRow[] {
+export function layoutRows(items: readonly Item[], isOpen: (key: string) => boolean, thinking = true, running = false, word = t('session.view.working')): DisplayRow[] {
   const rows: DisplayRow[] = [];
   const group = new Map<number, 'summary' | 'open' | 'hidden'>();
   const runs = new Map<number, Span>();
@@ -80,7 +80,7 @@ export function layoutRows(items: readonly Item[], isOpen: (key: string) => bool
       const live = running && run.end === items.length;
       if (live) liveFrom = ix;
       const open = group.get(ix) === 'open';
-      rows.push({ kind: 'run', key: runKey(item), items: items.slice(run.start, run.end), open, pad: padOf(ix), title: live ? titleNow(items, run, thinking) : null });
+      rows.push({ kind: 'run', key: runKey(item), items: items.slice(run.start, run.end), open, pad: padOf(ix), title: live ? titleNow(items, run, thinking, word) : null });
       underLine = open;
       if (!open) continue;
     }

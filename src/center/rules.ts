@@ -2,6 +2,7 @@ import type { MachineView } from '../machines/fleet';
 import type { ConnectionState } from '../relay/client';
 import type { SessionEntry, SessionQuestion, SessionSubagents, SessionTodo } from '../relay/protocol';
 import { hasFailed, normalizeFolder, sessionTitle, sidebarWorkspaces } from '../shell/sidebar';
+import { sameFolder, type Folder } from '../state/destination';
 import { EMPTY_TABS, tabKey } from '../state/tabs';
 import type { Remembered } from '../state/workspaces';
 import { cleanSubagent } from './crew';
@@ -38,11 +39,8 @@ export interface Attention {
   later: readonly PutOff[];
 }
 
-export interface Place {
-  machineId: string;
+export interface Place extends Folder {
   machineName: string;
-  root: string;
-  name: string;
 }
 
 export interface MachineBox {
@@ -249,15 +247,14 @@ export function defaultPlace(known: readonly Place[], machines: readonly Machine
   return best ?? known[0] ?? null;
 }
 
-export const samePlace = (a: Place, b: Place): boolean => a.machineId === b.machineId && a.root === b.root;
+export function heldPlace(folder: Folder | null, known: readonly Place[], machines: readonly MachineView[]): Place | null {
+  const view = folder && machines.find(({ machine }) => machine.id === folder.machineId);
+  if (!view) return null;
+  return known.find((place) => sameFolder(place, folder)) ?? { ...folder, machineName: view.machine.name };
+}
 
-export function placeFor(picked: Place | null, offered: Place | null, known: readonly Place[], machines: readonly MachineView[]): Place | null {
-  const stillThere = (place: Place | null) => {
-    const view = place && machines.find(({ machine }) => machine.id === place.machineId);
-    if (!view) return null;
-    return known.find((other) => samePlace(other, place)) ?? (view.state === 'connected' ? null : place);
-  };
-  return stillThere(picked) ?? stillThere(offered) ?? defaultPlace(known, machines);
+export function placeFor(chosen: Folder | null, offered: Folder | null, known: readonly Place[], machines: readonly MachineView[]): Place | null {
+  return heldPlace(chosen, known, machines) ?? heldPlace(offered, known, machines) ?? defaultPlace(known, machines);
 }
 
 export const PANEL_WIDTH = 400;

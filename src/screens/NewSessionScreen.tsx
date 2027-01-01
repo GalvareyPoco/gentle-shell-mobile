@@ -1,10 +1,14 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { useT } from '../i18n';
+import { useCenter } from '../center/context';
+import { useDestination } from '../center/destination';
+import { places } from '../center/rules';
 import { chatKey, NEW_CHAT } from '../conversation/chatWork';
 import { appChats } from '../conversation/ui/appChats';
+import { DraftOffer } from '../conversation/ui/DraftOffer';
 import { FolderPicker } from '../conversation/ui/FolderPicker';
 import { useFleet, useFleetSnapshot } from '../state/FleetContext';
 import { colors, radius, space, touch, type } from '../theme';
@@ -14,27 +18,31 @@ import { FormScrollView } from '../ui/FormScrollView';
 import { useKeyboardLift } from '../ui/keyboard';
 import { surface } from './sessionSurface';
 import { Ico } from '../ui/Lucide';
-import { CONNECTION_WORDS } from '../shell/sidebar';
+import { CONNECTION_WORDS, folderName, normalizeFolder } from '../shell/sidebar';
+import { useWorkspaceNamesHere } from '../shell/workspaceNames';
+import { useRememberedHere } from '../state/workspaces';
 import { themed, useTheme } from '../theme/store';
 
 export interface NewSessionScreenProps {
-  machineId?: string;
-  cwd?: string;
   onOpened(machineId: string, sessionId: string, cwd: string, text: string): void;
   onAddMachine?: () => void;
   onHome?: () => void;
 }
 
-export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHome }: NewSessionScreenProps) {
+export function NewSessionScreen({ onOpened, onAddMachine, onHome }: NewSessionScreenProps) {
   useTheme();
   const t = useT();
   const fleet = useFleet();
   const { machines } = useFleetSnapshot();
-  const [picked, setPicked] = useState<string | null>(machineId ?? null);
+  const { destination } = useCenter();
+  const names = useWorkspaceNamesHere();
+  const remembered = useRememberedHere();
+  const known = useMemo(() => places(machines, names, remembered), [machines, names, remembered]);
+  const place = useDestination(destination, known, machines);
   const [work] = useState(() => appChats().chat(NEW_CHAT));
   const text = useSyncExternalStore(work.subscribe, () => work.draft?.text ?? '');
-  const chosen =
-    machines.find((m) => m.machine.id === picked && m.state === 'connected') ?? (picked ? undefined : machines.find((m) => m.state === 'connected'));
+  const chosen = place === undefined ? undefined : machines.find((m) => m.state === 'connected' && (!place || m.machine.id === place.machineId));
+  const goTo = (machineId: string, root: string) => destination.choose({ machineId, root, name: root === HOME ? HOME : folderName(root) });
   const client = chosen ? fleet.client(chosen.machine.id) : undefined;
 
   const bottom = useBarRoom();
@@ -81,7 +89,9 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
                     accessibilityLabel={m.machine.name}
                     accessibilityState={{ checked, disabled: !selectable }}
                     disabled={!selectable}
-                    onPress={() => setPicked(m.machine.id)}
+                    onPress={() => {
+                      if (!checked) goTo(m.machine.id, HOME);
+                    }}
                     style={({ pressed }) => [styles.option, checked && styles.optionOn, pressed && styles.pressed, !selectable && styles.off]}
                   >
                     {checked ? <View style={styles.bar} /> : null}
@@ -101,6 +111,7 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
           </>
         )}
 
+        {chosen && client ? <DraftOffer chats={appChats()} /> : null}
         {chosen && client ? (
           <View style={styles.composer}>
             <TextInput
@@ -123,7 +134,10 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
             key={chosen.machine.id}
             relay={client}
             machineName={chosen.machine.name}
-            start={chosen.machine.id === machineId ? cwd : undefined}
+            start={place?.root}
+            onBrowsed={(path, asked) => {
+              if (asked !== HOME || place?.root === HOME) goTo(chosen.machine.id, normalizeFolder(path));
+            }}
             onOpened={(sessionId, cwd) => {
               work.passAttached(chatKey(client, sessionId));
               work.clear();
@@ -137,6 +151,7 @@ export function NewSessionScreen({ machineId, cwd, onOpened, onAddMachine, onHom
   );
 }
 
+const HOME = '~';
 const FORM_MAX = 560;
 const PICKER_LEAST = 200;
 

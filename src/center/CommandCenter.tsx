@@ -4,6 +4,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import { NEW_CHAT } from '../conversation/chatWork';
+import { DraftOffer } from '../conversation/ui/DraftOffer';
 import { useNow, useScreenFocused } from '../conversation/ui/hooks';
 import { useT } from '../i18n';
 import { surface } from '../screens/sessionSurface';
@@ -17,6 +18,7 @@ import { themed, useTheme } from '../theme/store';
 import { FormScrollView } from '../ui/FormScrollView';
 import { useKeyboardLift } from '../ui/keyboard';
 import { useAttention, useCenter, useLetters, useTalk } from './context';
+import { useDestination } from './destination';
 import { useSessionDetails, useSubagentDetails, type PanelDetails } from './details';
 import { Field, TalkLine } from './Field';
 import { useHeard, type Heard } from './heard';
@@ -33,7 +35,7 @@ import { SaidSheet } from './phone/SaidSheet';
 import { WriteCard } from './phone/WriteCard';
 import { usePress } from './press';
 import { RecipientSheet } from './RecipientSheet';
-import { centerSessions, forYou, mapBeside, PANEL_WIDTH, placeFor, places, samePlace, totals, type CenterSession, type Place } from './rules';
+import { centerSessions, forYou, mapBeside, PANEL_WIDTH, places, totals, type CenterSession, type Place } from './rules';
 import type { Reading } from './SessionPanel';
 import { askedOf, at, fieldsOf, laidOut, type Recipient, type SessionRef } from './talk';
 import { withWholeTexts } from './told';
@@ -81,7 +83,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const { machines } = useFleetSnapshot();
   const names = useWorkspaceNamesHere();
   const remembered = useRememberedHere();
-  const { attention } = useCenter();
+  const { attention, destination } = useCenter();
   const { finished, later } = useAttention();
   const { letters, scene } = useLetters();
   const { ties } = scene;
@@ -135,12 +137,10 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const read = view.details.whole ?? view.state.reading;
   const calls = view.heard?.asks;
   const about = useMemo(() => question && (read && calls ? withWholeTexts(question, read, calls) : question), [question, read, calls]);
-  const shown = JSON.stringify([draft, draft === NEW_CHAT && state.broughtBack, asked, reading?.id, reading?.cut, !!question, about !== question, ...(phone && reading ? aboutSizes(view.details, view.heard) : [])]);
+  const shown = JSON.stringify([draft, asked, reading?.id, reading?.cut, !!question, about !== question, ...(phone && reading ? aboutSizes(view.details, view.heard) : [])]);
   const pressed = usePress(shown);
 
-  const [offered, setOffered] = useState<Place | null>(null);
-  const place = placeFor(view.state.place, offered, view.known, view.machines);
-  if (place && (!offered || !samePlace(offered, place))) setOffered(place);
+  const place = useDestination(destination, view.known, view.machines) ?? null;
 
   const [turn, setTurn] = useState<Turn>({ to: recipient, asked, way: null });
   const turns = turned(turn, recipient, asked, asking);
@@ -212,6 +212,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   const pick = (to: CenterSession | Place) => {
     from.current = null;
     setAsksWho(false);
+    if ('root' in to) destination.choose(to);
     talk.pick(to);
     lift();
   };
@@ -329,6 +330,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
   };
 
   const unseenBy = view.heard?.unseenBy ?? null;
+  const offer = <DraftOffer chats={talk.chats} sending={sending.includes(NEW_CHAT)} />;
   const talkPart = (
     <View style={styles.talk}>
       {bare ? (
@@ -337,6 +339,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
         </Text>
       ) : null}
       <Field {...fieldTo(dock, inWords)} target={nameOf(dock)} unseenBy={unseenBy} onTarget={askWho} shown={shownHere} inSight={shownHere && !asksWho && !saying} dictates />
+      {dock ? null : offer}
       <TalkLine note={note ?? (why ? { kind: 'refused', text: why } : null)} sending={(going && standing !== 'passing') || standing === 'going'} counts={counts} asking={asking} onOpen={onOpen} onUndo={undo} onOver={over} />
     </View>
   );
@@ -424,6 +427,7 @@ export function CommandCenter({ onOpen, onForm, width: guess, footer, covered = 
           dock={
             <>
               {!inSheet && spoken ? talkLine : lastPart}
+              {dock ? null : offer}
               <WriteCard {...fieldTo(dock, null)} to={{ name: nameOf(dock), onPress: askWho }} unseenBy={null} shown={shownHere && !inSheet} inSight={shownHere && !inSheet && !asksWho && !saying} dictates={!inSheet} />
             </>
           }

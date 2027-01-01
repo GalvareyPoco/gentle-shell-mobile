@@ -400,13 +400,14 @@ describe('a session closed anywhere', () => {
     expect(names('center-card')).toEqual([]);
   });
 
-  it('while chosen gives the text back to the field, with nobody chosen', async () => {
+  it('while chosen offers its text apart from the field, with nobody chosen', async () => {
     const env = await center();
     await press(card('Write the notes'));
     await fireEvent.changeText(field(), 'Half a thought');
     await env.change('busy', null);
     expect(target().props.accessibilityLabel).toMatch(/^New session/);
-    expect(field().props.value).toBe('Half a thought');
+    expect(field().props.value).toBe('');
+    expect(within(screen.getByTestId('draft-offer')).getByText('Half a thought')).toBeTruthy();
     expect(note()).toHaveTextContent('This session closed.');
     expect(names('center-asks')).toHaveLength(2);
   });
@@ -507,7 +508,8 @@ describe('the field', () => {
     await pump();
     expect(env.prompts()).toEqual([]);
     expect(env.transport.sent('open')).toEqual([]);
-    expect(field().props.value).toBe('For the notes only');
+    expect(field().props.value).toBe('');
+    expect(within(screen.getByTestId('draft-offer')).getByText('For the notes only')).toBeTruthy();
   });
 
   it('keeps what is written with each recipient, also after leaving the screen', async () => {

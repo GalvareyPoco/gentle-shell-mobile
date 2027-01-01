@@ -1,4 +1,4 @@
-import { ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
+import { chatKey, closedKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
 import type { PickedImage } from '../../conversation/ui/images';
 import type { MachineView } from '../../machines/fleet';
 import { MemoryStorage } from '../../machines/store';
@@ -94,6 +94,7 @@ async function setup({ asks = [], wide = false }: { asks?: string[]; wide?: bool
     };
   };
   const shows = () => ({ sheet: fields().over !== null, names: named(front()), draft: talk.text(front()?.draft ?? NEW_CHAT) });
+  const apart = (id: string, subagent?: string) => talk.text(closedKey(chatKey('box:47471', id, subagent)));
   const closes = async (gone: string) => {
     relay.host.setSessions(relay.host.sessions.filter((entry) => entry.id !== gone));
     await settle();
@@ -111,7 +112,7 @@ async function setup({ asks = [], wide = false }: { asks?: string[]; wide?: bool
       write(`for ${of}`);
     }
   };
-  return { talk, relay, session, sessions, fields, named, write, send, answer, holds, shows, settle, closes, list, moves, draws, drawnAgain, draftsOf, machines, asking, wire };
+  return { talk, apart, relay, session, sessions, fields, named, write, send, answer, holds, shows, settle, closes, list, moves, draws, drawnAgain, draftsOf, machines, asking, wire };
 }
 
 type Env = Awaited<ReturnType<typeof setup>>;
@@ -130,6 +131,7 @@ async function sheetOnB(options?: Parameters<typeof setup>[0]): Promise<Env> {
 }
 
 const ON_A = { sheet: false, names: 'a', draft: 'for a' };
+const NOBODY = { sheet: false, names: 'new', draft: '' };
 const ON_B = { sheet: true, names: 'b', draft: 'for b' };
 
 describe('who is named, which draft it is and where it goes', () => {
@@ -283,21 +285,23 @@ describe('when a session is closed', () => {
     expect(await env.send()).toEqual(['a: for a']);
   });
 
-  it('the one under the sheet: the sheet stays, and closing it leaves what was written in a new session', async () => {
+  it('the one under the sheet: the sheet stays, and closing it leaves the field empty, with what was written kept apart', async () => {
     const env = await sheetOnB();
     await env.closes('a');
     expect(env.shows()).toEqual(ON_B);
     env.talk.choose(null);
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for a' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('a')).toBe('for a');
     expect(says(env)).toMatch(/^This session closed/);
-    expect(await env.send()).toEqual(['new', 'fake-1: for a']);
+    expect(await env.send()).toEqual([]);
   });
 
   it('the one in the sheet, opened over itself: nobody names it any more', async () => {
     const env = await dockOnA();
     env.talk.open(env.session('a'));
     await env.closes('a');
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for a' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('a')).toBe('for a');
   });
 });
 
@@ -489,7 +493,8 @@ describe('leaving the Center', () => {
     const env = await sheetOnB();
     await env.closes('a');
     env.talk.follow(env.machines(), false);
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for a' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('a')).toBe('for a');
     expect(env.talk.snapshot().note?.text).toMatch(/^This session closed/);
   });
 
@@ -538,7 +543,8 @@ describe('while the Center is hidden', () => {
     await env.closes('a');
     env.talk.follow(env.machines(), false);
     env.drawnAgain('phone');
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for a' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('a')).toBe('for a');
     expect(env.talk.snapshot().note?.text).toBe('This session closed.');
   });
 });
@@ -555,7 +561,7 @@ describe('who the field had closes while the window is wide over them', () => {
     expect(env.shows()).toEqual({ ...ON_B, sheet: false });
     await leaves(env);
     expect(env.shows()).toMatchObject({ sheet: false, names: 'new' });
-    expect(env.talk.text(NEW_CHAT)).toContain('for a');
+    expect([env.talk.text(NEW_CHAT), env.apart('a')]).toEqual(['', 'for a']);
     expect(env.talk.snapshot().note?.text).toMatch(/^This session closed/);
   });
 });
@@ -573,11 +579,12 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
   it.each([
     ['closed by hand', (env: Env) => env.talk.close()],
     ['closed by leaving the Center', (env: Env) => env.talk.follow(env.machines(), false)],
-  ])('goes to the new session’s field with why, once (its sheet %s)', async (_, leaves) => {
+  ])('is kept apart from the new session’s field, with why, once (its sheet %s)', async (_, leaves) => {
     const env = await left();
     leaves(env);
     await env.closes('b');
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for b' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('b')).toBe('for b');
     expect(env.talk.snapshot().note).toEqual({ kind: 'info', text: CLOSED });
     env.write('Mine now');
     await env.settle();
@@ -586,7 +593,7 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     expect(await env.send()).toEqual(['new', 'fake-1: Mine now']);
   });
 
-  it('waits there with why while the field is someone else’s, who is not taken for closed', async () => {
+  it('waits apart while the field is someone else’s, who is not taken for closed', async () => {
     const env = await left();
     env.talk.close();
     env.talk.pick(env.session('a'));
@@ -594,10 +601,8 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     expect(env.shows()).toEqual({ sheet: false, names: 'a', draft: '' });
     expect(env.talk.snapshot().note).toBeNull();
     env.talk.pick(env.session('a'));
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for b' });
-    expect(env.talk.why(NEW_CHAT)).toBe(CLOSED);
-    env.talk.whySaid(NEW_CHAT);
-    env.talk.say(null);
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('b')).toBe('for b');
     expect(env.talk.why(NEW_CHAT)).toBe('');
   });
 
@@ -606,7 +611,7 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     await env.talk.chat(env.talk.snapshot().chosen!.draft).attach(async () => ({ images: [PHOTO], files: [], errors: [] }));
     env.talk.close();
     await env.closes('b');
-    expect(env.talk.text(NEW_CHAT)).toBe('for b');
+    expect([env.talk.text(NEW_CHAT), env.apart('b')]).toEqual(['', 'for b']);
     expect(env.talk.images(NEW_CHAT)).toEqual([]);
     expect(env.talk.snapshot().note?.text).toBe(`${CLOSED} Its images and files weren’t kept.`);
   });
@@ -617,7 +622,8 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     env.write('Skip it');
     env.talk.close();
     await env.closes('b');
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'Skip it' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('b', HELPER.id)).toBe('Skip it');
   });
 
   it('waits for the list of a machine that comes back', async () => {
@@ -625,9 +631,9 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     env.talk.close();
     env.list(false);
     await env.closes('b');
-    expect(env.talk.text(NEW_CHAT)).toBe('');
+    expect(env.apart('b')).toBe('');
     env.list(true);
-    expect(env.talk.text(NEW_CHAT)).toBe('for b');
+    expect([env.talk.text(NEW_CHAT), env.apart('b')]).toEqual(['', 'for b']);
   });
 
   it('says nothing when it had been sent, or was erased', async () => {
@@ -656,11 +662,11 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     await env.settle();
     env.talk.close();
     await env.closes('b');
-    expect(env.talk.text(NEW_CHAT)).toBe('');
+    expect(env.apart('b')).toBe('');
     for (const { id } of held) conn.deliver({ type: 'error', session: 'b', id, message: 'gone' });
     await going;
     await env.settle();
-    expect(env.talk.text(NEW_CHAT)).toBe('for b');
+    expect([env.talk.text(NEW_CHAT), env.apart('b')]).toEqual(['', 'for b']);
   });
 
   const reading = () => {
@@ -687,22 +693,20 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
       if (when === 'after') work.dictate('and this');
       await wire.taken();
       await going;
-      expect([env.talk.text(NEW_CHAT), work.draft]).toEqual(['and this', null]);
+      expect([env.talk.text(NEW_CHAT), env.apart('b'), work.draft]).toEqual(['', 'and this', null]);
       expect(env.talk.snapshot().note).toMatchObject({ kind: 'sent' });
-      expect(env.talk.why(NEW_CHAT)).toBe(CLOSED);
       await env.settle();
-      expect(env.talk.text(NEW_CHAT)).toBe('and this');
+      expect(env.apart('b')).toBe('and this');
     });
 
-    it('gives it back after the message when that one did not arrive, with both reasons', async () => {
+    it('gives it back after the message when that one did not arrive, with the reason', async () => {
       const { env, wire, going, work } = await sending();
       await env.closes('b');
       work.dictate('and this');
       await wire.refused();
       await going;
-      expect([env.talk.text(NEW_CHAT), work.draft]).toEqual(['for b\n\nand this', null]);
+      expect([env.talk.text(NEW_CHAT), env.apart('b'), work.draft]).toEqual(['', 'for b\n\nand this', null]);
       expect(env.talk.snapshot().note).toMatchObject({ kind: 'refused', text: expect.stringContaining('gone') });
-      expect(env.talk.snapshot().note?.text).toContain(CLOSED);
     });
 
     it('says that a photo that came meanwhile was not kept', async () => {
@@ -725,7 +729,7 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
       env.talk.chat(b.draft).dictate('and this');
       await wire.taken();
       await going;
-      expect([env.talk.text(NEW_CHAT), env.talk.chat(b.draft).draft]).toEqual(['and this', null]);
+      expect([env.talk.text(NEW_CHAT), env.apart('b'), env.talk.chat(b.draft).draft]).toEqual(['', 'and this', null]);
     });
 
     it('stays its own while the session is there', async () => {
@@ -735,14 +739,14 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
       await going;
       expect([env.talk.text(NEW_CHAT), work.draft?.text]).toEqual(['', 'and this']);
       await env.closes('b');
-      expect([env.talk.text(NEW_CHAT), work.draft]).toEqual(['and this', null]);
+      expect([env.talk.text(NEW_CHAT), env.apart('b'), work.draft]).toEqual(['', 'and this', null]);
     });
   });
 
   it.each([
-    ['starts', 'goOn', 'for b'],
-    ['does not start', 'refused', 'Plan\n\nfor b'],
-  ] as const)('goes to the new session’s field while another one is on its way, and is there when that one %s', async (_, ends, text) => {
+    ['starts', 'goOn', ''],
+    ['does not start', 'refused', 'Plan'],
+  ] as const)('is kept apart while a new session’s message is on its way, and after that one %s', async (_, ends, text) => {
     const env = await left();
     env.talk.close();
     env.write('Plan');
@@ -753,7 +757,8 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     expect(env.talk.text(NEW_CHAT)).toBe('Plan');
     await wire[ends]();
     await going;
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: text });
+    expect(env.shows()).toEqual({ ...NOBODY, draft: text });
+    expect(env.apart('b')).toBe('for b');
     expect(env.wire().filter((line) => line.includes('for b'))).toEqual([]);
   });
 
@@ -764,7 +769,7 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     const attached = work.attach(photo.read);
     env.talk.close();
     await env.closes('b');
-    expect(env.talk.text(NEW_CHAT)).toBe('for b');
+    expect([env.talk.text(NEW_CHAT), env.apart('b')]).toEqual(['', 'for b']);
     expect(env.talk.snapshot().note?.text).toBe(`${CLOSED} Its images and files weren’t kept.`);
     photo.done();
     await attached;
@@ -792,13 +797,15 @@ describe('a draft whose session closes while someone else, or nobody, is chosen'
     await env.closes('b');
     env.relay.host.setSessions([...env.relay.host.sessions, entry]);
     await env.settle();
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for b' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('b')).toBe('for b');
     env.talk.open(env.session('b'));
     expect(env.shows()).toEqual({ sheet: true, names: 'b', draft: '' });
     env.write('for b again');
     env.talk.close();
     await env.closes('b');
-    expect(env.shows()).toEqual({ sheet: false, names: 'new', draft: 'for b\n\nfor b again' });
+    expect(env.shows()).toEqual(NOBODY);
+    expect(env.apart('b')).toBe('for b\n\nfor b again');
   });
 });
 

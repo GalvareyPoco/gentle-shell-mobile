@@ -204,7 +204,7 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   const docked = layout.left !== null;
   const panels = useSidePanels({ layout, prefs, store: sidebars, engram: shownView ? !!shownView.capabilities.engram : undefined });
   const { drawer, closeDrawer, closeAll, show: showSide } = panels;
-  const sessions = useSessionOpening({ source: fleet, tabs: store, shown: !!shown, overlays, closeDrawer });
+  const sessions = useSessionOpening({ source: fleet, tabs: store, destination: center.destination, shown: !!shown, overlays, closeDrawer });
   const { open: openSession, compose: newSession, startIn } = sessions;
   const {
     browser,
@@ -545,8 +545,6 @@ export function Shell({ onScreen, isFocused, layout: layoutStore, browser: brows
   ) : sessions.form ? (
     <NewSessionScreen
       key={sessions.form.key}
-      machineId={sessions.form.machineId}
-      cwd={sessions.form.cwd}
       onHome={sessions.leaveForm}
       onAddMachine={() => onScreen({ name: 'SettingsPage', page: 'remote-access' })}
       onOpened={sessions.started}

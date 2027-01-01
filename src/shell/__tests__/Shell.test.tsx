@@ -21,6 +21,9 @@ describe('new tab', () => {
     await mountShell(env.fleet);
     await pump();
     await fireEvent.press(screen.getByLabelText('New tab'));
+    await pump();
+    await fireEvent.press(screen.getByLabelText('Go to me'));
+    await pump();
     expect(screen.queryByText(/Gentle Shell/)).toBeNull();
     expect(screen.getByRole('radio', { name: 'Workstation' }).props.accessibilityState).toMatchObject({ checked: true });
     await fireEvent.changeText(screen.getByLabelText('First message'), 'Add a footer');

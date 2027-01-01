@@ -21,15 +21,31 @@ export function placeOf(key: string): string {
 
 export const NEW_CHAT = chatKey('center', 'new');
 
+const CLOSED = 'closed';
+const CLOSED_START = `["${CLOSED}",`;
+
+export const closedKey = (draft: string): string => chatKey(CLOSED, draft);
+
+const isClosed = (key: string): boolean => key.startsWith(CLOSED_START);
+
+function subjectOf(key: string): string {
+  try {
+    const [of, id] = JSON.parse(key) as string[];
+    if (of === CLOSED) return subjectOf(id!);
+    return of!.startsWith('["') ? of! : key;
+  } catch {
+    return key;
+  }
+}
+
 export function conversationOf(key: string): { machine: string; sessionId: string } | null {
   const [machine, sessionId] = JSON.parse(key) as [string, unknown];
-  return key === NEW_CHAT || machine.startsWith('["') || typeof sessionId !== 'string' ? null : { machine, sessionId };
+  return key === NEW_CHAT || machine === CLOSED || machine.startsWith('["') || typeof sessionId !== 'string' ? null : { machine, sessionId };
 }
 
 function sessionOf(key: string): { machine: string; sessionId: string } | null {
   try {
-    const [of] = JSON.parse(key) as string[];
-    return conversationOf(of!.startsWith('["') ? of! : key);
+    return isClosed(key) ? null : conversationOf(subjectOf(key));
   } catch {
     return null;
   }
@@ -274,9 +290,9 @@ export class ChatWork<I = unknown> {
     this.clear();
     for (const file of files) file.remove();
     if (!text && !(saysLost && lost)) return { lost };
-    const heir = this.chat(to);
-    heir.giveBack({ text, images: [], notes: saysLost && lost ? [...notes, t('native.center.attached_lost')] : notes });
-    if (maybeSent) this.store.change(to, { maybeSent });
+    const heir = this.chat(text || !isClosed(to) ? to : NEW_CHAT);
+    heir.giveBack({ text, images: [], notes: lost && (saysLost || isClosed(to)) ? [...notes, t('native.center.attached_lost')] : notes });
+    if (maybeSent) this.store.change(heir.key, { maybeSent });
     heir.sayWhy();
     return { lost };
   }
@@ -299,11 +315,11 @@ export class ChatWorks<I = unknown> {
   private readonly works = new Map<string, ChatWork<I>>();
   private readonly store: DraftStore<I>;
   private readonly listeners = new Set<() => void>();
-  private kept: readonly (Kept & { machine: string })[] = [];
+  private before: ReadonlySet<string> = new Set();
   private loading: Promise<void> | null = null;
 
   constructor(options: DraftStoreOptions) {
-    this.store = new DraftStore<I>(options);
+    this.store = new DraftStore<I>({ ...options, subjectOf, lasts: isClosed });
   }
 
   get loaded(): boolean {
@@ -312,22 +328,39 @@ export class ChatWorks<I = unknown> {
 
   load(): Promise<void> {
     this.loading ??= this.store.load().then(() => {
-      this.kept = this.store.written().flatMap((key) => {
-        const of = sessionOf(key);
-        return of ? [{ key, ...of }] : [];
-      });
+      this.before = new Set(this.store.written());
       this.works.forEach((work) => work.sayWhy());
     });
     return this.loading;
   }
 
   keptFor({ host, port }: Place): readonly Kept[] {
-    return this.kept.filter(({ machine }) => machine === `${host}:${port}`);
+    return this.store.written().flatMap((key) => {
+      const of = sessionOf(key);
+      return of?.machine === `${host}:${port}` && (this.before.has(key) || this.store.titleOf(key) !== undefined) ? [{ key, sessionId: of.sessionId }] : [];
+    });
   }
 
   onCame(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  onClosed = (listener: () => void): (() => void) => this.store.subscribeAll(listener);
+
+  firstClosed = (): string | null => this.store.keys().find(isClosed) ?? null;
+
+  titled(session: string, title: string): void {
+    this.store.titled(session, title);
+  }
+
+  titleOf(draft: string): string | undefined {
+    return this.store.titleOf(draft);
+  }
+
+  restore(closed: string): void {
+    const field = this.chat(NEW_CHAT);
+    if (!field.draft?.text.trim() && !field.attached) this.chat(closed).close(NEW_CHAT);
   }
 
   get sending(): boolean {

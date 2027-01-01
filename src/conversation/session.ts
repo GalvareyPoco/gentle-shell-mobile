@@ -24,6 +24,7 @@ import {
   startShell,
   userOf,
 } from './transcript';
+import { turnKeeperOf } from './turns';
 import type { AnswerPayload, CommandOutputItem, NoticeTone, OutgoingImage, QueuedMessage, TranscriptState } from './types';
 
 export type ConversationStatus = 'idle' | 'attaching' | 'live' | 'reconnecting' | 'ended';
@@ -96,6 +97,7 @@ export class ConversationSession {
   private sessionFile: string | null = null;
   private restarted: { settled: boolean } | null = null;
   private endStop: (() => void) | null = null;
+  private stopping = false;
 
   constructor(options: ConversationSessionOptions) {
     this.relay = options.relay;
@@ -169,6 +171,7 @@ export class ConversationSession {
     if (!this.started) return;
     this.started = false;
     this.awayAt ??= this.clock.now();
+    this.keepTurn(this.awayAt);
     const suspended = this.suspended;
     this.suspended = false;
     this.attachment++;
@@ -215,9 +218,9 @@ export class ConversationSession {
     sent.then(
       (record) => {
         if (this.activeShell === key) this.activeShell = null;
-        const data = (record.data ?? {}) as { exitCode?: unknown; output?: unknown };
+        const data = (record.data ?? {}) as { exitCode?: unknown; output?: unknown; cancelled?: unknown };
         const code = typeof data.exitCode === 'number' ? data.exitCode : null;
-        this.setTranscript(finishShell(this._view.transcript, key, code, typeof data.output === 'string' ? data.output : null));
+        this.setTranscript(finishShell(this._view.transcript, key, code, typeof data.output === 'string' ? data.output : null, data.cancelled === true));
       },
       (error: unknown) => {
         if (this.activeShell === key) this.activeShell = null;
@@ -264,6 +267,7 @@ export class ConversationSession {
 
   abort(): Promise<RelayMessage> {
     const sent = this.command({ type: 'abort' });
+    this.stopping = this._view.transcript.agent.working;
     this.endStop?.();
     const cancelled = new Set<string>();
     const off = this.subscribe(() => cancel());
@@ -279,7 +283,11 @@ export class ConversationSession {
     };
     this.endStop = end;
     cancel();
-    sent.then(end, (error: unknown) => void (notDone(error) && end()));
+    sent.then(end, (error: unknown) => {
+      if (!notDone(error)) return;
+      this.stopping = false;
+      end();
+    });
     return sent;
   }
 
@@ -436,13 +444,23 @@ export class ConversationSession {
     );
   }
 
+  private keepTurn(awayAt: number): void {
+    const { loaded, agent } = this._view.transcript;
+    if (!loaded) return;
+    const keeper = turnKeeperOf(this.relay, this.session);
+    if (agent.working && agent.startedAt !== null && this._view.status !== 'ended') keeper.keep(this.relay, this.session, agent.startedAt, awayAt);
+    else keeper.forget();
+  }
+
   private turnSince(): number | null {
     const { working, startedAt } = this._view.transcript.agent;
+    const left = working && startedAt !== null ? { startedAt, awayAt: this.awayAt, watched: false } : turnKeeperOf(this.relay, this.session).kept;
     const entry = this.relay.sessions?.find(({ id }) => id === this.session);
-    const since = entry?.state === 'working' ? Number(entry.since) : NaN;
+    const waits = entry?.state === 'waiting';
+    const since = waits || entry?.state === 'working' ? Number(entry.since) : NaN;
     const listed = since > 0 && since <= this.clock.now() ? since : null;
-    const sameTurn = working && startedAt !== null && (this.awayAt === null || listed === null || listed <= this.awayAt);
-    return sameTurn ? startedAt : listed;
+    const sameTurn = left !== null && (waits || left.watched || left.awayAt === null || listed === null || listed <= left.awayAt);
+    return sameTurn ? left.startedAt : listed;
   }
 
   private detachNow(): void {
@@ -493,7 +511,9 @@ export class ConversationSession {
         this.snapshotted = true;
         this.requests.forgetRun();
         let transcript = loadSnapshot(message, { now: this.clock.now(), previous: this._view.transcript, since: this.turnSince() });
+        turnKeeperOf(this.relay, this.session).forget();
         this.awayAt = null;
+        this.stopping &&= transcript.agent.working;
         if (this.dropped) {
           this.dropped = false;
           transcript = addNotice(transcript, 'warn', t('session.events.record_dropped'));
@@ -526,7 +546,9 @@ export class ConversationSession {
         } else {
           this.trackPhotos(record);
           if (record.type === 'agent_start') this.requests.runBegan();
-          this.setTranscript(applyRecord(this._view.transcript, record, this.clock.now()));
+          const settles = record.type === 'agent_settled';
+          this.setTranscript(applyRecord(this._view.transcript, settles && this.stopping ? { ...record, aborted: true } : record, this.clock.now()));
+          if (settles) this.stopping = false;
           this.paging.settled();
         }
         return;

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
 
-import { NEW_CHAT } from '../../conversation/chatWork';
+import { closedKey, NEW_CHAT } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
 import { MachineStore, MemoryStorage } from '../../machines/store';
@@ -167,12 +167,12 @@ describe('what 0.1.5 left stored', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/the app closed.*Check the conversation before sending it again/);
   });
 
-  it('is written the same way', async () => {
+  it('is written the same way, with its session’s title', async () => {
     const env = await shell();
     await type('To be stored');
     await env.show(env.docs);
     const saved = JSON.parse(mockStored.get(DRAFTS)!) as { key: string }[];
-    expect(saved.find(({ key }) => key === box(env.first))).toEqual({ key: box(env.first), text: 'To be stored', editedAt: expect.any(Number) });
+    expect(saved.find(({ key }) => key === box(env.first))).toEqual({ key: box(env.first), text: 'To be stored', title: `The ${env.first}`, editedAt: expect.any(Number) });
   });
 
   it('keeps aside what the Command center has on its way, until it is taken', async () => {
@@ -182,7 +182,7 @@ describe('what 0.1.5 left stored', () => {
     await type('Carry on', field());
     await press('Send');
     const aside = () => (JSON.parse(mockStored.get(DRAFTS)!) as { key: string; text: string }[]).find(({ key }) => key === JSON.stringify(['center', 'out']));
-    expect(JSON.parse(aside()!.text)).toEqual([{ text: 'Carry on', draft: box(env.first) }]);
+    expect(JSON.parse(aside()!.text)).toEqual([{ text: 'Carry on', draft: box(env.first), title: `The ${env.first}` }]);
     await answer(true);
     expect(aside()).toBeUndefined();
   });
@@ -466,13 +466,14 @@ describe('a warning in the Command center', () => {
 });
 
 describe('a session that closes', () => {
-  it('chosen in the Command center: its text goes to the field with nobody chosen, once', async () => {
+  it('chosen in the Command center: its text is kept apart from the field, with nobody chosen', async () => {
     const env = await shell();
     await env.choose(env.first);
     await type('Keep me', field());
     await act(async () => env.host.setSessions(env.host.sessions.filter(({ id }) => id !== env.first)));
     await pump();
-    expect(field().props.value).toBe('Keep me');
+    expect(field().props.value).toBe('');
+    expect(appChats().chat(closedKey(box(env.first))).draft?.text).toBe('Keep me');
     expect(screen.getByTestId('center-note')).toHaveTextContent(/This session closed/);
     expect(env.sent()).toEqual([]);
   });

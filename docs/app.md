@@ -231,13 +231,16 @@ xcrun simctl launch booted com.gentlemobile.app
   (`stop-beside`); the cost gives it its place.
 - A failed session says why over its conversation (`failureReason` in
   `shell/sidebar.ts`, `FailureNotice.tsx`), with Retry beside the person's
-  last message: it is sent again once, on the tap only. There is no Retry
+  last message: it is sent again on the tap only, once per failure
+  (`conversation/retries.ts`): it stays off wherever that failure shows until
+  the list says that the session failed again after it. There is no Retry
   while the agent works or asks, nor when that message had pictures or isn't
   known.
 - `src/conversation/`: a session's conversation: the transcript model and
   `ConversationSession` (pure TypeScript), and the screen in `ui/`
   (transcript, composer, questions, folder picker); see its README. Edit,
-  Stop and Send now keep the photos of a queued message
+  Stop and Send now keep the photos of a queued message; with a question open
+  Send now asks first, as it cancels it
   (`queuedPhotos.ts`, in memory only: Pi lists its queue as text), and the
   composer says so when a message came from another device or before the
   app restarted. A queued message whose answer is lost is not put back if
@@ -407,9 +410,19 @@ counts as finished unseen until it is shown.
   starts a session in that folder and sends the text as its first message;
   with a session chosen it writes there without opening it. The chip's sheet
   has the sessions within reach, the known workspaces and "Choose a folder"
-  (the New session form, with the same text; its "Open here" stays in view
+  (the New session form, with the same text and folder; its "Open here" stays in view
   under the folders while the rest scrolls). Choosing the same session again
   leaves nobody chosen.
+- Where the next session goes has one owner (`state/destination.ts`, stored),
+  for this field and for New session. What the person chose holds through
+  folding, leaving and a restart until they choose another, also after a
+  session starts there. Before any choice it is the folder of the latest
+  session, held from the first time it is shown. Only a removed machine gives
+  way to that default.
+- A draft whose session disappears is kept apart (`closedKey` in
+  `chatWork.ts`) and offered over the new session's field and in New session
+  ("Draft of <title>", `DraftOffer.tsx`), one at a time, until Restore or
+  Discard. It restores only into an empty field: two texts are never joined.
 - What is written stays with each recipient, in the conversation's drafts
   (`conversation/chatWork.ts`), so a session's own composer has the same text.
   It leaves the field when the machine confirms. The host takes a message
@@ -424,6 +437,10 @@ counts as finished unseen until it is shown.
   that session's, so sending it again starts no other), or its machine was lost
   before it said. Lines that start with `!` are left to the
   session's own screen.
+- A session that waits for the person says "needs you" over the composer, and
+  its turn's clock keeps its start also after a visit to the Center
+  (`conversation/turns.ts`). A step, a command or a reply the person stopped
+  says "Stopped", in grey; the agent's own failure stays "Failed".
 - The field dictates and attaches with the composer's own pieces
   (`extras.tsx`, over `useAttaching`, `useComposerDraft` and `useDictation`).
   What is attached or dictated is for who the field names when it is asked for
@@ -633,7 +650,7 @@ bottom.
   and it closes when none is left. Closing it gives the field at the bottom
   back to who it wrote to, with what was written there; what was written in the
   sheet is there when it opens again, and when its session closes meanwhile it
-  goes to the field of a new session, which says that the session closed and
+  is offered apart, and a line says that the session closed and
   whether what was attached was lost. What was added while its message was on
   its way (a photo, a dictation) goes there when that send ends. Going to a conversation with it open
   closes it in the same way. It is still open, with what was written, when
@@ -742,11 +759,11 @@ bottom tab bar.
   - The shown tab: the session's conversation (`src/screens/
     SessionScreen.tsx`), or the new tab (`src/screens/NewSessionScreen.tsx`:
     the title on one line, the machine, a first message that waits in the
-    new session's composer, the folder). Asked for beside a shown session
+    new session's composer, the folder, which is the Center's own). Asked for beside a shown session
     ("+", Agent at the wide sidebar's foot, New agent tab) it starts on
     that session's machine and folder, and for a remembered workspace with
-    no sessions in its folder; a folder that can't be read, another machine
-    picked, a machine's own "+" and the home's "Choose a folder" start at
+    no sessions in its folder; a folder its machine can't read, another machine
+    picked and a machine's own "+" start at
     `~`. Its text is the one written in the Command center for a new session.
   - `Drawer.tsx`: both drawers open by a swipe in from the screen's edge
     or a sideways swipe on the title bar (rightward: the left drawer,
@@ -2051,10 +2068,10 @@ reference, for looks and behavior. What stays different, and why:
   its chip.
 - Bots: replies (`bot_assignment_reply_append`) have no desktop counterpart
   (the desktop never sends one; their ids stay 32 random hex digits).
-  Submission ids follow the desktop: `desktop-<16 hex>-bot-<n>`. A tap on
-  an assignment starts it (`bot_assignment_start`, "starting" until the run
-  comes back) or opens its delivered session when the screen is given
-  `onOpenSession`.
+  Submission ids follow the desktop: `desktop-<16 hex>-bot-<n>`. On the
+  desktop a click on a queued assignment's row starts it; here the card only
+  opens a delivered session, and Start now starts it (`bot_assignment_start`,
+  "starting" until the run comes back).
 - Not yet re-checked rule by rule against the desktop: the markdown parser
   (`src/markdown`), the generative UI kinds'
   drawings (`src/genui`, see its README), and the Changes sheet's layout

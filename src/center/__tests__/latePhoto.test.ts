@@ -1,4 +1,4 @@
-import { chatKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
+import { chatKey, closedKey, ChatWorks, NEW_CHAT } from '../../conversation/chatWork';
 import { AttachedFile } from '../../conversation/files';
 import type { PickedImage } from '../../conversation/ui/images';
 import type { MachineView } from '../../machines/fleet';
@@ -85,12 +85,12 @@ describe('a photo asked from the gallery before Send, that comes once the messag
     expect([env.work.draft, env.work.attaching, env.talk.snapshot().note]).toEqual([null, false, null]);
   });
 
-  it('is as what was dictated then, whose words go to the new session’s field', async () => {
+  it('is as what was dictated then, whose words are kept apart', async () => {
     const env = await sent();
     env.choose(null);
     env.lists('b');
     env.work.dictate('and this');
-    expect([env.work.draft, env.talk.text(NEW_CHAT)]).toEqual([null, 'and this']);
+    expect([env.work.draft, env.talk.text(NEW_CHAT), env.talk.text(closedKey(A))]).toEqual([null, '', 'and this']);
     expect(env.talk.snapshot().note?.text).toBe(CLOSED);
   });
 

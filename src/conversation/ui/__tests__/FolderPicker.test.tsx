@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ScrollView } from 'react-native';
 
+import { RelayRequestError } from '../../../relay/errors';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { FolderPicker } from '../FolderPicker';
 import { breadcrumb, joinPath, parentPath } from '../paths';
@@ -90,6 +91,18 @@ describe('FolderPicker', () => {
     expect(browse.mock.calls).toEqual([['/gone'], ['~']]);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByLabelText('Open a session in me')).toBeTruthy();
+  });
+
+  it('stays on the folder given, with why, when its machine doesn’t answer, and reads it on Try again', async () => {
+    const browse = jest.fn(async (path: string) => ({ path, entries: [] }));
+    browse.mockRejectedValueOnce(new RelayRequestError('no answer', 'timeout'));
+    await render(<FolderPicker relay={{ browse, open: async () => 's' }} machineName="Workstation" start="/home/me/shop" onOpened={() => undefined} />);
+    await pump();
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't read the folder: no answer");
+    await fireEvent.press(screen.getByRole('button', { name: 'Try again' }));
+    await pump();
+    expect(browse.mock.calls).toEqual([['/home/me/shop'], ['/home/me/shop']]);
+    expect(screen.getByLabelText('Open a session in shop')).toBeTruthy();
   });
 
   it('keeps the current folder of a deep path in view: the path scrolls to its end as it changes', async () => {

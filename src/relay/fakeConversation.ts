@@ -396,7 +396,12 @@ export class FakeConversation {
       this.streaming = null;
     }
     if (this.runningCall) {
-      this.options.emit({ type: 'tool_execution_end', toolCallId: this.runningCall, toolName: 'bash', result: { content: [{ type: 'text', text: 'Aborted' }] }, isError: true });
+      const content = [{ type: 'text', text: 'Command aborted' }];
+      this.options.emit({ type: 'tool_execution_end', toolCallId: this.runningCall, toolName: 'bash', result: { content }, isError: true });
+      const message = { role: 'assistant', content: [], stopReason: 'aborted' };
+      this.messages.push({ role: 'toolResult', toolCallId: this.runningCall, toolName: 'bash', content, isError: true }, message);
+      this.options.emit({ type: 'message_start', message: { role: 'assistant', content: [] } });
+      this.options.emit({ type: 'message_end', message });
       this.runningCall = null;
     }
     if (this.steering.length || this.followUps.length) {
@@ -405,7 +410,7 @@ export class FakeConversation {
       this.options.emit({ type: 'queue_update', steering: [], followUp: [] });
     }
     this.options.emit({ type: 'agent_end', messages: [] });
-    this.options.emit({ type: 'agent_settled' });
+    this.options.emit({ type: 'agent_settled', aborted: true });
     this.finish();
   }
 

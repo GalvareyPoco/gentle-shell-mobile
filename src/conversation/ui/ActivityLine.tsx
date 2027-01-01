@@ -5,6 +5,7 @@ import { useT } from '../../i18n';
 import { colors, type, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { Separator } from '../../theme/live';
+import { workColor, workWord } from '../../ui/states';
 import { clock } from '../display';
 import { messageLine } from '../files';
 import { useNow } from './hooks';
@@ -13,6 +14,7 @@ import { themed, useTheme } from '../../theme/store';
 
 export interface ActivityLineProps {
   working: boolean;
+  waits?: boolean;
   stopping: boolean;
   startedAt: number | null;
   phase: string | null;
@@ -26,12 +28,12 @@ export interface ActivityLineProps {
 export const TINY = 420;
 const LINE = 24;
 
-export function ActivityLine({ working, stopping, startedAt, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
+export function ActivityLine({ working, waits = false, stopping, startedAt, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
   useTheme();
   const t = useT();
   const now = useNow(1000, working && startedAt != null);
   if (!working && !queued && !status) return null;
-  const word = stopping ? t('session.activity.stopping') : phase ? `${phase}…` : t('session.activity.working');
+  const word = stopping ? t('session.activity.stopping') : waits ? `${workWord(t, 'needs')}…` : phase ? `${phase}…` : t('session.activity.working');
   return (
     <View testID="activity-row" style={styles.line}>
       <View testID="activity-now" style={styles.left}>
@@ -42,7 +44,7 @@ export function ActivityLine({ working, stopping, startedAt, phase, tool, queued
             </View>
             <View testID="activity-word" style={styles.piece}>
               <Separator />
-              <Text numberOfLines={1} style={[styles.phase, stopping && { color: colors.muted }]}>{`✿ ${word}`}</Text>
+              <Text numberOfLines={1} style={[styles.phase, stopping ? { color: colors.muted } : waits && { color: workColor('needs') }]}>{`✿ ${word}`}</Text>
             </View>
             {tool ? (
               <View testID="activity-tool" style={[styles.piece, styles.rest]}>

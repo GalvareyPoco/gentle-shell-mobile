@@ -2,6 +2,7 @@ import { t } from '../i18n';
 import { wholePage } from './history';
 import { queueOn, queueOnSnapshot } from './queue';
 import type {
+  AssistantItem,
   CommandOutputItem,
   Block,
   Item,
@@ -11,6 +12,7 @@ import type {
   QuestionKind,
   QuestionOption,
   ToolItem,
+  ToolStatus,
   TranscriptImage,
   TranscriptState,
   Usage,
@@ -74,6 +76,30 @@ function assistantError(message: Rec): string | null {
   if (message.stopReason === 'aborted') return t('native.transcript.aborted');
   return null;
 }
+
+const wasStopped = (message: Rec): boolean => message.stopReason === 'aborted';
+
+const endOf = (message: Rec): Pick<AssistantItem, 'error' | 'stopped'> => ({ error: assistantError(message), ...(wasStopped(message) ? { stopped: true } : {}) });
+
+const CUT = /(?:^|\n)(?:(?:Command |Operation )?aborted|\[Request interrupted by user[^\]\n]*\])$/i;
+
+const wasCut = (output: string): boolean => CUT.test(output.trimEnd());
+
+function inStoppedTurn(messages: readonly Rec[]): boolean[] {
+  const stopped = new Array<boolean>(messages.length).fill(false);
+  let now = false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const { role } = messages[i];
+    if (role === 'user') now = false;
+    else if (role === 'assistant' && wasStopped(messages[i])) now = true;
+    stopped[i] = now;
+  }
+  return stopped;
+}
+
+const endedAs = (isError: boolean, output: string, stopped: boolean): ToolStatus => (!isError ? 'done' : stopped && wasCut(output) ? 'stopped' : 'failed');
+
+const shellStatus = (exitCode: number | null, cancelled: boolean): ToolStatus => (cancelled ? 'stopped' : exitCode === 0 ? 'done' : 'failed');
 
 export function isAgentWake(text: string): boolean {
   if (!text.startsWith(AGENT_WAKE)) return false;
@@ -239,6 +265,7 @@ export function windowOf(
       }
     }
   }
+  const stopped = inStoppedTurn(messages);
   for (const [i, m] of messages.entries()) {
     index = i;
     switch (m.role) {
@@ -248,7 +275,7 @@ export function windowOf(
         break;
       }
       case 'assistant': {
-        items.push({ kind: 'assistant', key: key('assistant'), blocks: blocksOf(m.content), streaming: false, error: assistantError(m) });
+        items.push({ kind: 'assistant', key: key('assistant'), blocks: blocksOf(m.content), streaming: false, ...endOf(m) });
         for (const [b, raw] of (Array.isArray(m.content) ? m.content : []).entries()) {
           const block = rec(raw);
           if (block.type !== 'toolCall') continue;
@@ -265,7 +292,7 @@ export function windowOf(
             callId,
             name: str(block.name),
             args: rec(block.arguments),
-            status: result ? (result.isError === true ? 'failed' : 'done') : i === open ? 'running' : 'failed',
+            status: result ? endedAs(result.isError === true, textOf(result.content), stopped[i]) : i === open ? 'running' : stopped[i] ? 'stopped' : 'failed',
             output: result ? textOf(result.content) : '',
             images: result ? imagesOf(result.content) : [],
             details: result?.details ?? null,
@@ -287,7 +314,7 @@ export function windowOf(
           callId,
           name: str(m.toolName),
           args: {},
-          status: m.isError === true ? 'failed' : 'done',
+          status: endedAs(m.isError === true, textOf(m.content), stopped[i]),
           output: textOf(m.content),
           images: imagesOf(m.content),
           details: m.details ?? null,
@@ -297,7 +324,7 @@ export function windowOf(
       }
       case 'bashExecution': {
         const exitCode = num(m.exitCode);
-        items.push({ kind: 'shell', key: key('shell'), command: str(m.command), output: str(m.output), exitCode, status: exitCode === 0 ? 'done' : 'failed' });
+        items.push({ kind: 'shell', key: key('shell'), command: str(m.command), output: str(m.output), exitCode, status: shellStatus(exitCode, m.cancelled === true) });
         break;
       }
       case 'compactionSummary': {
@@ -375,10 +402,21 @@ class Draft {
     this.streamKey = null;
   }
 
-  settleTools(): void {
+  settleTools(aborted: boolean): void {
+    const stopped = this.stopTurn(aborted);
     this.items.forEach((item, ix) => {
-      if (item.kind === 'tool' && item.status === 'running') this.replace(ix, { ...item, status: 'failed' });
+      if (item.kind === 'tool' && item.status === 'running') this.replace(ix, { ...item, status: stopped ? 'stopped' : 'failed' });
     });
+  }
+
+  stopTurn(aborted: boolean): boolean {
+    const from = this.indexOf((item) => item.kind === 'user') + 1;
+    const turn = this.items.slice(from);
+    if (!aborted && !turn.some((item) => item.kind === 'assistant' && item.stopped)) return false;
+    turn.forEach((item, i) => {
+      if (item.kind === 'tool' && item.status === 'failed' && wasCut(item.output)) this.replace(from + i, { ...item, status: 'stopped' });
+    });
+    return true;
   }
 
   notice(tone: NoticeTone, text: string): void {
@@ -444,7 +482,7 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
       break;
     case 'agent_settled':
       d.closeStream();
-      d.settleTools();
+      d.settleTools(r.aborted === true);
       agent = { ...agent, working: false, startedAt: null, queue: queueOn(agent.queue, r) };
       break;
     case 'message_start': {
@@ -480,8 +518,9 @@ export function applyRecord(state: TranscriptState, record: unknown, now: number
         const ix = d.stream();
         const item = d.items[ix];
         if (item?.kind !== 'assistant') break;
-        d.replace(ix, { ...item, blocks: blocksOf(m.content), streaming: false, error: assistantError(m) });
+        d.replace(ix, { ...item, blocks: blocksOf(m.content), streaming: false, ...endOf(m) });
         d.streamKey = null;
+        d.stopTurn(false);
         lastUsage = usageOf(m.usage) ?? lastUsage;
       }
       break;
@@ -610,11 +649,11 @@ export function shellOutput(state: TranscriptState, key: string, delta: string):
   });
 }
 
-export function finishShell(state: TranscriptState, key: string, exitCode: number | null, finalOutput: string | null): TranscriptState {
+export function finishShell(state: TranscriptState, key: string, exitCode: number | null, finalOutput: string | null, cancelled = false): TranscriptState {
   return mapShell(state, key, (item) => ({
     ...item,
     exitCode,
-    status: exitCode === 0 ? 'done' : 'failed',
+    status: shellStatus(exitCode, cancelled),
     output: item.output || finalOutput || '',
   }));
 }

@@ -196,7 +196,7 @@ describe('a message on its way', () => {
     expect(note()).toHaveTextContent('This session closed. Its images and files weren’t kept.');
   });
 
-  it('gets words dictated in its own chat: when that closed, they come to the new session’s field', async () => {
+  it('gets words dictated in its own chat: when that closed, they are offered apart from the field', async () => {
     const env = await open();
     await writeTo(/^Fix the form/);
     const arrives = holdsPrompts(env);
@@ -213,7 +213,8 @@ describe('a message on its way', () => {
     expect(draft(FORM)?.text).toBe('and the button');
     await arrives();
     expect(draft(FORM)).toBeNull();
-    expect(text(dock)).toBe('and the button');
+    expect(text(dock)).toBe('');
+    expect(within(screen.getByTestId('draft-offer')).getByText('and the button')).toBeTruthy();
   });
 });
 

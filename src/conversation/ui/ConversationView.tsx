@@ -14,6 +14,7 @@ import { modelWithoutImages } from '../../controls/controls';
 import { useSessionControls } from '../../controls/useSessionControls';
 import { card, colors, radius, space, type } from '../../theme';
 import { Notice } from '../../ui/common';
+import { ConfirmSheet } from '../../ui/ConfirmSheet';
 import { Copyable, HeldText } from '../../ui/Copyable';
 import { SignInContext } from '../../shell/SignInContext';
 import { useCovered } from '../../ui/covers';
@@ -27,6 +28,7 @@ import { saveIn, sendWithFiles, type AttachedFile } from '../files';
 import { retainConversation } from '../follow';
 import { systemClock } from '../../relay/clock';
 import type { ConversationRelay } from '../relayPort';
+import { retryOf } from '../retries';
 import { planProgress, selectPlan } from '../plan';
 import { liveRun, liveTitle } from '../steps';
 import { selectSurfaces, SurfaceSends } from '../surfaces';
@@ -166,7 +168,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
     };
   }, [session, sends]);
 
-  const turn = useMemo(() => ({ startedAt: agent.startedAt }), [agent.startedAt]);
+  const turn = useMemo(() => ({ startedAt: agent.startedAt, waits }), [agent.startedAt, waits]);
   const { todoStyle, hideThinking } = useStyle();
   const activity = useMemo(() => {
     const run = liveRun(transcript.items, !hideThinking, working);
@@ -190,6 +192,10 @@ export function ConversationView({ relay, sessionId, title, machineName, session
   const pendingFor = useMemo(() => (machineId ? { machineId, sessionId } : undefined), [machineId, sessionId]);
   const retryable = useMemo(() => messageToRetry(transcript.items), [transcript.items]);
   const queue = usePromptQueue(session, work, draftsLoaded);
+
+  const [asksSendNow, setAsksSendNow] = useState(false);
+  const cancelsQuestion = waits && working && !queue.stopping && queue.rows.length > 0;
+  if (asksSendNow && !cancelsQuestion) setAsksSendNow(false);
 
   const post = async (message: string, images: readonly PickedImage[]): Promise<Taken> => {
     const release = retainConversation(relay, session);
@@ -251,6 +257,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     key={`${sessionError}/${retryable?.key ?? ''}`}
                     why={sessionError}
                     message={working || waits ? null : (retryable?.text ?? null)}
+                    once={retryOf(relay, sessionId)}
                     disabled={offline || !transcript.loaded || view.restarting}
                     onRetry={async (message) => void (await post(message, []))}
                   />
@@ -326,6 +333,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                     <QueueRows queue={queue.rows} disabled={queue.stopping || offline || queue.editing} collapse={collapse} onEdit={(i) => void queue.edit(i).then((back) => back && input.current?.focus())} />
                     <ActivityLine
                       working={working}
+                      waits={waits}
                       stopping={queue.stopping}
                       startedAt={agent.startedAt}
                       phase={activity.phase}
@@ -342,7 +350,7 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                           <StatusIcons icons={icons} onOpen={openSheet} />
                         )
                       }
-                      onSendNow={() => void queue.sendNow()}
+                      onSendNow={() => (waits ? setAsksSendNow(true) : void queue.sendNow())}
                     />
                   </View>
                   {view.restarting ? (
@@ -377,6 +385,18 @@ export function ConversationView({ relay, sessionId, title, machineName, session
                   />
                 </View>
               )}
+              {asksSendNow ? (
+                <ConfirmSheet
+                  title={t('native.conversation.send_now_title')}
+                  body={t('native.conversation.send_now_cancels')}
+                  confirm={t('session.activity.send_now')}
+                  onConfirm={() => {
+                    setAsksSendNow(false);
+                    void queue.sendNow();
+                  }}
+                  onCancel={() => setAsksSendNow(false)}
+                />
+              ) : null}
               {shownSheet && !ended ? <ControlSheet kind={shownSheet} controls={controls} state={controlsState} agent={agent} lastUsage={transcript.lastUsage} next={nextModel} runsOn={live?.agent} onSignIn={signIn} onClose={closeSheet} /> : null}
             </Animated.View>
             </View>

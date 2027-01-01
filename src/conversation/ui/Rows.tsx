@@ -8,6 +8,7 @@ import { Glyph } from '../../theme/Glyph';
 import { AnswerText } from '../../ui/Copyable';
 import { Appear } from '../../ui/motion';
 import { Reading } from '../../ui/Reading';
+import { stateTitle, stoppedTitle } from '../../ui/states';
 import type { AssistantItem, CommandOutputItem, CustomItem, Item, NoticeTone, ShellItem, ToolItem } from '../types';
 import { liveBlock, ThinkingContext, thoughtId, TurnContext } from './hooks';
 import type { DisplayRow } from './layout';
@@ -62,7 +63,7 @@ function StepOrSurface({ item }: { item: ToolItem | ShellItem | CustomItem }) {
 function AssistantColumn({ item, underLive }: { item: AssistantItem; underLive: boolean }) {
   useTheme();
   const t = useT();
-  const { startedAt } = useContext(TurnContext);
+  const { startedAt, waits } = useContext(TurnContext);
   const showThinking = useContext(ThinkingContext);
   const live = liveBlock(item);
   let thinkingLive = false;
@@ -95,8 +96,8 @@ function AssistantColumn({ item, underLive }: { item: AssistantItem; underLive: 
     <View style={styles.column}>
       {item.streaming ? <View style={styles.petal} /> : null}
       {parts}
-      {item.streaming && !thinkingLive && !underLive ? <WorkingIndicator label={t('session.view.working')} since={startedAt} /> : null}
-      {item.error ? <Reading><NoticeCard tone="bad" text={item.error} /></Reading> : null}
+      {item.streaming && !thinkingLive && !underLive ? <WorkingIndicator label={waits ? stateTitle(t, 'needs') : t('session.view.working')} since={startedAt} /> : null}
+      {item.error ? <Reading>{item.stopped ? <NoticeCard tone="info" text={stoppedTitle(t)} /> : <NoticeCard tone="bad" text={item.error} />}</Reading> : null}
     </View>
   );
   return item.streaming ? <Reading>{column}</Reading> : column;

@@ -113,12 +113,29 @@ async function bot(flags = {}, before?: (env: Awaited<ReturnType<typeof toolsFle
 }
 
 const TAG_RELEASE = 'fedcba9876543210';
+const start = async () => {
+  await fireEvent.press(screen.getByLabelText('Start now: Tag the release'));
+  await pump();
+};
 
 describe('BotScreen: starting assignments (features/bots/assignments.rs, workspace/sidebars/bots.rs `activate_assignment` 917-944, remote/machines.rs `request_assignment_run` 1203-1244)', () => {
-  it('a tap starts a queued assignment: "starting" until the server answers its run, then what its session does', async () => {
-    const env = await bot({}, (e) => (e.host.tools.bots.holdStarts = true));
+  it('a tap on a queued one’s card starts nothing; only its button does, and it names the work', async () => {
+    const env = await bot();
+    await fireEvent.press(screen.getByText('Tag the release'));
     await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
     await pump();
+    expect(env.sent('bot_assignment_start')).toEqual([]);
+    expect(env.opened).toEqual([]);
+    expect(screen.getByLabelText('Tag the release, queued')).toBeTruthy();
+    expect(screen.getAllByText('Start now')).toHaveLength(1);
+    await start();
+    expect(env.sent('bot_assignment_start')).toHaveLength(1);
+    expect(screen.queryByText('Start now')).toBeNull();
+  });
+
+  it('its button starts a queued assignment: "starting" until the server answers its run, then what its session does', async () => {
+    const env = await bot({}, (e) => (e.host.tools.bots.holdStarts = true));
+    await start();
     expect(env.sent('bot_assignment_start')).toEqual([{ type: 'bot_assignment_start', id: expect.any(String), botId: SAMPLE_BOT, assignmentId: TAG_RELEASE }]);
     expect(screen.getByLabelText('Tag the release, starting')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Tag the release, starting'));
@@ -139,8 +156,7 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
 
   it('a refused start leaves it unconfirmed, with the server’s reason', async () => {
     const env = await bot({}, (e) => (e.host.tools.bots.refuseStart = 'the bot’s folder is gone'));
-    await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
-    await pump();
+    await start();
     expect(env.sent('bot_assignment_start')).toHaveLength(1);
     expect(screen.getByLabelText('Tag the release, unconfirmed')).toBeTruthy();
     expect(screen.getByText('the bot’s folder is gone')).toBeTruthy();
@@ -156,27 +172,25 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
     expect(screen.getByLabelText('Update the README, idle')).toBeTruthy();
   });
 
-  it('never resends a start: a second tap after a refused start sends nothing (machines.rs `request_assignment_run` 1216-1222)', async () => {
+  it('never resends a start: a tap after a refused start sends nothing (machines.rs `request_assignment_run` 1216-1222)', async () => {
     const env = await bot({}, (e) => (e.host.tools.bots.refuseStart = 'the bot’s folder is gone'));
-    await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
-    await pump();
+    await start();
+    expect(screen.queryByText('Start now')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Tag the release, unconfirmed'));
     await pump();
     expect(env.sent('bot_assignment_start')).toHaveLength(1);
     expect(screen.getByLabelText('Tag the release, unconfirmed')).toBeTruthy();
   });
 
-  it('a list read replaces an unconfirmed run (machines.rs 1510-1519); then a tap may start it', async () => {
+  it('a list read replaces an unconfirmed run (machines.rs 1510-1519); then its button may start it', async () => {
     const env = await bot({}, (e) => (e.host.tools.bots.refuseStart = 'busy'));
-    await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
-    await pump();
+    await start();
     env.bots.refuseStart = null;
     await fireEvent.changeText(screen.getByLabelText('New assignment'), 'Another');
     await fireEvent.press(screen.getByLabelText('Send assignment'));
     await pump();
     expect(screen.getByLabelText('Tag the release, queued')).toBeTruthy();
-    await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
-    await pump();
+    await start();
     expect(env.sent('bot_assignment_start').filter((m) => m.assignmentId === TAG_RELEASE)).toHaveLength(2);
   });
 
@@ -189,7 +203,7 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
 
   it('two taps before a re-render send one start', async () => {
     const env = await bot({}, (e) => (e.host.tools.bots.holdStarts = true));
-    const row = screen.getByLabelText('Tag the release, queued');
+    const row = screen.getByLabelText('Start now: Tag the release');
     await act(async () => {
       fireEvent.press(row);
       fireEvent.press(row);
@@ -209,6 +223,7 @@ describe('BotScreen: starting assignments (features/bots/assignments.rs, workspa
 
   it('without assignment runs nothing starts (machines.rs `assignment_runs_online`)', async () => {
     const env = await bot({ botAssignmentRuns: false });
+    expect(screen.queryByText('Start now')).toBeNull();
     await fireEvent.press(screen.getByLabelText('Tag the release, queued'));
     await pump();
     expect(env.sent('bot_assignment_start')).toEqual([]);

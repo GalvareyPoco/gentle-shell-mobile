@@ -4,6 +4,7 @@ import { chatKey } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { MemoryStorage } from '../../machines/store';
 import type { RelayMessage } from '../../relay/protocol';
+import { DestinationStore } from '../../state/destination';
 import { TabStore } from '../../state/tabs';
 import { useOverlays } from '../overlays';
 import { useSessionOpening, type SessionHosts } from '../sessionOpening';
@@ -42,10 +43,12 @@ async function setup() {
   };
   const source: SessionHosts = { client: (id) => (id === 'box' ? client : undefined) };
   const closeDrawer = jest.fn();
+  const destination = new DestinationStore(new MemoryStorage());
+  await destination.load();
   const { result, rerender } = await renderHook(
     ({ shown }: { shown: boolean }) => {
       const overlays = useOverlays();
-      return { overlays, sessions: useSessionOpening({ source, tabs, shown, overlays, closeDrawer }) };
+      return { overlays, sessions: useSessionOpening({ source, tabs, destination, shown, overlays, closeDrawer }) };
     },
     { initialProps: { shown: false } },
   );
@@ -54,7 +57,7 @@ async function setup() {
     await act(async () => result.current.overlays.registerGuard((go) => (held.push(go), true)));
     return held;
   };
-  return { tabs, sent, client, closeDrawer, holdGuard, rerender, sessions: () => result.current.sessions, overlays: () => result.current.overlays };
+  return { tabs, sent, goesTo: () => destination.snapshot().chosen, client, closeDrawer, holdGuard, rerender, sessions: () => result.current.sessions, overlays: () => result.current.overlays };
 }
 
 describe('opening a session', () => {
@@ -119,9 +122,8 @@ describe('the new-session form', () => {
     expect(env.tabs.snapshot().active).toBeNull();
     expect(env.closeDrawer).toHaveBeenCalledTimes(1);
     const first = env.sessions().form!;
-    expect(first.machineId).toBe('box');
+    expect(env.goesTo()).toMatchObject({ machineId: 'box', root: '~' });
     await act(async () => env.sessions().compose('box'));
-    expect(env.sessions().form!.machineId).toBe('box');
     expect(env.sessions().form!.key).not.toBe(first.key);
   });
 
@@ -129,17 +131,17 @@ describe('the new-session form', () => {
     const env = await setup();
     await act(async () => env.sessions().compose());
     const first = env.sessions().form!;
-    expect(first.machineId).toBeUndefined();
+    expect(env.goesTo()).toBeNull();
     await act(async () => env.sessions().compose());
     expect(env.sessions().form!.key).toBe(first.key);
   });
 
-  it('carries the folder asked for, and none on a machine asked for alone', async () => {
+  it('makes the folder asked for where the next session goes, and ~ on a machine asked for alone', async () => {
     const env = await setup();
     await act(async () => env.sessions().compose('box', '/home/me/shop'));
-    expect(env.sessions().form).toMatchObject({ machineId: 'box', cwd: '/home/me/shop' });
+    expect(env.goesTo()).toMatchObject({ machineId: 'box', root: '/home/me/shop' });
     await act(async () => env.sessions().compose('box'));
-    expect(env.sessions().form!.cwd).toBeUndefined();
+    expect(env.goesTo()).toMatchObject({ machineId: 'box', root: '~' });
   });
 
   it('asked for with no machine over a form open on one, keeps that form; from the home it starts fresh', async () => {
@@ -150,7 +152,8 @@ describe('the new-session form', () => {
     expect(env.sessions().form).toEqual(first);
     await act(async () => env.sessions().leaveForm());
     await act(async () => env.sessions().compose());
-    expect(env.sessions().form).toMatchObject({ key: 'new', machineId: undefined, cwd: undefined });
+    expect(env.sessions().form).toEqual({ key: 'new' });
+    expect(env.goesTo()).toMatchObject({ machineId: 'box', root: '/home/me/shop' });
   });
 
   it('waits for the guard', async () => {
@@ -159,9 +162,11 @@ describe('the new-session form', () => {
     const held = await env.holdGuard();
     await act(async () => env.sessions().compose('box'));
     expect(env.sessions().form).toBeNull();
+    expect(env.goesTo()).toBeNull();
     expect(env.tabs.snapshot().active).toBe('box/s1');
     await act(async () => held[0]());
-    expect(env.sessions().form?.machineId).toBe('box');
+    expect(env.sessions().form).not.toBeNull();
+    expect(env.goesTo()).toMatchObject({ machineId: 'box', root: '~' });
     expect(env.tabs.snapshot().active).toBeNull();
   });
 
@@ -236,7 +241,7 @@ describe('switching workspace', () => {
   it('with no session, asks for a new one on its machine, in its folder', async () => {
     const env = await setup();
     await act(async () => env.sessions().switchTo(workspace([])));
-    expect(env.sessions().form).toMatchObject({ machineId: 'box', cwd: '/home/me/shop' });
+    expect(env.goesTo()).toMatchObject({ machineId: 'box', root: '/home/me/shop' });
     expect(env.client.open).not.toHaveBeenCalled();
   });
 });

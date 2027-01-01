@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { CenterContext, createCenter } from '../../center/context';
 import { chatKey, NEW_CHAT } from '../../conversation/chatWork';
 import { appChats } from '../../conversation/ui/appChats';
 import { Fleet } from '../../machines/fleet';
@@ -30,9 +31,13 @@ async function form(cwd?: string, onOpened: (...args: string[]) => void = () => 
   fleet.start();
   stop = () => fleet.stop();
   await pump();
+  const center = createCenter(new MemoryStorage());
+  center.destination.choose({ machineId: box.id, root: cwd ?? '~', name: 'chosen' });
   await render(
     <FleetProvider fleet={fleet}>
-      <NewSessionScreen machineId={box.id} cwd={cwd} onOpened={onOpened} onHome={onHome} />
+      <CenterContext.Provider value={center}>
+        <NewSessionScreen onOpened={onOpened} onHome={onHome} />
+      </CenterContext.Provider>
     </FleetProvider>,
   );
   await pump();
