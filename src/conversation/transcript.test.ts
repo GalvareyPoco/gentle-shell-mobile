@@ -83,9 +83,9 @@ describe('snapshot', () => {
     expect(load().items.map((i) => i.key)).toEqual(load().items.map((i) => i.key));
   });
 
-  it('marks a call without a result failed when the session is not working (a finished turn)', () => {
+  it('marks a call nobody answered stopped when the session is not working: its turn was ended, the call didn’t fail', () => {
     const messages = [userMessage('go'), assistantMessage([toolCall('call_9', 'read', { path: 'a.ts' })], { stopReason: 'toolUse' })];
-    expect(last(load({ messages }), 'tool').status).toBe('failed');
+    expect(last(load({ messages }), 'tool').status).toBe('stopped');
   });
 
   it('draws the open step (no result yet, in the newest assistant message) running while the session works, as a live one', () => {
@@ -97,7 +97,7 @@ describe('snapshot', () => {
     expect(last(apply(t, [{ type: 'agent_settled' }]), 'tool').status).toBe('failed');
   });
 
-  it('only the open turn’s steps run: an earlier turn’s call without a result stays failed; a sibling with its result is done', () => {
+  it('only the open turn’s steps run: an earlier turn’s call without a result is stopped; a sibling with its result is done', () => {
     const messages = [
       userMessage('first'),
       assistantMessage([toolCall('old', 'bash', { command: 'sleep 9' })], { stopReason: 'toolUse' }),
@@ -107,19 +107,19 @@ describe('snapshot', () => {
     ];
     const t = load({ messages, state: { ...STATE, isStreaming: true } });
     expect(t.items.filter((i) => i.kind === 'tool').map((i) => [(i as ToolItem).callId, (i as ToolItem).status])).toEqual([
-      ['old', 'failed'],
+      ['old', 'stopped'],
       ['c2', 'done'],
       ['c3', 'running'],
     ]);
   });
 
-  it('a call without a result stays failed while working when a user message follows it, or its message ended in an error or abort', () => {
+  it('a call without a result is stopped while working when a user message follows it or it was aborted, and failed when its message ended in an error', () => {
     const call = toolCall('c1', 'bash', { command: 'x' });
     const working = { ...STATE, isStreaming: true };
     const followed = load({ messages: [assistantMessage([call], { stopReason: 'toolUse' }), userMessage('next')], state: working });
-    expect(last(followed, 'tool').status).toBe('failed');
+    expect(last(followed, 'tool').status).toBe('stopped');
     const aborted = load({ messages: [assistantMessage([call], { stopReason: 'aborted' })], state: working });
-    expect(last(aborted, 'tool').status).toBe('failed');
+    expect(last(aborted, 'tool').status).toBe('stopped');
     const errored = load({ messages: [assistantMessage([call], { stopReason: 'error', errorMessage: 'boom' })], state: working });
     expect(last(errored, 'tool').status).toBe('failed');
   });
@@ -390,10 +390,10 @@ describe('tools', () => {
     let t = load({ messages });
     t = apply(t, [{ type: 'tool_execution_start', toolCallId: 'call_9', toolName: 'read', args: { path: 'a.ts' } }]);
     const steps = t.items.filter((i): i is ToolItem => i.kind === 'tool');
-    expect(steps.map((s) => s.status)).toEqual(['failed', 'running']);
+    expect(steps.map((s) => s.status)).toEqual(['stopped', 'running']);
     expect(new Set(t.items.map((i) => i.key)).size).toBe(t.items.length);
     t = apply(t, [{ type: 'tool_execution_end', toolCallId: 'call_9', toolName: 'read', result: { content: [{ type: 'text', text: 'x' }] }, isError: false }]);
-    expect(t.items.filter((i): i is ToolItem => i.kind === 'tool').map((s) => s.status)).toEqual(['failed', 'done']);
+    expect(t.items.filter((i): i is ToolItem => i.kind === 'tool').map((s) => s.status)).toEqual(['stopped', 'done']);
   });
 
   it('a waiting gentle_ui call shows its partial details; other tools keep theirs for the end', () => {
@@ -512,7 +512,7 @@ describe('other records', () => {
 
   it('a snapshot keeps the queue while the turn runs and drops it once the turn has settled (back from the background)', () => {
     const queued = apply(empty(), [{ type: 'agent_start' }, { type: 'queue_update', steering: ['a'], followUp: [] }]);
-    const running = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: true } }), { now: T0, previous: queued });
+    const running = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: true, pendingMessageCount: 1 } }), { now: T0, previous: queued });
     expect(running.agent.queue).toEqual([{ kind: 'steering', text: 'a' }]);
     const settled = loadSnapshot(snapshot({ state: { ...STATE, isStreaming: false } }), { now: T0, previous: queued });
     expect(settled.agent.queue).toEqual([]);
@@ -604,5 +604,24 @@ describe('identity', () => {
 
   it('the empty transcript is not loaded', () => {
     expect(emptyTranscript()).toMatchObject({ loaded: false, items: [], questions: [] });
+  });
+});
+
+describe('what the person stopped', () => {
+  const call = toolCall('c1', 'bash', { command: 'sleep 60' });
+  const cut = toolResult('c1', 'bash', 'half\n\nCommand aborted', true);
+  const ended = assistantMessage([], { stopReason: 'aborted' });
+  const statuses = (...messages: Record<string, unknown>[]) => load({ messages }).items.flatMap((item) => (item.kind === 'tool' || item.kind === 'shell' ? [item.status] : []));
+
+  it('is a step cut by the stop, never one that failed by itself before it nor one of another turn', () => {
+    const own = toolCall('c0', 'bash', { command: 'false' });
+    const turn = [assistantMessage([own], { stopReason: 'toolUse' }), toolResult('c0', 'bash', 'Command exited with code 1', true), assistantMessage([call], { stopReason: 'toolUse' }), cut];
+    expect(statuses(...turn, ended)).toEqual(['failed', 'stopped']);
+    expect(statuses(...turn, userMessage('next'), ended)).toEqual(['failed', 'failed']);
+  });
+
+  it('is a command of ! that was cancelled, and not one that failed', () => {
+    const shell = (over: Record<string, unknown>) => ({ role: 'bashExecution', command: 'sleep 60', output: '', ...over });
+    expect(statuses(shell({ cancelled: true }), shell({ exitCode: 1, cancelled: false }))).toEqual(['stopped', 'failed']);
   });
 });

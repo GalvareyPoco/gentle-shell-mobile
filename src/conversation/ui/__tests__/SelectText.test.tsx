@@ -8,6 +8,7 @@ import { Said } from '../../../center/Said';
 import { Markdown } from '../../../markdown/Markdown';
 import { fakeBack } from '../../../testing/shell/testBack';
 import { fakeTimeHere } from '../../../testing/fakeTimeHere';
+import { hold } from '../../../testing/hold';
 import { SheetHost } from '../../../ui/SheetHost';
 import type { AssistantItem, Block, CustomItem, Item, ToolItem, UserItem } from '../../types';
 import { Expanded, ExpandedContext, ThoughtClock, ThoughtClockContext } from '../hooks';
@@ -48,7 +49,6 @@ async function show(...items: Item[]) {
   return { again: (...next: Item[]) => view.rerender(list(next, stores)) };
 }
 
-const hold = (what: Parameters<ReturnType<typeof userEvent.setup>['longPress']>[0]) => userEvent.setup().longPress(what);
 const tap = (what: Parameters<ReturnType<typeof userEvent.setup>['press']>[0]) => userEvent.setup().press(what);
 const options = () => within(screen.getByTestId('sheet-host')).getAllByRole('button').map((b) => b.props.accessibilityLabel as string).filter((label) => label !== 'Close');
 const copied = () => jest.mocked(Clipboard.setStringAsync).mock.calls.map(([value]) => value);
@@ -76,6 +76,17 @@ describe('a long press on the text of a conversation', () => {
     await hold(screen.getByTestId('code-body'));
     await choose('Copy the whole answer');
     expect(copied()).toEqual(['const a = 1;', ANSWER]);
+  });
+
+  it('leaves the touch to the code and the table, which scroll sideways: on Android one claimed around them holds a slow drag still', async () => {
+    await show(answer(text(`${ANSWER}\n\n| Name | Size |\n| --- | --- |\n| page | 12 |`)));
+    for (const inside of [screen.getByTestId('code-body'), screen.getByText('page')]) {
+      const claims: string[] = [];
+      for (let node = inside.parent; node && node.props.testID !== 'transcript'; node = node.parent) {
+        if (node.type !== 'RCTScrollView' && node.props.onStartShouldSetResponder?.()) claims.push(String(node.props.testID ?? node.type));
+      }
+      expect(claims).toEqual([]);
+    }
   });
 
   it('on one part of an answer offers the whole of it, without its thoughts', async () => {

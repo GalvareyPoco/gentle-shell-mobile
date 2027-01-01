@@ -29,6 +29,8 @@ it('a text whose files a restart left behind says so when it shows, and one tap 
   await act(async () => env.stop());
 });
 
+const offered = (text: string | RegExp) => within(screen.getByTestId('draft-offer')).getByText(text);
+
 describe('a text left for a session that closed while the app was', () => {
   const left = async () => {
     const storage = new MemoryStorage();
@@ -40,16 +42,17 @@ describe('a text left for a session that closed while the app was', () => {
     return bench([s('a', 'Notes', 'working')]);
   };
 
-  it('is in the new session’s field with why as the Center opens, and the living one’s stays', async () => {
+  it('is offered with why as the Center opens, and the living one’s stays', async () => {
     const env = await left();
     await env.mount();
-    expect(field().props.value).toBe('for the form');
+    expect(field().props.value).toBe('');
+    expect(offered('for the form')).toBeTruthy();
     expect(note()).toHaveTextContent(/This session closed\./);
     expect(mockDrafts.chat(chatKey('box:47471', 'a')).draft?.text).toBe('for a');
     await act(async () => env.stop());
   });
 
-  it('stays in its conversation while that is on screen, and is in the field once the Center is', async () => {
+  it('stays in its conversation while that is on screen, and is offered once the Center is', async () => {
     const env = await left();
     const { store } = await env.mount();
     mockDrafts.chat(chatKey('box:47471', 'gone')).write('for the form');
@@ -59,7 +62,8 @@ describe('a text left for a session that closed while the app was', () => {
     expect(mockDrafts.chat(chatKey('box:47471', 'gone')).draft?.text).toBe('for the form');
     await act(async () => store.activate(null));
     expect(mockDrafts.chat(chatKey('box:47471', 'gone')).draft).toBeNull();
-    expect(field().props.value).toContain('for the form');
+    expect(field().props.value).toBe('');
+    expect(offered(/for the form/)).toBeTruthy();
     await act(async () => env.stop());
   });
 });

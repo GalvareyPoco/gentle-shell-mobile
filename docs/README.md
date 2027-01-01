@@ -38,6 +38,7 @@ the notice in the [root README](../README.md)).
 │   ├── gentle-app-icon/       # theme-matched app icons
 │   ├── gentle-keys/           # hardware-keyboard shortcuts
 │   ├── gentle-recorder/       # dictation's microphone, the phone's hardware, the voice models' folder
+│   ├── gentle-tinyasr/        # the TinyASR voice engine (vendored Rust) and its model unpacking
 │   ├── gentle-unifiedpush/    # Android Web Push through UnifiedPush, live updates
 │   ├── gentle-update/         # Android: the app's own update: download, checks, installer
 │   ├── gentle-widget/         # Android home-screen widget

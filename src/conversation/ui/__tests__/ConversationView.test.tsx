@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { resetLanguageForTest, setLanguageForTest } from '../../../i18n/store';
+import { colors } from '../../../theme';
 import { FakeClock } from '../../../testing/fakeClock';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { fakeAppState } from '../../../testing/ui/testKeyboard';
@@ -22,6 +24,8 @@ async function open(history: Record<string, unknown>[] = []) {
 async function type(text: string) {
   await fireEvent.changeText(screen.getByLabelText('Message to the agent'), text);
 }
+
+afterEach(resetLanguageForTest);
 
 describe('ConversationView', () => {
   it('shows the header with title, machine and state', async () => {
@@ -162,6 +166,42 @@ describe('ConversationView', () => {
     expect(screen.getByLabelText('Message to the agent').props.value).toBe('');
   });
 
+  describe('a failed session', () => {
+    const PICTURE = { type: 'image', data: 'aGk=', mimeType: 'image/png' };
+    const failed = async (history: Record<string, unknown>[]) => {
+      const relay = fakeRelay({ sessions: [SESSION] });
+      relay.host.conversation('s-1').messages.push(...history);
+      await pump();
+      await render(<ConversationView relay={relay.client} sessionId="s-1" title="Tidy the repo" machineName="Workstation" sessionError="529 overloaded" onBack={() => undefined} />);
+      await pump();
+      return relay;
+    };
+    const said = (text: string) => ({ role: 'user', content: [{ type: 'text', text }] });
+
+    it('says why, shows the last message and sends it again once, on the tap only', async () => {
+      const relay = await failed([said('First one'), said('Run the tests')]);
+      expect(screen.getByText('529 overloaded')).toBeTruthy();
+      expect(within(screen.getByTestId('failure')).getByText('Run the tests')).toBeTruthy();
+      expect(relay.actions()).toEqual([]);
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      await act(async () => {
+        fireEvent.press(retry);
+        fireEvent.press(retry);
+      });
+      await pump();
+      expect(relay.actions()).toEqual([{ type: 'prompt', message: 'Run the tests' }]);
+    });
+
+    it.each([
+      ['nothing was said', []],
+      ['the last message had pictures', [said('Run the tests'), { role: 'user', content: [{ type: 'text', text: 'Look' }, PICTURE] }]],
+    ])('offers no Retry when %s', async (_, history) => {
+      await failed(history);
+      expect(screen.getByText('529 overloaded')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+  });
+
   it('turns Send into Stop while the agent works; Stop sends abort', async () => {
     const relay = await open();
     await type('List the files');
@@ -174,7 +214,8 @@ describe('ConversationView', () => {
     await pump();
     expect(relay.actions()).toEqual([{ type: 'prompt', message: 'List the files' }, { type: 'clear_queue' }, { type: 'abort' }]);
     expect(screen.getByLabelText('Send')).toBeTruthy();
-    expect(screen.getByText('Aborted')).toBeTruthy();
+    expect(screen.getByText('Stopped')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
 
     await type('again');
     await fireEvent.press(screen.getByLabelText('Send'));
@@ -212,6 +253,50 @@ describe('ConversationView', () => {
       expect(relay.host.conversation('s-1').answers).toEqual([{ id: 'q1', payload: { cancelled: true } }]);
     };
 
+    const confirms = () => within(screen.getByLabelText('Send now? sheet'));
+    const withQueue = async () => {
+      const relay = await asked();
+      await act(async () => relay.host.conversation('s-1').command({ type: 'steer', message: 'Do this' }));
+      await pump();
+      await fireEvent.press(screen.getByLabelText('Send now'));
+      await pump();
+      return relay;
+    };
+
+    it('Send now asks first, saying that the question will be cancelled; Cancel leaves queue, question and turn', async () => {
+      const relay = await withQueue();
+      expect(confirms().getByText('The question waiting for you will be cancelled, and what is queued goes to the agent.')).toBeTruthy();
+      expect(relay.actions()).toEqual([]);
+      await fireEvent.press(confirms().getByRole('button', { name: 'Cancel' }));
+      await pump();
+      expect(screen.queryByLabelText('Send now? sheet')).toBeNull();
+      expect(relay.actions()).toEqual([]);
+      expect(relay.host.conversation('s-1').answers).toEqual([]);
+      expect(screen.getByText('Go on?')).toBeTruthy();
+      expect(screen.getByLabelText('Queued: Do this. Edit')).toBeTruthy();
+      expect(screen.getByLabelText('Stop the agent')).toBeTruthy();
+    });
+
+    it('Send now’s confirmation goes with the question, and sends nothing by itself', async () => {
+      const relay = await withQueue();
+      await act(async () => {
+        relay.host.conversation('s-1').settleAsk({ value: 'Yes' });
+        relay.host.conversation('s-1').settleAsk({ value: 'Yes' });
+      });
+      await pump();
+      expect(screen.queryByLabelText('Send now? sheet')).toBeNull();
+      expect(relay.actions()).toEqual([]);
+    });
+
+    it('says that it needs you, never that it works, with the clock going on', async () => {
+      await asked();
+      const activity = within(screen.getByTestId('activity-row'));
+      expect(activity.getByText('✿ needs you…')).toBeTruthy();
+      expect(activity.getByText(/^\d+s$/)).toBeTruthy();
+      expect(screen.queryByText(/working…/i)).toBeNull();
+      expect(screen.queryByLabelText('Working…')).toBeNull();
+    });
+
     it('Stop ends the turn at once: the question goes, cancelled, for every client', async () => {
       const relay = await asked();
       await fireEvent.press(screen.getByLabelText('Stop the agent'));
@@ -239,11 +324,77 @@ describe('ConversationView', () => {
       await pump();
       await fireEvent.press(screen.getByLabelText('Send now'));
       await pump();
+      await fireEvent.press(confirms().getByRole('button', { name: 'Send now' }));
+      await pump();
       gone(relay);
       const actions = relay.actions();
       expect(actions.map(({ type }) => type)).toEqual(['clear_queue', 'abort', 'prompt']);
       expect(actions[2]).toEqual({ type: 'prompt', message: 'Do this\n\nThen that' });
       expect(seen).toEqual(['settled after 2']);
+    });
+  });
+
+  describe('a command', () => {
+    const footer = (word: string) => StyleSheet.flatten(screen.getByText(word).props.style).color;
+    const running = async () => {
+      const relay = await open();
+      await type('List the files');
+      await fireEvent.press(screen.getByLabelText('Send'));
+      await pump();
+      await act(() => relay.host.conversation('s-1').playUntil('tool_execution_update'));
+      await pump();
+      return relay;
+    };
+
+    it.each(['en', 'es'] as const)('the person stopped says so, in the neutral colour, now and read again (%s)', async (language) => {
+      const relay = await running();
+      const [word, failed] = language === 'en' ? ['Stopped', 'Failed'] : ['Detenido', 'Falló'];
+      await fireEvent.press(screen.getByLabelText('Stop the agent'));
+      await act(async () => setLanguageForTest(language));
+      await pump();
+      expect(screen.queryByText(failed)).toBeNull();
+      for (const said of screen.getAllByText(word)) expect(StyleSheet.flatten(said.props.style).color).toBe(colors.muted);
+      await screen.unmount();
+      await render(<ConversationView relay={relay.client} sessionId="s-1" title="T" machineName="W" onBack={() => undefined} />);
+      await pump();
+      expect(screen.queryByText(failed)).toBeNull();
+      expect(screen.getAllByText(word).length).toBeGreaterThan(0);
+    });
+
+    it('whose question Send now cancelled says Stopped, never Failed, now and read again', async () => {
+      const relay = await open();
+      const agent = relay.host.conversation('s-1');
+      await type('Please confirm');
+      await fireEvent.press(screen.getByLabelText('Send'));
+      await pump();
+      await act(() => agent.playUntil('extension_ui_request'));
+      await act(async () => agent.command({ type: 'steer', message: 'Do this' }));
+      await pump();
+      await fireEvent.press(screen.getByLabelText('Send now'));
+      await pump();
+      await fireEvent.press(within(screen.getByLabelText('Send now? sheet')).getByRole('button', { name: 'Send now' }));
+      await pump();
+      await act(() => agent.playAll());
+      await pump();
+      expect(screen.queryByText('Failed')).toBeNull();
+      await screen.unmount();
+      await render(<ConversationView relay={relay.client} sessionId="s-1" title="T" machineName="W" onBack={() => undefined} />);
+      await pump();
+      expect(screen.queryByText('Failed')).toBeNull();
+      expect(footer('Stopped')).toBe(colors.muted);
+    });
+
+    it('that failed by itself still says Failed, in red, also in a turn stopped later', async () => {
+      const relay = await running();
+      await act(async () =>
+        relay.conn().deliver({ type: 'event', session: 's-1', record: { type: 'tool_execution_end', toolCallId: 'call_1', toolName: 'bash', result: { content: [{ type: 'text', text: 'boom\n\nCommand exited with code 2' }] }, isError: true } }),
+      );
+      await pump();
+      expect(footer('Failed')).toBe(colors.danger);
+      await act(async () => relay.conn().deliver({ type: 'event', session: 's-1', record: { type: 'agent_settled', aborted: true } }));
+      await pump();
+      expect(footer('Failed')).toBe(colors.danger);
+      expect(screen.queryByText('Stopped')).toBeNull();
     });
   });
 
@@ -321,7 +472,7 @@ describe('ConversationView', () => {
 
     await live('error');
     await pump();
-    expect(screen.getByLabelText('State: Error')).toBeTruthy();
+    expect(screen.getByLabelText('State: Failed')).toBeTruthy();
   });
 
   it('the pill stays working from agent_end until agent_settled, as the desktop tab does', async () => {

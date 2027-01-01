@@ -5,11 +5,11 @@ import { childPath } from './view';
 export const WALK_CAP = 5000;
 export const WALK_FOLDERS = 400;
 
-export async function walkFiles(list: (path: string) => Promise<FsListing>, root: string, { cap = WALK_CAP, folders = WALK_FOLDERS } = {}): Promise<string[]> {
+export async function walkFiles(list: (path: string) => Promise<FsListing>, root: string, { cap = WALK_CAP, folders = WALK_FOLDERS, wanted = () => true }: { cap?: number; folders?: number; wanted?: () => boolean } = {}): Promise<string[]> {
   const files: string[] = [];
   const queue: { path: string; rel: string }[] = [{ path: root, rel: '' }];
   let opened = 0;
-  while (queue.length && files.length < cap && opened < folders) {
+  while (queue.length && files.length < cap && opened < folders && wanted()) {
     const { path, rel } = queue.shift()!;
     opened++;
     let listing: FsListing;

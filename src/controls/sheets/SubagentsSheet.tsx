@@ -4,35 +4,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useT } from '../../i18n';
 import { alpha, colors, type } from '../../theme';
 import { IslandSheet } from '../IslandSheet';
+import { helperColor, helperWord, workColor } from '../../ui/states';
 import { useWriteCancel } from '../useWriteCancel';
 import { isLiveAgent, modelEffort, type SessionControls, type Subagent } from '../controls';
 import { ErrorText, Hint, message, SmallButton } from './parts';
 import { themed, useTheme } from '../../theme/store';
 
 export const LIVE_POLL_MS = 3000;
-
-export function statusColor(status: string): string {
-  switch (status) {
-    case 'running':
-      return colors.warning;
-    case 'waiting':
-    case 'queued':
-      return colors.accent;
-    case 'done':
-    case 'finished':
-    case 'completed':
-    case 'succeeded':
-      return colors.success;
-    case 'failed':
-    case 'error':
-    case 'aborted':
-    case 'cancelled':
-    case 'stopped':
-      return colors.danger;
-    default:
-      return colors.muted;
-  }
-}
 
 export function SubagentsSheet({ controls, agents, onClose }: { controls: SessionControls; agents: Subagent[]; onClose(): void }) {
   useTheme();
@@ -69,21 +47,21 @@ export function SubagentsSheet({ controls, agents, onClose }: { controls: Sessio
   return (
     <IslandSheet title={t('session.activity.helpers')} onClose={onClose}>
       <View style={styles.pills}>
-        <Pill text={`${active} ${t.n('session.activity.active', active)}`} color={active ? colors.warning : colors.muted} />
+        <Pill text={`${active} ${t.n('session.activity.active', active)}`} color={active ? workColor('working') : colors.muted} />
         <Pill text={`${agents.length} ${t('session.activity.total')}`} color={colors.muted} />
       </View>
       {agents.length ? (
         agents.slice(0, 20).map((a) => {
-          const color = statusColor(a.status);
+          const color = helperColor(a.status);
           const label = modelEffort(a.model, a.thinking);
           return (
-            <View key={a.id} accessibilityLabel={`${a.agent}, ${a.status}`} style={styles.row}>
+            <View key={a.id} accessibilityLabel={`${a.agent}, ${helperWord(t, a.status)}`} style={styles.row}>
               <View style={styles.line}>
                 <View style={[styles.dot, { backgroundColor: color }]} />
                 <Text style={styles.agent} numberOfLines={1}>
                   {a.agent}
                 </Text>
-                <Text style={[styles.status, { color }]}>{a.status}</Text>
+                <Text style={[styles.status, { color }]}>{helperWord(t, a.status)}</Text>
                 {isLiveAgent(a) ? <SmallButton label={t('session.agents.stop')} accessibilityLabel={`${t('session.agents.stop')} ${a.agent}`} warn disabled={stopping === a.id} onPress={() => stop(a)} /> : null}
               </View>
               {label ? <Text style={styles.label}>{label}</Text> : null}

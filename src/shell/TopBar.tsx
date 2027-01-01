@@ -6,6 +6,7 @@ import { useT, type Translate } from '../i18n';
 import { MusicButton, type MusicHost } from '../music';
 import { alpha, colors, growthIn, touch, type } from '../theme';
 import { Ico, type IcoName } from '../ui/Lucide';
+import { workColor } from '../ui/states';
 import { themed, useTheme } from '../theme/store';
 import { CENTER_BUTTON_WIDTH, CenterButton, type CenterButtonProps } from './CenterButton';
 
@@ -164,7 +165,7 @@ export function TopBar({
         <Text style={styles.chipText} numberOfLines={1} maxFontSizeMultiplier={nameGrows()}>
           {name ?? t('workspace.chip.empty')}
         </Text>
-        {elsewhere && chip.dot ? <View testID="chip-elsewhere" style={[styles.dot, { backgroundColor: elsewhere === 'needs' ? colors.warning : colors.accent }]} /> : null}
+        {elsewhere && chip.dot ? <View testID="chip-elsewhere" style={[styles.dot, { backgroundColor: workColor(elsewhere) }]} /> : null}
         {chip.chevron ? <Ico name="chevron-down" color={colors.faint} size={CHIP_ICON} /> : null}
       </Pressable>
       <View style={styles.spacer} />

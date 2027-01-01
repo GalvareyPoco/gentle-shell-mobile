@@ -1,0 +1,45 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.gentlemobile.tinyasr'
+version = '0.1.0'
+
+def rustAbis = ['arm64-v8a', 'x86_64']
+def requestedAbis = (findProperty('reactNativeArchitectures') ?: rustAbis.join(',')).split(',').collect { it.trim() }
+def abis = rustAbis.findAll { requestedAbis.contains(it) } ?: rustAbis
+
+android {
+  namespace "com.gentlemobile.tinyasr"
+  if (rootProject.ext.has('ndkVersion')) {
+    ndkVersion rootProject.ext.ndkVersion
+  }
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+    ndk {
+      abiFilters(*abis)
+    }
+    externalNativeBuild {
+      cmake {
+        arguments '-DANDROID_STL=none'
+      }
+    }
+  }
+  externalNativeBuild {
+    cmake {
+      path 'CMakeLists.txt'
+    }
+  }
+  sourceSets {
+    main.assets.srcDirs += '../ios/assets'
+  }
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+}

@@ -155,7 +155,7 @@ describe('what goes on, on its border', () => {
     await env.change('e', { state: 'idle' });
     await settle();
     expect(lit()).toEqual({ group: 'review', color: colors.success });
-    expect(named()).toBe('Command center · 1 finished');
+    expect(named()).toBe('Command center · 1 done');
     await env.show('e');
     await settle();
     expect(lit()).toEqual({ group: 'paused', color: colors.faint });

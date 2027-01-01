@@ -76,13 +76,13 @@ const opacity = (title: string) => styleOf(card(title)).opacity ?? 1;
 describe('the counts at the top', () => {
   it('are five, always, each with its number and one word', async () => {
     await phone(EVERY(), { asks: { ask: [COLOR] } });
-    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['For you: 1', 'Failed: 1', 'Working: 1', 'Review: 0', 'Paused: 2']);
+    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['Needs you: 1', 'Failed: 1', 'Working: 1', 'Done: 0', 'Paused: 2']);
   });
 
   it('are in Spanish too', async () => {
     setLanguageForTest('es');
     await phone();
-    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['Para ti: 0', 'Error: 1', 'Trabajan: 2', 'Revisar: 0', 'Pausa: 2']);
+    expect(within(within(home()).getByTestId('center-counts')).getAllByRole('button').map((one) => one.props.accessibilityLabel)).toEqual(['Te necesita: 0', 'Con error: 1', 'Trabajando: 2', 'Terminó: 0', 'Pausa: 2']);
   });
 
   it('dim the other cards when one is pressed, go to the first, and pressed again undo it', async () => {
@@ -100,7 +100,7 @@ describe('the counts at the top', () => {
 
   it('do nothing at zero, and let go by themselves when nobody is left in that state', async () => {
     const env = await phone();
-    expect(count('Review').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(count('Done').props.accessibilityState).toMatchObject({ disabled: true });
     await press(count('Failed'));
     await env.change('bad', { state: 'working', error: undefined });
     expect(opacity('Write the notes')).toBe(1);
@@ -110,7 +110,7 @@ describe('the counts at the top', () => {
 
   it('have their dot in the same row as their number, with as much room on the other side', async () => {
     await phone();
-    for (const name of ['For you', 'Failed', 'Working', 'Review', 'Paused']) {
+    for (const name of ['Needs you', 'Failed', 'Working', 'Done', 'Paused']) {
       const row = within(count(name)).getByTestId('center-count-number');
       expect(styleOf(row).flexDirection).toBe('row');
       const [mark, number, room] = (row.children as { props: { style?: unknown } }[]).map(styleOf);
@@ -247,6 +247,29 @@ describe('a session’s sheet', () => {
     expect(inSheet().getByTestId('center-note')).toHaveTextContent(/^Sent to “Broke the build”/);
     await close();
     expect(note()).toHaveTextContent(/^Sent to “Broke the build”/);
+  });
+
+  it('keeps a place of one height for what came of it, before, while and after it is said', async () => {
+    const env = await phone(EVERY(), { asks: { ask: [{ ...COLOR, options: ['Red', 'Blue'], own: undefined }] } });
+    await press(rows()[0]);
+    const place = () => inSheet().getByTestId('center-note-place');
+    const { height } = styleOf(place());
+    expect(height).toBeGreaterThanOrEqual(32);
+    expect(within(place()).queryByTestId('center-note')).toBeNull();
+    await fireEvent.changeText(inSheet().getByTestId('center-field'), 'Hurry');
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'queueMicrotask', 'Date'] });
+    try {
+      await press(inSheet().getByRole('button', { name: 'Send' }));
+      expect(within(place()).getByTestId('center-note')).toHaveTextContent(/Its question still waits for your answer\.$/);
+      expect(styleOf(place()).height).toBe(height);
+      expect(inSheet().getAllByRole('button', { name: 'Open session' })).toHaveLength(1);
+      await act(async () => void jest.advanceTimersByTime(8000));
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(within(place()).queryByTestId('center-note')).toBeNull();
+    expect(styleOf(place()).height).toBe(height);
+    expect(env.prompts()).toEqual(['Hurry']);
   });
 
   it('of a subagent goes to its session and tells the same', async () => {
@@ -664,7 +687,7 @@ describe('the field at the bottom', () => {
     expect(env.answers('ask')).toEqual([]);
   });
 
-  it('sends nothing when the text of a session that closed comes to it under the finger', async () => {
+  it('sends what it has, and nothing of a session that closed under the finger', async () => {
     const env = await phone();
     await press(card('Write the notes'));
     await fireEvent.changeText(inSheet().getByTestId('center-field'), 'For the notes');
@@ -676,12 +699,9 @@ describe('the field at the bottom', () => {
     await press(dock().getByRole('button', { name: 'Send' }));
     await fireEvent(home(), 'touchEnd');
     await pump();
-    expect(env.transport.sent('open')).toEqual([]);
-    expect(dock().getByTestId('center-field').props.value).toBe('For the notes\n\nMine');
-    expect(note()).toHaveTextContent('That question is gone or changed. Nothing was sent.');
-    later(1000);
-    await press(dock().getByRole('button', { name: 'Send' }));
-    expect(env.prompts()).toEqual(['For the notes\n\nMine']);
+    expect(env.prompts()).toEqual(['Mine']);
+    expect(dock().getByTestId('center-field').props.value).toBe('');
+    expect(within(screen.getByTestId('draft-offer')).getByText('For the notes')).toBeTruthy();
   });
 
   describe('with a finger down while the sheet over it closes', () => {

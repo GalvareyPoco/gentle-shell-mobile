@@ -14,7 +14,7 @@ import type { SubagentReading } from '../details';
 import { Enter } from '../motion';
 import { pointsTo, QuestionBody } from '../QuestionBody';
 import type { CenterSession } from '../rules';
-import { GoingOn, saidLast, type SessionPanelProps } from '../SessionPanel';
+import { Again, GoingOn, saidLast, type SessionPanelProps } from '../SessionPanel';
 import { subagentState, SubagentPanel, subagentTitle } from '../SubagentPanel';
 import { clean } from '../text';
 import { fillEach, joined, placeOf, stateColor, stateWord } from '../words';
@@ -86,7 +86,7 @@ function Footer({ field, onOpen, onLater }: { field: ReactNode; onOpen(): void; 
   );
 }
 
-function SessionIn({ session, reading, onNewQuestion, heard, listening, details, asking, way, onOpen, onSubagent }: CenterSheetProps) {
+function SessionIn({ session, reading, onNewQuestion, heard, listening, details, asking, way, onOpen, onRetry, onSubagent }: CenterSheetProps) {
   const t = useT();
   const away = session.state === 'away';
   const number = asking.findIndex((other) => other.key === session.key) + 1;
@@ -119,6 +119,7 @@ function SessionIn({ session, reading, onNewQuestion, heard, listening, details,
           <Text style={styles.why} numberOfLines={WHY_LINES}>
             {session.why}
           </Text>
+          <Again session={session} heard={heard} onRetry={onRetry} />
         </Enter>
       ) : null}
       {onNewQuestion ? (
@@ -158,7 +159,7 @@ const styles = themed(() =>
     detail: { color: colors.muted, fontSize: type.tab, lineHeight: type.tab * 1.5 },
     steps: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.section },
     question: { color: colors.fg, fontSize: type.title, lineHeight: type.title * 1.4, fontWeight: '600' },
-    failure: { padding: space.inset, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.danger },
+    failure: { gap: space.gap, padding: space.inset, borderRadius: radius.panel, borderWidth: 1, borderColor: colors.danger },
     why: { color: colors.fg, fontSize: type.tab, lineHeight: type.tab * 1.5 },
     part: { gap: space.gap },
     new: { color: colors.warning, fontSize: type.tab, lineHeight: type.tab * 1.5 },

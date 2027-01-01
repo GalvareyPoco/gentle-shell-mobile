@@ -1,24 +1,16 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { useT, type TextKey } from '../i18n';
+import { useT } from '../i18n';
 import type { SubagentStep } from '../relay/protocol';
 import { colors, space, type } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico, type IcoName } from '../ui/Lucide';
+import { helperColor, helperWord } from '../ui/states';
 import { oneLine } from './text';
 
 const LETTERS = 160;
 
-const STATES: Record<SubagentStep['state'], { icon: IcoName; word: TextKey }> = {
-  running: { icon: 'chevron-right', word: 'command_center.subagent.running' },
-  done: { icon: 'check', word: 'command_center.task.done' },
-  failed: { icon: 'x', word: 'command_center.subagent.failed' },
-};
-
-function colorOf(state: SubagentStep['state']): string {
-  if (state === 'running') return colors.petal;
-  return state === 'failed' ? colors.danger : colors.muted;
-}
+const ICONS: Record<SubagentStep['state'], IcoName> = { running: 'chevron-right', done: 'check', failed: 'x' };
 
 export function Steps({ steps }: { steps: readonly SubagentStep[] }) {
   useTheme();
@@ -26,11 +18,10 @@ export function Steps({ steps }: { steps: readonly SubagentStep[] }) {
   return (
     <>
       {steps.map(({ text, state }, i) => {
-        const { icon, word } = STATES[state];
         const says = oneLine(text, LETTERS);
         return (
-          <View key={i} testID="center-step" accessible accessibilityLabel={`${says}, ${t(word)}`} style={styles.step}>
-            <Ico name={icon} color={colorOf(state)} size={12} />
+          <View key={i} testID="center-step" accessible accessibilityLabel={`${says}, ${state === 'done' ? t('command_center.task.done') : helperWord(t, state)}`} style={styles.step}>
+            <Ico name={ICONS[state]} color={state === 'done' ? colors.muted : helperColor(state)} size={12} />
             <Text style={styles.text} numberOfLines={2}>
               {says}
             </Text>

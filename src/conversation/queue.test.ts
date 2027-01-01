@@ -5,7 +5,7 @@ import type { RelayMessage } from '../relay/protocol';
 import { FakeClock } from '../testing/fakeClock';
 import { editTargetAt, GONE_MS, oneLine, parseQueue, PromptQueue, queueOn, queueOnSnapshot, splitForEdit, type QueueSession } from './queue';
 import { QueuedPhotos } from './queuedPhotos';
-import type { AgentState, QueuedMessage } from './types';
+import type { AgentState, Item, QueuedMessage } from './types';
 
 const steer = (text: string): QueuedMessage => ({ kind: 'steering', text });
 const follow = (text: string): QueuedMessage => ({ kind: 'followUp', text });
@@ -24,6 +24,16 @@ describe('the queue (message_queue.rs)', () => {
     expect(queueOn(queue, { type: 'agent_end' })).toBe(queue);
     expect(queueOnSnapshot(queue, true)).toBe(queue);
     expect(queueOnSnapshot(queue, false)).toEqual([]);
+  });
+
+  it('a reattach drops what was delivered meanwhile: by the count the agent gives, or by its last messages when it gives none', () => {
+    const queue = [steer('a'), steer('b'), follow('c')];
+    const said = (...texts: string[]): Item[] => texts.map((text, i) => ({ kind: 'user', key: `user-${i}`, text, images: [] }));
+    expect(queueOnSnapshot(queue, true, [], 1)).toEqual([follow('c')]);
+    expect(queueOnSnapshot(queue, true, [], 0)).toEqual([]);
+    expect(queueOnSnapshot(queue, true, said('a'), 5)).toBe(queue);
+    expect(queueOnSnapshot(queue, true, said('go', 'a', 'b'), null)).toEqual([follow('c')]);
+    expect(queueOnSnapshot(queue, true, said('a', 'go'), null)).toBe(queue);
   });
 
   it('a row shows the message on one line', () => {

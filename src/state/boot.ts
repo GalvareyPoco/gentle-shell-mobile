@@ -7,6 +7,7 @@ import { PhoneNotifications } from '../notifications/service';
 import { DEMO_MACHINES } from '../relay/demo';
 import { isDemoTransport } from '../relay/index';
 import type { RelayTransport } from '../relay/transport';
+import { appClock } from '../relay/wakingClock';
 import { createFlag } from './handoff';
 import { TabStore } from './tabs';
 
@@ -44,7 +45,7 @@ export async function boot({ transport, storage, notifier, photoChat }: BootOpti
   const tabs = await TabStore.load(scoped);
   tabs.prune(store.machines.map((m) => m.id));
   await chooseFirstScreen(tabs, store.machines, photoChat);
-  const fleet = new Fleet({ store, transport });
+  const fleet = new Fleet({ store, transport, clock: appClock });
   fleet.start();
   const notifications = new PhoneNotifications({ fleet, tabs, storage: scoped, notifier: notifier ?? expoNotifier() });
   readLaunchLink();

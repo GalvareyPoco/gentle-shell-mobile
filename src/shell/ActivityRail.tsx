@@ -2,7 +2,9 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useT } from '../i18n';
 import { colors, radius, touch } from '../theme';
+import { useBarRoom } from '../ui/AboveBar';
 import { Ico } from '../ui/Lucide';
+import { ROW_GAP } from './Docked';
 import type { RailTool } from './rail';
 import { themed, useTheme } from '../theme/store';
 
@@ -33,6 +35,7 @@ export function ActivityRail({ tools, selected, onPick }: { tools: readonly Rail
 
 export const ACTIVITY_BAR_WIDTH = 42;
 const BAR_BUTTON = 34;
+const BAR_PAD = 8;
 const BAR_SLOP = (touch - BAR_BUTTON) / 2;
 
 export interface ActivityBarProps {
@@ -46,6 +49,7 @@ export interface ActivityBarProps {
 export function ActivityBar({ tools, selected, panelShown, onTogglePanel, onPick }: ActivityBarProps) {
   useTheme();
   const t = useT();
+  const paddingBottom = BAR_PAD + useBarRoom(ROW_GAP);
   const main = tools.filter((tool) => !FOOTER.has(tool.id));
   const foot = tools.filter((tool) => FOOTER.has(tool.id));
   const button = (tool: RailTool) => {
@@ -65,7 +69,7 @@ export function ActivityBar({ tools, selected, panelShown, onTogglePanel, onPick
     );
   };
   return (
-    <View testID="activity-rail" style={styles.bar}>
+    <View testID="activity-rail" style={[styles.bar, { paddingBottom }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={panelShown ? t('workspace.rail.hide_panels') : t('workspace.rail.show_panel')}
@@ -97,7 +101,7 @@ const styles = themed(() => StyleSheet.create({
     flexDirection: 'column',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 8,
+    paddingTop: BAR_PAD,
     borderRadius: radius.panel,
     backgroundColor: colors.panel,
     borderWidth: 1,

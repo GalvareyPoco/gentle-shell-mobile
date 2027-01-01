@@ -1,6 +1,7 @@
-import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 
 import type { Fleet, FleetSnapshot } from '../machines/fleet';
+import { whileInFront } from './inFront';
 
 const FleetContext = createContext<Fleet | null>(null);
 
@@ -16,5 +17,6 @@ export function useFleet(): Fleet {
 
 export function useFleetSnapshot(): FleetSnapshot {
   const fleet = useFleet();
-  return useSyncExternalStore(fleet.subscribe, fleet.snapshot, fleet.snapshot);
+  const subscribe = useMemo(() => whileInFront(fleet.subscribe), [fleet]);
+  return useSyncExternalStore(subscribe, fleet.snapshot, fleet.snapshot);
 }

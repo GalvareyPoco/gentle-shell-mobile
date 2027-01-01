@@ -39,7 +39,7 @@ export function Said({ text, onOpen, on }: { text: string; onOpen?(): void; on?:
           accessibilityRole={onOpen && !all ? 'button' : undefined}
           accessibilityLabel={all ? undefined : oneLine(text, HEARD_LETTERS)}
           accessibilityHint={onOpen && !all ? t('command_center.open') : undefined}
-          onPress={onOpen}
+          onPress={all ? undefined : onOpen}
           style={({ pressed }) => [styles.said, pressed && !!onOpen && styles.pressed]}
         >
           <View testID="center-said-window" pointerEvents={all ? 'auto' : 'none'} style={[styles.window, !all && { maxHeight: most }]}>

@@ -15,6 +15,7 @@ import { Orbit } from '../../theme/live';
 import { systemFilePicker, type FilePicker } from './files';
 import { systemCamera, type PhotoTaker, type PickedImage } from './images';
 import { themed, useTheme } from '../../theme/store';
+import { useBackFolds } from '../../ui/useBackClose';
 import type { DictationHome } from '../../voice/dictations';
 import { useDictation } from '../../voice/useDictation';
 import { useAttaching } from './composer/attaching';
@@ -111,6 +112,10 @@ export function Composer({
     if (slashing && commands === null) onWantCommands?.();
   }, [slashing, commands, onWantCommands]);
   const matches = disabled ? [] : slashMatches(text, menuCommands(commands ?? [], !!onCloseTab, canReload));
+  const [hiddenAt, setHiddenAt] = useState<string | null>(null);
+  if (hiddenAt !== null && hiddenAt !== text) setHiddenAt(null);
+  const menuShown = matches.length > 0 && hiddenAt !== text;
+  useBackFolds(() => setHiddenAt(text), menuShown && inSight);
   const images = useSyncExternalStore(work.subscribe, () => work.draft?.images ?? NO_IMAGES);
   const files = useSyncExternalStore(work.subscribe, () => work.draft?.files ?? NO_FILES);
   const preparing = useSyncExternalStore(work.subscribe, () => work.attaching);
@@ -249,7 +254,30 @@ export function Composer({
   );
   const onAction = () => void (mode === 'stop' ? stop() : send());
 
-  const mic = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
+  const stopBeside =
+    working && mode === 'send' && !disabled ? (
+      <Pressable
+        testID="stop-beside"
+        accessibilityRole="button"
+        accessibilityLabel={t('session.composer.stop_agent')}
+        accessibilityState={{ disabled: stopping }}
+        disabled={stopping}
+        onPress={() => void stop()}
+        hitSlop={8}
+        style={({ pressed }) => [styles.beside, pressed && styles.pressed, stopping && styles.off]}
+      >
+        <View style={[styles.square, styles.besideSquare]} />
+      </Pressable>
+    ) : null;
+  const micButton = dictation.supported ? <MicButton dictation={dictation} disabled={disabled} /> : null;
+  const mic =
+    stopBeside || micButton ? (
+      <>
+        {stopBeside}
+        {micButton}
+      </>
+    ) : null;
+  const cost = stopBeside ? null : controls?.cost;
   const voiceLine = dictating ? <DictationLine state={dictation.state} levels={dictation.levels} onCancel={dictation.cancel} /> : null;
   const voiceNotice = dictation.notice ? <DictationNoticeLine notice={dictation.notice} /> : null;
 
@@ -322,7 +350,7 @@ export function Composer({
           {attachButton}
           <View style={styles.spacer} />
           {controls?.context}
-          {controls?.cost}
+          {cost}
           {mic}
           {action}
         </View>
@@ -348,7 +376,7 @@ export function Composer({
           <View style={[styles.segment, styles.tight]}>{attachButton}</View>
           <View style={styles.spacer} />
           {controls?.context}
-          {controls?.cost ? <View style={[styles.segment, styles.tight, styles.segmentLeft]}>{controls.cost}</View> : null}
+          {cost ? <View style={[styles.segment, styles.tight, styles.segmentLeft]}>{cost}</View> : null}
           {mic ? <View style={[styles.segment, styles.tight, styles.segmentLeft]}>{mic}</View> : null}
           <View style={[styles.segment, styles.segmentLeft, styles.segmentLast]}>{action}</View>
         </View>
@@ -363,14 +391,14 @@ export function Composer({
             {thumbs}
             {field}
           </View>
-          {mic ? <View style={styles.onLine}>{mic}</View> : null}
+          {mic ? <View testID="pill-tools" style={[styles.onLine, styles.pillTools]}>{mic}</View> : null}
           <View style={styles.onLine}>{action}</View>
         </View>
         <View style={[styles.row, styles.under]}>
           {chips}
           <View style={styles.spacer} />
           {controls?.context}
-          {controls?.cost}
+          {cost}
         </View>
       </>
     );
@@ -383,7 +411,7 @@ export function Composer({
           {attachButton}
           <View style={styles.spacer} />
           {controls?.context}
-          {controls?.cost}
+          {cost}
           {chips}
           {mic}
           {action}
@@ -402,7 +430,7 @@ export function Composer({
             {chips}
             <View style={styles.spacer} />
             {controls?.context}
-            {controls?.cost}
+            {cost}
             {mic}
             {action}
           </View>
@@ -412,36 +440,44 @@ export function Composer({
   }
 
   return (
-    <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
-      {attaching.open && !disabled ? <AttachMenu {...attaching.menu} /> : null}
-      {matches.length ? <SlashMenu matches={matches} onPick={(name) => work.write(insertion(name))} /> : null}
-      {error || attaching.refused || unseen || voiceNotice || preparing ? (
-        <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-          {preparing ? <PreparingLine onCancel={work.stopAttaching} /> : null}
-          {attaching.refused ? <CameraRefusedLine /> : null}
-          {unseen ? <ImagesUnseenLine model={unseen} onChange={onChangeModel} /> : null}
-          {voiceNotice}
+    <>
+      {menuShown ? (
+        <View testID="slash-place" style={styles.menuPlace}>
+          <SlashMenu matches={matches} onPick={(name) => work.write(insertion(name))} />
         </View>
       ) : null}
-      {sending || onItsWay ? <SendingLine files={files} onItsWay={onItsWay} /> : null}
-      {voiceLine}
-      <View style={styles.box}>
-        {behind}
-        {body}
+      <View style={[styles.wrap, look === 'bar' && styles.wrapDocked, look === 'prompt' && styles.wrapStrip]}>
+        {attaching.open && !disabled ? <AttachMenu {...attaching.menu} /> : null}
+        {error || attaching.refused || unseen || voiceNotice || preparing ? (
+          <View style={(look === 'bar' || look === 'prompt') && styles.warningsInset}>
+            {error ? (
+              <Text accessibilityRole="alert" style={styles.error}>
+                {error}
+              </Text>
+            ) : null}
+            {preparing ? <PreparingLine onCancel={work.stopAttaching} /> : null}
+            {attaching.refused ? <CameraRefusedLine /> : null}
+            {unseen ? <ImagesUnseenLine model={unseen} onChange={onChangeModel} /> : null}
+            {voiceNotice}
+          </View>
+        ) : null}
+        {sending || onItsWay ? <SendingLine files={files} onItsWay={onItsWay} /> : null}
+        {voiceLine}
+        <View key={look} testID="composer-body" style={styles.box}>
+          {behind}
+          {body}
+        </View>
       </View>
-    </View>
+    </>
   );
 }
 
 const SOFT_ACTION = 28;
+const BESIDE = 28;
 
 const styles = themed(() => StyleSheet.create({
   wrap: { paddingHorizontal: 12, paddingTop: 6, paddingBottom: 10, gap: 6 },
+  menuPlace: { flexShrink: 1, minHeight: 0, paddingHorizontal: 12 },
   wrapDocked: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 0 },
   wrapStrip: { paddingBottom: 0 },
   warningsInset: { paddingHorizontal: 12, paddingTop: 6 },
@@ -482,6 +518,8 @@ const styles = themed(() => StyleSheet.create({
   send: { backgroundColor: colors.accent },
   stop: { backgroundColor: colors.danger },
   square: { width: 9, height: 9, borderRadius: 2, backgroundColor: colors.well },
+  beside: { width: BESIDE, height: BESIDE, marginRight: 8, borderRadius: BESIDE / 2, borderWidth: 1, borderColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
+  besideSquare: { backgroundColor: colors.danger },
   actionPressed: { opacity: 0.85 },
   off: { opacity: 0.45 },
   dim: { opacity: 0.6 },
@@ -511,6 +549,7 @@ const styles = themed(() => StyleSheet.create({
   pill: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 6, borderRadius: 22, borderWidth: 1, backgroundColor: colors.surface },
   pillText: { flex: 1, minWidth: 0, gap: 8, paddingVertical: 8 },
   onLine: { paddingVertical: 4, minHeight: type.body * 1.5 + 16, justifyContent: 'center' },
+  pillTools: { flexDirection: 'row', alignItems: 'center' },
   under: { paddingHorizontal: 8 },
   soft: { gap: 4, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 8, borderRadius: 20, borderWidth: 1, backgroundColor: colors.surface },
   softThumbs: { paddingHorizontal: 10, paddingTop: 8 },

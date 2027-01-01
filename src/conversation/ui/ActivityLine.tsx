@@ -5,6 +5,7 @@ import { useT } from '../../i18n';
 import { colors, type, withAlpha } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { Separator } from '../../theme/live';
+import { workColor, workWord } from '../../ui/states';
 import { clock } from '../display';
 import { messageLine } from '../files';
 import { useNow } from './hooks';
@@ -13,6 +14,7 @@ import { themed, useTheme } from '../../theme/store';
 
 export interface ActivityLineProps {
   working: boolean;
+  waits?: boolean;
   stopping: boolean;
   startedAt: number | null;
   phase: string | null;
@@ -26,15 +28,16 @@ export interface ActivityLineProps {
 export const TINY = 420;
 const LINE = 24;
 
-export function ActivityLine({ working, stopping, startedAt, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
+export function ActivityLine({ working, waits = false, stopping, startedAt, phase, tool, queued, status, collapse = false, onSendNow }: ActivityLineProps) {
   useTheme();
   const t = useT();
   const now = useNow(1000, working && startedAt != null);
   if (!working && !queued && !status) return null;
-  const word = stopping ? t('session.activity.stopping') : phase ? `${phase}…` : t('session.activity.working');
+  const asks = working && waits && !stopping;
+  const word = stopping ? t('session.activity.stopping') : waits ? `${workWord(t, 'needs')}…` : phase ? `${phase}…` : t('session.activity.working');
   return (
     <View testID="activity-row" style={styles.line}>
-      <View testID="activity-now" style={styles.left}>
+      <View testID="activity-now" style={asks ? styles.whole : styles.left}>
         {working ? (
           <>
             <View testID="activity-clock" style={[styles.piece, styles.first]}>
@@ -42,9 +45,9 @@ export function ActivityLine({ working, stopping, startedAt, phase, tool, queued
             </View>
             <View testID="activity-word" style={styles.piece}>
               <Separator />
-              <Text numberOfLines={1} style={[styles.phase, stopping && { color: colors.muted }]}>{`✿ ${word}`}</Text>
+              <Text numberOfLines={1} style={[styles.phase, stopping ? { color: colors.muted } : asks && { color: workColor('needs') }]}>{`✿ ${word}`}</Text>
             </View>
-            {tool ? (
+            {tool && !asks ? (
               <View testID="activity-tool" style={[styles.piece, styles.rest]}>
                 <Text numberOfLines={1} style={styles.tool}>
                   {tool}
@@ -54,7 +57,7 @@ export function ActivityLine({ working, stopping, startedAt, phase, tool, queued
           </>
         ) : null}
       </View>
-      <View style={styles.right}>
+      <View testID="activity-side" style={[styles.right, asks && styles.gives]}>
         {status}
         {queued ? (
           <>
@@ -114,6 +117,8 @@ export function QueueRows({ queue, disabled, collapse = false, onEdit }: { queue
 const styles = themed(() => StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 12, height: LINE, paddingHorizontal: 4, overflow: 'hidden' },
   left: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', height: LINE, overflow: 'hidden' },
+  whole: { flexGrow: 1, flexShrink: 0, flexDirection: 'row', height: LINE },
+  gives: { flexShrink: 1, minWidth: 0 },
   piece: { flexDirection: 'row', alignItems: 'center', gap: 8, height: LINE, flexShrink: 0 },
   first: { minWidth: 1 },
   rest: { flex: 1, minWidth: 0, paddingLeft: 8 },

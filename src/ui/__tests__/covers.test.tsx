@@ -9,7 +9,7 @@ import { WorkspaceMenu } from '../../shell/WorkspaceMenu';
 import { BottomSheet } from '../BottomSheet';
 import { useCovered, cover } from '../covers';
 import { OverlayScreen } from '../OverlayScreen';
-import { useBackClose } from '../useBackClose';
+import { useBackClose, useBackFolds } from '../useBackClose';
 
 const state = { seen: false };
 function Covered() {
@@ -79,5 +79,23 @@ it('useBackClose active toggling and double-cleanup do not leak or go negative',
   const h2 = await render(<H on />);
   await act(async () => h2.unmount());
   expect(state.seen).toBe(false);
+  await act(async () => p.unmount());
+});
+
+it('useBackFolds takes Back only while active, and never covers', async () => {
+  const folds = jest.fn();
+  function H({ on }: { on: boolean }) {
+    useBackFolds(folds, on);
+    return null;
+  }
+  const p = await render(<Covered />);
+  const h = await render(<H on={false} />);
+  expect(back.press()).toBe(false);
+  await h.rerender(<H on />);
+  expect(state.seen).toBe(false);
+  expect(back.press()).toBe(true);
+  expect(folds).toHaveBeenCalledTimes(1);
+  await act(async () => h.unmount());
+  expect(back.count()).toBe(0);
   await act(async () => p.unmount());
 });

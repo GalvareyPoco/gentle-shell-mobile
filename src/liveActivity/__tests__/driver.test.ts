@@ -161,7 +161,7 @@ describe('LiveActivities', () => {
         key: 'm1/a',
         url: 'gentlemobile://push?via=m1&machine=this&session=a&title=Fix%20login',
         tint: '#f095c8',
-        labels: expect.objectContaining({ working: 'Working', needsApproval: 'Needs approval', tasks: '{done}/{total} tasks' }),
+        labels: expect.objectContaining({ working: 'Working', needsApproval: 'Needs you', tasks: '{done}/{total} tasks' }),
       },
       content: { state: 'working', detail: 'The agent is working', done: 0, total: 0, updatedAt: 1_000_000 },
       stale: STALE_AFTER_SECONDS,

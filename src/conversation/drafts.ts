@@ -6,6 +6,7 @@ import { joinTexts, type AttachedFile } from './files';
 export const DRAFTS_KEY = 'gentle-shell-mobile/drafts/v1';
 const ASIDE_KEY = JSON.stringify(['center', 'out']);
 export const MAX_DRAFTS = 50;
+export const MAX_CLOSED = 20;
 export const DRAFT_SAVE_DELAY_MS = 600;
 
 interface Back<I> {
@@ -34,7 +35,12 @@ interface Outgoing {
   arrived: boolean;
 }
 
-export interface Aside {
+export interface Source {
+  title?: string;
+  cwd?: string;
+}
+
+export interface Aside extends Source {
   text: string;
   draft: string;
   files?: string[];
@@ -70,9 +76,11 @@ export interface DraftStoreOptions {
   clock?: Clock;
   delayMs?: number;
   max?: number;
+  subjectOf?: (key: string) => string;
+  isClosed?: (key: string) => boolean;
 }
 
-interface Saved {
+interface Saved extends Source {
   key: string;
   text: string;
   editedAt: number;
@@ -80,6 +88,8 @@ interface Saved {
   maybeSent?: boolean;
   notes?: string[];
 }
+
+const sourceIn = ({ title, cwd }: Source): Source => ({ ...(typeof title === 'string' && title ? { title } : {}), ...(typeof cwd === 'string' && cwd ? { cwd } : {}) });
 
 const fileNames = (draft: Pick<Draft<unknown>, 'files' | 'lost'> | undefined): string[] => [...(draft?.lost ?? []), ...(draft?.files ?? []).map((file) => file.name)];
 
@@ -90,10 +100,10 @@ function readSaved(raw: string | null): Saved[] {
     if (!Array.isArray(value)) return [];
     return value
       .filter((d): d is Saved => !!d && typeof d.key === 'string' && typeof d.text === 'string' && typeof d.editedAt === 'number')
-      .map(({ key, text, editedAt, files, maybeSent, notes }) => {
+      .map(({ key, text, editedAt, title, cwd, files, maybeSent, notes }) => {
         const names = textsIn(files);
         const why = textsIn(notes);
-        return { key, text, editedAt, ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}), ...(why.length ? { notes: why } : {}) };
+        return { key, text, editedAt, ...sourceIn({ title, cwd }), ...(names.length ? { files: names } : {}), ...(maybeSent === true ? { maybeSent } : {}), ...(why.length ? { notes: why } : {}) };
       })
       .filter((d) => d.text !== '' || 'files' in d || 'notes' in d);
   } catch {
@@ -110,9 +120,13 @@ export class DraftStore<I = unknown> {
   private readonly drafts = new Map<string, Draft<I>>();
   private readonly touched = new Set<string>();
   private readonly going = new Map<string, Outgoing[]>();
-  private readonly asides = new Set<Aside>();
+  private readonly asides = new Map<Aside, string>();
   private readonly heirs = new Map<string, string>();
   private readonly watchers = new Map<string, Set<() => void>>();
+  private readonly everyone = new Set<() => void>();
+  private readonly sources = new Map<string, Source>();
+  private readonly subjectOf: (key: string) => string;
+  private readonly isClosed: (key: string) => boolean;
   private loading: Promise<void> | null = null;
   private _loaded = false;
   private timer: TimerHandle | null = null;
@@ -127,6 +141,8 @@ export class DraftStore<I = unknown> {
     this.clock = options.clock ?? systemClock;
     this.delayMs = options.delayMs ?? DRAFT_SAVE_DELAY_MS;
     this.max = options.max ?? MAX_DRAFTS;
+    this.subjectOf = options.subjectOf ?? ((key) => key);
+    this.isClosed = options.isClosed ?? (() => false);
   }
 
   get loaded(): boolean {
@@ -139,6 +155,7 @@ export class DraftStore<I = unknown> {
       .then(readSaved, () => [])
       .then((saved) => {
         for (const d of saved) {
+          this.remember(d.key, d);
           if (d.key === ASIDE_KEY || this.touched.has(d.key)) continue;
           const came = this.drafts.get(d.key);
           const text = came ? joinTexts(came.text, d.text) : d.text;
@@ -150,6 +167,7 @@ export class DraftStore<I = unknown> {
         const aside = saved.find((d) => d.key === ASIDE_KEY);
         if (aside) this.recover(readAside(aside.text));
         for (const key of [...this.watchers.keys()]) this.changed(key);
+        this.tellAll();
       });
     return this.loading;
   }
@@ -160,6 +178,36 @@ export class DraftStore<I = unknown> {
 
   written(): string[] {
     return [...this.drafts].filter(([, draft]) => draft.text !== '' || fileNames(draft).length > 0).map(([key]) => key);
+  }
+
+  keys(): string[] {
+    return [...this.drafts.keys()];
+  }
+
+  from(subject: string, source: Source): void {
+    const known = this.sources.get(subject);
+    if (known && known.title === source.title && known.cwd === source.cwd) return;
+    this.sources.set(subject, sourceIn(source));
+    if (this.keys().some((key) => this.subjectOf(key) === subject)) this.schedule();
+  }
+
+  sourceOf(key: string): Source | undefined {
+    return this.sources.get(this.subjectOf(key));
+  }
+
+  private remember(key: string, saved: Source): void {
+    const subject = this.subjectOf(key);
+    const source = sourceIn(saved);
+    if (source.title && !this.sources.has(subject)) this.sources.set(subject, source);
+  }
+
+  subscribeAll(watcher: () => void): () => void {
+    this.everyone.add(watcher);
+    return () => void this.everyone.delete(watcher);
+  }
+
+  private tellAll(): void {
+    for (const watcher of [...this.everyone]) watcher();
   }
 
   subscribe(key: string, watcher: () => void): () => void {
@@ -178,7 +226,8 @@ export class DraftStore<I = unknown> {
   }
 
   private recover(asides: readonly Aside[]): void {
-    for (const { draft, text, files, notes } of asides) {
+    for (const { draft, title, cwd, text, files, notes } of asides) {
+      this.remember(draft, { title, cwd });
       this.giveBack(draft, { text, images: [], notes: textsIn(notes) });
       this.change(draft, { maybeSent: true, lost: [...(this.drafts.get(draft)?.lost ?? []), ...textsIn(files)] });
     }
@@ -187,6 +236,7 @@ export class DraftStore<I = unknown> {
 
   private changed(key: string): void {
     for (const watcher of [...(this.watchers.get(key) ?? [])]) watcher();
+    this.tellAll();
   }
 
   isGoing(key: string, text: string): boolean {
@@ -207,14 +257,21 @@ export class DraftStore<I = unknown> {
     return this.asides.size > 0 || [...this.going.values()].some((all) => all.some((going) => !going.arrived));
   }
 
-  keepAside(aside: Aside): Promise<void> {
-    this.asides.add(aside);
+  isHeld(key: string): boolean {
+    return [...this.asides.values()].includes(key);
+  }
+
+  keepAside(aside: Aside, from: string): Promise<void> {
+    this.asides.set(aside, from);
+    this.changed(from);
     this.dirty = true;
     return this.flush();
   }
 
   dropAside(aside: Aside): Promise<void> {
+    const from = this.asides.get(aside);
     this.asides.delete(aside);
+    if (from !== undefined) this.changed(from);
     this.dirty = true;
     return this.flush();
   }
@@ -387,7 +444,7 @@ export class DraftStore<I = unknown> {
 
   private saved(): Saved[] {
     const out: Saved[] = [];
-    const asides = [...this.asides];
+    const asides = [...this.asides.keys()];
     for (const [key, d] of this.drafts) {
       const files = fileNames(d);
       const heir = this.heirs.get(key);
@@ -398,17 +455,23 @@ export class DraftStore<I = unknown> {
         continue;
       }
       const maybeSent = d.maybeSent || this.inFlight(key);
-      if (d.text || files.length || notes.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}), ...(notes.length ? { notes: [...notes] } : {}) });
+      if (d.text || files.length || notes.length) out.push({ key, text: d.text, editedAt: d.editedAt, ...this.sourceOf(key), ...(files.length ? { files } : {}), ...(maybeSent ? { maybeSent } : {}), ...(notes.length ? { notes: [...notes] } : {}) });
     }
-    if (asides.length) out.push({ key: ASIDE_KEY, text: JSON.stringify(asides), editedAt: this.now() });
+    if (asides.length) out.push({ key: ASIDE_KEY, text: JSON.stringify(asides.map((aside) => ({ ...aside, ...this.sourceOf(aside.draft) }))), editedAt: this.now() });
     return out;
   }
 
   private prune(): void {
-    if (this.drafts.size <= this.max) return;
-    const oldest = [...this.drafts].filter(([key]) => !this.watchers.has(key)).sort((a, b) => a[1].editedAt - b[1].editedAt).slice(0, this.drafts.size - this.max);
-    for (const [key] of oldest) this.drafts.delete(key);
+    const byAge = [...this.drafts].sort((a, b) => a[1].editedAt - b[1].editedAt).map(([key]) => key);
+    const closed = byAge.filter(this.isClosed);
+    const live = byAge.filter((key) => !this.isClosed(key));
+    const over = [
+      ...closed.slice(0, Math.max(0, closed.length - MAX_CLOSED)),
+      ...live.filter((key) => !this.watchers.has(key)).slice(0, Math.max(0, live.length - this.max)),
+    ];
+    if (!over.length) return;
     this.dirty = true;
+    for (const key of over) this.put(key, null);
   }
 }
 

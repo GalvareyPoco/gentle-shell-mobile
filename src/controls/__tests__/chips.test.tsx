@@ -243,17 +243,17 @@ describe('the session controls', () => {
     expect(within(helpers).getByText('3 total')).toBeTruthy();
     expect(within(helpers).queryByText('2 active')).toBeNull();
     await act(async () => resetLanguageForTest());
-    const scout = within(helpers).getByLabelText('scout, running');
+    const scout = within(helpers).getByLabelText('scout, working');
     expect(within(scout).getByText('claude-haiku-4-5 · low')).toBeTruthy();
-    expect(within(helpers).getByLabelText('reviewer, completed')).toBeTruthy();
+    expect(within(helpers).getByLabelText('reviewer, done')).toBeTruthy();
     expect(within(helpers).getByLabelText('planner, waiting')).toBeTruthy();
-    expect(within(within(helpers).getByLabelText('reviewer, completed')).getByText('gpt-5 · medium')).toBeTruthy();
+    expect(within(within(helpers).getByLabelText('reviewer, done')).getByText('gpt-5 · medium')).toBeTruthy();
     expect(within(helpers).queryByLabelText('Stop reviewer')).toBeNull();
     expect(within(helpers).getByLabelText('Stop planner')).toBeTruthy();
     await fireEvent.press(within(helpers).getByLabelText('Stop scout'));
     await pump();
     expect(relay.desktop()).toContainEqual({ method: 'cancel_subagent', params: { id: 'sa-1' } });
-    expect(within(sheet('Helpers')).getByLabelText('scout, cancelled')).toBeTruthy();
+    expect(within(sheet('Helpers')).getByLabelText('scout, stopped')).toBeTruthy();
     expect(within(sheet('Helpers')).queryByLabelText('Stop scout')).toBeNull();
   });
 

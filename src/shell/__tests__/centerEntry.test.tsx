@@ -100,12 +100,12 @@ describe('the Command center in the sidebar', () => {
   it('says no number when nobody needs the person, the same count as the Center', async () => {
     const env = await shell({ width: 1000 });
     await press(entry());
-    expect(within(screen.getByTestId('home')).getByRole('button', { name: 'For you: 1' })).toBeTruthy();
+    expect(within(screen.getByTestId('home')).getByRole('button', { name: 'Needs you: 1' })).toBeTruthy();
     await act(async () => env.host.setSessions(env.host.sessions.map((s) => ({ ...s, state: 'idle' }))));
     await pump();
     expect(entry().props.accessibilityLabel).toBe('Command center');
     expect(within(entry()).queryByText('1')).toBeNull();
-    expect(within(screen.getByTestId('home')).getByRole('button', { name: 'For you: 0' })).toBeTruthy();
+    expect(within(screen.getByTestId('home')).getByRole('button', { name: 'Needs you: 0' })).toBeTruthy();
   });
 
   it('stays while the sidebar searches', async () => {

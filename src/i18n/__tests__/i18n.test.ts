@@ -72,7 +72,6 @@ describe('the Command center’s words, as the desktop has them', () => {
   it.each([
     ['command_center.needs_you.none', 'No session needs you', 'Ninguna sesión te necesita'],
     ['command_center.needs_you.many', '{} sessions need you', '{} sesiones te necesitan'],
-    ['command_center.state.done', 'finished', 'por revisar'],
     ['command_center.open', 'Open session', 'Abrir la sesión'],
     ['command_center.later', 'Later', 'Más tarde'],
     ['command_center.hint.answer', 'Answer “{}” in your own words', 'Responde a “{}” con tus palabras'],

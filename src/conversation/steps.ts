@@ -1,6 +1,6 @@
 import { t, type PluralKey, type TextKey } from '../i18n';
 import { firstLine, summarize } from './tools';
-import type { AssistantItem, Block, Item, ToolItem } from './types';
+import type { AssistantItem, Block, Item, ToolItem, ToolStatus } from './types';
 import { basename } from './ui/format';
 
 const NOTE_MAX = 300;
@@ -46,8 +46,10 @@ export function runLabel(kind: StepKind, count: number): string {
 
 export const GENUI_TOOL = 'gentle_ui';
 
+export const endedEarly = (status: ToolStatus): boolean => status === 'failed' || status === 'stopped';
+
 function groupable(item: Item): item is ToolItem {
-  return item.kind === 'tool' && item.status !== 'failed' && item.images.length === 0 && item.name !== GENUI_TOOL;
+  return item.kind === 'tool' && !endedEarly(item.status) && item.images.length === 0 && item.name !== GENUI_TOOL;
 }
 
 function written(blocks: readonly Block[]): number {
@@ -178,7 +180,7 @@ export function runSummary(items: readonly Item[], run: Span): [StepKind, number
 }
 
 export function stepOpenByDefault(item: Item): boolean | null {
-  if (item.kind === 'tool') return item.name === GENUI_TOOL ? null : item.status === 'failed' || item.images.length > 0;
+  if (item.kind === 'tool') return item.name === GENUI_TOOL ? null : endedEarly(item.status) || item.images.length > 0;
   if (item.kind === 'custom') return item.customType === 'gentle-ui.event' ? null : false;
   return null;
 }

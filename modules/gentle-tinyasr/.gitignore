@@ -1,0 +1,4 @@
+rust/target/
+ios/GentleTinyasrFramework.xcframework/
+android/build/
+android/.cxx/

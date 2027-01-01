@@ -99,7 +99,7 @@ export class FakeConversation {
       type: 'snapshot',
       session,
       messages: [...this.messages],
-      state: { isStreaming: this.running, sessionFile: `/home/me/.pi/agent/sessions/${session}.jsonl`, ...this.controls.state },
+      state: { isStreaming: this.running, pendingMessageCount: this.steering.length + this.followUps.length, sessionFile: `/home/me/.pi/agent/sessions/${session}.jsonl`, ...this.controls.state },
       questions: [...this.questions.values()],
       ...(!paging && this.earlier.length ? { historyBefore: `e${this.earlier.length}` } : {}),
     };
@@ -141,6 +141,7 @@ export class FakeConversation {
         this.abort();
         return ok();
       case 'compact': {
+        if (this.controls.cannotCompact) return { type: 'response', command: type, success: false, error: this.controls.cannotCompact };
         this.options.emit({ type: 'compaction_start', reason: 'manual' });
         const answer = this.controls.answer(command);
         this.options.emit({ type: 'compaction_end', reason: 'manual', result: answer?.data, aborted: false, willRetry: false });
@@ -395,7 +396,12 @@ export class FakeConversation {
       this.streaming = null;
     }
     if (this.runningCall) {
-      this.options.emit({ type: 'tool_execution_end', toolCallId: this.runningCall, toolName: 'bash', result: { content: [{ type: 'text', text: 'Aborted' }] }, isError: true });
+      const content = [{ type: 'text', text: 'Command aborted' }];
+      this.options.emit({ type: 'tool_execution_end', toolCallId: this.runningCall, toolName: 'bash', result: { content }, isError: true });
+      const message = { role: 'assistant', content: [], stopReason: 'aborted' };
+      this.messages.push({ role: 'toolResult', toolCallId: this.runningCall, toolName: 'bash', content, isError: true }, message);
+      this.options.emit({ type: 'message_start', message: { role: 'assistant', content: [] } });
+      this.options.emit({ type: 'message_end', message });
       this.runningCall = null;
     }
     if (this.steering.length || this.followUps.length) {
@@ -404,7 +410,7 @@ export class FakeConversation {
       this.options.emit({ type: 'queue_update', steering: [], followUp: [] });
     }
     this.options.emit({ type: 'agent_end', messages: [] });
-    this.options.emit({ type: 'agent_settled' });
+    this.options.emit({ type: 'agent_settled', aborted: true });
     this.finish();
   }
 

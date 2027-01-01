@@ -5,17 +5,15 @@ import { colors } from '../theme';
 import { Orbit } from '../theme/live';
 import { Ico } from '../ui/Lucide';
 import { PulseDot, Spinner } from '../ui/motion';
+import { stateTitle, workColor, type WorkState } from '../ui/states';
 import type { SessionMark } from './sidebar';
 import { themed, useTheme } from '../theme/store';
 
-const WORDS = {
-  working: 'bots.status.working',
-  needs: 'bots.status.waiting',
-  failed: 'session.view.failed',
-  finished: 'command_center.state.done',
-  detached: 'terminal.relay.detached',
-  idle: 'workspace.pane_kind.agent',
-} as const satisfies Record<SessionMark, string>;
+const WORK = { working: 'working', needs: 'needs', failed: 'failed', finished: 'done' } as const satisfies Partial<Record<SessionMark, WorkState>>;
+
+const atWork = (mark: SessionMark): mark is keyof typeof WORK => mark in WORK;
+
+export const markColor = (mark: SessionMark): string | null => (atWork(mark) ? workColor(WORK[mark]) : mark === 'detached' ? colors.faint : null);
 
 const FOLDED_WORDS = {
   working: 'workspace.sidebar.entry.working',
@@ -31,7 +29,7 @@ export function markValue(mark: SessionMark, folded = false, translate = t): { t
 }
 
 export function markWord(mark: SessionMark, translate = t): string {
-  return translate(WORDS[mark]);
+  return atWork(mark) ? stateTitle(translate, WORK[mark]) : translate(mark === 'detached' ? 'terminal.relay.detached' : 'workspace.pane_kind.agent');
 }
 
 function Dot({ color }: { color: string }) {
@@ -43,11 +41,11 @@ function Still({ mark }: { mark: Exclude<SessionMark, 'working' | 'idle'> }) {
   useTheme();
   switch (mark) {
     case 'needs':
-      return <Dot color={colors.warning} />;
+      return <Dot color={workColor('needs')} />;
     case 'failed':
-      return <Ico name="circle-x" color={colors.danger} size={12} />;
+      return <Ico name="circle-x" color={workColor('failed')} size={12} />;
     case 'finished':
-      return <Ico name="check" color={colors.success} size={12} strokeWidth={3} />;
+      return <Ico name="check" color={workColor('done')} size={12} strokeWidth={3} />;
     default:
       return <Ico name="moon" color={colors.faint} size={12} />;
   }
@@ -59,7 +57,7 @@ export function TabMark({ mark, shown, testID }: { mark: SessionMark; shown: boo
   let inner;
   switch (mark) {
     case 'working':
-      inner = <PulseDot color={colors.accent} size={7} />;
+      inner = <PulseDot color={workColor('working')} size={7} />;
       break;
     case 'idle':
       inner = <Text maxFontSizeMultiplier={1} style={[styles.flower, { color: shown ? colors.petal : colors.faint }]}>❀</Text>;
@@ -78,7 +76,7 @@ export function TabOrbit() {
   useTheme();
   return (
     <View testID="tab-orbit" style={styles.orbitBox} pointerEvents="none">
-      <Orbit size={14} color={colors.accent} />
+      <Orbit size={14} color={workColor('working')} />
     </View>
   );
 }
@@ -89,7 +87,7 @@ export function RowMark({ mark, folded = false }: { mark: SessionMark; folded?: 
   if (mark === 'idle') return null;
   return (
     <View testID={`mark-${mark}`} accessible accessibilityLabel={markValue(mark, folded, t)?.text} style={styles.rowSlot}>
-      {mark === 'working' ? <Spinner color={colors.accent} size={11} /> : <Still mark={mark} />}
+      {mark === 'working' ? <Spinner color={workColor('working')} size={11} /> : <Still mark={mark} />}
     </View>
   );
 }

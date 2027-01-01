@@ -6,6 +6,7 @@ import { colors, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { Copyable, HeldText } from '../../ui/Copyable';
 import { IslandSheet } from '../IslandSheet';
+import { workColor } from '../../ui/states';
 import { useWriteCancel } from '../useWriteCancel';
 import { isLiveJob, jobElapsed, jobLabel, jobOutcome, jobRows, jobStatus, type Job, type JobOutcome, type JobOutput, type OutputFailure, type SessionControls } from '../controls';
 import { ErrorText, Hint, message, SmallButton } from './parts';
@@ -14,7 +15,7 @@ import { themed, useTheme } from '../../theme/store';
 
 export const JOB_OUTPUT_POLL_MS = 1000;
 
-const OUTCOME: Record<JobOutcome, string> = themed(() => ({ running: colors.accent, succeeded: colors.success, failed: colors.danger }));
+const OUTCOME: Record<JobOutcome, string> = themed(() => ({ running: workColor('working'), succeeded: workColor('done'), failed: workColor('failed') }));
 
 const FAILURE: Record<OutputFailure, TextKey> = {
   gone: 'session.agents.job_output.gone',

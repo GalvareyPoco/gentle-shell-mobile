@@ -1,4 +1,4 @@
-import { chatKey, NEW_CHAT, type ChatWork, type ChatWorks, type Held } from '../conversation/chatWork';
+import { chatKey, closedKey, NEW_CHAT, type ChatWork, type ChatWorks, type Held } from '../conversation/chatWork';
 import { messageLine, withFiles, type AttachedFile } from '../conversation/files';
 import type { AnswerPayload } from '../conversation/types';
 import type { PickedImage } from '../conversation/ui/images';
@@ -8,11 +8,12 @@ import type { RelayClient } from '../relay/client';
 import { systemClock, type Clock } from '../relay/clock';
 import { notDone, RelayRequestError } from '../relay/errors';
 import type { SessionEntry, SessionQuestion, SessionSubagent } from '../relay/protocol';
+import { sessionTitle } from '../shell/sidebar';
 import { tabKey } from '../state/tabs';
 import { answerInWords, answerQuestion, type WordsReply } from './answer';
-import { deliver, reasonOf } from './deliver';
+import { deliver, reasonOf, type Delivery } from './deliver';
 import { marksOne, ownWords, saidBy, saidWith, screenOf, takesWords } from './question';
-import { isGone, type CenterSession, type Place } from './rules';
+import { hasEnded, isGone, openIn, type CenterSession, type Place } from './rules';
 import { oneLine } from './text';
 import { fillEach } from './words';
 
@@ -88,9 +89,7 @@ export interface TalkState {
   done: readonly string[];
   replying: readonly string[];
   passing: readonly string[];
-  place: Place | null;
   sending: readonly string[];
-  broughtBack: number;
   note: Note | null;
 }
 
@@ -117,6 +116,13 @@ export function fieldsOf({ chosen, sheet }: TalkState, sessions: readonly Center
   const drawn = sheet && chosen && sessions.some((session) => session.key === chosen.key);
   return drawn ? { dock: sheet.under, over: chosen } : { dock: chosen, over: null };
 }
+
+interface Closed {
+  lost: boolean;
+  titles: readonly (string | undefined)[];
+}
+
+const NONE_CLOSED: Closed = { lost: false, titles: [] };
 
 const NOT_IN_WORDS: ReadonlySet<Standing> = new Set(['answered', 'next', 'passing']);
 
@@ -147,12 +153,13 @@ function aboutSubagent({ agent, task }: SessionSubagent, text: string): string {
 }
 
 export class Talk {
-  private state: TalkState = { chosen: null, sheet: null, panelOver: null, screen: null, hidden: false, reading: null, answered: null, done: [], replying: [], passing: [], place: null, sending: [], broughtBack: 0, note: null };
+  private state: TalkState = { chosen: null, sheet: null, panelOver: null, screen: null, hidden: false, reading: null, answered: null, done: [], replying: [], passing: [], sending: [], note: null };
   private readonly out = new Map<string, Held<PickedImage>>();
   private readonly passing = new Map<string, { question: SessionQuestion; ref: SessionRef; stop(why: 'kept' | 'lost'): void }>();
+  private readonly again = new Map<string, Promise<void>>();
   private readonly left = new Map<string, SessionRef>();
   private readonly listeners = new Set<() => void>();
-  private readonly chats: ChatWorks<PickedImage>;
+  readonly chats: ChatWorks<PickedImage>;
   private readonly clock: Clock;
   private readonly onSent: NonNullable<TalkOptions['onSent']>;
   private hosts: TalkHosts | null = null;
@@ -165,13 +172,14 @@ export class Talk {
     this.onSent = options.onSent ?? (() => undefined);
     void this.chats.load().then(() => {
       this.set({});
+      this.giveBackReturned();
       this.leaveGone();
     });
   }
 
   reach(hosts: TalkHosts): () => void {
     this.hosts = hosts;
-    return this.chats.onCame(() => this.giveBackLeft(false));
+    return this.chats.onCame(() => this.giveBackLeft());
   }
 
   snapshot = (): TalkState => this.state;
@@ -231,7 +239,7 @@ export class Talk {
   pick(to: CenterSession | Place): void {
     const { chosen, screen } = this.state;
     if ('root' in to) {
-      this.set({ place: to, chosen: null, sheet: null, panelOver: null, reading: null, answered: null, note: null });
+      this.set({ chosen: null, sheet: null, panelOver: null, reading: null, answered: null, note: null });
       return this.leaveGone();
     }
     if (screen?.wide || (to.state === 'needs' && chosen?.key !== to.key)) return this.open(to);
@@ -315,41 +323,53 @@ export class Talk {
 
   follow(machines: readonly MachineView[], shown = true): void {
     this.machines = machines;
+    for (const { machine, sessions } of machines) for (const entry of sessions) this.chats.from(chatKey(machine, entry.id), { title: sessionTitle(entry), cwd: entry.cwd });
     this.set({ ...(!shown && this.state.sheet ? this.under() : {}), hidden: !shown });
     for (const { ref, stop } of [...this.passing.values()]) if (isGone(machines, ref.machineId, ref.sessionId)) stop('lost');
+    this.giveBackReturned();
     this.leaveGone();
   }
 
-  private leaveGone(lostBefore = false): void {
-    const { chosen } = this.state;
-    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return this.giveBackLeft(lostBefore);
-    const lost = this.chats.chat(chosen.draft).close(NEW_CHAT).lost || lostBefore;
-    this.set({ ...this.under(), note: { kind: 'info', text: closedWords(lost) } });
-    this.leaveGone(lost);
+  private giveBackReturned(): void {
+    for (const view of this.machines ?? []) this.chats.cameBack(view.machine, openIn(view));
   }
 
-  private giveBackLeft(lostBefore: boolean, saysLater = false): void {
+  private leaveGone(before: Closed = NONE_CLOSED): void {
+    const { chosen } = this.state;
+    if (!chosen || !this.machines || !isGone(this.machines, chosen.machineId, chosen.sessionId)) return this.giveBackLeft(before);
+    const ended = hasEnded(this.machines, chosen.machineId, chosen.sessionId);
+    const lost = (ended && this.chats.chat(chosen.draft).close(closedKey(chosen.draft)).lost) || before.lost;
+    const closed = { lost, titles: [...before.titles, chosen.title] };
+    this.set({ ...this.under(), note: { kind: 'info', text: closedWords(closed) } });
+    this.leaveGone(closed);
+  }
+
+  private giveBackLeft(before: Closed = NONE_CLOSED, saysLater = false): void {
     const { chosen, sheet, panelOver } = this.state;
     const inUse = [chosen, sheet?.under, panelOver?.under].map((to) => to?.draft);
     let gaveBack = false;
-    let lost = lostBefore;
+    let { lost } = before;
+    const titles = [...before.titles];
+    let onlyLost = false;
     for (const draft of this.closed()) {
       const work = this.chats.chat(draft);
       if (this.out.has(draft) || inUse.includes(draft) || !work.waits) continue;
       const hadText = this.text(draft) !== '' && !work.onItsWay;
-      const closed = work.close(NEW_CHAT);
+      const closed = work.close(closedKey(draft));
       gaveBack = gaveBack || hadText || closed.lost;
+      if (hadText || closed.lost) titles.push(this.chats.sourceOf(draft).title);
       lost = lost || closed.lost;
+      onlyLost = onlyLost || (closed.lost && !hadText);
     }
     if (!gaveBack) return;
-    const waits = chosen !== null || saysLater;
-    if (waits) this.chats.chat(NEW_CHAT).notAttached(closedWords(lost));
-    this.set({ broughtBack: this.state.broughtBack + 1, ...(waits ? {} : { note: { kind: 'info', text: closedWords(lost) } }) });
+    const text = closedWords({ lost, titles });
+    if (chosen === null && !saysLater) this.set({ note: { kind: 'info', text } });
+    else if (onlyLost) this.chats.chat(NEW_CHAT).notAttached(text);
   }
 
   private closed(): Set<string> {
     const machines = this.machines ?? [];
-    const left = this.machines ? [...this.left].filter(([, { machineId, sessionId }]) => isGone(machines, machineId, sessionId)).map(([draft]) => draft) : [];
+    const left = this.machines ? [...this.left].filter(([, { machineId, sessionId }]) => hasEnded(machines, machineId, sessionId)).map(([draft]) => draft) : [];
     const kept = machines.flatMap(({ machine }) => this.chats.keptFor(machine).filter(({ sessionId }) => isGone(machines, machine.id, sessionId)));
     return new Set([...left, ...kept.map(({ key }) => key)]);
   }
@@ -396,7 +416,7 @@ export class Talk {
     held.goesTo(chatKey(client, session.sessionId, subagent?.id));
     const { images, files } = held;
     const goes = { text: subagent ? aboutSubagent(subagent, text) : text, images, files };
-    const machine = isNew ? to.machineName : (this.machines?.find((view) => view.machine.id === to.machineId)?.machine.name ?? '');
+    const machine = isNew ? to.machineName : this.machineName(to.machineId);
     const done = await deliver(client, session.sessionId, goes, machine, this.clock);
     if (done.kind === 'sent') {
       const sent = subagent ? fillEach(t('command_center.sent_about'), session.title, subagent.name) : t('command_center.sent', session.title);
@@ -404,9 +424,28 @@ export class Talk {
       this.onSent({ key: tabKey(session.machineId, session.sessionId), title: isNew ? t('command_center.new_session_in', to.name) : session.title }, inWords(held), done.message);
       return this.over(from, { kind: 'sent', text: words, open: session });
     }
-    const why = done.kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent';
     const without = isNew && done.kind === 'notSent';
-    this.failed(from, without ? t('command_center.refused.started', { machine: to.machineName, why: done.reason }) : t(why, { reason: done.reason }), session, client);
+    this.failed(from, without ? t('command_center.refused.started', { machine: to.machineName, why: done.reason }) : t(notArrived(done.kind), { reason: done.reason }), session, client);
+  }
+
+  sendAgain(to: SessionRef, text: string): Promise<void> {
+    const key = tabKey(to.machineId, to.sessionId);
+    const going = this.again.get(key) ?? this.deliverAgain(to, key, text).finally(() => this.again.delete(key));
+    this.again.set(key, going);
+    return going;
+  }
+
+  private async deliverAgain(to: SessionRef, key: string, text: string): Promise<void> {
+    const client = this.client(to.machineId);
+    if (!client || client.state !== 'connected') throw new Error(t('command_center.refused.away'));
+    const done = await deliver(client, to.sessionId, { text, images: NO_IMAGES, files: NO_FILES }, this.machineName(to.machineId), this.clock);
+    if (done.kind !== 'sent') throw new RelayRequestError(t(notArrived(done.kind), { reason: done.reason }), done.kind === 'unsure' ? 'timeout' : 'host');
+    this.onSent({ key, title: to.title }, messageLine(text), done.message);
+    this.set({ note: { kind: 'sent', text: t('command_center.sent', to.title), open: refOf(to) } });
+  }
+
+  private machineName(machineId: string): string {
+    return this.machines?.find((view) => view.machine.id === machineId)?.machine.name ?? '';
   }
 
   async answer({ to, question, asking, more = false }: Answering, payload: AnswerPayload): Promise<void> {
@@ -535,20 +574,22 @@ export class Talk {
   private failed(from: string, why: string, session?: SessionRef, client?: RelayClient): void {
     const held = this.out.get(from)!;
     const gone = !!session && !!this.machines && isGone(this.machines, session.machineId, session.sessionId);
+    const closed = gone && hasEnded(this.machines!, session.machineId, session.sessionId) ? closedKey(from) : undefined;
     this.out.delete(from);
-    const back = held.comesBack(why, gone ? NEW_CHAT : undefined);
-    this.giveBackLeft(false, true);
+    const back = held.comesBack(why, gone && from === NEW_CHAT ? NEW_CHAT : closed);
+    this.giveBackLeft(undefined, true);
     const says = gone ? this.why(back) || why : why;
     const nobody = this.state.chosen === null;
     const chosen = nobody && session && !gone && from === NEW_CHAT && !this.holds(NEW_CHAT) ? this.recipient(session, client) : this.state.chosen;
     const inField = (chosen?.draft ?? NEW_CHAT) === back;
+    if (!inField && from !== NEW_CHAT && back === NEW_CHAT) this.chats.chat(back).told();
     this.set({ chosen, note: { kind: 'refused', text: inField || !session ? says : `${session.title}: ${says}`, open: gone ? undefined : session } });
   }
 
   private arrived(from: string): void {
     this.out.get(from)?.arrived();
     this.out.delete(from);
-    this.giveBackLeft(false, true);
+    this.giveBackLeft(undefined, true);
   }
 
   private over(from: string, note: Note): void {
@@ -578,8 +619,11 @@ export class Talk {
   }
 }
 
-function closedWords(lost: boolean): string {
-  const closed = t('command_center.closed');
+const notArrived = (kind: Exclude<Delivery['kind'], 'sent'>) => (kind === 'unsure' ? 'native.conversation.queue_unsure' : 'native.conversation.queue_not_sent');
+
+function closedWords({ lost, titles }: Closed): string {
+  const named = [...new Set(titles)];
+  const closed = named.length > 1 ? t('native.center.closed_several', { titles: named.map((title) => `“${title ?? t('native.session.untitled')}”`).join(', ') }) : named[0] ? t('native.center.closed', { title: named[0] }) : t('command_center.closed');
   return lost ? `${closed} ${t('native.center.attached_lost')}` : closed;
 }
 

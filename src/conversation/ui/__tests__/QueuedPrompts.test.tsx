@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+import { RelayClient } from '../../../relay/client';
 import type { RelayMessage } from '../../../relay/protocol';
 import { fakeRelay, pump } from '../../../testing/relayHarness';
 import { fakeAppState } from '../../../testing/ui/testKeyboard';
@@ -189,5 +190,69 @@ describe('queued prompts', () => {
     } finally {
       app.restore();
     }
+  });
+
+  describe('with a question open', () => {
+    const show = (relay: RelayClient) => render(<ConversationView relay={relay} sessionId="s-1" title="Tidy the repo" machineName="Workstation" onBack={() => undefined} />);
+
+    async function asked() {
+      const relay = fakeRelay({ sessions: [SESSION] });
+      await pump();
+      const view = await show(relay.client);
+      await pump();
+      await type('List the files and confirm');
+      await fireEvent.press(screen.getByLabelText('Send'));
+      await pump();
+      await act(() => relay.host.conversation('s-1').playAll());
+      await pump();
+      for (const text of ['first', 'second']) {
+        await type(text);
+        await fireEvent.press(screen.getByLabelText('Steer the running agent'));
+        await pump();
+      }
+      return { relay, view };
+    }
+
+    const otherClient = (relay: Relay) => {
+      relay.client.close();
+      const client = new RelayClient({ transport: relay.transport, host: 'box', port: 47471 });
+      client.start();
+      return client;
+    };
+
+    it.each([
+      ['the view is left and opened again', (relay: Relay) => relay.client],
+      ['the whole app is drawn again with other clients (font scale, language)', otherClient],
+    ])('%s: the same rows, count and Send now, which sends them without a notice', async (_how, clientOf) => {
+      const { relay, view } = await asked();
+      expect(screen.getByText('2 queued')).toBeTruthy();
+      await view.unmount();
+      await pump();
+      await show(clientOf(relay));
+      await pump();
+      expect(screen.getByLabelText('Queued: first. Edit')).toBeTruthy();
+      expect(screen.getByLabelText('Queued: second. Edit')).toBeTruthy();
+      expect(screen.getByText('2 queued')).toBeTruthy();
+      await fireEvent.press(screen.getByLabelText('Send now'));
+      await pump();
+      await fireEvent.press(screen.getAllByLabelText('Send now').at(-1)!);
+      await pump();
+      expect(afterClear(relay)).toEqual([{ type: 'clear_queue' }, { type: 'abort' }, { type: 'prompt', message: 'first\n\nsecond' }]);
+      expect(screen.queryByText(/queued$/)).toBeNull();
+      expect(screen.queryByText(/another device/)).toBeNull();
+    });
+
+    it('what left the queue meanwhile is not shown again', async () => {
+      const { relay, view } = await asked();
+      await view.unmount();
+      await pump();
+      relay.host.conversation('s-1').command({ type: 'clear_queue' });
+      relay.host.conversation('s-1').command({ type: 'steer', message: 'second' });
+      await show(relay.client);
+      await pump();
+      expect(screen.queryByLabelText('Queued: first. Edit')).toBeNull();
+      expect(screen.getByLabelText('Queued: second. Edit')).toBeTruthy();
+      expect(screen.getByText('1 queued')).toBeTruthy();
+    });
   });
 });

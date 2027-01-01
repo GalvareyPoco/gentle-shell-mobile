@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["GentleTinyasrModule"]
+  },
+  "android": {
+    "modules": ["com.gentlemobile.tinyasr.GentleTinyasrModule"]
+  }
+}

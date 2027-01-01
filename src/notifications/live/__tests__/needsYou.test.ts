@@ -27,7 +27,7 @@ describe('waiting on ask_user_question (a choice)', () => {
     const entry = step('working', ask('choice')).get('m1/s1')!;
     expect(entry).toMatchObject({ state: 'needs', question: 'q1', ask: 'choice' });
     const notice = noticeOf(entry, 1, []);
-    expect(notice).toMatchObject({ state: 'needs', chip: 'Review', question: 'q1', ask: 'choice', actions: ['open', 'answer'] });
+    expect(notice).toMatchObject({ state: 'needs', chip: 'Needs you', question: 'q1', ask: 'choice', actions: ['open', 'answer'] });
   });
 });
 

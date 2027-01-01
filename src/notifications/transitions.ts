@@ -1,6 +1,7 @@
-import { t } from '../i18n';
+import { t, type Translate } from '../i18n';
 import type { MachineView } from '../machines/fleet';
 import { tabKey } from '../state/tabs';
+import { stateTitle, type WorkState } from '../ui/states';
 import type { LocalNotification } from './notifier';
 
 export type Change = 'needs-you' | 'failed' | 'finished';
@@ -58,8 +59,12 @@ export function changes(before: States, after: States): { key: string; seen: See
   return out.sort((a, b) => order(a.seen.machineId, b.seen.machineId) || order(a.seen.sessionId, b.seen.sessionId));
 }
 
+const WORK: Record<Change, WorkState> = { 'needs-you': 'needs', failed: 'failed', finished: 'done' };
+
+export const changeTitle = (translate: Translate, change: Change): string => stateTitle(translate, WORK[change]);
+
 export function notificationOf(seen: Seen, change: Change): LocalNotification {
-  const state = change === 'needs-you' ? t('settings.notifications.alert_needs_you') : change === 'failed' ? t('native.notify.failed') : t('native.notify.finished');
+  const state = changeTitle(t, change);
   return {
     id: tabKey(seen.machineId, seen.sessionId),
     title: seen.title,

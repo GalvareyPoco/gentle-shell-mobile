@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 950" width="1200" height="950" role="img" aria-labelledby="title desc">
   <title id="title">gentle-shell-mobile: inside the app</title>
-  <desc id="desc">Layers of the app: screens and shell; features such as conversation, generated UI, terminal, files and Git, voice, notifications, Live Activity, updates, browser, themes; machines and the relay client over a transport seam; and the native modules, with the Rust relay core reached through UniFFI, and gentle-recorder and whisper.rn linked to Voice.</desc>
+  <desc id="desc">Layers of the app: screens and shell; features such as conversation, generated UI, terminal, files and Git, voice, notifications, Live Activity, updates, browser, themes; machines and the relay client over a transport seam; and the native modules, with the Rust relay core reached through UniFFI, and gentle-recorder, gentle-tinyasr and whisper.rn linked to Voice.</desc>
   <defs>
     <style>
       .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
@@ -116,9 +116,12 @@
   <rect x="730" y="718" width="199" height="68" rx="12" fill="#1E2330" stroke="#A9C7EE" stroke-width="1.5"/>
   <text x="744" y="743" class="t h3">gentle-live-activity</text>
   <text x="744" y="764" class="t s">iOS ActivityKit</text>
-  <rect x="943" y="718" width="199" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
-  <text x="957" y="743" class="t h3">gentle-recorder</text>
-  <text x="957" y="764" class="t s">mic, WAV, voice levels</text>
+  <rect x="943" y="718" width="199" height="46" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="957" y="738" class="t h3">gentle-recorder</text>
+  <text x="957" y="755" class="t s">mic, WAV, voice levels</text>
+  <rect x="943" y="770" width="199" height="46" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
+  <text x="957" y="790" class="t h3">gentle-tinyasr</text>
+  <text x="957" y="807" class="t s">TinyASR engine, unpacking</text>
   <rect x="304" y="798" width="199" height="68" rx="12" fill="#33202E" stroke="#F095C8" stroke-width="1.5"/>
   <text x="318" y="823" class="t h3">gentle-app-icon</text>
   <text x="318" y="844" class="t s">icon per theme</text>
@@ -128,12 +131,13 @@
   <rect x="730" y="798" width="199" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5"/>
   <text x="744" y="823" class="t h3">optionalNative.ts</text>
   <text x="744" y="844" class="t s">null when a build lacks one</text>
-  <rect x="943" y="798" width="199" height="68" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5" stroke-dasharray="4 3"/>
-  <text x="957" y="823" class="t h3">whisper.rn</text>
-  <text x="957" y="844" class="t s">npm: Whisper, Parakeet</text>
-  <path d="M 1142 343 L 1155 343 L 1155 832" fill="none" stroke="#D7A0B8" stroke-width="1.6"/>
-  <path d="M 1155 752 L 1143 752" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
-  <path d="M 1155 832 L 1143 832" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
+  <rect x="943" y="822" width="199" height="46" rx="12" fill="#2E1E2B" stroke="#D7A0B8" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="957" y="842" class="t h3">whisper.rn</text>
+  <text x="957" y="859" class="t s">npm: Whisper, Parakeet</text>
+  <path d="M 1142 343 L 1155 343 L 1155 845" fill="none" stroke="#D7A0B8" stroke-width="1.6"/>
+  <path d="M 1155 741 L 1143 741" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
+  <path d="M 1155 793 L 1143 793" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
+  <path d="M 1155 845 L 1143 845" fill="none" stroke="#D7A0B8" stroke-width="1.4" marker-end="url(#aD7A0B8)"/>
   <path d="M 173 868 L 173 896" stroke="#F2B86D" stroke-width="2"/>
   <rect x="73" y="896" width="200" height="26" rx="13" fill="#2C2418" stroke="#F2B86D" stroke-width="1.4"/><text x="173" y="914" class="t s" text-anchor="middle" style="fill:#F2B86D">to gentle-shell-server</text>
 </svg>

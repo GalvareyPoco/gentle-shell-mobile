@@ -32,6 +32,7 @@ class GentleUnifiedPushPackage : Package {
 
 private object LaunchWatch : Application.ActivityLifecycleCallbacks {
   private val saysRestored = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+  private var started = 0
 
   override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
     created(activity, savedInstanceState != null)
@@ -45,10 +46,15 @@ private object LaunchWatch : Application.ActivityLifecycleCallbacks {
     if (activity.javaClass.name == "${activity.packageName}.MainActivity") LaunchLink.current.created(linkOf(activity.intent), restored)
   }
 
-  override fun onActivityStarted(activity: Activity) = Unit
+  private fun count(change: Int) {
+    started += change
+    LiveNotifier.inFront = started > 0
+  }
+
+  override fun onActivityStarted(activity: Activity) = count(1)
   override fun onActivityResumed(activity: Activity) = Unit
   override fun onActivityPaused(activity: Activity) = Unit
-  override fun onActivityStopped(activity: Activity) = Unit
+  override fun onActivityStopped(activity: Activity) = count(-1)
   override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
   override fun onActivityDestroyed(activity: Activity) = Unit
 }

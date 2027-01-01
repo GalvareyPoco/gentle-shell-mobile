@@ -1,15 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { useT } from '../../i18n';
 import { providerTone } from '../../conversation/display';
+import { subscriptionName } from '../../providers/names';
 import { alpha, colors } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { IslandSheet } from '../IslandSheet';
 import { useWriteCancel } from '../useWriteCancel';
-import { isRefusal, orderModels, type ModelOption, type SessionControls } from '../controls';
+import { orderModels, type ControlsState, type ModelOption, type SessionControls } from '../controls';
 import { formatTokens } from './ContextSheet';
-import { ErrorText, Loading, message } from './parts';
+import { MissingModels } from './MissingModels';
+import { ErrorText, Loading } from './parts';
 import { themed, useTheme } from '../../theme/store';
 
 const PROVIDER = themed(() => ([colors.petal, colors.info, colors.success, colors.champagne, colors.warning]));
@@ -19,39 +21,45 @@ function Chip({ text, color }: { text: string; color: string }) {
   return <Text style={[styles.chip, { color, backgroundColor: alpha(color, 0.12), borderColor: alpha(color, 0.22) }]}>{text}</Text>;
 }
 
-export function ModelSheet({ controls, current, onClose }: { controls: SessionControls; current: { id: string; provider: string } | null; onClose(): void }) {
+export interface ModelSheetProps {
+  controls: SessionControls;
+  state: Pick<ControlsState, 'models' | 'modelRefused' | 'modelsLoading' | 'missing' | 'changingModel' | 'modelError' | 'modelsError'>;
+  current: { id: string; provider: string } | null;
+  change: string | null;
+  onSignIn?(provider: string): void;
+  onClose(): void;
+}
+
+const NO_MODELS: readonly ModelOption[] = [];
+
+export function ModelSheet({ controls, state, current, change, onSignIn, onClose }: ModelSheetProps) {
   useTheme();
   const t = useT();
-  const [models, setModels] = useState<ModelOption[] | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { missing, modelsLoading, changingModel, modelError, modelsError } = state;
+  const models = state.models ?? (state.modelRefused ? NO_MODELS : null);
   const cancel = useWriteCancel();
   const [query, setQuery] = useState('');
+  const open = useRef(false);
 
   useEffect(() => {
-    let live = true;
-    controls.listModels().then(
-      (list) => live && setModels(list),
-      (e: unknown) => live && !isRefusal(e) && setError(message(e)),
-    );
+    open.current = true;
+    controls.listModels().catch(() => undefined);
     return () => {
-      live = false;
+      open.current = false;
     };
   }, [controls]);
 
+  const close = () => {
+    controls.dismissModelError();
+    onClose();
+  };
   const pick = async (model: ModelOption) => {
-    setBusy(true);
-    setError('');
-    try {
-      await controls.setModel(model, cancel());
-      onClose();
-    } catch (e) {
-      setError(message(e));
-      setBusy(false);
-    }
+    if (changingModel?.provider === model.provider && changingModel.id === model.id) return;
+    const taken = await controls.setModel(model, cancel()).catch(() => false);
+    if (taken && open.current) onClose();
   };
 
-  const shown = orderModels(models ?? [], current, query);
+  const shown = orderModels(models ?? NO_MODELS, current, query);
   const header = (
     <View testID="model-search-row" style={styles.search}>
       <Glyph name="search" color={colors.faint} size={12} />
@@ -66,6 +74,13 @@ export function ModelSheet({ controls, current, onClose }: { controls: SessionCo
       />
     </View>
   );
+  const pinned =
+    change || modelError ? (
+      <>
+        {change ? <Loading>{change}</Loading> : null}
+        {modelError ? <ErrorText>{modelError}</ErrorText> : null}
+      </>
+    ) : null;
   let provider = '';
   const rows: ReactNode[] = [];
   for (const m of shown) {
@@ -74,7 +89,7 @@ export function ModelSheet({ controls, current, onClose }: { controls: SessionCo
       rows.push(
         <View key={`h-${provider}`} style={styles.group}>
           <View testID={`provider-dot-${provider}`} style={[styles.dot, { backgroundColor: PROVIDER[providerTone(provider)] }]} />
-          <Text style={styles.section}>{provider.toUpperCase()}</Text>
+          <Text style={styles.section}>{subscriptionName(provider) ?? provider.toUpperCase()}</Text>
         </View>,
       );
     }
@@ -84,8 +99,7 @@ export function ModelSheet({ controls, current, onClose }: { controls: SessionCo
         key={`${m.provider}/${m.id}`}
         accessibilityRole="button"
         accessibilityLabel={on ? `${m.name}, ${t('sessions.row.current')}` : m.name}
-        accessibilityState={{ selected: on, disabled: busy }}
-        disabled={busy}
+        accessibilityState={{ selected: on }}
         onPress={() => void pick(m)}
         style={({ pressed }) => [styles.row, (pressed || on) && styles.rowOn]}
       >
@@ -99,11 +113,22 @@ export function ModelSheet({ controls, current, onClose }: { controls: SessionCo
     );
   }
   return (
-    <IslandSheet title={t('session.details.model')} header={header} onClose={onClose}>
-      {!models && !error ? <Loading>{t('session.picker.loading')}</Loading> : null}
-      {models && !shown.length ? <Text style={styles.empty}>{models.length ? t('session.picker.no_models_match') : t('session.picker.no_models_yet')}</Text> : null}
+    <IslandSheet title={t('session.details.model')} header={header} pinned={pinned} onClose={close}>
+      {!models && !modelsError ? <Loading>{t('session.picker.loading')}</Loading> : null}
+      {models && !shown.length && !(modelsLoading || missing.length) ? <Text style={styles.empty}>{models.length ? t('session.picker.no_models_match') : t('session.picker.no_models_yet')}</Text> : null}
       <View>{rows}</View>
-      {error ? <ErrorText>{error}</ErrorText> : null}
+      <MissingModels
+        missing={missing}
+        loading={modelsLoading}
+        onSignIn={
+          onSignIn &&
+          ((id) => {
+            close();
+            onSignIn(id);
+          })
+        }
+      />
+      {modelsError ? <ErrorText>{modelsError}</ErrorText> : null}
     </IslandSheet>
   );
 }
@@ -113,7 +138,7 @@ const styles = themed(() => StyleSheet.create({
   field: { flex: 1, minWidth: 0, padding: 0, color: colors.fg, fontSize: 13 },
   group: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingTop: 8, paddingBottom: 4 },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  section: { color: colors.faint, fontSize: 10, fontWeight: '600', letterSpacing: 0.4 },
+  section: { color: colors.faint, fontSize: 10, fontWeight: '600', letterSpacing: 0.4, textTransform: 'uppercase' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12 },
   rowOn: { backgroundColor: colors.surfaceHover },
   name: { flex: 1, minWidth: 0, fontSize: 13 },

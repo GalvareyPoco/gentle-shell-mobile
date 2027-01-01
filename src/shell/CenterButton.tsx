@@ -7,6 +7,7 @@ import { useT } from '../i18n';
 import { alpha, colors, growthIn, touch } from '../theme';
 import { themed, useTheme } from '../theme/store';
 import { Ico } from '../ui/Lucide';
+import { workColor } from '../ui/states';
 import { usePulse } from '../ui/motion';
 
 const BOX = 28;
@@ -147,7 +148,7 @@ const styles = themed(() =>
       minWidth: BADGE,
       paddingHorizontal: 3,
       borderRadius: 7,
-      backgroundColor: colors.warning,
+      backgroundColor: workColor('needs'),
       alignItems: 'center',
       justifyContent: 'center',
     },

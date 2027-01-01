@@ -9,8 +9,8 @@ const at = (activity: string | undefined, extra: { error?: string; restored?: bo
 describe('sessionStatus (remote_machines.rs session_status)', () => {
   it('says what it does and is never working when unreachable', () => {
     expect(at('working')).toEqual({ short: 'working', detail: 'working since 4:03 p.m.', tone: 'working' });
-    expect(at('waiting')).toMatchObject({ short: 'waiting for you', tone: 'waiting' });
-    expect(at('error', { error: 'the agent exited with code 1' })).toEqual({ short: 'stopped', detail: 'stopped: the agent exited with code 1 since 4:03 p.m.', tone: 'error' });
+    expect(at('waiting')).toMatchObject({ short: 'needs you', tone: 'waiting' });
+    expect(at('error', { error: 'the agent exited with code 1' })).toEqual({ short: 'failed', detail: 'failed: the agent exited with code 1 since 4:03 p.m.', tone: 'error' });
     const gone = at('working', { lastSeen: now - 60_000 });
     expect(gone).toMatchObject({ short: 'last seen 4:12 p.m.', tone: 'quiet' });
     expect(gone?.detail.startsWith('was working · last seen 4:12 p.m.')).toBe(true);

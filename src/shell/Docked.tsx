@@ -4,6 +4,7 @@ import { StyleSheet, View, type AccessibilityActionEvent, type GestureResponderE
 import { useT } from '../i18n';
 import { colors } from '../theme';
 import { themed, useTheme } from '../theme/store';
+import { AboveBar } from '../ui/AboveBar';
 import { useCovered } from '../ui/covers';
 import { dragSidebarWidth, SIDEBAR_DEFAULT_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, stepSidebarWidth } from './layout';
 import type { Side } from './Drawer';
@@ -26,7 +27,7 @@ export function Docked({ side, width, label, children }: DockedProps) {
   return (
     <View testID={`docked-${side}`} style={[styles.card, { width }]}>
       <View accessibilityLabel={label} style={styles.fill}>
-        {children}
+        <AboveBar less={ROW_GAP}>{children}</AboveBar>
       </View>
     </View>
   );

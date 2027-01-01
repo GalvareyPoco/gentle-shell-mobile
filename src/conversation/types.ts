@@ -1,4 +1,4 @@
-export type ToolStatus = 'running' | 'done' | 'failed';
+export type ToolStatus = 'running' | 'done' | 'failed' | 'stopped';
 
 export type TranscriptImage = { mimeType: string; data: string } | { mimeType: string; ref: string };
 
@@ -29,6 +29,7 @@ export interface AssistantItem {
   blocks: Block[];
   streaming: boolean;
   error: string | null;
+  stopped?: true;
 }
 
 export interface ToolItem {

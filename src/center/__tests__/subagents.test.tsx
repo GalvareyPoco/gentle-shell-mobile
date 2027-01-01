@@ -47,7 +47,7 @@ async function setup(list = CREW, more = 2) {
 describe('the subagents under a card', () => {
   it('are up to three, the ones that work, wait or failed first, and the rest counted', async () => {
     await setup();
-    expect(agents(map()).slice(0, 3)).toEqual(['Worker 3, Task 3, waiting', 'Worker 2, Task 2, working', 'Worker 1, Task 1, finished']);
+    expect(agents(map()).slice(0, 3)).toEqual(['Worker 3, Task 3, waiting', 'Worker 2, Task 2, working', 'Worker 1, Task 1, done']);
     const more = within(map()).getByRole('button', { name: '2 more subagents' });
     await press(more);
     expect(field().props.placeholder).toBe('Write to “Write the notes”');
@@ -72,7 +72,7 @@ describe('the subagents in the panel', () => {
     await setup();
     await press(card('Write the notes'));
     expect(within(panel()).getByText('SUBAGENTS')).toBeTruthy();
-    expect(agents()).toEqual(['Worker 3, Task 3, waiting', 'Worker 2, Task 2, working', 'Worker 5, Task 5, stopped', 'Worker 4, Task 4, failed', 'Worker 1, Task 1, finished']);
+    expect(agents()).toEqual(['Worker 3, Task 3, waiting', 'Worker 2, Task 2, working', 'Worker 5, Task 5, stopped', 'Worker 4, Task 4, failed', 'Worker 1, Task 1, done']);
   });
 
   it('fold past five, also when they are fifty', async () => {

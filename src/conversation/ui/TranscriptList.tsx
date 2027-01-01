@@ -7,6 +7,8 @@ import { colors, motion, space, type } from '../../theme';
 import { Glyph } from '../../theme/Glyph';
 import { GradientFill } from '../../ui/GradientFill';
 import { Appear } from '../../ui/motion';
+import { Reading, ReadingRoom } from '../../ui/Reading';
+import { stateTitle } from '../../ui/states';
 import { useDragging } from '../../genui/ui/drag';
 import type { HistoryView } from '../session';
 import type { Item } from '../types';
@@ -68,14 +70,15 @@ export function TranscriptList({
   const coasting = useRef(false);
   const [born] = useState(() => bornClock(motion.appearWindow));
   const expanded = useExpandedStore();
-  const { startedAt } = useContext(TurnContext);
+  const { startedAt, waits } = useContext(TurnContext);
+  const word = waits ? stateTitle(t, 'needs') : t('session.view.working');
   const thinking = !useStyle().hideThinking;
   const [keeper] = useState(() => new RowKeeper());
   useThoughtTimes(items);
   const data = useMemo(
-    () => keeper.keep(layoutRows(items, expanded.has, thinking, working)).reverse(),
+    () => keeper.keep(layoutRows(items, expanded.has, thinking, working, word)).reverse(),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the fold store is the same object; its version says a fold flipped, and `t` that the live title's language changed
-    [keeper, items, expanded, expanded.version, thinking, working, t],
+    [keeper, items, expanded, expanded.version, thinking, working, word, t],
   );
 
   const follow = useCallback((y: number) => {
@@ -125,7 +128,9 @@ export function TranscriptList({
   const live = data.some((row) => row.kind === 'run' && row.title !== null);
   const tail = working && !live && idleTail(items) ? (
     <View style={styles.tail}>
-      <WorkingIndicator label={t('session.view.working')} since={startedAt} />
+      <Reading>
+        <WorkingIndicator label={word} since={startedAt} />
+      </Reading>
     </View>
   ) : null;
 
@@ -141,6 +146,7 @@ export function TranscriptList({
   return (
     <GestureHandlerRootView style={styles.wrap}>
       <ThinkingContext.Provider value={thinking}>
+      <ReadingRoom>
       <GestureFlatList
         ref={list}
         testID="transcript"
@@ -172,6 +178,7 @@ export function TranscriptList({
         onEndReachedThreshold={0.5}
         ListEmptyComponent={empty && !tail ? <Text style={styles.empty}>{empty}</Text> : undefined}
       />
+      </ReadingRoom>
       </ThinkingContext.Provider>
       {glass ? null : <EndFade />}
       {away ? (

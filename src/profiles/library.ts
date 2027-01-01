@@ -105,6 +105,10 @@ const JOB_AGENTS: readonly (readonly [Job, readonly string[]])[] = [
 ];
 const SHIPPED = new Set(JOB_AGENTS.flatMap(([, agents]) => agents));
 
+export const isReview = (agent: string): boolean => agent.startsWith('review-');
+
+export const canReview = (model: string): boolean => !model.startsWith('antigravity/');
+
 export function agentJobs(names: readonly string[]): JobAgents[] {
   const jobs: JobAgents[] = JOB_AGENTS.map(([job, agents]) => ({ job, agents: agents.filter((agent) => agent === ORCHESTRATOR || names.includes(agent)) }));
   jobs.push({ job: 'other', agents: names.filter((name) => !SHIPPED.has(name)) });

@@ -52,7 +52,7 @@ export function TerminalScreen({ machineId, cwd, terminal, floating, clock, onOp
   useTheme();
   const t = useT();
   return (
-    <MachineGate machineId={machineId} needs="terminalSessions" unavailable={t('native.terminal.unavailable')} icon="jobs">
+    <MachineGate machineId={machineId} needs="terminalSessions" unavailable={t('native.terminal.unavailable')} icon="jobs" ownEdge>
       {(client, name) => <TerminalPane client={client} machineName={name} cwd={cwd} terminal={terminal} floating={floating} clock={clock} onOpen={(found, line) => onOpen?.(found.kind === 'file' ? { name: 'File', machineId, path: found.path, ...(line ? { line } : {}) } : { name: 'Files', machineId, path: found.path })} />}
     </MachineGate>
   );

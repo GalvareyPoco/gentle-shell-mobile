@@ -3,17 +3,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useT, type TextKey } from '../../i18n';
 import { colors, space, type } from '../../theme';
 import { PulseDot, Spinner } from '../../ui/motion';
+import { stateTitle, workColor, type WorkState } from '../../ui/states';
 import { themed, useTheme } from '../../theme/store';
 
 export type ConversationState = 'loading' | 'reconnecting' | 'ended' | 'error' | 'needs' | 'working' | 'open';
 
-const LABEL: Record<ConversationState, TextKey> = {
+const WORK = { error: 'failed', needs: 'needs', working: 'working' } as const satisfies Partial<Record<ConversationState, WorkState>>;
+
+const LABEL: Record<Exclude<ConversationState, keyof typeof WORK>, TextKey> = {
   loading: 'native.conversation.state.loading',
   reconnecting: 'native.conversation.state.reconnecting',
   ended: 'native.conversation.state.ended',
-  error: 'settings.notifications.tone_error',
-  needs: 'bots.status.waiting',
-  working: 'bots.status.working',
   open: 'native.status.open',
 };
 
@@ -22,11 +22,11 @@ function mark(state: ConversationState) {
     case 'loading':
       return <Spinner color={colors.muted} size={9} />;
     case 'needs':
-      return <View style={[styles.dot, { backgroundColor: colors.warning }]} />;
+      return <View style={[styles.dot, { backgroundColor: workColor('needs') }]} />;
     case 'working':
-      return <PulseDot color={colors.accent} size={6} />;
+      return <PulseDot color={workColor('working')} size={6} />;
     case 'error':
-      return <View style={[styles.dot, { backgroundColor: colors.danger }]} />;
+      return <View style={[styles.dot, { backgroundColor: workColor('failed') }]} />;
     case 'open':
       return <View style={[styles.dot, { backgroundColor: colors.success }]} />;
     default:
@@ -37,7 +37,7 @@ function mark(state: ConversationState) {
 export function Header({ title, machineName, state }: { title: string; machineName: string; state: ConversationState; onBack: () => void }) {
   useTheme();
   const t = useT();
-  const label = t(LABEL[state]);
+  const label = state === 'error' || state === 'needs' || state === 'working' ? stateTitle(t, WORK[state]) : t(LABEL[state]);
   return (
     <View style={styles.head}>
       <Text accessibilityRole="header" style={styles.title} numberOfLines={1}>
